@@ -54,6 +54,10 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	// later additions to existing databases; a duplicate-column error just means it is already there
+	if _, err := db.Exec(`ALTER TABLE targets ADD COLUMN secret_changed INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	return &Store{db: db}, nil
 }
 
@@ -220,6 +224,8 @@ type Target struct {
 	SecretSealed string
 	PatchEnabled bool
 	Created      time.Time
+	// SecretChanged is when the stored credential was last set or rotated (zero if none or unknown).
+	SecretChanged time.Time
 }
 
 func (t Target) AAD() string { return fmt.Sprintf("target:%d", t.ID) }
@@ -228,18 +234,21 @@ func scanTarget(sc interface{ Scan(...any) error }) (*Target, error) {
 	var t Target
 	var cfg string
 	var pe int
-	var created int64
-	if err := sc.Scan(&t.ID, &t.Name, &t.Kind, &cfg, &t.SecretSealed, &pe, &created); err != nil {
+	var created, changed int64
+	if err := sc.Scan(&t.ID, &t.Name, &t.Kind, &cfg, &t.SecretSealed, &pe, &created, &changed); err != nil {
 		return nil, err
 	}
 	t.Config = map[string]string{}
 	json.Unmarshal([]byte(cfg), &t.Config)
 	t.PatchEnabled = pe == 1
 	t.Created = time.Unix(created, 0)
+	if changed > 0 {
+		t.SecretChanged = time.Unix(changed, 0)
+	}
 	return &t, nil
 }
 
-const targetCols = `id,name,kind,config,secret_sealed,patch_enabled,created`
+const targetCols = `id,name,kind,config,secret_sealed,patch_enabled,created,secret_changed`
 
 func (s *Store) Targets() ([]*Target, error) {
 	rows, err := s.db.Query(`SELECT ` + targetCols + ` FROM targets ORDER BY id`)
@@ -283,7 +292,7 @@ func (s *Store) UpdateTarget(id int64, name string, cfg map[string]string) error
 }
 
 func (s *Store) SetTargetSecret(id int64, sealed string) error {
-	_, err := s.db.Exec(`UPDATE targets SET secret_sealed=? WHERE id=?`, sealed, id)
+	_, err := s.db.Exec(`UPDATE targets SET secret_sealed=?, secret_changed=? WHERE id=?`, sealed, ts(time.Now()), id)
 	return err
 }
 

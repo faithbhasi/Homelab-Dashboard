@@ -166,6 +166,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /systems/{id}", s.protected(s.systemForm))
 	s.mux.HandleFunc("POST /systems/{id}", s.protected(s.systemSave))
 	s.mux.HandleFunc("POST /systems/{id}/delete", s.protected(s.systemDelete))
+	s.mux.HandleFunc("GET /credentials", s.protected(s.credentials))
+	s.mux.HandleFunc("POST /credentials/{id}/test", s.protected(s.credentialTest))
+	s.mux.HandleFunc("GET /credentials/{id}/rotate", s.protected(s.rotateForm))
+	s.mux.HandleFunc("POST /credentials/{id}/rotate", s.protected(s.rotatePost))
 	s.mux.HandleFunc("GET /alerts", s.protected(s.alerts))
 	s.mux.HandleFunc("POST /alerts", s.protected(s.alertsPost))
 	s.mux.HandleFunc("GET /history", s.protected(s.history))
@@ -276,7 +280,7 @@ func (s *Server) clientIP(r *http.Request) string {
 // ---- rendering
 
 var nav = []struct{ Path, Label string }{
-	{"/", "Overview"}, {"/systems", "Systems"}, {"/patch", "Patching"}, {"/alerts", "Alerts"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"},
+	{"/", "Overview"}, {"/systems", "Systems"}, {"/credentials", "Credentials"}, {"/patch", "Patching"}, {"/alerts", "Alerts"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"},
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
@@ -323,6 +327,7 @@ var flashes = map[string]string{
 	"deleted":      "Removed.",
 	"settings":     "Settings saved.",
 	"pushok":       "Phone approval works. You can now choose it as the second check.",
+	"rotated":      "Rotated. The new credential was tested before the old one was replaced.",
 	"armed":        "Armed. The machine will run the update by itself at the time shown. You can close this page.",
 	"cancelled":    "Cancelled. The timer was removed from the machine.",
 }

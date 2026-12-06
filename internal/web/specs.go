@@ -21,11 +21,12 @@ type Spec struct {
 	HostKeyAddrKey     string
 	CertAddrKey        string // which field holds the address to fetch the certificate from
 	Steps              []string
+	Least              string // one line: the narrowest permission this credential should have
 }
 
 var specList = []Spec{
 	{
-		Kind: "proxmox", Title: "Proxmox VE", Pin: true, CertAddrKey: "url",
+		Kind: "proxmox", Least: "API token with only the PVEAuditor role on /, privilege separation on", Title: "Proxmox VE", Pin: true, CertAddrKey: "url",
 		Blurb: "The host: pending Debian and Proxmox packages, plus status and usage for the node, VMs, LXCs and storage.",
 		Fields: []Field{
 			{Key: "url", Label: "Address", Placeholder: "https://10.0.2.10:8006", Required: true},
@@ -42,7 +43,7 @@ var specList = []Spec{
 		},
 	},
 	{
-		Kind: "truenas", Title: "TrueNAS", Pin: true, CertAddrKey: "host",
+		Kind: "truenas", Least: "API key of a user whose only role is System Update Read", Title: "TrueNAS", Pin: true, CertAddrKey: "host",
 		Blurb: "A newer TrueNAS release on your update train, plus pool health and size.",
 		Fields: []Field{
 			{Key: "host", Label: "Address", Placeholder: "10.0.3.10", Required: true, Help: "updmon always uses HTTPS and the WebSocket API. An API key sent over plain HTTP is revoked by TrueNAS."},
@@ -56,7 +57,7 @@ var specList = []Spec{
 		},
 	},
 	{
-		Kind: "homeassistant", Title: "Home Assistant", Pin: true, CertAddrKey: "url",
+		Kind: "homeassistant", Least: "Long-lived token of a non-administrator user. Home Assistant has no read-only role, so keep it private", Title: "Home Assistant", Pin: true, CertAddrKey: "url",
 		Blurb: "A newer Core, OS, Supervisor or add-on version, from Home Assistant's own update entities.",
 		Fields: []Field{
 			{Key: "url", Label: "Address", Placeholder: "http://10.0.3.30:8123", Required: true},
@@ -70,7 +71,7 @@ var specList = []Spec{
 		},
 	},
 	{
-		Kind: "linux", Title: "Linux host or LXC (apt over SSH)", HostKey: true, HostKeyAddrKey: "addr",
+		Kind: "linux", Least: "Dedicated SSH key for an unprivileged user, restricted with from=, no passphrase, no sudo except an optional apt-get update", Title: "Linux host or LXC (apt over SSH)", HostKey: true, HostKeyAddrKey: "addr",
 		Blurb: "Pending Debian or Ubuntu packages, reboot required, disk and memory. Use it for the Docker VM, the Tailscale LXC and any other Debian guest.",
 		Fields: []Field{
 			{Key: "addr", Label: "Address", Placeholder: "10.0.3.40", Required: true, Help: "Port 22 unless you add :port."},
@@ -87,7 +88,7 @@ var specList = []Spec{
 		},
 	},
 	{
-		Kind: "docker", Title: "Docker containers (read-only socket proxy)",
+		Kind: "docker", Least: "No credential. Read-only socket proxy with POST=0", Title: "Docker containers (read-only socket proxy)",
 		Blurb: "Running containers and whether a newer image exists in the registry. Never touches the Docker socket directly.",
 		Fields: []Field{
 			{Key: "url", Label: "Socket proxy address", Placeholder: "http://10.0.3.40:2375", Required: true},
