@@ -1,0 +1,26 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+{{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
+{{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
+<title>{{.Title}} · updmon</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">updmon</a>
+  {{if .Nav}}
+  <nav>{{$p := .Path}}{{range .Nav}}<a href="{{.Path}}"{{if eq .Path $p}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+  <form method="post" action="/logout" class="signout"><input type="hidden" name="csrf" value="{{.CSRF}}"><span class="who">{{.User}}</span><button class="link">Sign out</button></form>
+  {{end}}
+</header>
+<main>
+<h1>{{.Title}}</h1>
+{{template "content" .}}
+</main>
+<footer>updmon {{.Version}} · MIT licence · read-only by default</footer>
+</body>
+</html>{{end}}

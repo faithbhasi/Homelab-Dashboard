@@ -1,0 +1,14 @@
+{{define "content"}}
+<p>Scan this code with an authenticator app (Aegis, 2FAS, Google Authenticator, Bitwarden, 1Password and others), then enter the six digits it shows.</p>
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+<div class="card narrow center">
+  <img class="qr" src="{{.QR}}" width="220" height="220" alt="Authenticator setup QR code">
+  <p class="help">Cannot scan? Type this key into the app instead:</p>
+  <p><code class="secretkey">{{.Secret}}</code></p>
+</div>
+<form method="post" action="/totp/setup" class="card narrow" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Six-digit code <input name="code" inputmode="numeric" required autofocus autocomplete="one-time-code"></label>
+  <button>Confirm and continue</button>
+</form>
+{{end}}

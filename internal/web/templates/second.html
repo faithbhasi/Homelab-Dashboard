@@ -1,0 +1,17 @@
+{{define "content"}}
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Push}}
+<form method="post" action="/login/push" class="card narrow">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <p>Send an approval prompt to your phone through Home Assistant.</p>
+  <button>Send prompt to my phone</button>
+</form>
+<p class="center help">or use your authenticator app or a backup code:</p>
+{{end}}
+<form method="post" action="/login/second" class="card narrow" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Code from your authenticator app <span class="help">Six digits, or one of your backup codes.</span>
+    <input name="code" inputmode="numeric" required {{if not .Push}}autofocus{{end}} autocomplete="one-time-code"></label>
+  <button>Continue</button>
+</form>
+{{end}}

@@ -1,0 +1,83 @@
+package web
+
+import (
+	"fmt"
+	"time"
+)
+
+func fmtBytes(n int64) string {
+	if n <= 0 {
+		return "0"
+	}
+	const u = 1024.0
+	f := float64(n)
+	switch {
+	case f >= u*u*u*u:
+		return fmt.Sprintf("%.2f TiB", f/(u*u*u*u))
+	case f >= u*u*u:
+		return fmt.Sprintf("%.1f GiB", f/(u*u*u))
+	case f >= u*u:
+		return fmt.Sprintf("%.0f MiB", f/(u*u))
+	}
+	return fmt.Sprintf("%.0f KiB", f/u)
+}
+
+func fmtPct(p float64) string { return fmt.Sprintf("%.0f%%", p) }
+
+func fmtAgo(t time.Time) string {
+	if t.IsZero() || t.Unix() <= 0 {
+		return "never"
+	}
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%d min ago", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d h ago", int(d.Hours()))
+	}
+	return fmt.Sprintf("%d days ago", int(d.Hours()/24))
+}
+
+func fmtUptime(sec int64) string {
+	if sec <= 0 {
+		return "-"
+	}
+	d := time.Duration(sec) * time.Second
+	if d >= 24*time.Hour {
+		return fmt.Sprintf("%dd %dh", int(d.Hours()/24), int(d.Hours())%24)
+	}
+	return fmt.Sprintf("%dh %dm", int(d.Hours()), int(d.Minutes())%60)
+}
+
+func barWidth(used, max int64) int {
+	if max <= 0 {
+		return 0
+	}
+	p := int(float64(used) / float64(max) * 100)
+	if p > 100 {
+		p = 100
+	}
+	if p < 0 {
+		p = 0
+	}
+	return p
+}
+
+func barClass(used, max int64) string {
+	switch p := barWidth(used, max); {
+	case p >= 90:
+		return "bar-bad"
+	case p >= 75:
+		return "bar-warn"
+	}
+	return "bar-ok"
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}

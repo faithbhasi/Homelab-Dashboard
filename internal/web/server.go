@@ -1,0 +1,330 @@
+// Package web is the dashboard: server-rendered HTML, no JavaScript framework,
+// no external assets, strict Content-Security-Policy.
+package web
+
+import (
+	"context"
+	"embed"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/homelab-dashboard/internal/runner"
+	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
+)
+
+//go:embed templates/*.html static/*
+var assets embed.FS
+
+type Server struct {
+	Store   *store.Store
+	Box     *secrets.Box
+	Runner  *runner.Runner
+	Vault   *secrets.Vault
+	Version string
+	// Secure marks cookies Secure (and uses the __Host- prefix). Set it when served over HTTPS.
+	Secure bool
+	// TrustProxy reads the client address from X-Forwarded-For (only behind your own reverse proxy).
+	TrustProxy bool
+
+	pages     map[string]*template.Template
+	mux       *http.ServeMux
+	byIP      *auth.Limiter
+	byUser    *auth.Limiter
+	setupMu   sync.Mutex
+	setupCode string
+
+	// optional features, wired by main
+	Patch *PatchUI
+	Push  Pusher
+	OIDC  OIDCLogin
+}
+
+// Pusher is the Home Assistant push sign-in (see internal/hapush). Nil = off.
+type Pusher interface {
+	Enabled() bool
+	Start(ctx context.Context, user string) (challenge string, err error)
+	Poll(ctx context.Context, challenge string) (state string) // "pending", "approved", "denied", "expired"
+	Number(challenge string) string
+}
+
+// OIDCLogin is optional single sign-on. Nil = off.
+type OIDCLogin interface {
+	Enabled() bool
+	StartURL(w http.ResponseWriter, r *http.Request) (string, error)
+	Finish(w http.ResponseWriter, r *http.Request) (subject string, err error)
+}
+
+func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault, version string) (*Server, error) {
+	s := &Server{Store: st, Box: box, Runner: rn, Vault: v, Version: version,
+		byIP:   auth.NewLimiter(8, 15*time.Minute, 15*time.Minute),
+		byUser: auth.NewLimiter(10, 15*time.Minute, 5*time.Minute),
+		mux:    http.NewServeMux(), pages: map[string]*template.Template{}}
+	funcs := template.FuncMap{
+		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
+		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join,
+		"plural": plural,
+	}
+	entries, err := fs.Glob(assets, "templates/*.html")
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		name := strings.TrimSuffix(strings.TrimPrefix(e, "templates/"), ".html")
+		if name == "layout" {
+			continue
+		}
+		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", e)
+		if err != nil {
+			return nil, fmt.Errorf("template %s: %w", name, err)
+		}
+		s.pages[name] = t
+	}
+	s.routes()
+	return s, nil
+}
+
+// SetupCode returns the one-time code needed on /setup while no user exists.
+// It is printed to the log at start-up so only someone with log access can claim a fresh install.
+func (s *Server) SetupCode() string {
+	s.setupMu.Lock()
+	defer s.setupMu.Unlock()
+	if s.Store.CountUsers() > 0 {
+		return ""
+	}
+	if s.setupCode == "" {
+		if c := os.Getenv("UPDMON_SETUP_CODE"); c != "" {
+			s.setupCode = c
+		} else {
+			codes, _ := auth.NewBackupCodes(1)
+			s.setupCode = codes[0]
+		}
+	}
+	return s.setupCode
+}
+
+// Mount adds an extra route (used for the Home Assistant callback). Call before serving.
+func (s *Server) Mount(pattern string, h http.Handler) { s.mux.Handle(pattern, h) }
+
+func (s *Server) Handler() http.Handler {
+	return s.secureHeaders(s.mux)
+}
+
+func (s *Server) secureHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		if s.Secure {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		if !strings.HasPrefix(r.URL.Path, "/static/") {
+			h.Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) routes() {
+	static, _ := fs.Sub(assets, "static")
+	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") })
+
+	s.mux.HandleFunc("GET /setup", s.setupForm)
+	s.mux.HandleFunc("POST /setup", s.setupPost)
+	s.mux.HandleFunc("GET /login", s.loginForm)
+	s.mux.HandleFunc("POST /login", s.loginPost)
+	s.mux.HandleFunc("GET /login/second", s.secondForm)
+	s.mux.HandleFunc("POST /login/second", s.secondPost)
+	s.mux.HandleFunc("GET /login/push", s.pushStatus)
+	s.mux.HandleFunc("POST /login/push", s.pushStart)
+	s.mux.HandleFunc("GET /login/oidc", s.oidcStart)
+	s.mux.HandleFunc("GET /login/oidc/callback", s.oidcCallback)
+	s.mux.HandleFunc("GET /totp/setup", s.enrolForm)
+	s.mux.HandleFunc("POST /totp/setup", s.enrolPost)
+	s.mux.HandleFunc("POST /logout", s.protected(s.logout))
+
+	s.mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
+	s.mux.HandleFunc("POST /scan", s.protected(s.scanAll))
+	s.mux.HandleFunc("POST /scan/{id}", s.protected(s.scanOne))
+	s.mux.HandleFunc("GET /systems", s.protected(s.systems))
+	s.mux.HandleFunc("GET /systems/new", s.protected(s.systemForm))
+	s.mux.HandleFunc("POST /systems/new", s.protected(s.systemSave))
+	s.mux.HandleFunc("GET /systems/{id}", s.protected(s.systemForm))
+	s.mux.HandleFunc("POST /systems/{id}", s.protected(s.systemSave))
+	s.mux.HandleFunc("POST /systems/{id}/delete", s.protected(s.systemDelete))
+	s.mux.HandleFunc("GET /alerts", s.protected(s.alerts))
+	s.mux.HandleFunc("POST /alerts", s.protected(s.alertsPost))
+	s.mux.HandleFunc("GET /history", s.protected(s.history))
+	s.mux.HandleFunc("GET /audit", s.protected(s.auditPage))
+	s.mux.HandleFunc("GET /settings", s.protected(s.settings))
+	s.mux.HandleFunc("POST /settings", s.protected(s.settingsPost))
+	s.mux.HandleFunc("GET /settings/pushtest", s.protected(s.pushTest))
+	s.registerPatchRoutes()
+}
+
+// ---- session handling
+
+type Sess struct {
+	User *store.User
+	S    *store.Session
+}
+
+func (s *Server) cookieName() string {
+	if s.Secure {
+		return "__Host-updmon_session"
+	}
+	return "updmon_session"
+}
+
+func (s *Server) setCookie(w http.ResponseWriter, token string, ttl time.Duration) {
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: token, Path: "/", HttpOnly: true, Secure: s.Secure,
+		SameSite: http.SameSiteStrictMode, MaxAge: int(ttl.Seconds())})
+}
+
+func (s *Server) clearCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName(), Value: "", Path: "/", HttpOnly: true, Secure: s.Secure, MaxAge: -1})
+}
+
+func (s *Server) session(r *http.Request) *Sess {
+	c, err := r.Cookie(s.cookieName())
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	ss, err := s.Store.Session(auth.TokenID(c.Value))
+	if err != nil {
+		return nil
+	}
+	u, err := s.Store.UserByID(ss.UserID)
+	if err != nil {
+		return nil
+	}
+	return &Sess{User: u, S: ss}
+}
+
+// newSession creates a session in the given stage and sets its cookie.
+func (s *Server) newSession(w http.ResponseWriter, userID int64, stage string, ttl time.Duration) (*store.Session, error) {
+	token, id := auth.NewToken()
+	csrfTok, _ := auth.NewToken()
+	ss := store.Session{ID: id, UserID: userID, Stage: stage, CSRF: csrfTok, Expires: time.Now().Add(ttl)}
+	if err := s.Store.CreateSession(ss); err != nil {
+		return nil, err
+	}
+	s.setCookie(w, token, ttl)
+	return &ss, nil
+}
+
+// promote swaps a half-way session for a full one under a new token (no session fixation).
+func (s *Server) promote(w http.ResponseWriter, old *Sess) error {
+	token, id := auth.NewToken()
+	ttl := 12 * time.Hour
+	if err := s.Store.PromoteSession(old.S.ID, id, time.Now().Add(ttl)); err != nil {
+		return err
+	}
+	s.setCookie(w, token, ttl)
+	return nil
+}
+
+func (s *Server) protected(h func(http.ResponseWriter, *http.Request, *Sess)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Store.CountUsers() == 0 {
+			http.Redirect(w, r, "/setup", http.StatusSeeOther)
+			return
+		}
+		ses := s.session(r)
+		if ses == nil || ses.S.Stage != "full" {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if r.Method == http.MethodPost {
+			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+			if err := r.ParseForm(); err != nil || !auth.EqualConst(r.FormValue("csrf"), ses.S.CSRF) {
+				s.fail(w, r, ses, http.StatusForbidden, "The page expired or the request did not come from this site. Reload the page and try again.")
+				return
+			}
+		}
+		h(w, r, ses)
+	}
+}
+
+func (s *Server) clientIP(r *http.Request) string {
+	if s.TrustProxy {
+		if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
+			return strings.TrimSpace(strings.Split(xf, ",")[0])
+		}
+	}
+	h, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return h
+}
+
+// ---- rendering
+
+var nav = []struct{ Path, Label string }{
+	{"/", "Overview"}, {"/systems", "Systems"}, {"/patch", "Patching"}, {"/alerts", "Alerts"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"},
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
+	t := s.pages[page]
+	if t == nil {
+		http.Error(w, "no such page", 500)
+		return
+	}
+	if data == nil {
+		data = map[string]any{}
+	}
+	data["Version"] = s.Version
+	data["Path"] = r.URL.Path
+	if ses != nil && ses.S.Stage == "full" {
+		data["Nav"] = nav
+		data["User"] = ses.User.Name
+	}
+	if ses != nil {
+		data["CSRF"] = ses.S.CSRF
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := t.ExecuteTemplate(w, "layout", data); err != nil {
+		log.Printf("render %s: %v", page, err)
+	}
+}
+
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, ses *Sess, status int, msg string) {
+	s.render(w, r, ses, "error", status, map[string]any{"Title": "Something went wrong", "Message": msg})
+}
+
+func (s *Server) actor(ses *Sess) string { return ses.User.Name }
+
+func redirect(w http.ResponseWriter, r *http.Request, to string) {
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+func flashParam(code string) string { return "?m=" + url.QueryEscape(code) }
+
+var flashes = map[string]string{
+	"scan-started": "Check started. This page refreshes while it runs.",
+	"scan-busy":    "A check is already running.",
+	"saved":        "Saved.",
+	"deleted":      "Removed.",
+	"settings":     "Settings saved.",
+	"pushok":       "Phone approval works. You can now choose it as the second check.",
+	"armed":        "Armed. The machine will run the update by itself at the time shown. You can close this page.",
+	"cancelled":    "Cancelled. The timer was removed from the machine.",
+}
+
+func flashFrom(r *http.Request) string { return flashes[r.URL.Query().Get("m")] }

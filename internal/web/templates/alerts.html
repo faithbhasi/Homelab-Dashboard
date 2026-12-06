@@ -1,0 +1,16 @@
+{{define "content"}}
+{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
+<p>updmon sends a message when a <em>new</em> update appears or a check starts failing. It sends nothing while things stay the same. Channels use <a href="https://shoutrrr.nickfedor.com/services/overview/" rel="noreferrer">Shoutrrr</a> URLs: ntfy, Gotify, Telegram, Discord, Pushover, SMTP, Home Assistant and generic webhooks. Stored URLs are encrypted and never shown again.</p>
+{{if .Rows}}<table class="plain"><thead><tr><th>Name</th><th>Service</th><th></th></tr></thead><tbody>
+{{range .Rows}}<tr><td>{{.Name}}</td><td>{{.Scheme}}</td><td class="acts">
+  <form method="post" action="/alerts"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button name="action" value="test" class="secondary">Send test</button> <button name="action" value="delete" class="bad">Remove</button></form></td></tr>{{end}}
+</tbody></table>{{end}}
+<h2>Add a channel</h2>
+<form method="post" action="/alerts" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="add">
+  <label>Name <input name="name" required maxlength="40" placeholder="Phone"></label>
+  <label>Shoutrrr URL <span class="help">For example <code>ntfy://ntfy.sh/your-private-topic</code> or <code>generic+https://example/hook?template=json</code></span>
+    <input name="url" required placeholder="ntfy://…"></label>
+  <button>Save and send a test</button>
+</form>
+{{end}}

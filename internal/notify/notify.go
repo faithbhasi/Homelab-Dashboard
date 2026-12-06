@@ -1,0 +1,112 @@
+// Package notify sends alerts through Shoutrrr: Home Assistant (webhook or
+// notify action), SMTP email, ntfy, Gotify, Telegram, Discord, Pushover, webhooks.
+package notify
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/nicholas-fedor/shoutrrr"
+	"github.com/nicholas-fedor/shoutrrr/pkg/types"
+)
+
+// Send delivers one message to one Shoutrrr URL. The URL may hold secrets and is
+// never included in the returned error.
+func Send(ctx context.Context, rawURL, title, message string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	err := shoutrrr.SendContext(ctx, rawURL, message, &types.Params{"title": title})
+	if err != nil {
+		return fmt.Errorf("%s: %s", Scheme(rawURL), redact(err.Error(), rawURL))
+	}
+	return nil
+}
+
+// Scheme returns the service name of a Shoutrrr URL, for display ("ntfy", "smtp").
+func Scheme(rawURL string) string {
+	if i := strings.Index(rawURL, "://"); i > 0 {
+		return rawURL[:i]
+	}
+	return "unknown"
+}
+
+// redact removes the URL (and so its tokens) from an error message.
+func redact(msg, rawURL string) string {
+	msg = strings.ReplaceAll(msg, rawURL, "<url>")
+	if i := strings.Index(rawURL, "://"); i > 0 {
+		rest := rawURL[i+3:]
+		if rest != "" {
+			msg = strings.ReplaceAll(msg, rest, "<url>")
+		}
+	}
+	return msg
+}
+
+// Item is one system's contribution to a digest.
+type Item struct {
+	System string
+	Kind   string
+	Lines  []string // new pending updates, or all of them in a weekly digest
+	Failed string   // non-empty: the check itself failed
+}
+
+// Digest builds one short message. Push services truncate long text, so it is
+// capped. It returns "" when there is nothing to say.
+func Digest(items []Item, weekly bool) (title, body string) {
+	var n, fails int
+	var b strings.Builder
+	for _, it := range items {
+		switch {
+		case it.Failed != "":
+			fails++
+			fmt.Fprintf(&b, "! %s (%s): check failed: %s\n", it.System, it.Kind, short(it.Failed, 140))
+		case len(it.Lines) > 0:
+			n += len(it.Lines)
+			fmt.Fprintf(&b, "%s (%s):\n", it.System, it.Kind)
+			for i, l := range it.Lines {
+				if i == 6 {
+					fmt.Fprintf(&b, "  ...and %d more\n", len(it.Lines)-6)
+					break
+				}
+				fmt.Fprintf(&b, "  - %s\n", short(l, 120))
+			}
+		}
+	}
+	if n == 0 && fails == 0 {
+		return "", ""
+	}
+	switch {
+	case weekly && fails == 0:
+		title = fmt.Sprintf("updmon weekly: %d updates waiting", n)
+	case n > 0 && fails > 0:
+		title = fmt.Sprintf("updmon: %d new updates, %d checks failed", n, fails)
+	case n > 0:
+		title = fmt.Sprintf("updmon: %d new updates", n)
+	default:
+		title = fmt.Sprintf("updmon: %d checks failed", fails)
+	}
+	body = strings.TrimSpace(b.String())
+	if len(body) > 1500 {
+		body = body[:1500] + "\n..."
+	}
+	return title, body
+}
+
+func short(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > n {
+		return s[:n-1] + "…"
+	}
+	return s
+}
+
+// Validate checks that rawURL is a well-formed Shoutrrr URL for a known service,
+// without sending anything.
+func Validate(rawURL string) error {
+	if _, err := shoutrrr.CreateSender(rawURL); err != nil {
+		return fmt.Errorf("%s: %s", Scheme(rawURL), redact(err.Error(), rawURL))
+	}
+	return nil
+}

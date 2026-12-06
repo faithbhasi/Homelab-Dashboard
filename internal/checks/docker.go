@@ -1,0 +1,237 @@
+package checks
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+type DockerOpts struct {
+	// ManualOnly names containers whose updates must be flagged "read the release notes first".
+	ManualOnly map[string]bool
+	// Stats turns on per-container CPU and memory readings (one extra call per running container).
+	Stats bool
+}
+
+type dockerContainer struct {
+	ID      string `json:"Id"`
+	Names   []string
+	Image   string
+	ImageID string
+	State   string
+	Status  string
+}
+
+func getJSON(ctx context.Context, c *http.Client, url string, out any) error {
+	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+	resp, err := c.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == 403 {
+		return fmt.Errorf("403 from the Docker API: the socket proxy blocks %s (enable the matching section, e.g. CONTAINERS=1, IMAGES=1, INFO=1)", url[strings.LastIndex(url, "/"):])
+	}
+	if resp.StatusCode != 200 {
+		return fmt.Errorf("HTTP %d from %s", resp.StatusCode, url)
+	}
+	return json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(out)
+}
+
+type dockerStats struct {
+	CPUStats    dockerCPU `json:"cpu_stats"`
+	PreCPUStats dockerCPU `json:"precpu_stats"`
+	MemoryStats struct {
+		Usage uint64            `json:"usage"`
+		Limit uint64            `json:"limit"`
+		Stats map[string]uint64 `json:"stats"`
+	} `json:"memory_stats"`
+}
+
+type dockerCPU struct {
+	CPUUsage struct {
+		Total uint64 `json:"total_usage"`
+	} `json:"cpu_usage"`
+	System uint64 `json:"system_cpu_usage"`
+}
+
+// Docker lists containers through a read-only Docker socket proxy, checks each
+// distinct image against its registry, and (optionally) reads CPU and memory.
+func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Result {
+	r := Result{System: "docker", Checked: time.Now()}
+	base = strings.TrimRight(base, "/")
+	var list []dockerContainer
+	if err := getJSON(ctx, c, base+"/containers/json?all=1", &list); err != nil {
+		r.Err = err
+		return r
+	}
+	var info struct {
+		MemTotal        uint64
+		NCPU            int
+		LiveRestore     bool `json:"LiveRestoreEnabled"`
+		ServerVersion   string
+		ContainersCount int `json:"Containers"`
+	}
+	if err := getJSON(ctx, c, base+"/info", &info); err == nil {
+		lr := "disabled"
+		if info.LiveRestore {
+			lr = "enabled"
+		}
+		r.Installed = "Docker " + info.ServerVersion
+		r.Notes = append(r.Notes, "docker live-restore: "+lr)
+	}
+
+	// 1. image inspect, once per image id
+	digests := map[string][]string{}
+	seenImg := map[string]bool{}
+	var mu sync.Mutex
+	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for _, ct := range list {
+		if seenImg[ct.ImageID] {
+			continue
+		}
+		seenImg[ct.ImageID] = true
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			var img struct{ RepoDigests []string }
+			if err := getJSON(ctx, c, base+"/images/"+id+"/json", &img); err == nil {
+				mu.Lock()
+				digests[id] = img.RepoDigests
+				mu.Unlock()
+			}
+		}(ct.ImageID)
+	}
+	wg.Wait()
+
+	// 2. registry check, once per distinct image reference
+	type verdict struct{ res Result }
+	verdicts := map[string]verdict{}
+	seenRef := map[string]bool{}
+	for _, ct := range list {
+		ref := ct.Image
+		if strings.HasPrefix(ref, "sha256:") || strings.Contains(ref, "@sha256:") {
+			continue // untagged or pinned by digest: nothing to compare
+		}
+		if seenRef[ref] {
+			continue
+		}
+		seenRef[ref] = true
+		wg.Add(1)
+		go func(ref, imgID string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+			defer cancel()
+			v := Image(cctx, ref, digests[imgID])
+			mu.Lock()
+			verdicts[ref] = verdict{v}
+			mu.Unlock()
+		}(ref, ct.ImageID)
+	}
+	wg.Wait()
+
+	// 3. optional stats for running containers
+	stats := map[string]*dockerStats{}
+	if o.Stats {
+		for _, ct := range list {
+			if ct.State != "running" {
+				continue
+			}
+			wg.Add(1)
+			go func(id string) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+				defer cancel()
+				var st dockerStats
+				if err := getJSON(cctx, c, base+"/containers/"+id+"/stats?stream=false", &st); err == nil {
+					mu.Lock()
+					stats[id] = &st
+					mu.Unlock()
+				}
+			}(ct.ID)
+		}
+		wg.Wait()
+	}
+
+	sort.Slice(list, func(i, j int) bool { return ctName(list[i]) < ctName(list[j]) })
+	var statsFail int
+	for _, ct := range list {
+		n := ctName(ct)
+		res := Resource{Name: n, Type: "container", Status: ct.State, Detail: ct.Image}
+		if st := stats[ct.ID]; st != nil {
+			if sd := float64(st.CPUStats.System) - float64(st.PreCPUStats.System); sd > 0 {
+				res.CPUPct = (float64(st.CPUStats.CPUUsage.Total) - float64(st.PreCPUStats.CPUUsage.Total)) / sd * 100
+			}
+			used := st.MemoryStats.Usage
+			for _, k := range []string{"inactive_file", "total_inactive_file"} { // cgroup v2, then v1
+				if v, ok := st.MemoryStats.Stats[k]; ok && v < used {
+					used -= v
+					break
+				}
+			}
+			res.MemUsed = int64(used)
+			if lim := st.MemoryStats.Limit; lim > 0 && (info.MemTotal == 0 || lim < info.MemTotal) {
+				res.MemMax = int64(lim) // 0 means "no limit set"
+			}
+		} else if o.Stats && ct.State == "running" {
+			statsFail++
+		}
+		r.Resources = append(r.Resources, res)
+
+		v, ok := verdicts[ct.Image]
+		if !ok {
+			continue
+		}
+		if v.res.Err != nil {
+			r.Notes = append(r.Notes, fmt.Sprintf("%s: could not check %s: %v", n, ct.Image, v.res.Err))
+			continue
+		}
+		if v.res.Available == "" {
+			for _, nt := range v.res.Notes {
+				if strings.HasPrefix(nt, "major version available") {
+					r.Notes = append(r.Notes, fmt.Sprintf("%s: %s", n, nt))
+				}
+			}
+			continue
+		}
+		var line string
+		if strings.HasPrefix(v.res.Installed, "tag ") { // moving tag: same name, new content
+			line = fmt.Sprintf("%s: newer image behind %s", n, ct.Image)
+		} else {
+			line = fmt.Sprintf("%s: %s -> %s", n, v.res.Installed, v.res.Available)
+		}
+		if o.ManualOnly[n] {
+			line += " (manual only: read the release notes first)"
+		}
+		r.Pending = append(r.Pending, line)
+		for _, nt := range v.res.Notes {
+			if strings.HasPrefix(nt, "major version available") {
+				r.Notes = append(r.Notes, fmt.Sprintf("%s: %s", n, nt))
+			}
+		}
+	}
+	if statsFail > 0 {
+		r.Notes = append(r.Notes, fmt.Sprintf("usage unavailable for %d containers (does the socket proxy allow container stats?)", statsFail))
+	}
+	return r
+}
+
+func ctName(ct dockerContainer) string {
+	if len(ct.Names) > 0 {
+		return strings.TrimPrefix(ct.Names[0], "/")
+	}
+	return ct.ID[:12]
+}

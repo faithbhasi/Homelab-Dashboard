@@ -1,0 +1,30 @@
+# updmon: one container, one volume. Read-only by default.
+services:
+  updmon:
+    image: ghcr.io/faithbhasi/homelab-dashboard:latest   # published by the release workflow
+    container_name: updmon
+    restart: unless-stopped
+    ports:
+      - "8443:8080"              # https with a self-signed certificate; put a reverse proxy in front for a trusted one
+    volumes:
+      - updmon-data:/data
+    environment:
+      TZ: Europe/London           # the nightly check time uses this
+      # UPDMON_TLS: "off"         # only behind your own TLS-terminating reverse proxy (then also UPDMON_TRUST_PROXY: "1")
+      # Phone approval through Home Assistant (optional, see docs/home-assistant-approval.md):
+      # UPDMON_HA_PUSH_URL: "http://homeassistant.local:8123/api/webhook/<secret-id>"
+      # UPDMON_HA_PUSH_SECRET: "<at least 25 characters>"
+      # Single sign-on (optional; Authentik, Keycloak, Google and others):
+      # UPDMON_OIDC_ISSUER: "https://auth.example.org/application/o/updmon/"
+      # UPDMON_OIDC_CLIENT_ID: "updmon"
+      # UPDMON_OIDC_REDIRECT_URL: "https://updmon.example.org/login/oidc/callback"
+      # UPDMON_OIDC_ALLOWED: "you@example.org"   # subject or verified e-mail; empty admits no one
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "/updmon", "-healthcheck"]
+      interval: 60s
+volumes:
+  updmon-data:

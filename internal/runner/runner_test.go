@@ -1,0 +1,176 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
+)
+
+type sent struct{ title, body string }
+
+func setup(t *testing.T) (*Runner, *[]sent, map[string]checks.Result) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	box, _, _ := secrets.OpenBox(t.TempDir())
+	r := New(st, box)
+	var out []sent
+	r.Send = func(_ context.Context, title, body string) error { out = append(out, sent{title, body}); return nil }
+	results := map[string]checks.Result{}
+	r.Check = func(_ context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
+		res := results[cfg["name"]]
+		res.Checked = time.Now()
+		if string(secret) != "s3cret" && kind == "needs-secret" {
+			res.Err = errors.New("secret was not passed through")
+		}
+		return res
+	}
+	return r, &out, results
+}
+
+func addTarget(t *testing.T, r *Runner, name, kind string) int64 {
+	id, err := r.Store.CreateTarget(name, kind, map[string]string{"name": name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t_, _ := r.Store.Target(id)
+	r.Store.SetTargetSecret(id, r.Box.Seal([]byte("s3cret"), t_.AAD()))
+	return id
+}
+
+func TestFirstScanIsBaselineThenOnlyNewItemsAlert(t *testing.T) {
+	r, out, res := setup(t)
+	addTarget(t, r, "homelab", "needs-secret")
+	res["homelab"] = checks.Result{Pending: []string{"libc6 1 -> 2", "curl 7 -> 8"}}
+
+	sum, err := r.ScanAll(context.Background(), "test")
+	if err != nil || sum.Pending != 2 || sum.Alerted || len(*out) != 0 {
+		t.Fatalf("first scan must not flood: %+v %v", sum, *out)
+	}
+	sum, _ = r.ScanAll(context.Background(), "test")
+	if len(*out) != 0 {
+		t.Fatal("nothing new, nothing sent")
+	}
+	res["homelab"] = checks.Result{Pending: []string{"libc6 1 -> 2", "curl 7 -> 8", "openssl 3 -> 4"}}
+	sum, _ = r.ScanAll(context.Background(), "test")
+	if !sum.Alerted || sum.NewItems != 1 || len(*out) != 1 || !strings.Contains((*out)[0].body, "openssl 3 -> 4") || strings.Contains((*out)[0].body, "libc6") {
+		t.Fatalf("only the new item is alerted: %+v %+v", sum, *out)
+	}
+}
+
+func TestFailureAlertsOnceNotEveryNight(t *testing.T) {
+	r, out, res := setup(t)
+	addTarget(t, r, "truenas", "needs-secret")
+	res["truenas"] = checks.Result{} // healthy baseline
+	r.ScanAll(context.Background(), "t")
+	res["truenas"] = checks.Result{Err: errors.New("ENONET no network")}
+	r.ScanAll(context.Background(), "t")
+	if len(*out) != 1 || !strings.Contains((*out)[0].title, "1 checks failed") {
+		t.Fatalf("%+v", *out)
+	}
+	r.ScanAll(context.Background(), "t")
+	if len(*out) != 1 {
+		t.Fatal("a persisting failure must not alert nightly")
+	}
+	res["truenas"] = checks.Result{}
+	r.ScanAll(context.Background(), "t")
+	res["truenas"] = checks.Result{Err: errors.New("again")}
+	r.ScanAll(context.Background(), "t")
+	if len(*out) != 2 {
+		t.Fatal("a new failure after recovery alerts again")
+	}
+}
+
+func TestSecretIsDecryptedPassedAndTamperingIsAFailure(t *testing.T) {
+	r, _, res := setup(t)
+	id := addTarget(t, r, "x", "needs-secret")
+	res["x"] = checks.Result{}
+	r.ScanAll(context.Background(), "t")
+	if rr, _ := r.Store.Results(); !rr[id].OK {
+		t.Fatalf("secret did not reach the checker: %q", rr[id].Err)
+	}
+	r.Store.SetTargetSecret(id, "bogus")
+	r.ScanAll(context.Background(), "t")
+	if rr, _ := r.Store.Results(); rr[id].OK || !strings.Contains(rr[id].Err, "malformed") {
+		t.Fatalf("%+v", rr[id])
+	}
+}
+
+func TestWeeklyModeHoldsBackThenSendsEverything(t *testing.T) {
+	r, out, res := setup(t)
+	addTarget(t, r, "h", "k")
+	res["h"] = checks.Result{Pending: []string{"a 1 -> 2"}}
+	r.ScanAll(context.Background(), "t") // baseline
+	r.Store.SetSetting("alert_mode", "weekly")
+	r.Store.SetSetting("weekly_day", time.Now().AddDate(0, 0, 1).Weekday().String()) // not today
+	res["h"] = checks.Result{Pending: []string{"a 1 -> 2", "b 1 -> 2"}}
+	r.ScanAll(context.Background(), "t")
+	if len(*out) != 0 {
+		t.Fatal("weekly mode holds new items back until the weekly day")
+	}
+	r.Store.SetSetting("weekly_day", time.Now().Weekday().String())
+	r.ScanAll(context.Background(), "t")
+	if len(*out) != 1 || !strings.Contains((*out)[0].title, "weekly: 2 updates waiting") {
+		t.Fatalf("%+v", *out)
+	}
+	r.ScanAll(context.Background(), "t")
+	if len(*out) != 1 {
+		t.Fatal("once per week")
+	}
+}
+
+func TestConcurrentScanRefused(t *testing.T) {
+	r, _, res := setup(t)
+	addTarget(t, r, "h", "k")
+	res["h"] = checks.Result{}
+	block, started := make(chan struct{}), make(chan struct{})
+	r.Check = func(context.Context, string, map[string]string, []byte) checks.Result {
+		close(started)
+		<-block
+		return checks.Result{Checked: time.Now()}
+	}
+	done := make(chan struct{})
+	go func() { r.ScanAll(context.Background(), "a"); close(done) }()
+	<-started
+	if _, err := r.ScanAll(context.Background(), "b"); !errors.Is(err, ErrBusy) {
+		t.Fatal(err)
+	}
+	close(block)
+	<-done
+}
+
+func TestNextRun(t *testing.T) {
+	loc := time.FixedZone("x", 0)
+	now := time.Date(2026, 12, 6, 10, 30, 0, 0, loc)
+	if n := NextRun(now, "00:00"); !n.Equal(time.Date(2026, 12, 7, 0, 0, 0, 0, loc)) {
+		t.Fatal(n)
+	}
+	if n := NextRun(now, "23:15"); !n.Equal(time.Date(2026, 12, 6, 23, 15, 0, 0, loc)) {
+		t.Fatal(n)
+	}
+	if n := NextRun(now, "garbage"); !n.Equal(time.Date(2026, 12, 7, 0, 0, 0, 0, loc)) {
+		t.Fatal("bad setting falls back to midnight:", n)
+	}
+}
+
+func TestWithPortAndTruenasURL(t *testing.T) {
+	for in, want := range map[string]string{"10.0.3.40": "10.0.3.40:22", "10.0.3.40:2222": "10.0.3.40:2222", "host.lan": "host.lan:22", "fd00::1": "[fd00::1]:22"} {
+		if got := withPort(in, "22"); got != want {
+			t.Errorf("%s -> %s want %s", in, got, want)
+		}
+	}
+	for in, want := range map[string]string{"10.0.3.10": "wss://10.0.3.10", "https://nas.lan/": "wss://nas.lan", "wss://nas.lan": "wss://nas.lan"} {
+		if got := truenasURL(in); got != want {
+			t.Errorf("%s -> %s want %s", in, got, want)
+		}
+	}
+}

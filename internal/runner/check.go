@@ -1,0 +1,96 @@
+// Package runner turns stored systems into checks, runs them on a schedule and
+// decides what is worth an alert.
+package runner
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"net"
+	"strings"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+)
+
+// Kinds are the system types updmon can check.
+var Kinds = []string{"proxmox", "truenas", "homeassistant", "linux", "docker"}
+
+// RunCheck runs one check from stored configuration. It never panics on bad
+// configuration: problems come back as Result.Err.
+func RunCheck(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	var r checks.Result
+	var certURL string
+	switch kind {
+	case "proxmox":
+		certURL = cfg["url"]
+		r = checks.ProxmoxCheck(ctx, checks.HTTPClient(tlsFor(cfg), 30*time.Second), strings.TrimRight(cfg["url"], "/"), cfg["node"], cfg["token_id"], string(secret))
+		r.System = "proxmox"
+	case "truenas":
+		certURL = truenasURL(cfg["host"])
+		r = checks.TrueNAS(ctx, tlsFor(cfg), certURL+"/api/current", string(secret))
+	case "homeassistant":
+		certURL = cfg["url"]
+		r = checks.HomeAssistant(ctx, checks.HTTPClient(tlsFor(cfg), 30*time.Second), strings.TrimRight(cfg["url"], "/"), string(secret))
+	case "linux":
+		r = checks.AptKey(ctx, withPort(cfg["addr"], "22"), cfg["user"], secret, cfg["host_key"], cfg["refresh"] == "1")
+	case "docker":
+		manual := map[string]bool{}
+		for _, n := range strings.Split(cfg["manual_only"], ",") {
+			if n = strings.TrimSpace(n); n != "" {
+				manual[n] = true
+			}
+		}
+		r = checks.Docker(ctx, checks.HTTPClient(nil, 60*time.Second), cfg["url"], checks.DockerOpts{ManualOnly: manual, Stats: cfg["stats"] != "0"})
+	default:
+		r = checks.Result{Checked: time.Now(), Err: fmt.Errorf("unknown system type %q", kind)}
+	}
+	if r.Err != nil {
+		r.Err = hint(r.Err)
+	} else if certURL != "" {
+		if n := checks.CertNote(ctx, certURL, 21); n != "" {
+			r.Notes = append(r.Notes, n)
+		}
+	}
+	return r
+}
+
+func tlsFor(cfg map[string]string) *tls.Config {
+	if pin := strings.ToLower(strings.TrimSpace(cfg["tls_pin"])); pin != "" {
+		return checks.PinnedTLS(pin)
+	}
+	return nil // normal verification with the system roots
+}
+
+func truenasURL(host string) string {
+	host = strings.TrimSpace(host)
+	if strings.HasPrefix(host, "wss://") {
+		return strings.TrimRight(host, "/")
+	}
+	host = strings.TrimPrefix(strings.TrimPrefix(host, "https://"), "http://")
+	return "wss://" + strings.TrimRight(host, "/")
+}
+
+func withPort(addr, def string) string {
+	addr = strings.TrimSpace(addr)
+	if _, _, err := net.SplitHostPort(addr); err == nil {
+		return addr // already host:port or [v6]:port
+	}
+	return net.JoinHostPort(strings.Trim(addr, "[]"), def)
+}
+
+// hint adds the likely fix to errors people hit most often.
+func hint(err error) error {
+	m := err.Error()
+	switch {
+	case strings.Contains(m, "x509:") || strings.Contains(m, "certificate signed by unknown authority"):
+		return fmt.Errorf("%w (self-signed certificate? use \"Fetch certificate\" and pin its fingerprint)", err)
+	case strings.Contains(m, "pinned"):
+		return fmt.Errorf("%w (the certificate changed: re-fetch it if that was expected)", err)
+	case strings.Contains(m, "connection refused"), strings.Contains(m, "no route to host"), strings.Contains(m, "i/o timeout"):
+		return fmt.Errorf("%w (is the address right and the firewall open from this host?)", err)
+	}
+	return err
+}

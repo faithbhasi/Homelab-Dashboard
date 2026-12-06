@@ -1,0 +1,243 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/notify"
+	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
+)
+
+var ErrBusy = errors.New("a scan is already running")
+
+// Runner runs scans. Send delivers an alert; it is replaced in tests.
+type Runner struct {
+	Store *store.Store
+	Box   *secrets.Box
+	Send  func(ctx context.Context, title, body string) error
+	Check func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result
+
+	mu      sync.Mutex
+	running bool
+	Last    time.Time
+}
+
+func New(s *store.Store, b *secrets.Box) *Runner {
+	r := &Runner{Store: s, Box: b, Check: RunCheck}
+	r.Send = r.sendToChannels
+	return r
+}
+
+func (r *Runner) sendToChannels(ctx context.Context, title, body string) error {
+	chans, err := r.Store.Channels()
+	if err != nil {
+		return err
+	}
+	var errs []string
+	for _, c := range chans {
+		u, err := r.Box.Open(c.URLSealed, c.AAD())
+		if err != nil {
+			errs = append(errs, c.Name+": "+err.Error())
+			continue
+		}
+		if err := notify.Send(ctx, string(u), title, body); err != nil {
+			errs = append(errs, c.Name+": "+err.Error())
+		}
+		secrets.Zero(u)
+	}
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+// Summary is what one scan found.
+type Summary struct {
+	Checked, Failed, Pending int
+	NewItems                 int
+	Alerted                  bool
+}
+
+// ScanAll checks every system one after another (gentle on registries and RAM).
+func (r *Runner) ScanAll(ctx context.Context, actor string) (Summary, error) {
+	targets, err := r.Store.Targets()
+	if err != nil {
+		return Summary{}, err
+	}
+	return r.scan(ctx, actor, targets)
+}
+
+// ScanOne is the per-system refresh button. It never sends the digest for the
+// other systems, but a new update on this one is still alerted.
+func (r *Runner) ScanOne(ctx context.Context, actor string, id int64) (Summary, error) {
+	t, err := r.Store.Target(id)
+	if err != nil {
+		return Summary{}, err
+	}
+	return r.scan(ctx, actor, []*store.Target{t})
+}
+
+func (r *Runner) scan(ctx context.Context, actor string, targets []*store.Target) (Summary, error) {
+	r.mu.Lock()
+	if r.running {
+		r.mu.Unlock()
+		return Summary{}, ErrBusy
+	}
+	r.running = true
+	r.mu.Unlock()
+	defer func() { r.mu.Lock(); r.running = false; r.Last = time.Now(); r.mu.Unlock() }()
+
+	var sum Summary
+	var items []notify.Item
+	prev, _ := r.Store.Results()
+	today := time.Now().Format("2006-01-02")
+	weekly := r.Store.Setting("alert_mode", "daily") == "weekly"
+
+	for _, t := range targets {
+		if ctx.Err() != nil {
+			break
+		}
+		var secret []byte
+		if t.SecretSealed != "" {
+			sec, err := r.Box.Open(t.SecretSealed, t.AAD())
+			if err != nil {
+				r.record(t, checks.Result{Checked: time.Now(), Err: err}, prev, &items, &sum, today, weekly)
+				continue
+			}
+			secret = sec
+		}
+		res := r.Check(ctx, t.Kind, t.Config, secret)
+		secrets.Zero(secret)
+		r.record(t, res, prev, &items, &sum, today, weekly)
+	}
+
+	var title, body string
+	if weekly {
+		// weekly mode: on the chosen weekday send everything still pending, once
+		if r.weeklyDue() {
+			title, body = notify.Digest(r.allPending(), true)
+			if title != "" {
+				r.Store.SetSetting("last_weekly", time.Now().Format("2006-01-02"))
+			}
+		} else {
+			// failures are still worth telling about the day they happen
+			var fails []notify.Item
+			for _, it := range items {
+				if it.Failed != "" {
+					fails = append(fails, it)
+				}
+			}
+			title, body = notify.Digest(fails, false)
+		}
+	} else {
+		title, body = notify.Digest(items, false)
+	}
+	if title != "" {
+		if err := r.Send(ctx, title, body); err != nil {
+			log.Printf("alert delivery failed: %v", err)
+			r.Store.Audit("system", "alert-failed", err.Error())
+		} else {
+			sum.Alerted = true
+		}
+	}
+	r.Store.Audit(actor, "scan", fmt.Sprintf("%d checked, %d failed, %d pending, %d new", sum.Checked, sum.Failed, sum.Pending, sum.NewItems))
+	return sum, nil
+}
+
+func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*store.ResultRow, items *[]notify.Item, sum *Summary, today string, weekly bool) {
+	sum.Checked++
+	if err := r.Store.SaveResult(t.ID, res); err != nil {
+		log.Printf("save result: %v", err)
+	}
+	r.Store.AddHistory(today, t.ID, res)
+	p, hadPrev := prev[t.ID]
+	if res.Err != nil {
+		sum.Failed++
+		// alert when a check starts failing, not on every nightly repeat
+		if !hadPrev || p.OK {
+			*items = append(*items, notify.Item{System: t.Name, Kind: t.Kind, Failed: res.Err.Error()})
+		}
+		return
+	}
+	all := append([]string(nil), res.Pending...)
+	if res.Available != "" {
+		all = append(all, "new version "+res.Available)
+	}
+	sum.Pending += len(all)
+	fresh, err := r.Store.NewItems(t.ID, all)
+	if err != nil {
+		log.Printf("seen: %v", err)
+		return
+	}
+	if !hadPrev { // first scan of a new system: record the baseline, do not flood
+		return
+	}
+	sum.NewItems += len(fresh)
+	if len(fresh) > 0 {
+		*items = append(*items, notify.Item{System: t.Name, Kind: t.Kind, Lines: fresh})
+	}
+}
+
+func (r *Runner) weeklyDue() bool {
+	day := r.Store.Setting("weekly_day", "Monday")
+	now := time.Now()
+	return now.Weekday().String() == day && r.Store.Setting("last_weekly", "") != now.Format("2006-01-02")
+}
+
+func (r *Runner) allPending() []notify.Item {
+	targets, _ := r.Store.Targets()
+	res, _ := r.Store.Results()
+	var out []notify.Item
+	for _, t := range targets {
+		if rr := res[t.ID]; rr != nil && rr.OK {
+			lines := append([]string(nil), rr.Pending...)
+			if rr.Available != "" {
+				lines = append(lines, "new version "+rr.Available)
+			}
+			if len(lines) > 0 {
+				out = append(out, notify.Item{System: t.Name, Kind: t.Kind, Lines: lines})
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].System < out[j].System })
+	return out
+}
+
+// NextRun returns the next occurrence of hh:mm after now, in now's location.
+func NextRun(now time.Time, hhmm string) time.Time {
+	var h, m int
+	if _, err := fmt.Sscanf(hhmm, "%d:%d", &h, &m); err != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+		h, m = 0, 0
+	}
+	n := time.Date(now.Year(), now.Month(), now.Day(), h, m, 0, 0, now.Location())
+	if !n.After(now) {
+		n = n.AddDate(0, 0, 1)
+	}
+	return n
+}
+
+// Schedule runs the nightly scan until ctx ends. The time is read each round, so
+// a change in settings applies without a restart.
+func (r *Runner) Schedule(ctx context.Context) {
+	for {
+		next := NextRun(time.Now(), r.Store.Setting("scan_time", "00:00"))
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Until(next)):
+			if _, err := r.ScanAll(ctx, "schedule"); err != nil {
+				log.Printf("scheduled scan: %v", err)
+			}
+		}
+	}
+}
+
+func (r *Runner) Running() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.running }

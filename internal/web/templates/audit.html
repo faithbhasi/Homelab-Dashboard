@@ -1,0 +1,6 @@
+{{define "content"}}
+<p class="help">Every sign-in, setting change and action. Newest first.</p>
+<div class="scroll"><table class="plain"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead><tbody>
+{{range .Rows}}<tr><td>{{.TS.Format "2006-01-02 15:04:05"}}</td><td>{{.Actor}}</td><td>{{.Action}}</td><td>{{.Detail}}</td></tr>{{end}}
+</tbody></table></div>
+{{end}}

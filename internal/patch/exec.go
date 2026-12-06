@@ -1,0 +1,157 @@
+package patch
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+)
+
+// Executor runs one command on the target as root and returns its output.
+type Executor interface {
+	Root(ctx context.Context, cmd string) (out string, err error)
+	Close() error
+}
+
+// Cred is an admin credential typed for one job. Exactly one of Password or Key is set.
+type Cred struct {
+	User     string
+	Password []byte
+	Key      []byte // PEM private key; sudo must then be passwordless (or the user root)
+	// Passphrase unlocks Key when it is encrypted.
+	Passphrase []byte
+}
+
+type sshExec struct {
+	cl   *ssh.Client
+	cred Cred
+}
+
+// DialSSH connects with host-key pinning. The credential is used only to open the session.
+func DialSSH(ctx context.Context, addr string, hostKey ssh.PublicKey, c Cred) (Executor, error) {
+	if !ValidUser(c.User) {
+		return nil, errors.New("bad user name")
+	}
+	var am ssh.AuthMethod
+	switch {
+	case len(c.Key) > 0:
+		var s ssh.Signer
+		var err error
+		if len(c.Passphrase) > 0 {
+			s, err = ssh.ParsePrivateKeyWithPassphrase(c.Key, c.Passphrase)
+		} else {
+			s, err = ssh.ParsePrivateKey(c.Key)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("private key: %w", err)
+		}
+		am = ssh.PublicKeys(s)
+	case len(c.Password) > 0:
+		am = ssh.Password(string(c.Password))
+	default:
+		return nil, errors.New("no credential")
+	}
+	cfg := &ssh.ClientConfig{User: c.User, Auth: []ssh.AuthMethod{am}, HostKeyCallback: ssh.FixedHostKey(hostKey), Timeout: 15 * time.Second}
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	sc, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return &sshExec{cl: ssh.NewClient(sc, chans, reqs), cred: c}, nil
+}
+
+func (e *sshExec) Root(ctx context.Context, cmd string) (string, error) {
+	s, err := e.cl.NewSession()
+	if err != nil {
+		return "", err
+	}
+	defer s.Close()
+	var out bytes.Buffer
+	s.Stdout, s.Stderr = &out, &out
+	full := "sh -c " + shQuote(cmd)
+	switch {
+	case e.cred.User == "root":
+	case len(e.cred.Password) > 0:
+		full = "sudo -S -p '' " + full
+		s.Stdin = bytes.NewReader(append(append([]byte{}, e.cred.Password...), '\n'))
+	default:
+		full = "sudo -n " + full
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Run(full) }()
+	select {
+	case err = <-done:
+	case <-ctx.Done():
+		s.Close()
+		return out.String(), ctx.Err()
+	}
+	if err != nil {
+		return out.String(), fmt.Errorf("%w: %s", err, strings.TrimSpace(out.String()))
+	}
+	return out.String(), nil
+}
+
+func (e *sshExec) Close() error { return e.cl.Close() }
+
+func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// Preflight runs read-only questions on the target and returns things worth knowing before arming.
+func Preflight(ctx context.Context, ex Executor, j Job) (warnings []string, err error) {
+	if out, err := ex.Root(ctx, "command -v systemd-run >/dev/null && echo ok"); err != nil || !strings.Contains(out, "ok") {
+		return nil, errors.New("this machine has no systemd-run, so a hand-off timer cannot be armed here")
+	}
+	switch j.Mode {
+	case Proxmox:
+		out, _ := ex.Root(ctx, "grep -L '^onboot: 1' /etc/pve/qemu-server/*.conf /etc/pve/lxc/*.conf 2>/dev/null; true")
+		var names []string
+		for _, l := range strings.Split(out, "\n") {
+			if l = strings.TrimSpace(l); strings.HasSuffix(l, ".conf") {
+				n := l[strings.LastIndex(l, "/")+1:]
+				names = append(names, strings.TrimSuffix(n, ".conf"))
+			}
+		}
+		if len(names) > 0 && j.Reboot != RebootNever {
+			warnings = append(warnings, "These guests do not start on boot and will stay off after the host reboots: "+strings.Join(names, ", ")+". Set Start at boot on them first.")
+		}
+	case Debian:
+		if j.Compose != "" || j.Reboot != RebootNever {
+			out, _ := ex.Root(ctx, "docker info --format '{{.LiveRestoreEnabled}}' 2>/dev/null; true")
+			if strings.Contains(out, "false") {
+				warnings = append(warnings, "Docker live-restore is off: upgrading Docker packages restarts every container.")
+			}
+		}
+		if j.Compose != "" {
+			if out, _ := ex.Root(ctx, fmt.Sprintf("[ -d '%s' ] && echo yes", j.Compose)); !strings.Contains(out, "yes") {
+				return nil, fmt.Errorf("the folder %s does not exist on that machine", j.Compose)
+			}
+		}
+	}
+	return warnings, nil
+}
+
+// Arm installs and starts the timer(s), then checks they are really listed before it lets go.
+func Arm(ctx context.Context, ex Executor, j Job) error {
+	if _, err := ex.Root(ctx, j.ArmCommand()); err != nil {
+		return fmt.Errorf("arming failed: %w", err)
+	}
+	out, err := ex.Root(ctx, j.VerifyCommand())
+	if err != nil || !strings.Contains(out, j.Unit()) {
+		return fmt.Errorf("the timer was not found after arming (output: %q)", strings.TrimSpace(out))
+	}
+	return nil
+}
+
+func Cancel(ctx context.Context, ex Executor, j Job) error {
+	_, err := ex.Root(ctx, j.CancelCommand())
+	return err
+}

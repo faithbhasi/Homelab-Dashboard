@@ -1,0 +1,11 @@
+# secrets and local state must never be committed
+.env
+*.env
+*.key
+*.pem
+/data/
+*.db
+*.db-wal
+*.db-shm
+/bin/
+/dist/

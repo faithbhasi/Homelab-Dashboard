@@ -1,0 +1,62 @@
+// Package checks holds throwaway proof-of-concept update checkers.
+// Each one is read-only and returns a Result.
+package checks
+
+import (
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
+	"net/http"
+	"time"
+)
+
+// Resource is one guest, container, pool or node with its status and usage.
+type Resource struct {
+	Name     string  `json:"name"`
+	Type     string  `json:"type"` // node, qemu, lxc, container, pool
+	Status   string  `json:"status"`
+	CPUPct   float64 `json:"cpu_pct"` // of allocated CPUs, 0-100
+	MemUsed  int64   `json:"mem_used"`
+	MemMax   int64   `json:"mem_max"`
+	DiskUsed int64   `json:"disk_used"`
+	DiskMax  int64   `json:"disk_max"`
+	Uptime   int64   `json:"uptime"` // seconds
+	Detail   string  `json:"detail,omitempty"`
+}
+
+type Result struct {
+	System    string
+	Installed string
+	Available string   // empty = up to date
+	Pending   []string // human-readable pending items
+	Notes     []string // reboot hints, release notes URL, etc.
+	Resources []Resource
+	Err       error // a failed check is a state, not a crash
+	Checked   time.Time
+}
+
+func (r Result) UpdateAvailable() bool { return r.Available != "" || len(r.Pending) > 0 }
+
+// PinnedTLS trusts exactly one certificate, identified by SHA-256 of its DER bytes,
+// instead of turning verification off (self-signed Proxmox/TrueNAS certs).
+func PinnedTLS(fingerprintHex string) *tls.Config {
+	return &tls.Config{
+		InsecureSkipVerify: true, // chain checks replaced by the pin below
+		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
+			if len(raw) == 0 {
+				return errors.New("no certificate presented")
+			}
+			sum := sha256.Sum256(raw[0])
+			if hex.EncodeToString(sum[:]) != fingerprintHex {
+				return errors.New("certificate fingerprint does not match the pinned one")
+			}
+			return nil
+		},
+	}
+}
+
+func HTTPClient(tlsCfg *tls.Config, timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: tlsCfg}}
+}

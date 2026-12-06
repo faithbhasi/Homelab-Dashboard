@@ -1,0 +1,36 @@
+{{define "content"}}
+{{with .F}}
+<p>{{.Spec.Blurb}}</p>
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Banner}}<p class="msg {{if .BannerBad}}bad{{else}}ok{{end}}" role="status">{{.Banner}}</p>{{end}}
+<details class="card help-card" {{if not .ID}}open{{end}}><summary>How to create the read-only credential</summary>
+<ol>{{range .Spec.Steps}}<li>{{.}}</li>{{end}}</ol></details>
+<form method="post" action="{{if .ID}}/systems/{{.ID}}{{else}}/systems/new{{end}}" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <input type="hidden" name="kind" value="{{.Kind}}">
+  <label>Name <input name="name" value="{{.Name}}" required maxlength="40"></label>
+  {{$vals := .Values}}
+  {{range .Spec.Fields}}
+    {{if .Checkbox}}
+    <label class="check"><input type="checkbox" name="{{.Key}}" value="1" {{if eq (index $vals .Key) "1"}}checked{{end}}> {{.Label}}{{if .Help}} <span class="help">{{.Help}}</span>{{end}}</label>
+    {{else}}
+    <label>{{.Label}}{{if .Help}} <span class="help">{{.Help}}</span>{{end}}
+      <input name="{{.Key}}" value="{{index $vals .Key}}" placeholder="{{.Placeholder}}" {{if .Required}}required{{end}}></label>
+    {{end}}
+  {{end}}
+  {{if .Spec.SecretLabel}}
+  <label>{{.Spec.SecretLabel}} <span class="help">{{.Spec.SecretHelp}} At least 25 characters. {{if .HasSecret}}A secret is stored. Leave blank to keep it.{{end}}</span>
+    {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>
+  {{end}}
+  <div class="actions">
+    {{if or .Spec.Pin .Spec.HostKey}}<button name="action" value="fetch" class="secondary" formnovalidate>{{if .Spec.Pin}}Fetch certificate{{else}}Scan host key{{end}}</button>{{end}}
+    <button name="action" value="save">Save and test connection</button>
+    <a href="/systems">Back</a>
+  </div>
+</form>
+{{if .ID}}
+<form method="post" action="/systems/{{.ID}}/delete" class="card danger"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <p>Stop watching this system and delete its stored credential.</p><button class="bad">Remove {{.Name}}</button></form>
+{{end}}
+{{end}}
+{{end}}

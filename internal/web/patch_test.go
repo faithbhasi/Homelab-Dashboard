@@ -1,0 +1,171 @@
+package web
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/patch"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
+)
+
+type recExec struct {
+	cmds *[]string
+}
+
+func (r recExec) Root(_ context.Context, cmd string) (string, error) {
+	*r.cmds = append(*r.cmds, cmd)
+	switch {
+	case strings.Contains(cmd, "command -v systemd-run"):
+		return "ok\n", nil
+	case strings.Contains(cmd, "[ -d '/opt/stacks/updmon' ]"):
+		return "yes\n", nil
+	case strings.Contains(cmd, "list-timers"):
+		return "Sun 01:00 29min - - updmon-0123abcd.timer updmon-0123abcd.service", nil
+	}
+	return "", nil
+}
+func (recExec) Close() error { return nil }
+
+func mustRuns(t *testing.T, h *harness) []*store.Run {
+	runs, err := h.st.Runs(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return runs
+}
+
+func TestPatchFlow(t *testing.T) {
+	h := newHarness(t)
+	sec, _ := h.setupAdmin()
+	tok := h.csrf("/")
+	h.post("/logout", url.Values{"csrf": {tok}})
+	h.signIn(sec, 30)
+
+	var cmds []string
+	var dialed patch.Cred
+	h.srv.Patch.Dial = func(ctx context.Context, addr string, hk ssh.PublicKey, c patch.Cred) (patch.Executor, error) {
+		dialed = patch.Cred{User: c.User, Password: append([]byte{}, c.Password...)}
+		return recExec{&cmds}, nil
+	}
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	spk, _ := ssh.NewPublicKey(pub)
+	hostKey, _ := func() (string, string) { return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(spk))), "" }()
+
+	id, err := h.st.CreateTarget("Docker VM", "linux", map[string]string{"addr": "10.0.3.40", "user": "updmon", "host_key": hostKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/patch/" + itoa(id)
+	tok = h.csrf("/patch")
+
+	// off by default: cannot even open the job form
+	if code, _, _ := h.get(path); code != 403 {
+		t.Fatalf("patching must be off by default, got %d", code)
+	}
+	h.post(path+"/enable", url.Values{"csrf": {tok}, "on": {"1"}})
+	if code, _, _ := h.get(path); code != 200 {
+		t.Fatalf("job form: %d", code)
+	}
+
+	form := func(extra url.Values) url.Values {
+		v := url.Values{"csrf": {tok}, "addr": {"10.0.3.40"}, "host_key": {hostKey}, "user": {"root"}, "delay": {"30"}, "reboot": {"if-needed"},
+			"compose": {"/opt/stacks/updmon"}, "gap": {"30"}, "job_id": {"0123abcd"}}
+		for k, x := range extra {
+			v[k] = x
+		}
+		return v
+	}
+	longPW := "a long admin password with spaces 42"
+
+	// short password refused, nothing dialled
+	if code, body, _ := h.post(path, form(url.Values{"action": {"preview"}, "password": {"short"}})); code != 400 || !strings.Contains(body, "25") {
+		t.Fatalf("short admin password: %d", code)
+	}
+	if dialed.User != "" {
+		t.Fatal("must not dial with a refused credential")
+	}
+	// hostile values refused
+	if code, _, _ := h.post(path, form(url.Values{"action": {"preview"}, "password": {longPW}, "compose": {"/x'; reboot; '"}})); code != 400 {
+		t.Fatalf("shell metacharacters in compose folder accepted: %d", code)
+	}
+	if code, _, _ := h.post(path, form(url.Values{"action": {"preview"}, "password": {longPW}, "user": {"root; id"}})); code != 400 {
+		t.Fatalf("bad user accepted: %d", code)
+	}
+
+	// arming without a held credential fails
+	if code, _, _ := h.post(path, form(url.Values{"action": {"arm"}})); code == 303 {
+		t.Fatal("armed without a credential")
+	}
+	if len(mustRuns(t, h)) != 0 {
+		t.Fatal("a run was recorded for a failed arm")
+	}
+
+	// preview: connects, shows the exact script, arms nothing
+	code, body, _ := h.post(path, form(url.Values{"action": {"preview"}, "password": {longPW}}))
+	if code != 200 || !strings.Contains(body, "apt-get update") || !strings.Contains(body, "docker compose up -d") {
+		t.Fatalf("preview: %d %s", code, regexpFind(body))
+	}
+	if strings.Contains(body, longPW) {
+		t.Fatal("the password was echoed back into the page")
+	}
+	for _, c := range cmds {
+		if strings.Contains(c, "systemd-run --quiet") {
+			t.Fatal("preview must not arm anything")
+		}
+	}
+	vk := h.srv.vaultKey(&Sess{S: h.sessionOf(t)}, id)
+	if !h.srv.Vault.Has(vk) {
+		t.Fatal("credential should be held in memory between preview and arm")
+	}
+
+	// arm: runs the arm command, wipes the credential, records a handed-off run
+	code, _, loc := h.post(path, form(url.Values{"action": {"arm"}}))
+	if code != 303 || !strings.HasPrefix(loc, "/patch") {
+		t.Fatalf("arm: %d %q", code, loc)
+	}
+	armed := false
+	for _, c := range cmds {
+		if strings.Contains(c, "systemd-run --quiet --unit=updmon-0123abcd --on-active=1800s") {
+			armed = true
+		}
+	}
+	if !armed {
+		t.Fatalf("arm command not issued: %q", cmds)
+	}
+	if h.srv.Vault.Has(vk) {
+		t.Fatal("credential must be wiped after arming")
+	}
+	runs := mustRuns(t, h)
+	if len(runs) != 1 || runs[0].State != "handed-off" || !strings.Contains(runs[0].Plan, "0123abcd") {
+		t.Fatalf("runs: %+v", runs)
+	}
+	// the password is not in the database anywhere
+	if strings.Contains(runs[0].Plan+runs[0].Log, longPW) {
+		t.Fatal("password leaked into the run record")
+	}
+	// reconcile closes it only after its time has passed
+	h.srv.Patch.Reconcile()
+	if r := mustRuns(t, h)[0]; r.State != "handed-off" {
+		t.Fatalf("closed too early: %s", r.State)
+	}
+	_ = time.Now
+	if _, body, _ := h.get("/audit"); !strings.Contains(body, "patch-armed") {
+		t.Fatal("arming not in the audit log")
+	}
+}
+
+func regexpFind(body string) string {
+	i := strings.Index(body, `role="alert"`)
+	if i < 0 {
+		return "(no alert)"
+	}
+	j := strings.Index(body[i:], "</p>")
+	return body[i : i+j]
+}

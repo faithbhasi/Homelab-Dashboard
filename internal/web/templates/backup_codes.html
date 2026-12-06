@@ -1,0 +1,5 @@
+{{define "content"}}
+<p>Each of these one-use codes works instead of the authenticator app. They are shown <strong>once</strong>. Save them in your password manager now.</p>
+<ul class="codes">{{range .Codes}}<li><code>{{.}}</code></li>{{end}}</ul>
+<p><a class="btn" href="/">I have saved them, continue</a></p>
+{{end}}

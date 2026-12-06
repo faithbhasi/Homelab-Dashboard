@@ -1,0 +1,26 @@
+{{define "content"}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+<div class="card">
+<p><b>Read-only is the default.</b> Nothing below does anything until you switch a system on and arm a job. To arm one you type an admin credential for that job only. It is held in memory for a few minutes, used once, then wiped. It is never saved.</p>
+<p>The machine does the work itself: updmon installs a one-shot timer on it and disconnects. The update, and any final reboot or recreation of this dashboard, carries on even if updmon is stopped.</p>
+</div>
+<table class="plain"><thead><tr><th>System</th><th>Type</th><th>Patching</th><th></th></tr></thead><tbody>
+{{range .Rows}}<tr><td>{{.T.Name}}</td><td>{{.Spec.Title}}</td>
+<td>{{if .Support}}{{if .T.PatchEnabled}}<span class="pill updates">on</span>{{else}}off{{end}}{{else}}<span class="help">update it from its own screen</span>{{end}}</td>
+<td class="acts">{{if .Support}}<form method="post" action="/patch/{{.T.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{if .T.PatchEnabled}}<a class="btn" href="/patch/{{.T.ID}}">Arm an update</a> <button name="on" value="0" class="secondary">Switch off</button>{{else}}<button name="on" value="1" class="secondary">Switch on</button>{{end}}</form>{{end}}</td></tr>{{end}}
+</tbody></table>
+<h2>Recent jobs</h2>
+{{if .Runs}}
+{{range .Runs}}<article class="card"><header class="bar-row"><b>{{.P.Target}}</b> <span class="pill {{if eq .R.State "handed-off"}}updates{{else if eq .R.State "done"}}ok{{else}}failed{{end}}">{{.R.State}}</span></header>
+<p class="help">{{.P.Mode}} job {{.P.JobID}} on {{.P.Addr}}{{if not .P.Starts.IsZero}} · starts {{.P.Starts.Format "2006-01-02 15:04"}}{{end}}</p>
+<ul class="list">{{range .Logs}}<li>{{.}}</li>{{end}}</ul>
+{{if .Live}}<details><summary>Cancel this job</summary>
+<form method="post" action="/patch/runs/{{.R.ID}}/cancel" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Admin user <input name="user" value="root"></label>
+<label>Admin password <input type="password" name="password" autocomplete="off"></label>
+<label>or private key <textarea name="key" rows="4" spellcheck="false"></textarea></label>
+<button class="bad">Cancel the timer</button></form></details>{{end}}
+</article>{{end}}
+{{else}}<p class="help">No jobs yet.</p>{{end}}
+{{end}}

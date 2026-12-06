@@ -1,0 +1,38 @@
+{{define "content"}}
+{{with .F}}
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Banner}}<p class="msg ok" role="status">{{.Banner}}</p>{{end}}
+<form method="post" action="/patch/{{.T.ID}}" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <input type="hidden" name="job_id" value="{{.JobID}}">
+  <input type="hidden" name="host_key" value="{{.HostKey}}">
+  <label>Address of the machine (SSH) <input name="addr" value="{{.Addr}}" required></label>
+  {{if .HostKey}}<p class="help">Pinned host key: {{.HostFpr}}</p>{{end}}
+  <div class="actions"><button name="action" value="scan" class="secondary" formnovalidate>Scan host key</button></div>
+  <label>Start in how many minutes <span class="help">At most {{.MaxHours}} hours ahead (set in Settings).</span><input name="delay" type="number" min="1" value="{{.Delay}}" required></label>
+  <label>After the upgrade
+    <select name="reboot"><option value="never" {{if eq .Reboot "never"}}selected{{end}}>Do not reboot</option><option value="if-needed" {{if eq .Reboot "if-needed"}}selected{{end}}>Reboot only if the machine asks for it</option><option value="always" {{if eq .Reboot "always"}}selected{{end}}>Always reboot</option></select></label>
+  {{if eq .Mode "proxmox"}}
+  <label>Reboot the host this many minutes after the upgrade starts <span class="help">At least 10. Guests need Start at boot to come back.</span><input name="gap" type="number" min="10" value="{{.Gap}}"></label>
+  {{else}}
+  <label>Compose folder to pull and recreate afterwards <span class="help">Optional, for example <code>/opt/stacks/updmon</code>. Use this to update the dashboard itself: the machine recreates it, not the dashboard.</span><input name="compose" value="{{.Compose}}" placeholder="/opt/stacks/…"></label>
+  {{end}}
+  <h2>Admin credential for this job</h2>
+  <p class="help">Typed now, kept in memory for 10 minutes at most, wiped as soon as the job is armed. Not saved anywhere. Passwords and passphrases need at least 25 characters. A non-root user needs sudo (passwordless for a key).</p>
+  <label>User <input name="user" value="{{.User}}" required></label>
+  <label>Password <input type="password" name="password" autocomplete="off"></label>
+  <label>or private key <textarea name="key" rows="5" spellcheck="false"></textarea></label>
+  <label>Key passphrase, if it has one <input type="password" name="passphrase" autocomplete="off"></label>
+  {{if .Held}}
+  <p class="msg ok">Credential held in memory. Nothing is armed.</p>
+  {{range .Warnings}}<p class="msg bad">{{.}}</p>{{end}}
+  <h2>Exactly what will run on the machine</h2>
+  <p class="help">Starts about {{.Fires.Format "15:04"}}. Runs as root from a one-shot systemd timer. Its log is on the machine at <code>/var/log/updmon-{{.JobID}}.log</code>.</p>
+  <pre class="script">{{.Preview}}</pre>
+  <div class="actions"><button name="action" value="arm">Arm it and let go</button> <button name="action" value="forget" class="secondary" formnovalidate>Wipe the credential and stop</button></div>
+  {{else}}
+  <div class="actions"><button name="action" value="preview">Connect and preview</button> <a href="/patch">Back</a></div>
+  {{end}}
+</form>
+{{end}}
+{{end}}

@@ -1,0 +1,13 @@
+{{define "content"}}
+<p>This is a fresh install. Create the administrator account. You will add an authenticator app next.</p>
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/setup" class="card narrow" autocomplete="off">
+  <label>Setup code <span class="help">Printed in the container log when updmon started (<code>docker logs updmon</code>).</span>
+    <input name="code" required autofocus autocomplete="off"></label>
+  <label>Username <input name="username" value="{{.Username}}" required autocomplete="username"></label>
+  <label>Password <span class="help">At least 12 characters. A few random words is best.</span>
+    <input type="password" name="password" required minlength="12" autocomplete="new-password"></label>
+  <label>Repeat password <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
+  <button>Create account</button>
+</form>
+{{end}}

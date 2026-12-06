@@ -1,0 +1,41 @@
+{{define "content"}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{if not .Cards}}
+<div class="card"><p>Nothing is being watched yet.</p><p><a class="btn" href="/systems">Add your first system</a></p></div>
+{{else}}
+<section class="tiles">
+  <div class="tile {{if .Pending}}warn{{else}}ok{{end}}"><b>{{.Pending}}</b><span>{{plural .Pending "update waiting" "updates waiting"}}</span></div>
+  <div class="tile {{if .Failing}}bad{{else}}ok{{end}}"><b>{{.Failing}}</b><span>{{plural .Failing "check failing" "checks failing"}}</span></div>
+  <div class="tile"><b>{{len .Cards}}</b><span>systems watched</span></div>
+</section>
+<p class="bar-row">
+  <span class="help">{{if .Running}}Checking now…{{else}}{{if not .Last.IsZero}}Last checked {{ago .Last}}. {{end}}Next automatic check {{.NextScan.Format "Mon 15:04"}}.{{end}}</span>
+  <form method="post" action="/scan"><input type="hidden" name="csrf" value="{{.CSRF}}"><button {{if .Running}}disabled{{end}}>Check now</button></form>
+</p>
+{{$csrf := .CSRF}}
+{{range .Cards}}
+<article class="card sys {{.Status}}">
+  <header><h2><a href="/systems/{{.T.ID}}">{{.T.Name}}</a> <small>{{.Spec.Title}}</small></h2>
+    <span class="pill {{.Status}}">{{if eq .Status "ok"}}up to date{{else if eq .Status "updates"}}{{.Pending}} {{plural .Pending "update" "updates"}}{{else if eq .Status "failed"}}check failed{{else}}not checked yet{{end}}</span></header>
+  {{if .R}}
+    {{if not .R.OK}}<p class="msg bad">{{.R.Err}}</p>{{end}}
+    {{if .R.Installed}}<p class="help">Installed {{.R.Installed}}{{if .R.Available}} · available <b>{{.R.Available}}</b>{{end}} · checked {{ago .R.Checked}}</p>{{else}}<p class="help">Checked {{ago .R.Checked}}</p>{{end}}
+    {{if .R.Pending}}<details {{if lt (len .R.Pending) 8}}open{{end}}><summary>{{len .R.Pending}} pending</summary><ul class="list">{{range .R.Pending}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+    {{if .R.Notes}}<ul class="notes">{{range .R.Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if .R.Resources}}
+    <table class="res"><thead><tr><th>Name</th><th>State</th><th>CPU</th><th>Memory</th><th>Storage</th><th>Up</th></tr></thead><tbody>
+    {{range .R.Resources}}<tr>
+      <td>{{.Name}}<br><span class="help">{{.Type}}{{if .Detail}} · {{.Detail}}{{end}}</span></td>
+      <td><span class="dot {{.Status}}"></span>{{.Status}}</td>
+      <td>{{if .CPUPct}}<meter min="0" max="100" low="70" high="90" optimum="0" value="{{printf "%.0f" .CPUPct}}"></meter> {{pct .CPUPct}}{{else}}<span class="help">-</span>{{end}}</td>
+      <td>{{if .MemMax}}<meter min="0" max="100" low="75" high="90" optimum="0" value="{{width .MemUsed .MemMax}}"></meter> {{bytes .MemUsed}} / {{bytes .MemMax}}{{else}}<span class="help">-</span>{{end}}</td>
+      <td>{{if .DiskMax}}<meter min="0" max="100" low="75" high="90" optimum="0" value="{{width .DiskUsed .DiskMax}}"></meter> {{bytes .DiskUsed}} / {{bytes .DiskMax}}{{else}}<span class="help">-</span>{{end}}</td>
+      <td>{{if .Uptime}}{{uptime .Uptime}}{{else}}<span class="help">-</span>{{end}}</td>
+    </tr>{{end}}</tbody></table>
+    {{end}}
+  {{end}}
+  <form method="post" action="/scan/{{.T.ID}}" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="secondary">Check this one</button></form>
+</article>
+{{end}}
+{{end}}
+{{end}}

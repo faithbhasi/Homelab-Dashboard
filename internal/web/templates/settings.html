@@ -1,0 +1,38 @@
+{{define "content"}}
+{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
+<h2>Schedule and alerts</h2>
+<form method="post" action="/settings" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general">
+  <label>Nightly check time <span class="help">24-hour clock, the container's time zone.</span><input name="scan_time" value="{{.ScanTime}}" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required></label>
+  <label>Alerts
+    <select name="alert_mode"><option value="daily" {{if eq .AlertMode "daily"}}selected{{end}}>Daily, only when something is new</option><option value="weekly" {{if eq .AlertMode "weekly"}}selected{{end}}>One weekly summary</option></select></label>
+  <label>Weekly summary day <select name="weekly_day">{{range .Days}}<option {{if eq . $.WeeklyDay}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Unlock window for patching, hours <span class="help">How long you can arm a hand-off job ahead of time. 1 to 72.</span><input type="number" name="arm_hours" min="1" max="72" value="{{.ArmHours}}"></label>
+  <button>Save</button>
+</form>
+{{if not .SSO}}
+<h2>Second check at sign-in</h2>
+<form method="post" action="/settings" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="second">
+  <label class="check"><input type="radio" name="second" value="totp" {{if ne .Second "push"}}checked{{end}}> Authenticator app code</label>
+  {{if .PushAvailable}}<label class="check"><input type="radio" name="second" value="push" {{if eq .Second "push"}}checked{{end}} {{if not .PushTested}}disabled{{end}}> Approval prompt on my phone (Home Assistant){{if not .PushTested}} <span class="help">Off until a test prompt has worked.</span>{{end}}</label>{{else}}<p class="help">Phone approval is off. It needs the Home Assistant webhook settings in the container configuration.</p>{{end}}
+  <button>Save</button>
+</form>
+{{if .PushAvailable}}<form method="post" action="/settings" class="card"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="pushtest"><p>{{if .PushTested}}Phone approval has been tested.{{else}}Phone approval is configured but untested.{{end}} Send a test prompt to your phone and tap the number shown.</p><button class="secondary">Send a test prompt</button></form>{{end}}
+<h2>Backup codes</h2>
+<form method="post" action="/settings" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="backup">
+  <p>{{.BackupLeft}} {{plural .BackupLeft "code" "codes"}} left. Making new ones cancels the old ones.</p>
+  <label>Your password <input type="password" name="current" required autocomplete="current-password"></label>
+  <button>Make new backup codes</button>
+</form>
+<h2>Change password</h2>
+<form method="post" action="/settings" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="password">
+  <label>Current password <input type="password" name="current" required autocomplete="current-password"></label>
+  <label>New password <span class="help">At least 12 characters.</span><input type="password" name="new" required minlength="12" autocomplete="new-password"></label>
+  <label>Repeat new password <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
+  <button>Change password and sign out everywhere</button>
+</form>
+{{end}}
+{{end}}

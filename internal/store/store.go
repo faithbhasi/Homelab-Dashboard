@@ -1,0 +1,584 @@
+// Package store is the SQLite persistence layer (pure Go, no cgo).
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+)
+
+type Store struct{ db *sql.DB }
+
+const schema = `
+CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL,
+  salt BLOB NOT NULL, hash BLOB NOT NULL, mem_kib INTEGER NOT NULL, iters INTEGER NOT NULL,
+  totp_sealed TEXT NOT NULL DEFAULT '', totp_confirmed INTEGER NOT NULL DEFAULT 0, totp_step INTEGER NOT NULL DEFAULT 0,
+  backup_json TEXT NOT NULL DEFAULT '[]', second TEXT NOT NULL DEFAULT 'totp', created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(
+  id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, stage TEXT NOT NULL, csrf TEXT NOT NULL,
+  expires INTEGER NOT NULL, created INTEGER NOT NULL, extra TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS targets(
+  id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, config TEXT NOT NULL,
+  secret_sealed TEXT NOT NULL DEFAULT '', patch_enabled INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS results(
+  target_id INTEGER PRIMARY KEY, checked INTEGER NOT NULL, ok INTEGER NOT NULL, err TEXT NOT NULL DEFAULT '',
+  installed TEXT NOT NULL DEFAULT '', available TEXT NOT NULL DEFAULT '',
+  pending TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '[]', resources TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS history(
+  day TEXT NOT NULL, target_id INTEGER NOT NULL, pending INTEGER NOT NULL, available TEXT NOT NULL DEFAULT '', ok INTEGER NOT NULL,
+  PRIMARY KEY(day, target_id));
+CREATE TABLE IF NOT EXISTS seen(target_id INTEGER NOT NULL, item TEXT NOT NULL, first INTEGER NOT NULL, PRIMARY KEY(target_id, item));
+CREATE TABLE IF NOT EXISTS channels(id INTEGER PRIMARY KEY, name TEXT NOT NULL, url_sealed TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS runs(
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '{}',
+  log TEXT NOT NULL DEFAULT '[]', started INTEGER NOT NULL, finished INTEGER NOT NULL DEFAULT 0);
+`
+
+func Open(path string) (*Store, error) {
+	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1) // tiny app; one connection avoids lock contention
+	if _, err := db.Exec(schema); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	return &Store{db: db}, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+func ts(t time.Time) int64 { return t.Unix() }
+
+// ---- settings
+
+func (s *Store) Setting(k, def string) string {
+	var v string
+	if err := s.db.QueryRow(`SELECT v FROM settings WHERE k=?`, k).Scan(&v); err != nil {
+		return def
+	}
+	return v
+}
+
+func (s *Store) SetSetting(k, v string) error {
+	_, err := s.db.Exec(`INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, k, v)
+	return err
+}
+
+// ---- users
+
+type User struct {
+	ID            int64
+	Name          string
+	Salt, Hash    []byte
+	MemKiB, Iters uint32
+	TOTPSealed    string
+	TOTPConfirmed bool
+	TOTPStep      int64
+	BackupHashes  []string // hex sha256 of unused backup codes
+	Second        string   // "totp" or "push"
+	Created       time.Time
+}
+
+func (s *Store) CountUsers() (n int) {
+	s.db.QueryRow(`SELECT count(*) FROM users`).Scan(&n)
+	return
+}
+
+func (s *Store) CreateUser(u *User) error {
+	r, err := s.db.Exec(`INSERT INTO users(name,salt,hash,mem_kib,iters,second,created) VALUES(?,?,?,?,?,?,?)`,
+		u.Name, u.Salt, u.Hash, u.MemKiB, u.Iters, "totp", ts(time.Now()))
+	if err != nil {
+		return err
+	}
+	u.ID, _ = r.LastInsertId()
+	return nil
+}
+
+const userCols = `id,name,salt,hash,mem_kib,iters,totp_sealed,totp_confirmed,totp_step,backup_json,second,created`
+
+func scanUser(sc interface{ Scan(...any) error }) (*User, error) {
+	var u User
+	var bj string
+	var created int64
+	var conf int
+	if err := sc.Scan(&u.ID, &u.Name, &u.Salt, &u.Hash, &u.MemKiB, &u.Iters, &u.TOTPSealed, &conf, &u.TOTPStep, &bj, &u.Second, &created); err != nil {
+		return nil, err
+	}
+	u.TOTPConfirmed = conf == 1
+	json.Unmarshal([]byte(bj), &u.BackupHashes)
+	u.Created = time.Unix(created, 0)
+	return &u, nil
+}
+
+func (s *Store) UserByName(name string) (*User, error) {
+	return scanUser(s.db.QueryRow(`SELECT `+userCols+` FROM users WHERE name=?`, name))
+}
+
+func (s *Store) UserByID(id int64) (*User, error) {
+	return scanUser(s.db.QueryRow(`SELECT `+userCols+` FROM users WHERE id=?`, id))
+}
+
+func (s *Store) SetUserTOTP(id int64, sealed string, confirmed bool, backupHashes []string) error {
+	bj, _ := json.Marshal(backupHashes)
+	c := 0
+	if confirmed {
+		c = 1
+	}
+	_, err := s.db.Exec(`UPDATE users SET totp_sealed=?, totp_confirmed=?, backup_json=? WHERE id=?`, sealed, c, string(bj), id)
+	return err
+}
+
+func (s *Store) SetUserTOTPStep(id, step int64) error {
+	_, err := s.db.Exec(`UPDATE users SET totp_step=? WHERE id=?`, step, id)
+	return err
+}
+
+func (s *Store) SetUserBackup(id int64, hashes []string) error {
+	bj, _ := json.Marshal(hashes)
+	_, err := s.db.Exec(`UPDATE users SET backup_json=? WHERE id=?`, string(bj), id)
+	return err
+}
+
+func (s *Store) SetUserSecond(id int64, second string) error {
+	_, err := s.db.Exec(`UPDATE users SET second=? WHERE id=?`, second, id)
+	return err
+}
+
+func (s *Store) SetUserPassword(id int64, salt, hash []byte, mem, iters uint32) error {
+	_, err := s.db.Exec(`UPDATE users SET salt=?, hash=?, mem_kib=?, iters=? WHERE id=?`, salt, hash, mem, iters, id)
+	return err
+}
+
+// ---- sessions
+
+type Session struct {
+	ID      string // sha256 hex of the cookie token
+	UserID  int64
+	Stage   string // "pw" (password ok, second check pending) or "full"
+	CSRF    string
+	Expires time.Time
+	Extra   string
+}
+
+func (s *Store) CreateSession(x Session) error {
+	_, err := s.db.Exec(`INSERT INTO sessions(id,user_id,stage,csrf,expires,created,extra) VALUES(?,?,?,?,?,?,?)`,
+		x.ID, x.UserID, x.Stage, x.CSRF, ts(x.Expires), ts(time.Now()), x.Extra)
+	return err
+}
+
+func (s *Store) Session(id string) (*Session, error) {
+	var x Session
+	var exp int64
+	err := s.db.QueryRow(`SELECT id,user_id,stage,csrf,expires,extra FROM sessions WHERE id=?`, id).Scan(&x.ID, &x.UserID, &x.Stage, &x.CSRF, &exp, &x.Extra)
+	if err != nil {
+		return nil, err
+	}
+	x.Expires = time.Unix(exp, 0)
+	if time.Now().After(x.Expires) {
+		s.DeleteSession(id)
+		return nil, sql.ErrNoRows
+	}
+	return &x, nil
+}
+
+func (s *Store) PromoteSession(id string, newID string, expires time.Time) error {
+	_, err := s.db.Exec(`UPDATE sessions SET id=?, stage='full', expires=? WHERE id=?`, newID, ts(expires), id)
+	return err
+}
+
+func (s *Store) SetSessionExtra(id, extra string) error {
+	_, err := s.db.Exec(`UPDATE sessions SET extra=? WHERE id=?`, extra, id)
+	return err
+}
+
+func (s *Store) DeleteSession(id string) { s.db.Exec(`DELETE FROM sessions WHERE id=?`, id) }
+
+func (s *Store) DeleteUserSessions(userID int64) {
+	s.db.Exec(`DELETE FROM sessions WHERE user_id=?`, userID)
+}
+
+func (s *Store) PurgeSessions() { s.db.Exec(`DELETE FROM sessions WHERE expires<?`, ts(time.Now())) }
+
+// ---- targets
+
+type Target struct {
+	ID           int64
+	Name, Kind   string
+	Config       map[string]string
+	SecretSealed string
+	PatchEnabled bool
+	Created      time.Time
+}
+
+func (t Target) AAD() string { return fmt.Sprintf("target:%d", t.ID) }
+
+func scanTarget(sc interface{ Scan(...any) error }) (*Target, error) {
+	var t Target
+	var cfg string
+	var pe int
+	var created int64
+	if err := sc.Scan(&t.ID, &t.Name, &t.Kind, &cfg, &t.SecretSealed, &pe, &created); err != nil {
+		return nil, err
+	}
+	t.Config = map[string]string{}
+	json.Unmarshal([]byte(cfg), &t.Config)
+	t.PatchEnabled = pe == 1
+	t.Created = time.Unix(created, 0)
+	return &t, nil
+}
+
+const targetCols = `id,name,kind,config,secret_sealed,patch_enabled,created`
+
+func (s *Store) Targets() ([]*Target, error) {
+	rows, err := s.db.Query(`SELECT ` + targetCols + ` FROM targets ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Target
+	for rows.Next() {
+		t, err := scanTarget(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Target(id int64) (*Target, error) {
+	return scanTarget(s.db.QueryRow(`SELECT `+targetCols+` FROM targets WHERE id=?`, id))
+}
+
+// CreateTarget inserts the row and returns its id. The caller seals the secret
+// afterwards with SetTargetSecret, because the sealing is bound to the id.
+func (s *Store) CreateTarget(name, kind string, cfg map[string]string) (int64, error) {
+	cj, _ := json.Marshal(cfg)
+	r, err := s.db.Exec(`INSERT INTO targets(name,kind,config,created) VALUES(?,?,?,?)`, name, kind, string(cj), ts(time.Now()))
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return 0, errors.New("a system with that name already exists")
+		}
+		return 0, err
+	}
+	return r.LastInsertId()
+}
+
+func (s *Store) UpdateTarget(id int64, name string, cfg map[string]string) error {
+	cj, _ := json.Marshal(cfg)
+	_, err := s.db.Exec(`UPDATE targets SET name=?, config=? WHERE id=?`, name, string(cj), id)
+	return err
+}
+
+func (s *Store) SetTargetSecret(id int64, sealed string) error {
+	_, err := s.db.Exec(`UPDATE targets SET secret_sealed=? WHERE id=?`, sealed, id)
+	return err
+}
+
+func (s *Store) SetPatchEnabled(id int64, on bool) error {
+	v := 0
+	if on {
+		v = 1
+	}
+	_, err := s.db.Exec(`UPDATE targets SET patch_enabled=? WHERE id=?`, v, id)
+	return err
+}
+
+func (s *Store) DeleteTarget(id int64) error {
+	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
+		if _, err := s.db.Exec(q, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---- results
+
+type ResultRow struct {
+	TargetID       int64
+	Checked        time.Time
+	OK             bool
+	Err            string
+	Installed      string
+	Available      string
+	Pending, Notes []string
+	Resources      []checks.Resource
+}
+
+func (s *Store) SaveResult(id int64, r checks.Result) error {
+	pj, _ := json.Marshal(r.Pending)
+	nj, _ := json.Marshal(r.Notes)
+	rj, _ := json.Marshal(r.Resources)
+	errs, ok := "", 1
+	if r.Err != nil {
+		errs, ok = r.Err.Error(), 0
+	}
+	_, err := s.db.Exec(`INSERT INTO results(target_id,checked,ok,err,installed,available,pending,notes,resources) VALUES(?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(target_id) DO UPDATE SET checked=excluded.checked, ok=excluded.ok, err=excluded.err, installed=excluded.installed,
+		available=excluded.available, pending=excluded.pending, notes=excluded.notes, resources=excluded.resources`,
+		id, ts(r.Checked), ok, errs, r.Installed, r.Available, string(pj), string(nj), string(rj))
+	return err
+}
+
+func (s *Store) Results() (map[int64]*ResultRow, error) {
+	rows, err := s.db.Query(`SELECT target_id,checked,ok,err,installed,available,pending,notes,resources FROM results`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]*ResultRow{}
+	for rows.Next() {
+		var r ResultRow
+		var c int64
+		var ok int
+		var pj, nj, rj string
+		if err := rows.Scan(&r.TargetID, &c, &ok, &r.Err, &r.Installed, &r.Available, &pj, &nj, &rj); err != nil {
+			return nil, err
+		}
+		r.Checked, r.OK = time.Unix(c, 0), ok == 1
+		json.Unmarshal([]byte(pj), &r.Pending)
+		json.Unmarshal([]byte(nj), &r.Notes)
+		json.Unmarshal([]byte(rj), &r.Resources)
+		out[r.TargetID] = &r
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) AddHistory(day string, id int64, r checks.Result) error {
+	ok := 1
+	if r.Err != nil {
+		ok = 0
+	}
+	_, err := s.db.Exec(`INSERT INTO history(day,target_id,pending,available,ok) VALUES(?,?,?,?,?)
+		ON CONFLICT(day,target_id) DO UPDATE SET pending=excluded.pending, available=excluded.available, ok=excluded.ok`,
+		day, id, len(r.Pending), r.Available, ok)
+	return err
+}
+
+type HistoryRow struct {
+	Day       string
+	TargetID  int64
+	Pending   int
+	Available string
+	OK        bool
+}
+
+func (s *Store) History(limitDays int) ([]HistoryRow, error) {
+	rows, err := s.db.Query(`SELECT day,target_id,pending,available,ok FROM history WHERE day >= ? ORDER BY day DESC, target_id`,
+		time.Now().AddDate(0, 0, -limitDays).Format("2006-01-02"))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []HistoryRow
+	for rows.Next() {
+		var h HistoryRow
+		var ok int
+		if err := rows.Scan(&h.Day, &h.TargetID, &h.Pending, &h.Available, &ok); err != nil {
+			return nil, err
+		}
+		h.OK = ok == 1
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+// NewItems records items as seen and returns the ones not seen before.
+// Items no longer pending are forgotten, so a later reappearance alerts again.
+func (s *Store) NewItems(id int64, items []string) (fresh []string, err error) {
+	have := map[string]bool{}
+	rows, err := s.db.Query(`SELECT item FROM seen WHERE target_id=?`, id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var it string
+		rows.Scan(&it)
+		have[it] = true
+	}
+	rows.Close()
+	cur := map[string]bool{}
+	for _, it := range items {
+		cur[it] = true
+		if !have[it] {
+			fresh = append(fresh, it)
+			if _, err := s.db.Exec(`INSERT OR IGNORE INTO seen(target_id,item,first) VALUES(?,?,?)`, id, it, ts(time.Now())); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for it := range have {
+		if !cur[it] {
+			s.db.Exec(`DELETE FROM seen WHERE target_id=? AND item=?`, id, it)
+		}
+	}
+	return fresh, nil
+}
+
+// ---- alert channels
+
+type Channel struct {
+	ID        int64
+	Name      string
+	URLSealed string
+}
+
+func (c Channel) AAD() string { return fmt.Sprintf("channel:%d", c.ID) }
+
+func (s *Store) Channels() ([]Channel, error) {
+	rows, err := s.db.Query(`SELECT id,name,url_sealed FROM channels ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Channel
+	for rows.Next() {
+		var c Channel
+		if err := rows.Scan(&c.ID, &c.Name, &c.URLSealed); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateChannel(name string) (int64, error) {
+	r, err := s.db.Exec(`INSERT INTO channels(name,url_sealed) VALUES(?, '')`, name)
+	if err != nil {
+		return 0, err
+	}
+	return r.LastInsertId()
+}
+
+func (s *Store) SetChannelURL(id int64, sealed string) error {
+	_, err := s.db.Exec(`UPDATE channels SET url_sealed=? WHERE id=?`, sealed, id)
+	return err
+}
+
+func (s *Store) DeleteChannel(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM channels WHERE id=?`, id)
+	return err
+}
+
+// ---- audit
+
+type AuditRow struct {
+	TS                    time.Time
+	Actor, Action, Detail string
+}
+
+func (s *Store) Audit(actor, action, detail string) {
+	s.db.Exec(`INSERT INTO audit(ts,actor,action,detail) VALUES(?,?,?,?)`, ts(time.Now()), actor, action, detail)
+}
+
+func (s *Store) AuditList(n int) ([]AuditRow, error) {
+	rows, err := s.db.Query(`SELECT ts,actor,action,detail FROM audit ORDER BY id DESC LIMIT ?`, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AuditRow
+	for rows.Next() {
+		var a AuditRow
+		var t int64
+		if err := rows.Scan(&t, &a.Actor, &a.Action, &a.Detail); err != nil {
+			return nil, err
+		}
+		a.TS = time.Unix(t, 0)
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// ---- patch runs
+
+type Run struct {
+	ID       int64
+	Kind     string // "manual" or "scheduled"
+	State    string // planned, running, handed-off, done, failed, aborted, skipped
+	Plan     string // JSON
+	Log      string // JSON array of log lines
+	Started  time.Time
+	Finished time.Time
+}
+
+func (s *Store) CreateRun(kind, state, plan string) (int64, error) {
+	r, err := s.db.Exec(`INSERT INTO runs(kind,state,plan,started) VALUES(?,?,?,?)`, kind, state, plan, ts(time.Now()))
+	if err != nil {
+		return 0, err
+	}
+	return r.LastInsertId()
+}
+
+func (s *Store) UpdateRun(id int64, state, plan, log string, finished bool) error {
+	f := int64(0)
+	if finished {
+		f = ts(time.Now())
+	}
+	_, err := s.db.Exec(`UPDATE runs SET state=?, plan=?, log=?, finished=? WHERE id=?`, state, plan, log, f, id)
+	return err
+}
+
+func scanRun(sc interface{ Scan(...any) error }) (*Run, error) {
+	var r Run
+	var st, fin int64
+	if err := sc.Scan(&r.ID, &r.Kind, &r.State, &r.Plan, &r.Log, &st, &fin); err != nil {
+		return nil, err
+	}
+	r.Started = time.Unix(st, 0)
+	if fin > 0 {
+		r.Finished = time.Unix(fin, 0)
+	}
+	return &r, nil
+}
+
+func (s *Store) Run(id int64) (*Run, error) {
+	return scanRun(s.db.QueryRow(`SELECT id,kind,state,plan,log,started,finished FROM runs WHERE id=?`, id))
+}
+
+func (s *Store) Runs(n int) ([]*Run, error) {
+	rows, err := s.db.Query(`SELECT id,kind,state,plan,log,started,finished FROM runs ORDER BY id DESC LIMIT ?`, n)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Run
+	for rows.Next() {
+		r, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// RunsInState lists runs in any of the given states (used to resume after a restart).
+func (s *Store) RunsInState(states ...string) ([]*Run, error) {
+	all, err := s.Runs(50)
+	if err != nil {
+		return nil, err
+	}
+	var out []*Run
+	for _, r := range all {
+		for _, st := range states {
+			if r.State == st {
+				out = append(out, r)
+			}
+		}
+	}
+	return out, nil
+}

@@ -1,0 +1,110 @@
+package web
+
+// Field is one input on a system's form.
+type Field struct {
+	Key, Label, Help, Placeholder string
+	Required                      bool
+	Checkbox                      bool
+	Default                       string
+}
+
+// Spec describes one kind of system: its form, and the beginner-friendly steps
+// to create the least-privilege read-only credential it needs.
+type Spec struct {
+	Kind, Title, Blurb string
+	Fields             []Field
+	SecretLabel        string
+	SecretHelp         string
+	SecretArea         bool // multi-line (SSH key)
+	Pin                bool // offers "Fetch certificate" for the tls_pin field
+	HostKey            bool // offers "Scan host key" for the host_key field
+	HostKeyAddrKey     string
+	CertAddrKey        string // which field holds the address to fetch the certificate from
+	Steps              []string
+}
+
+var specList = []Spec{
+	{
+		Kind: "proxmox", Title: "Proxmox VE", Pin: true, CertAddrKey: "url",
+		Blurb: "The host: pending Debian and Proxmox packages, plus status and usage for the node, VMs, LXCs and storage.",
+		Fields: []Field{
+			{Key: "url", Label: "Address", Placeholder: "https://10.0.2.10:8006", Required: true},
+			{Key: "node", Label: "Node name", Placeholder: "homelab", Required: true, Help: "Shown under Datacenter in the Proxmox sidebar."},
+			{Key: "token_id", Label: "Token ID", Placeholder: "updmon@pve!monitor", Required: true, Help: "user@realm!tokenname"},
+			{Key: "tls_pin", Label: "Pinned certificate (SHA-256)", Help: "Proxmox uses a self-signed certificate. Use Fetch certificate, check it, and updmon will trust only that one."},
+		},
+		SecretLabel: "Token secret", SecretHelp: "The UUID shown once when the token is created.",
+		Steps: []string{
+			"Datacenter, Permissions, Users: add a user such as updmon in the pve realm.",
+			"Datacenter, Permissions, API Tokens: add a token for that user. Keep Privilege Separation switched on.",
+			"Datacenter, Permissions: add an API Token Permission for path / with role PVEAuditor. Nothing more is needed. Reading the update list needs Sys.Audit, which PVEAuditor includes (Proxmox 9.2.31 or newer; older versions need Sys.Modify).",
+			"Proxmox only refreshes its update list on its own schedule. updmon reads that list and never changes anything.",
+		},
+	},
+	{
+		Kind: "truenas", Title: "TrueNAS", Pin: true, CertAddrKey: "host",
+		Blurb: "A newer TrueNAS release on your update train, plus pool health and size.",
+		Fields: []Field{
+			{Key: "host", Label: "Address", Placeholder: "10.0.3.10", Required: true, Help: "updmon always uses HTTPS and the WebSocket API. An API key sent over plain HTTP is revoked by TrueNAS."},
+			{Key: "tls_pin", Label: "Pinned certificate (SHA-256)", Help: "TrueNAS uses a self-signed certificate by default. Use Fetch certificate and check it."},
+		},
+		SecretLabel: "API key", SecretHelp: "Create it under the dedicated user's API keys.",
+		Steps: []string{
+			"Credentials, Users: add a user such as updmon with no shell and no home directory.",
+			"Credentials, Users, Privileges: create a privilege that contains only the role System Update Read (SYSTEM_UPDATE_READ), and assign it to that user.",
+			"Open the user's API Keys and create a key. Copy it now, it is shown once.",
+		},
+	},
+	{
+		Kind: "homeassistant", Title: "Home Assistant", Pin: true, CertAddrKey: "url",
+		Blurb: "A newer Core, OS, Supervisor or add-on version, from Home Assistant's own update entities.",
+		Fields: []Field{
+			{Key: "url", Label: "Address", Placeholder: "http://10.0.3.30:8123", Required: true},
+			{Key: "tls_pin", Label: "Pinned certificate (SHA-256)", Help: "Only for https addresses with a self-signed certificate."},
+		},
+		SecretLabel: "Long-lived access token", SecretHelp: "From the dedicated user's profile page, Security, Long-lived access tokens.",
+		Steps: []string{
+			"Settings, People, Users: add a user such as updmon and leave Administrator switched off.",
+			"Sign in as that user, open the profile, Security, and create a long-lived access token.",
+			"Important: Home Assistant has no read-only role. Any token, even a non-administrator's, can call services such as lock.unlock. Keep this token private and use a webhook, not this token, for alerts.",
+		},
+	},
+	{
+		Kind: "linux", Title: "Linux host or LXC (apt over SSH)", HostKey: true, HostKeyAddrKey: "addr",
+		Blurb: "Pending Debian or Ubuntu packages, reboot required, disk and memory. Use it for the Docker VM, the Tailscale LXC and any other Debian guest.",
+		Fields: []Field{
+			{Key: "addr", Label: "Address", Placeholder: "10.0.3.40", Required: true, Help: "Port 22 unless you add :port."},
+			{Key: "user", Label: "SSH user", Default: "updmon", Required: true},
+			{Key: "host_key", Label: "Host key", Help: "Use Scan host key, then compare the fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host."},
+			{Key: "refresh", Label: "Refresh package lists first (needs a sudo rule)", Checkbox: true, Help: "Without it updmon shows the host's own cached list, which Debian refreshes daily."},
+		},
+		SecretLabel: "Private SSH key", SecretArea: true, SecretHelp: "A dedicated key without a passphrase. updmon stores it encrypted and never shows it again.",
+		Steps: []string{
+			"On the host: adduser --disabled-password updmon",
+			"ssh-keygen -t ed25519 -f updmon_key -N '' on your computer. Put updmon_key.pub in /home/updmon/.ssh/authorized_keys, and paste the private key below.",
+			"Limit the key to this dashboard by starting its authorized_keys line with from=\"<dashboard address>\".",
+			"`apt list --upgradable` needs no root. Optional, to refresh lists: a sudoers rule that allows only `/usr/bin/apt-get update`.",
+		},
+	},
+	{
+		Kind: "docker", Title: "Docker containers (read-only socket proxy)",
+		Blurb: "Running containers and whether a newer image exists in the registry. Never touches the Docker socket directly.",
+		Fields: []Field{
+			{Key: "url", Label: "Socket proxy address", Placeholder: "http://10.0.3.40:2375", Required: true},
+			{Key: "manual_only", Label: "Manual-only containers", Placeholder: "immich_server, immich_postgres", Help: "Comma-separated. Their updates are flagged: read the release notes first."},
+			{Key: "stats", Label: "Read CPU and memory use", Checkbox: true, Default: "1"},
+		},
+		Steps: []string{
+			"Run a read-only proxy next to Docker, for example tecnativa/docker-socket-proxy with CONTAINERS=1, IMAGES=1, INFO=1 and POST=0, and publish its port only to this dashboard.",
+			"Note: the proxy's container section also exposes container settings, including environment variables. Keep its port on a trusted network.",
+		},
+	},
+}
+
+var specs = func() map[string]Spec {
+	m := map[string]Spec{}
+	for _, s := range specList {
+		m[s.Kind] = s
+	}
+	return m
+}()

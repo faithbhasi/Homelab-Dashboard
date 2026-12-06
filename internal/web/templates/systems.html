@@ -1,0 +1,12 @@
+{{define "content"}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{if .Cards}}
+<table class="plain"><thead><tr><th>Name</th><th>Type</th><th>Status</th><th></th></tr></thead><tbody>
+{{range .Cards}}<tr><td>{{.T.Name}}</td><td>{{.Spec.Title}}</td><td><span class="pill {{.Status}}">{{.Status}}</span></td><td><a href="/systems/{{.T.ID}}">Edit</a></td></tr>{{end}}
+</tbody></table>
+{{end}}
+<h2>Add a system</h2>
+<div class="grid">
+{{range .Specs}}<a class="card choice" href="/systems/new?kind={{.Kind}}"><b>{{.Title}}</b><span>{{.Blurb}}</span></a>{{end}}
+</div>
+{{end}}
