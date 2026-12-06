@@ -116,10 +116,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go rn.Schedule(ctx)
+	st.Prune(time.Now())
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
-		for {
+		for tick := 1; ; tick++ {
 			select {
 			case <-ctx.Done():
 				vault.WipeAll()
@@ -128,6 +129,9 @@ func main() {
 				vault.Reap()
 				st.PurgeSessions()
 				srv.Patch.Reconcile()
+				if tick%60 == 0 {
+					st.Prune(time.Now())
+				}
 			}
 		}
 	}()

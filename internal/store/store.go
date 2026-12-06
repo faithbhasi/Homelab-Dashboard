@@ -437,6 +437,15 @@ func (s *Store) NewItems(id int64, items []string) (fresh []string, err error) {
 	return fresh, nil
 }
 
+// Unsee forgets that items were seen, so the next scan reports them as new again.
+// It is used when an alert could not be delivered: an update must not be lost
+// just because the notification service was down.
+func (s *Store) Unsee(id int64, items []string) {
+	for _, it := range items {
+		s.db.Exec(`DELETE FROM seen WHERE target_id=? AND item=?`, id, it)
+	}
+}
+
 // ---- alert channels
 
 type Channel struct {
@@ -491,6 +500,34 @@ type AuditRow struct {
 
 func (s *Store) Audit(actor, action, detail string) {
 	s.db.Exec(`INSERT INTO audit(ts,actor,action,detail) VALUES(?,?,?,?)`, ts(time.Now()), actor, action, detail)
+}
+
+// Retention: how long old rows are kept. History is shown for 30 days on its page.
+const (
+	HistoryDays = 30
+	AuditDays   = 365
+	RunDays     = 365
+)
+
+// Prune deletes rows past their retention so the database cannot grow without bound. Runs that
+// have not finished are never touched. It returns how many rows went.
+func (s *Store) Prune(now time.Time) int64 {
+	var n int64
+	for _, q := range []struct {
+		sql string
+		arg any
+	}{
+		{`DELETE FROM history WHERE day < ?`, now.AddDate(0, 0, -HistoryDays).Format("2006-01-02")},
+		{`DELETE FROM audit WHERE ts < ?`, ts(now.AddDate(0, 0, -AuditDays))},
+		{`DELETE FROM runs WHERE finished > 0 AND finished < ?`, ts(now.AddDate(0, 0, -RunDays))},
+	} {
+		if r, err := s.db.Exec(q.sql, q.arg); err == nil {
+			if c, _ := r.RowsAffected(); c > 0 {
+				n += c
+			}
+		}
+	}
+	return n
 }
 
 func (s *Store) AuditList(n int) ([]AuditRow, error) {
