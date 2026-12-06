@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nicholas-fedor/shoutrrr"
 	"github.com/nicholas-fedor/shoutrrr/pkg/types"
 )
 
@@ -17,7 +16,21 @@ import (
 func Send(ctx context.Context, rawURL, title, message string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	err := shoutrrr.SendContext(ctx, rawURL, message, &types.Params{"title": title})
+	svc, err := locate(rawURL)
+	if err == nil {
+		params := types.Params{"title": title}
+		if cs, ok := svc.(types.ContextSender); ok {
+			err = cs.SendContext(ctx, message, &params)
+		} else {
+			done := make(chan error, 1)
+			go func() { done <- svc.Send(message, &params) }()
+			select {
+			case err = <-done:
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %s", Scheme(rawURL), redact(err.Error(), rawURL))
 	}
@@ -105,7 +118,7 @@ func short(s string, n int) string {
 // Validate checks that rawURL is a well-formed Shoutrrr URL for a known service,
 // without sending anything.
 func Validate(rawURL string) error {
-	if _, err := shoutrrr.CreateSender(rawURL); err != nil {
+	if _, err := locate(rawURL); err != nil {
 		return fmt.Errorf("%s: %s", Scheme(rawURL), redact(err.Error(), rawURL))
 	}
 	return nil

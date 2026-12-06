@@ -55,3 +55,21 @@ func TestSendGenericWebhookAndRedaction(t *testing.T) {
 		t.Fatal("errors must not leak the webhook id:", err)
 	}
 }
+
+func TestUnsupportedAndSecretSafe(t *testing.T) {
+	err := Validate("mqtt://user:hunter2-secret@broker.example/topic")
+	if err == nil || !strings.Contains(err.Error(), "unsupported") {
+		t.Fatalf("mqtt must not be offered: %v", err)
+	}
+	if strings.Contains(err.Error(), "hunter2-secret") {
+		t.Fatal("the URL's secret leaked into an error")
+	}
+	for _, u := range []string{"ntfy://ntfy.sh/some-topic", "generic+https://example.org/hook?template=json", "discord://token@12345"} {
+		if err := Validate(u); err != nil {
+			t.Errorf("%s should be accepted: %v", Scheme(u), err)
+		}
+	}
+	if err := Validate("://bad url \x7f"); err == nil {
+		t.Fatal("garbage accepted")
+	}
+}
