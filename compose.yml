@@ -20,6 +20,7 @@ services:
       # UPDMON_OIDC_REDIRECT_URL: "https://updmon.example.org/login/oidc/callback"
       # UPDMON_OIDC_ALLOWED: "you@example.org"   # subject or verified e-mail; empty admits no one
     read_only: true
+    tmpfs: [/tmp]                 # SQLite and TLS work files; the root filesystem stays read-only
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 128m

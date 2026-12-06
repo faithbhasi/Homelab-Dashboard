@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -97,6 +98,9 @@ func (r *Runner) scan(ctx context.Context, actor string, targets []*store.Target
 
 	var sum Summary
 	var items []notify.Item
+	fresh := map[int64][]string{} // new items per system, to be forgotten again if the alert cannot be delivered
+	retryFail := r.unalertedFailures()
+	scanned := map[int64]bool{}
 	prev, _ := r.Store.Results()
 	today := time.Now().Format("2006-01-02")
 	weekly := r.Store.Setting("alert_mode", "daily") == "weekly"
@@ -105,28 +109,28 @@ func (r *Runner) scan(ctx context.Context, actor string, targets []*store.Target
 		if ctx.Err() != nil {
 			break
 		}
+		scanned[t.ID] = true
 		var secret []byte
 		if t.SecretSealed != "" {
 			sec, err := r.Box.Open(t.SecretSealed, t.AAD())
 			if err != nil {
-				r.record(t, checks.Result{Checked: time.Now(), Err: err}, prev, &items, &sum, today, weekly)
+				r.record(t, checks.Result{Checked: time.Now(), Err: err}, prev, &items, &sum, today, weekly, fresh, retryFail)
 				continue
 			}
 			secret = sec
 		}
-		res := r.Check(ctx, t.Kind, t.Config, secret)
+		res := r.safeCheck(ctx, t)(secret)
 		secrets.Zero(secret)
-		r.record(t, res, prev, &items, &sum, today, weekly)
+		r.record(t, res, prev, &items, &sum, today, weekly, fresh, retryFail)
 	}
 
 	var title, body string
+	var weeklySent bool
 	if weekly {
 		// weekly mode: on the chosen weekday send everything still pending, once
 		if r.weeklyDue() {
 			title, body = notify.Digest(r.allPending(), true)
-			if title != "" {
-				r.Store.SetSetting("last_weekly", time.Now().Format("2006-01-02"))
-			}
+			weeklySent = title != ""
 		} else {
 			// failures are still worth telling about the day they happen
 			var fails []notify.Item
@@ -144,15 +148,32 @@ func (r *Runner) scan(ctx context.Context, actor string, targets []*store.Target
 		if err := r.Send(ctx, title, body); err != nil {
 			log.Printf("alert delivery failed: %v", err)
 			r.Store.Audit("system", "alert-failed", err.Error())
+			// nothing was delivered, so nothing may count as announced: the next scan tries again
+			for id, its := range fresh {
+				r.Store.Unsee(id, its)
+			}
+			var failed []int64
+			for _, it := range items {
+				if it.Failed != "" {
+					failed = append(failed, it.ID)
+				}
+			}
+			r.setUnalerted(scanned, failed)
 		} else {
 			sum.Alerted = true
+			if weeklySent {
+				r.Store.SetSetting("last_weekly", time.Now().Format("2006-01-02"))
+			}
+			r.setUnalerted(scanned, nil)
 		}
+	} else {
+		r.setUnalerted(scanned, nil)
 	}
 	r.Store.Audit(actor, "scan", fmt.Sprintf("%d checked, %d failed, %d pending, %d new", sum.Checked, sum.Failed, sum.Pending, sum.NewItems))
 	return sum, nil
 }
 
-func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*store.ResultRow, items *[]notify.Item, sum *Summary, today string, weekly bool) {
+func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*store.ResultRow, items *[]notify.Item, sum *Summary, today string, weekly bool, fresh map[int64][]string, retryFail map[int64]bool) {
 	sum.Checked++
 	if err := r.Store.SaveResult(t.ID, res); err != nil {
 		log.Printf("save result: %v", err)
@@ -162,8 +183,8 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 	if res.Err != nil {
 		sum.Failed++
 		// alert when a check starts failing, not on every nightly repeat
-		if !hadPrev || p.OK {
-			*items = append(*items, notify.Item{System: t.Name, Kind: t.Kind, Failed: res.Err.Error()})
+		if !hadPrev || p.OK || retryFail[t.ID] {
+			*items = append(*items, notify.Item{ID: t.ID, System: t.Name, Kind: t.Kind, Failed: res.Err.Error()})
 		}
 		return
 	}
@@ -172,7 +193,7 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 		all = append(all, "new version "+res.Available)
 	}
 	sum.Pending += len(all)
-	fresh, err := r.Store.NewItems(t.ID, all)
+	fresh2, err := r.Store.NewItems(t.ID, all)
 	if err != nil {
 		log.Printf("seen: %v", err)
 		return
@@ -180,9 +201,10 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 	if !hadPrev { // first scan of a new system: record the baseline, do not flood
 		return
 	}
-	sum.NewItems += len(fresh)
-	if len(fresh) > 0 {
-		*items = append(*items, notify.Item{System: t.Name, Kind: t.Kind, Lines: fresh})
+	sum.NewItems += len(fresh2)
+	if len(fresh2) > 0 {
+		fresh[t.ID] = fresh2
+		*items = append(*items, notify.Item{ID: t.ID, System: t.Name, Kind: t.Kind, Lines: fresh2})
 	}
 }
 
@@ -241,3 +263,50 @@ func (r *Runner) Schedule(ctx context.Context) {
 }
 
 func (r *Runner) Running() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.running }
+
+// safeCheck runs one check and turns a panic inside it into a failed result, so one odd
+// response from one system cannot take the whole dashboard down.
+func (r *Runner) safeCheck(ctx context.Context, t *store.Target) func(secret []byte) (res checks.Result) {
+	return func(secret []byte) (res checks.Result) {
+		defer func() {
+			if p := recover(); p != nil {
+				log.Printf("check of %q panicked: %v", t.Name, p)
+				res = checks.Result{Checked: time.Now(), Err: fmt.Errorf("internal error while checking (see the log): %v", p)}
+			}
+		}()
+		return r.Check(ctx, t.Kind, t.Config, secret)
+	}
+}
+
+const unalertedKey = "unalerted_failures"
+
+// unalertedFailures are systems whose "check failed" alert could not be delivered.
+func (r *Runner) unalertedFailures() map[int64]bool {
+	m := map[int64]bool{}
+	for _, f := range strings.Split(r.Store.Setting(unalertedKey, ""), ",") {
+		if id, err := strconv.ParseInt(f, 10, 64); err == nil {
+			m[id] = true
+		}
+	}
+	return m
+}
+
+// setUnalerted records which failure alerts still need to be delivered. Systems that were not
+// part of this scan keep their earlier state.
+func (r *Runner) setUnalerted(scanned map[int64]bool, failed []int64) {
+	keep := map[int64]bool{}
+	for id := range r.unalertedFailures() {
+		if !scanned[id] {
+			keep[id] = true
+		}
+	}
+	for _, id := range failed {
+		keep[id] = true
+	}
+	var ids []string
+	for id := range keep {
+		ids = append(ids, strconv.FormatInt(id, 10))
+	}
+	sort.Strings(ids)
+	r.Store.SetSetting(unalertedKey, strings.Join(ids, ","))
+}

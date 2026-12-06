@@ -1,0 +1,786 @@
+// Package e2e runs the real binary against fake Proxmox, TrueNAS, Home Assistant, Docker,
+// SSH and webhook servers, and drives it the way a browser would.
+package e2e
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"encoding/base64"
+	"flag"
+	"fmt"
+	"html"
+	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+)
+
+var binPath string
+
+func TestMain(m *testing.M) {
+	flag.Parse()
+	if testing.Short() {
+		os.Exit(m.Run())
+	}
+	dir, _ := os.MkdirTemp("", "updmon-e2e")
+	binPath = filepath.Join(dir, "updmon")
+	cmd := exec.Command("go", "build", "-o", binPath, "../cmd/updmon")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "build failed: %v\n%s", err, out)
+		os.Exit(1)
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// ---- the app under test
+
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) { s.mu.Lock(); defer s.mu.Unlock(); return s.b.Write(p) }
+func (s *syncBuf) String() string              { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
+
+type app struct {
+	t        *testing.T
+	dataDir  string
+	addr     string
+	env      []string
+	cmd      *exec.Cmd
+	log      *syncBuf
+	allLogs  []string
+	c        *http.Client
+	base     string
+	waitDone chan error
+}
+
+func freeAddr(t *testing.T) string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().String()
+}
+
+func newApp(t *testing.T) *app {
+	a := &app{t: t, dataDir: t.TempDir(), addr: freeAddr(t)}
+	a.base = "https://" + a.addr
+	jar, _ := cookiejar.New(nil)
+	a.c = &http.Client{Jar: jar, Timeout: 30 * time.Second,
+		Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, // the browser's one-off warning on a self-signed certificate
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return a
+}
+
+func (a *app) environ(extra ...string) []string {
+	return append([]string{"PATH=" + os.Getenv("PATH"), "UPDMON_DATA=" + a.dataDir, "UPDMON_ADDR=" + a.addr, "UPDMON_SETUP_CODE=e2e-setup-code-123"}, extra...)
+}
+
+func (a *app) start(extra ...string) {
+	a.t.Helper()
+	a.env = a.environ(extra...)
+	a.log = &syncBuf{}
+	a.cmd = exec.Command(binPath)
+	a.cmd.Env = a.env
+	a.cmd.Stdout, a.cmd.Stderr = a.log, a.log
+	if err := a.cmd.Start(); err != nil {
+		a.t.Fatal(err)
+	}
+	a.waitDone = make(chan error, 1)
+	go func() { a.waitDone <- a.cmd.Wait() }()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if resp, err := a.c.Get(a.base + "/healthz"); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == 200 {
+				return
+			}
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	a.t.Fatalf("app did not come up:\n%s", a.log.String())
+}
+
+// stop sends SIGTERM and requires a clean, prompt exit.
+func (a *app) stop() {
+	a.t.Helper()
+	a.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case err := <-a.waitDone:
+		if err != nil {
+			a.t.Errorf("unclean exit: %v\n%s", err, a.log.String())
+		}
+	case <-time.After(10 * time.Second):
+		a.cmd.Process.Kill()
+		a.t.Fatalf("did not stop within 10s of SIGTERM")
+	}
+	a.allLogs = append(a.allLogs, a.log.String())
+}
+
+func (a *app) rssKB() int {
+	b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/status", a.cmd.Process.Pid))
+	m := regexp.MustCompile(`VmHWM:\s+(\d+)`).FindSubmatch(b)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(string(m[1]))
+	return n
+}
+
+// ---- browser-ish helpers
+
+type page struct {
+	code int
+	body string
+	loc  string
+}
+
+func (a *app) do(req *http.Request) page {
+	a.t.Helper()
+	resp, err := a.c.Do(req)
+	if err != nil {
+		a.t.Fatalf("%s %s: %v", req.Method, req.URL.Path, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return page{resp.StatusCode, string(b), resp.Header.Get("Location")}
+}
+
+func (a *app) get(path string) page {
+	req, _ := http.NewRequest("GET", a.base+path, nil)
+	return a.do(req)
+}
+
+func (a *app) post(path string, v url.Values) page {
+	req, _ := http.NewRequest("POST", a.base+path, strings.NewReader(v.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return a.do(req)
+}
+
+var csrfRe = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+
+func (a *app) csrf(path string) string {
+	p := a.get(path)
+	m := csrfRe.FindStringSubmatch(p.body)
+	if m == nil {
+		a.t.Fatalf("no csrf token on %s (status %d)", path, p.code)
+	}
+	return m[1]
+}
+
+func field(body, name string) string {
+	m := regexp.MustCompile(`name="` + name + `" value="([^"]*)"`).FindStringSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	return html.UnescapeString(m[1])
+}
+
+func (a *app) waitFor(what string, d time.Duration, f func() bool) {
+	a.t.Helper()
+	end := time.Now().Add(d)
+	for time.Now().Before(end) {
+		if f() {
+			return
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	a.t.Fatalf("timed out waiting for %s\nlog:\n%s", what, a.log.String())
+}
+
+// scan presses "Check now" and waits until the run has finished.
+func (a *app) scan() {
+	a.t.Helper()
+	tok := a.csrf("/")
+	a.waitFor("no scan running", 20*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
+	a.post("/scan", url.Values{"csrf": {tok}})
+	a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
+}
+
+const (
+	adminPW   = "correct horse battery staple e2e"
+	pveSecret = "pve-secret-aaaaaaaaaaaaaaaaaaaaa"
+	tnKey     = "1-truenas-api-key-bbbbbbbbbbbbbbbbbb"
+	haToken   = "ha-long-lived-token-cccccccccccccccccc"
+)
+
+var totpSecret []byte
+var backupCodes []string
+
+func TestEndToEnd(t *testing.T) {
+	if testing.Short() {
+		t.Skip("end-to-end test builds and runs the real binary")
+	}
+	w := newWorld(t)
+	w.pveToken = "updmon@pve!monitor=" + pveSecret
+	w.tnKey = tnKey
+	w.haToken = haToken
+	w.lin.handler = func(cmd string) (string, byte) {
+		switch {
+		case strings.Contains(cmd, "apt list"):
+			return "Listing...\ndocker-ce/bookworm 5:28.3.0-1 amd64 [upgradable from: 5:28.2.2-1]\ntailscale/stable 1.90.1 amd64 [upgradable from: 1.88.0]\n", 0
+		case strings.Contains(cmd, "reboot-required"):
+			return "", 1
+		case strings.Contains(cmd, "df -P"):
+			return "/dev/sda1 100000000000 40000000000 60000000000 40% /\n", 0
+		case strings.Contains(cmd, "meminfo"):
+			return "8000000\n6000000\n", 0
+		case strings.Contains(cmd, "/proc/uptime"):
+			return "86400\n", 0
+		}
+		return "", 0
+	}
+	w.admin.handler = func(cmd string) (string, byte) {
+		switch {
+		case strings.Contains(cmd, "command -v systemd-run"):
+			return "ok\n", 0
+		case strings.Contains(cmd, "list-timers"):
+			m := regexp.MustCompile(`updmon-[0-9a-f]{8}`).FindString(cmd)
+			return "Sun 01:00 29min - - " + m + ".timer " + m + ".service\n", 0
+		case strings.Contains(cmd, "docker info"):
+			return "true\n", 0
+		}
+		return "", 0
+	}
+
+	a := newApp(t)
+	ok := func(name string, f func(t *testing.T)) {
+		if t.Failed() {
+			return
+		}
+		t.Run(name, f)
+	}
+
+	ok("start, health check and headers", func(t *testing.T) {
+		a.start()
+		hc := exec.Command(binPath, "-healthcheck")
+		hc.Env = a.env
+		if out, err := hc.CombinedOutput(); err != nil {
+			t.Fatalf("-healthcheck failed: %v %s", err, out)
+		}
+		resp, _ := a.c.Get(a.base + "/login")
+		resp.Body.Close()
+		for _, h := range []string{"Content-Security-Policy", "Strict-Transport-Security", "X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy"} {
+			if resp.Header.Get(h) == "" {
+				t.Errorf("missing header %s over HTTPS", h)
+			}
+		}
+		if p := a.get("/"); p.code != 303 || p.loc != "/setup" {
+			t.Fatalf("fresh install should send / to /setup, got %d %q", p.code, p.loc)
+		}
+		if !strings.Contains(a.log.String(), "e2e-setup-code-123") {
+			t.Error("setup code not printed to the log")
+		}
+	})
+
+	ok("first-run setup, authenticator, backup codes", func(t *testing.T) {
+		if p := a.post("/setup", url.Values{"code": {"wrong"}, "username": {"admin"}, "password": {adminPW}, "confirm": {adminPW}}); p.code != 400 {
+			t.Fatalf("wrong setup code: %d", p.code)
+		}
+		if p := a.post("/setup", url.Values{"code": {"e2e-setup-code-123"}, "username": {"admin"}, "password": {"short"}, "confirm": {"short"}}); p.code != 400 {
+			t.Fatalf("weak password accepted: %d", p.code)
+		}
+		p := a.post("/setup", url.Values{"code": {"e2e-setup-code-123"}, "username": {"admin"}, "password": {adminPW}, "confirm": {adminPW}})
+		if p.code != 303 || p.loc != "/totp/setup" {
+			t.Fatalf("setup: %d %q", p.code, p.loc)
+		}
+		pg := a.get("/totp/setup")
+		if !strings.Contains(pg.body, "data:image/png;base64,") {
+			t.Fatal("no QR code")
+		}
+		m := regexp.MustCompile(`class="secretkey">([^<]+)<`).FindStringSubmatch(pg.body)
+		if m == nil {
+			t.Fatal("no manual key")
+		}
+		sec, err := auth.DecodeTOTPSecret(strings.ReplaceAll(strings.TrimSpace(m[1]), " ", ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		totpSecret = sec
+		tok := csrfRe.FindStringSubmatch(pg.body)[1]
+		done := a.post("/totp/setup", url.Values{"csrf": {tok}, "code": {auth.TOTP(sec, time.Now().Unix(), 6)}})
+		for _, c := range regexp.MustCompile(`<code>([A-Za-z0-9-]+)</code>`).FindAllStringSubmatch(done.body, -1) {
+			backupCodes = append(backupCodes, c[1])
+		}
+		if len(backupCodes) != 10 {
+			t.Fatalf("want 10 backup codes, got %d", len(backupCodes))
+		}
+		// the setup door closes once an administrator exists
+		if p := a.post("/setup", url.Values{"code": {"e2e-setup-code-123"}, "username": {"intruder"}, "password": {adminPW}, "confirm": {adminPW}}); p.code != 303 || p.loc != "/login" {
+			t.Fatalf("setup must be closed after the first user: %d %q", p.code, p.loc)
+		}
+	})
+
+	login := func(t *testing.T, second func() string) {
+		tok := a.csrf("/")
+		a.post("/logout", url.Values{"csrf": {tok}})
+		if p := a.get("/"); p.loc != "/login" {
+			t.Fatalf("signed out should redirect to /login, got %q", p.loc)
+		}
+		if p := a.post("/login", url.Values{"username": {"admin"}, "password": {adminPW}}); p.loc != "/login/second" {
+			t.Fatalf("password step: %d %q", p.code, p.loc)
+		}
+		if p := a.get("/"); p.code != 303 {
+			t.Fatal("dashboard reachable after password only")
+		}
+		tok = a.csrf("/login/second")
+		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {second()}}); p.loc != "/" {
+			t.Fatalf("second check: %d %q", p.code, p.loc)
+		}
+	}
+
+	ok("sign in with password and authenticator code", func(t *testing.T) {
+		login(t, func() string { return auth.TOTP(totpSecret, time.Now().Unix()+30, 6) })
+		if !strings.Contains(a.get("/").body, "Add your first system") {
+			t.Fatal("empty overview should invite adding a system")
+		}
+	})
+
+	sysID := map[string]string{}
+	add := func(t *testing.T, kind string, v url.Values, wantBanner string) {
+		tok := a.csrf("/systems/new?kind=" + kind)
+		v.Set("csrf", tok)
+		v.Set("kind", kind)
+		v.Set("action", "save")
+		p := a.post("/systems/new", v)
+		if p.code != 200 || !strings.Contains(p.body, wantBanner) {
+			t.Fatalf("add %s: %d\n%s", kind, p.code, banner(p.body))
+		}
+		for _, s := range strings.Split(a.get("/systems").body, `href="/systems/`)[1:] {
+			if i := strings.Index(s, `"`); i > 0 {
+				sysID[v.Get("name")] = s[:i]
+			}
+		}
+	}
+
+	ok("add Proxmox (fetch and pin certificate)", func(t *testing.T) {
+		tok := a.csrf("/systems/new?kind=proxmox")
+		base := url.Values{"csrf": {tok}, "kind": {"proxmox"}, "name": {"Proxmox"}, "url": {w.pve.URL}, "node": {"homelab"}, "token_id": {"updmon@pve!monitor"}}
+		fetch := url.Values{}
+		for k, v := range base {
+			fetch[k] = v
+		}
+		fetch.Set("action", "fetch")
+		p := a.post("/systems/new", fetch)
+		if got := field(p.body, "tls_pin"); got != w.tlsFP(w.pve) {
+			t.Fatalf("fetched pin %q, want %q\n%s", got, w.tlsFP(w.pve), banner(p.body))
+		}
+		base.Set("tls_pin", field(p.body, "tls_pin"))
+		base.Set("secret", pveSecret)
+		add(t, "proxmox", base, "2 updates waiting")
+	})
+	ok("a wrong pin is refused (no silent trust)", func(t *testing.T) {
+		tok := a.csrf("/systems/new?kind=proxmox")
+		p := a.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"proxmox"}, "name": {"BadPin"}, "url": {w.pve.URL}, "node": {"homelab"}, "token_id": {"updmon@pve!monitor"},
+			"tls_pin": {strings.Repeat("0", 64)}, "secret": {pveSecret}, "action": {"save"}})
+		if !strings.Contains(p.body, "connection test failed") {
+			t.Fatalf("a wrong certificate pin must fail the test: %s", banner(p.body))
+		}
+		a.post("/systems/"+idOf(a, "BadPin")+"/delete", url.Values{"csrf": {tok}})
+	})
+	ok("add TrueNAS", func(t *testing.T) {
+		tok := a.csrf("/systems/new?kind=truenas")
+		p := a.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"truenas"}, "name": {"TrueNAS"}, "host": {w.hostPort(w.tn)}, "action": {"fetch"}})
+		add(t, "truenas", url.Values{"name": {"TrueNAS"}, "host": {w.hostPort(w.tn)}, "tls_pin": {field(p.body, "tls_pin")}, "secret": {tnKey}}, "1 update waiting")
+	})
+	ok("add Home Assistant", func(t *testing.T) {
+		add(t, "homeassistant", url.Values{"name": {"Home Assistant"}, "url": {w.ha.URL}, "secret": {haToken}}, "1 update waiting")
+	})
+	ok("add Linux host (scan host key, key auth)", func(t *testing.T) {
+		tok := a.csrf("/systems/new?kind=linux")
+		p := a.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"linux"}, "name": {"Docker VM OS"}, "addr": {w.lin.Addr}, "user": {"updmon"}, "action": {"fetch"}})
+		hk := field(p.body, "host_key")
+		if hk == "" || !strings.Contains(html.UnescapeString(p.body), w.lin.HostFP) {
+			t.Fatalf("host key scan: %s", banner(p.body))
+		}
+		// a passphrase-protected or malformed key is refused
+		bad := a.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"linux"}, "name": {"Docker VM OS"}, "addr": {w.lin.Addr}, "user": {"updmon"}, "host_key": {hk},
+			"secret": {"this is not a private key but it is long enough"}, "action": {"save"}})
+		if bad.code != 400 {
+			t.Fatalf("garbage key accepted: %d", bad.code)
+		}
+		add(t, "linux", url.Values{"name": {"Docker VM OS"}, "addr": {w.lin.Addr}, "user": {"updmon"}, "host_key": {hk}, "secret": {w.lin.ClientPEM}}, "2 updates waiting")
+	})
+	ok("add Docker via socket proxy and registry", func(t *testing.T) {
+		add(t, "docker", url.Values{"name": {"Docker"}, "url": {w.docker.URL}, "stats": {"1"}}, "1 update waiting")
+	})
+
+	ok("first scan is a silent baseline; overview shows everything", func(t *testing.T) {
+		a.scan()
+		p := a.get("/")
+		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "Docker", "libc6", "25.10.2", "HA Core", "tailscale 1.88.0 -&gt; 1.90.1", "myapp", "tank", "truenas (102)", "tailscale (103)"} {
+			if !strings.Contains(p.body, want) {
+				t.Errorf("overview missing %q", want)
+			}
+		}
+		if !strings.Contains(p.body, "<b>7</b>") {
+			t.Errorf("expected 7 updates waiting in the summary:\n%s", tiles(p.body))
+		}
+		if n := len(w.hookBodies()); n != 0 {
+			t.Fatalf("no channel yet, nothing should be sent: %d", n)
+		}
+	})
+
+	var chanTok string
+	ok("alert channel: add, test message arrives", func(t *testing.T) {
+		chanTok = a.csrf("/alerts")
+		hookURL := "generic+http://" + strings.TrimPrefix(w.hook.URL, "http://") + "/hook?template=json"
+		p := a.post("/alerts", url.Values{"csrf": {chanTok}, "action": {"add"}, "name": {"Webhook"}, "url": {hookURL}})
+		if p.code != 200 || !strings.Contains(p.body, "test message was sent") {
+			t.Fatalf("add channel: %d %s", p.code, banner(p.body))
+		}
+		if len(w.hookBodies()) != 1 || !strings.Contains(w.hookBodies()[0], "this channel works") {
+			t.Fatalf("test message not received: %q", w.hookBodies())
+		}
+		if strings.Contains(a.get("/alerts").body, "127.0.0.1") {
+			t.Fatal("a stored channel URL was shown again")
+		}
+	})
+
+	ok("only NEW updates alert, and only once", func(t *testing.T) {
+		before := len(w.hookBodies())
+		w.pvePkgs.Store([]string{"libc6|2.41-1|2.41-2", "proxmox-kernel-6.14|6.14.8-1|6.14.11-2", "openssl|3.5.0-1|3.5.1-1"})
+		w.haUpdates.Store([][3]string{{"HA Core", "2026.11.3", "2026.12.0"}, {"Zigbee2MQTT", "2.1.0", "2.2.0"}})
+		a.scan()
+		got := w.hookBodies()
+		if len(got) != before+1 {
+			t.Fatalf("want exactly one digest, got %d new messages: %q", len(got)-before, got[before:])
+		}
+		d := got[len(got)-1]
+		if !strings.Contains(d, "openssl") || !strings.Contains(d, "Zigbee2MQTT") {
+			t.Errorf("digest missing the new items: %s", d)
+		}
+		if strings.Contains(d, "libc6") || strings.Contains(d, "HA Core") || strings.Contains(d, "tailscale") {
+			t.Errorf("digest repeats items that were already known: %s", d)
+		}
+		a.scan()
+		if len(w.hookBodies()) != before+1 {
+			t.Fatalf("the same update alerted twice")
+		}
+	})
+
+	ok("a failing check alerts once, not every night", func(t *testing.T) {
+		before := len(w.hookBodies())
+		w.pveFail.Store(true)
+		a.scan()
+		if len(w.hookBodies()) != before+1 || !strings.Contains(w.hookBodies()[before], "check failed") {
+			t.Fatalf("failure not alerted: %q", w.hookBodies()[before:])
+		}
+		a.scan()
+		if len(w.hookBodies()) != before+1 {
+			t.Fatal("a continuing failure alerted again")
+		}
+		if !strings.Contains(a.get("/").body, "Sys.Audit") {
+			t.Error("the failure should explain the missing permission")
+		}
+		w.pveFail.Store(false)
+		a.scan()
+	})
+
+	ok("an alert that could not be delivered is retried, not lost", func(t *testing.T) {
+		before := len(w.hookBodies())
+		w.pvePkgs.Store([]string{"libc6|2.41-1|2.41-2", "proxmox-kernel-6.14|6.14.8-1|6.14.11-2", "openssl|3.5.0-1|3.5.1-1", "curl|8.0-1|8.1-1"})
+		w.hookFail.Store(1)
+		a.scan() // webhook answers 502: delivery fails
+		if len(w.hookBodies()) != before {
+			t.Fatal("delivery should have failed")
+		}
+		a.scan() // webhook is back
+		var found bool
+		for _, b := range w.hookBodies()[before:] {
+			if strings.Contains(b, "curl") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("the update was never alerted after the first delivery failed")
+		}
+	})
+
+	ok("credentials: test, bad rotation refused, good rotation works", func(t *testing.T) {
+		p := a.get("/credentials")
+		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "no credential needed", "last changed"} {
+			if !strings.Contains(p.body, want) {
+				t.Errorf("credentials page missing %q", want)
+			}
+		}
+		for _, s := range []string{pveSecret, tnKey, haToken} {
+			if strings.Contains(p.body, s) {
+				t.Fatal("a stored secret was displayed")
+			}
+		}
+		tok := a.csrf("/credentials")
+		id := idOf(a, "Home Assistant")
+		if r := a.post("/credentials/"+id+"/test", url.Values{"csrf": {tok}}); !strings.Contains(r.body, "Works.") {
+			t.Fatalf("test now: %s", banner(r.body))
+		}
+		bad := a.post("/credentials/"+id+"/rotate", url.Values{"csrf": {tok}, "secret": {"a-token-that-ha-will-not-accept-xyz"}})
+		if bad.code != 400 || !strings.Contains(bad.body, "nothing was changed") {
+			t.Fatalf("bad rotation: %d", bad.code)
+		}
+		if r := a.post("/credentials/"+id+"/test", url.Values{"csrf": {tok}}); !strings.Contains(r.body, "Works.") {
+			t.Fatal("the old credential must still work after a refused rotation")
+		}
+		w.haToken = "new-ha-token-dddddddddddddddddddd"
+		if r := a.post("/credentials/"+id+"/rotate", url.Values{"csrf": {tok}, "secret": {w.haToken}}); r.code != 303 {
+			t.Fatalf("good rotation: %d %s", r.code, banner(r.body))
+		}
+		if r := a.post("/credentials/"+id+"/test", url.Values{"csrf": {tok}}); !strings.Contains(r.body, "Works.") {
+			t.Fatal("new credential not in use")
+		}
+	})
+
+	var armedCmd string
+	ok("patching: off by default, preview shows the script, arm hands off, credential is wiped", func(t *testing.T) {
+		id := idOf(a, "Docker VM OS")
+		tok := a.csrf("/patch")
+		if p := a.get("/patch/" + id); p.code != 403 {
+			t.Fatalf("patching must be off by default: %d", p.code)
+		}
+		a.post("/patch/"+id+"/enable", url.Values{"csrf": {tok}, "on": {"1"}})
+		scan := a.post("/patch/"+id, url.Values{"csrf": {tok}, "action": {"scan"}, "addr": {w.admin.Addr}, "user": {"root"}, "delay": {"30"}, "reboot": {"if-needed"}, "gap": {"30"}})
+		hk := field(scan.body, "host_key")
+		if hk == "" {
+			t.Fatalf("host key scan: %s", banner(scan.body))
+		}
+		jobID := field(scan.body, "job_id")
+		form := func(action string, extra url.Values) url.Values {
+			v := url.Values{"csrf": {tok}, "action": {action}, "addr": {w.admin.Addr}, "host_key": {hk}, "user": {"root"}, "delay": {"30"}, "reboot": {"if-needed"}, "gap": {"30"}, "job_id": {jobID}}
+			for k, x := range extra {
+				v[k] = x
+			}
+			return v
+		}
+		// the stored read-only key must not be usable as the admin credential
+		if p := a.post("/patch/"+id, form("preview", url.Values{"key": {w.lin.ClientPEM}})); p.code == 200 && strings.Contains(p.body, "Exactly what will run") {
+			t.Fatal("a key the admin account does not accept was previewed")
+		}
+		a.post("/patch/"+id, form("forget", nil))
+		// arming without a held credential must fail
+		if p := a.post("/patch/"+id, form("arm", nil)); p.code == 303 {
+			t.Fatal("armed without any credential")
+		}
+		prev := a.post("/patch/"+id, form("preview", url.Values{"key": {w.admin.ClientPEM}}))
+		if prev.code != 200 || !strings.Contains(prev.body, "apt-get update") || !strings.Contains(prev.body, "Exactly what will run") {
+			t.Fatalf("preview: %d %s", prev.code, banner(prev.body))
+		}
+		for _, c := range w.admin.Commands() {
+			if strings.Contains(c, "systemd-run --quiet") {
+				t.Fatal("preview must not arm anything")
+			}
+		}
+		if p := a.post("/patch/"+id, form("arm", nil)); p.code != 303 {
+			t.Fatalf("arm: %d %s", p.code, banner(p.body))
+		}
+		for _, c := range w.admin.Commands() {
+			if strings.Contains(c, "systemd-run --quiet --unit=updmon-"+jobID) {
+				armedCmd = c
+			}
+		}
+		if armedCmd == "" {
+			t.Fatalf("arm command not seen: %q", w.admin.Commands())
+		}
+		m := regexp.MustCompile(`echo ([A-Za-z0-9+/=]+) \| base64 -d`).FindStringSubmatch(armedCmd)
+		script, _ := base64.StdEncoding.DecodeString(m[1])
+		if !strings.Contains(string(script), "apt-get update") || strings.Contains(string(script), "BEGIN") || strings.Contains(strings.ToLower(string(script)), "password") {
+			t.Fatalf("script on the machine is wrong or carries a credential:\n%s", script)
+		}
+		if p := a.post("/patch/"+id, form("arm", nil)); p.code == 303 {
+			t.Fatal("a second arm worked: the credential was not wiped")
+		}
+		if !strings.Contains(a.get("/patch").body, "handed-off") {
+			t.Fatal("handed-off job not listed")
+		}
+	})
+
+	ok("another scan in flight is refused cleanly", func(t *testing.T) {
+		tok := a.csrf("/")
+		a.post("/scan", url.Values{"csrf": {tok}})
+		p := a.post("/scan", url.Values{"csrf": {tok}})
+		if p.code != 303 {
+			t.Fatalf("double scan: %d", p.code)
+		}
+		a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
+	})
+
+	ok("history and audit record what happened", func(t *testing.T) {
+		if p := a.get("/history"); p.code != 200 || !strings.Contains(p.body, "waiting") {
+			t.Fatalf("history: %d", p.code)
+		}
+		p := a.get("/audit")
+		for _, want := range []string{"setup", "login", "system-added", "scan", "credential-rotated", "patch-armed"} {
+			if !strings.Contains(p.body, want) {
+				t.Errorf("audit missing %q", want)
+			}
+		}
+	})
+
+	ok("graceful stop; restart keeps data; backup code signs in; credentials still decrypt", func(t *testing.T) {
+		a.stop()
+		a.start()
+		login2 := func() {
+			a.post("/login", url.Values{"username": {"admin"}, "password": {adminPW}})
+			tok := a.csrf("/login/second")
+			if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {backupCodes[0]}}); p.loc != "/" {
+				t.Fatalf("backup code sign-in after restart: %d %q", p.code, p.loc)
+			}
+		}
+		if p := a.get("/"); p.loc != "/login" {
+			// sessions may legitimately survive a restart; either way, sign in fresh
+			tok := a.csrf("/")
+			a.post("/logout", url.Values{"csrf": {tok}})
+		}
+		login2()
+		if p := a.get("/systems"); !strings.Contains(p.body, "Proxmox") || !strings.Contains(p.body, "Docker VM OS") {
+			t.Fatal("systems lost across a restart")
+		}
+		tok := a.csrf("/credentials")
+		if r := a.post("/credentials/"+idOf(a, "Proxmox")+"/test", url.Values{"csrf": {tok}}); !strings.Contains(r.body, "Works.") {
+			t.Fatalf("stored credential unreadable after restart: %s", banner(r.body))
+		}
+		// the backup code was single-use
+		a.post("/logout", url.Values{"csrf": {tok}})
+		a.post("/login", url.Values{"username": {"admin"}, "password": {adminPW}})
+		tok2 := a.csrf("/login/second")
+		if p := a.post("/login/second", url.Values{"csrf": {tok2}, "code": {backupCodes[0]}}); p.code == 303 {
+			t.Fatal("a backup code worked twice")
+		}
+		if p := a.post("/login/second", url.Values{"csrf": {tok2}, "code": {backupCodes[1]}}); p.loc != "/" {
+			t.Fatalf("second backup code: %d", p.code)
+		}
+	})
+
+	ok("lost master key degrades gracefully", func(t *testing.T) {
+		a.stop()
+		a.start("UPDMON_MASTER_KEY_FILE=" + filepath.Join(a.dataDir, "other.key"))
+		a.post("/login", url.Values{"username": {"admin"}, "password": {adminPW}})
+		tok := a.csrf("/login/second")
+		// the authenticator secret is sealed with the lost key, so an authenticator code cannot be checked
+		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {auth.TOTP(totpSecret, time.Now().Unix(), 6)}}); p.loc == "/" {
+			t.Fatal("an authenticator code was accepted although its secret cannot be decrypted")
+		}
+		// a backup code is only a hash, so it still works: the recovery route when the key is lost
+		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {backupCodes[2]}}); p.loc != "/" {
+			t.Fatalf("backup code should still sign in: %d %q", p.code, p.loc)
+		}
+		// stored credentials cannot be read: the page says so instead of crashing
+		ctok := a.csrf("/credentials")
+		if r := a.post("/credentials/"+idOf(a, "Proxmox")+"/test", url.Values{"csrf": {ctok}}); !strings.Contains(r.body, "cannot be read") {
+			t.Fatalf("expected a clear message: %s", banner(r.body))
+		}
+		a.scan() // scanning with unreadable credentials records failures, it must not panic or hang
+		if p := a.get("/"); !strings.Contains(p.body, "check failed") {
+			t.Error("systems with unreadable credentials should show as failed")
+		}
+		a.stop()
+		a.start() // original key again: everything works
+		a.post("/login", url.Values{"username": {"admin"}, "password": {adminPW}})
+		tok = a.csrf("/login/second")
+		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {backupCodes[3]}}); p.loc != "/" {
+			t.Fatalf("original key should restore everything: %d %q", p.code, p.loc)
+		}
+		ctok = a.csrf("/credentials")
+		if r := a.post("/credentials/"+idOf(a, "Proxmox")+"/test", url.Values{"csrf": {ctok}}); !strings.Contains(r.body, "Works.") {
+			t.Fatalf("credentials should decrypt again: %s", banner(r.body))
+		}
+	})
+
+	ok("resource use and secret hygiene", func(t *testing.T) {
+		if rss := a.rssKB(); rss > 100*1024 {
+			t.Errorf("peak RSS %d MB exceeds the 100 MB goal", rss/1024)
+		} else {
+			t.Logf("peak RSS: %d MB", rss/1024)
+		}
+		a.stop()
+		secretsToHide := map[string]string{"proxmox secret": pveSecret, "truenas key": tnKey, "home assistant token": haToken, "rotated ha token": w.haToken,
+			"admin password": adminPW, "monitor ssh key": firstLine(w.lin.ClientPEM, 2), "admin ssh key": firstLine(w.admin.ClientPEM, 2), "webhook url": w.hook.URL[len("http://"):],
+			"totp secret (hex)": fmt.Sprintf("%x", totpSecret), "setup code": ""}
+		delete(secretsToHide, "setup code")
+		entries, _ := os.ReadDir(a.dataDir)
+		for _, e := range entries {
+			if e.Name() == "master.key" || e.Name() == "other.key" || e.Name() == "tls.key" || e.Name() == "tls.crt" {
+				continue
+			}
+			b, _ := os.ReadFile(filepath.Join(a.dataDir, e.Name()))
+			for what, s := range secretsToHide {
+				if s != "" && bytes.Contains(b, []byte(s)) {
+					t.Errorf("%s found in plaintext in %s", what, e.Name())
+				}
+			}
+		}
+		all := strings.Join(a.allLogs, "\n")
+		for what, s := range secretsToHide {
+			if s != "" && strings.Contains(all, s) {
+				t.Errorf("%s found in the process log", what)
+			}
+		}
+		if strings.Contains(all, "panic") || strings.Contains(all, "goroutine ") {
+			t.Errorf("a panic appears in the log:\n%s", all)
+		}
+		for _, f := range []string{"master.key", "tls.key"} {
+			fi, err := os.Stat(filepath.Join(a.dataDir, f))
+			if err != nil || fi.Mode().Perm() != 0o600 {
+				t.Errorf("%s must exist with mode 0600: %v %v", f, err, fi)
+			}
+		}
+	})
+	_ = context.Background
+}
+
+func idOf(a *app, name string) string {
+	a.t.Helper()
+	p := a.get("/systems")
+	re := regexp.MustCompile(`<td>` + regexp.QuoteMeta(name) + `</td>.*?href="/systems/(\d+)"`)
+	m := re.FindStringSubmatch(strings.ReplaceAll(p.body, "\n", ""))
+	if m == nil {
+		a.t.Fatalf("no system named %q", name)
+	}
+	return m[1]
+}
+
+func banner(body string) string {
+	for _, k := range []string{`role="alert"`, `role="status"`} {
+		if i := strings.Index(body, k); i >= 0 {
+			if j := strings.Index(body[i:], "</p>"); j > 0 {
+				return body[i : i+j]
+			}
+		}
+	}
+	return "(no banner)"
+}
+
+func tiles(body string) string {
+	i := strings.Index(body, `class="tiles"`)
+	if i < 0 {
+		return "(no tiles)"
+	}
+	return body[i:min(len(body), i+600)]
+}
+
+// firstLine returns the n-th line of a PEM (a slice of the key body that must never be stored in plaintext).
+func firstLine(pem string, n int) string {
+	l := strings.Split(pem, "\n")
+	if n < len(l) {
+		return l[n]
+	}
+	return ""
+}
