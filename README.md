@@ -2,7 +2,7 @@
 
 A small, read-only-by-default dashboard that tells you what in your homelab needs updating.
 
-One static Go binary in one container (about 20 MB image, about 20 MB of RAM idle, about 40 MB peak while checking a sign-in).
+One static Go binary in one container (about 7 MB image, about 20 MB of RAM idle, about 40 MB peak while checking a sign-in).
 No agent runs on anything you monitor. It uses read-only API tokens and SSH.
 
 | Watches | How | Credential it needs |
