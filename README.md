@@ -52,7 +52,7 @@ Read [docs/patching.md](docs/patching.md) first.
 | `UPDMON_ADDR` | `:8080` | listen address |
 | `UPDMON_DATA` | `/data` | database, master key, certificate |
 | `UPDMON_TLS` | `self-signed` | `self-signed`, `off` (behind your own proxy) or `files` (`UPDMON_TLS_CERT`, `UPDMON_TLS_KEY`) |
-| `UPDMON_TRUST_PROXY` | off | `1` to read the client address from `X-Forwarded-For` |
+| `UPDMON_TRUST_PROXY` | off | `1` to read the client address from the last entry of `X-Forwarded-For` (your proxy must append the address it saw) |
 | `UPDMON_MASTER_KEY_FILE` | `<data>/master.key` | keep the key outside the data volume |
 | `UPDMON_SETUP_CODE` | random, logged | first-run code |
 | `UPDMON_MEMLIMIT_MB` | `120` | soft Go memory limit |

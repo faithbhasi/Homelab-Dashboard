@@ -285,7 +285,10 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if t.SecretSealed != "" {
 		plain, _ = s.Box.Open(t.SecretSealed, t.AAD())
 	}
-	res := s.Runner.Check(r.Context(), kind, t.Config, plain)
+	// The page is written within the server's 60 s write timeout, so the test gets less than that.
+	tctx, tcancel := context.WithTimeout(r.Context(), 45*time.Second)
+	res := s.Runner.Check(tctx, kind, t.Config, plain)
+	tcancel()
 	secrets.Zero(plain)
 	if res.Err != nil {
 		f.Banner, f.BannerBad = "Saved, but the connection test failed: "+res.Err.Error(), true

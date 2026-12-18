@@ -89,7 +89,9 @@ func TrueNAS(ctx context.Context, tlsCfg *tls.Config, wsURL, apiKey string) Resu
 		r.Installed = st.Status.CurrentVersion.Train
 		if nv := st.Status.NewVersion; nv != nil {
 			r.Available = nv.Version
-			r.Notes = append(r.Notes, nv.ReleaseNotesURL)
+			if nv.ReleaseNotesURL != "" {
+				r.Notes = append(r.Notes, nv.ReleaseNotesURL)
+			}
 		}
 	}
 	if r.Err == nil {

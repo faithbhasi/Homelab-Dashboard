@@ -117,17 +117,20 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 	type verdict struct{ res Result }
 	verdicts := map[string]verdict{}
 	seenRef := map[string]bool{}
+	// Two containers can run the same tag from different images (one recreated after a pull, one
+	// not), so a verdict belongs to the tag and the image it is running.
+	vkey := func(ct dockerContainer) string { return ct.Image + "\x00" + ct.ImageID }
 	for _, ct := range list {
 		ref := ct.Image
 		if strings.HasPrefix(ref, "sha256:") || strings.Contains(ref, "@sha256:") {
 			continue // untagged or pinned by digest: nothing to compare
 		}
-		if seenRef[ref] {
+		if seenRef[vkey(ct)] {
 			continue
 		}
-		seenRef[ref] = true
+		seenRef[vkey(ct)] = true
 		wg.Add(1)
-		go func(ref, imgID string) {
+		go func(ref, imgID, key string) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -135,9 +138,9 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 			defer cancel()
 			v := Image(cctx, ref, digests[imgID])
 			mu.Lock()
-			verdicts[ref] = verdict{v}
+			verdicts[key] = verdict{v}
 			mu.Unlock()
-		}(ref, ct.ImageID)
+		}(ref, ct.ImageID, vkey(ct))
 	}
 	wg.Wait()
 
@@ -191,11 +194,18 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 		}
 		r.Resources = append(r.Resources, res)
 
-		v, ok := verdicts[ct.Image]
+		if strings.HasPrefix(ct.Image, "sha256:") {
+			// Docker shows the bare image id when the tag has moved on to a newer image: the
+			// container still runs the old one, so it needs recreating.
+			r.Notes = append(r.Notes, fmt.Sprintf("%s: runs an image that is no longer tagged. A newer image was probably pulled but the container was not recreated", n))
+			continue
+		}
+		v, ok := verdicts[vkey(ct)]
 		if !ok {
 			continue
 		}
 		if v.res.Err != nil {
+			r.Partial = true // this container's updates are unknown, not gone
 			r.Notes = append(r.Notes, fmt.Sprintf("%s: could not check %s: %v", n, ct.Image, v.res.Err))
 			continue
 		}
@@ -233,5 +243,8 @@ func ctName(ct dockerContainer) string {
 	if len(ct.Names) > 0 {
 		return strings.TrimPrefix(ct.Names[0], "/")
 	}
-	return ct.ID[:12]
+	if len(ct.ID) > 12 {
+		return ct.ID[:12]
+	}
+	return ct.ID
 }
