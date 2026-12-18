@@ -55,6 +55,8 @@ func TestScheduleFollowsAChangedTime(t *testing.T) {
 	clk.Set(time.Date(2026, 12, 7, 9, 31, 0, 0, time.Local))
 	waitFor(t, "a scan at the new time", func() bool { return scans.Load() == 1 })
 
+	// let that scan finish and the schedule aim at tomorrow before the clock moves again
+	waitFor(t, "the scan to finish", func() bool { return !r.Running() && !r.Last.IsZero() })
 	time.Sleep(100 * time.Millisecond)
 	if scans.Load() != 1 {
 		t.Fatalf("scanned %d times, want once until tomorrow", scans.Load())

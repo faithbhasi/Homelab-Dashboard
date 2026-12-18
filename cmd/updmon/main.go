@@ -24,6 +24,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // zone database inside the binary: the scratch image has none
 
 	"github.com/faithbhasi/homelab-dashboard/internal/hapush"
 	"github.com/faithbhasi/homelab-dashboard/internal/oidc"
