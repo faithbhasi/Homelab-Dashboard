@@ -7,15 +7,17 @@
 {{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
 {{if .RefreshSlow}}<meta http-equiv="refresh" content="60">{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
-<title>{{.Title}} · {{.Ap.Brand}}</title>
-<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<title>{{.Title}} · {{if .Board.TabTitle}}{{.Board.TabTitle}}{{else}}{{.Ap.Brand}}{{end}}</title>
+{{if and .Board.Favicon .Nav}}<link rel="icon" href="/board/img/favicon?v={{.Board.Favicon}}">{{else}}<link rel="icon" type="image/svg+xml" href="/static/icon.svg">{{end}}
 <link rel="stylesheet" href="/static/style.css">
+{{if .Nav}}<link rel="stylesheet" href="/board.css">{{end}}
 </head>
 <body class="{{if eq .Path "/"}}wide{{end}}{{if not .Nav}} bare{{end}}">
+{{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .Path}}
 <div class="shell">
 <aside class="side">
-  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="24" height="24"><span>{{.Ap.Brand}}</span></a>
+  <a class="brand" href="/">{{if and .Board.Logo .Nav}}<img src="/board/img/logo?v={{.Board.Logo}}" alt="" class="logo" height="24">{{else}}<img src="/static/icon.svg" alt="" width="24" height="24">{{end}}<span>{{.Ap.Brand}}</span></a>
   <nav aria-label="Main">
     <p class="navhead">Main</p>
     {{range .Nav}}<a href="{{.Path}}"{{if or (eq .Path $p) (and (ne .Path "/") (hasPrefix $p (printf "%s/" .Path)))}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span></a>{{end}}
@@ -42,7 +44,7 @@
 </div>
 </div>
 {{else}}
-<header class="bare-top"><a class="brand" href="/"><img src="/static/icon.svg" alt="" width="24" height="24"><span>{{.Ap.Brand}}</span></a></header>
+<header class="bare-top"><a class="brand" href="/">{{if and .Board.Logo .Nav}}<img src="/board/img/logo?v={{.Board.Logo}}" alt="" class="logo" height="24">{{else}}<img src="/static/icon.svg" alt="" width="24" height="24">{{end}}<span>{{.Ap.Brand}}</span></a></header>
 <main>
 <h1>{{.Title}}</h1>
 {{template "content" .}}
@@ -56,10 +58,13 @@
 {{else if eq . "/systems"}}<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>
 {{else if eq . "/alerts"}}<path d="M6 9a6 6 0 0112 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 004 0"/>
 {{else if eq . "/patch"}}<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>
+{{else if eq . "/board"}}<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 9v12"/><circle cx="6" cy="6" r=".6"/>
 {{else if eq . "/widgets"}}<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/>
 {{else if eq . "/containers"}}<path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/>
 {{else if eq . "/guests"}}<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>
 {{else if eq . "/schedules"}}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{{else if eq . "/scripts"}}<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 10l3 2-3 2M12 15h5"/>
+{{else if eq . "/status"}}<path d="M3 12h4l3-8 4 16 3-8h4"/>
 {{else if eq . "/credentials"}}<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>
 {{else if eq . "/history"}}<path d="M3 3v18h18M7 15l4-4 3 3 5-6"/>
 {{else if eq . "/audit"}}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>

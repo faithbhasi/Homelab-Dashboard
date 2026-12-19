@@ -314,6 +314,44 @@ ol.arrange.edit label.check{align-self:flex-end;min-height:2.6rem;white-space:no
 @media(max-width:640px){.hist-strip li{grid-template-columns:1fr auto}.hist-strip .pill{grid-column:1/-1;justify-self:start}}
 .widgets{align-items:stretch}
 
+/* board: apps and widgets on a grid. Places come from /board.css; the cell size follows the width. */
+.boardwrap{container-type:inline-size;margin-bottom:var(--gap)}
+.board{--cols:12;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:max(4.75rem,calc((100cqw - (var(--cols) - 1)*var(--gap))/var(--cols)));gap:var(--gap);grid-auto-flow:row dense}
+.board>.app,.board>.wg{margin:0;min-width:0;min-height:0}
+.board>.app{min-height:0;padding:.4rem .35rem .9rem;gap:.35rem;overflow:hidden}
+.board>.app .glyph{width:clamp(2rem,48%,3.4rem);aspect-ratio:1;height:auto;font-size:1.4rem;border-radius:calc(var(--r)*.7)}
+.board>.app .open b{font-size:.85rem;line-height:1.2}
+.board>.app .st{right:.45rem;bottom:.45rem;width:.6rem;height:.6rem}
+.board>.app .patchlink{left:.3rem;right:1.2rem;bottom:.25rem;font-size:.68rem;padding:0 .4rem}
+.board>.app:hover{border-color:var(--sec,var(--acc))}
+.board>.wg{display:flex;flex-direction:column;overflow:hidden;padding:.8rem 1rem}
+.board>.wg .scroll{flex:1;min-height:0;overflow:auto}
+.board>.wg .clock{margin:auto 0;align-items:center;text-align:center}.board>.wg .clock .help{display:none}
+.board>.wg .hist-strip{overflow:auto;min-height:0}
+.board.flow{grid-auto-flow:row dense}
+.board.flow>*{grid-column:auto/span 1!important;grid-row:auto/span 1!important}
+@media(max-width:640px){.board{grid-auto-rows:max(4.5rem,calc((100cqw - (var(--cols) - 1)*var(--gap))/var(--cols)))}}
+.logo{display:block;width:auto;max-width:9rem;object-fit:contain}
+
+/* edit mode (needs board.js) */
+.editbar{margin-bottom:var(--gap)}.editbar .actions{margin:0}
+.editbar form,.editbar>.help{display:none}
+html.js .editbar form{display:flex}html.js .editbar>.help{display:block;margin:0 0 .7rem}
+.board.editing>*{cursor:grab;touch-action:none;user-select:none;outline:2px dashed var(--sec,var(--acc));outline-offset:-2px;position:relative}
+.board.editing>*:focus-visible{outline:2px solid var(--acc)}
+.board.editing a,.board.editing button{pointer-events:none}
+.board.editing>.drag{z-index:4;opacity:.85;box-shadow:0 10px 30px rgb(0 0 0/.3);cursor:grabbing;transition:none}
+.board.editing>.app:hover{transform:none}
+.board .grip{position:absolute;right:2px;bottom:2px;width:1.1rem;height:1.1rem;cursor:nwse-resize;border-right:3px solid var(--sec,var(--acc));border-bottom:3px solid var(--sec,var(--acc));border-radius:0 0 calc(var(--r) - 2px) 0;z-index:5;touch-action:none;pointer-events:auto}
+.board .ghost{border:2px dashed var(--acc);border-radius:var(--r);background:var(--accbg);pointer-events:none;z-index:1}
+.layouttable input{width:5rem;margin:0}
+.board-form .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:0 1.25rem}
+.board-form .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:0 1.25rem}
+.board-form .help{display:block;font-weight:400;margin:.1rem 0 .3rem}
+.board-form .cur{display:flex;align-items:center;gap:1rem;margin:.3rem 0}.board-form .cur img{max-width:12rem;object-fit:contain;border-radius:6px;background:var(--soft)}
+.board-form input[type=color]{padding:.15rem;height:2.4rem;width:5rem;cursor:pointer}
+.board-form input[type=file]{padding:.45rem}
+.board-form input[type=range]{padding:0;accent-color:var(--acc)}
 /* ---- console shell: sidebar, stage, page chrome ---- */
 :root{--sw:14.5rem;--side:var(--card)}
 html[data-theme=dark]{--side:#0d121b}

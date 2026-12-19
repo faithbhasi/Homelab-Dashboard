@@ -144,8 +144,9 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		byID[c.T.ID] = c
 	}
 	var urls []string
+	statusOff := s.Store.Setting("board_status_off", "") == "1"
 	for _, a := range apps {
-		if a.Check {
+		if a.Check && !statusOff {
 			urls = append(urls, a.URL)
 		}
 	}
@@ -161,7 +162,7 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		if t.Glyph == "" {
 			t.Glyph = strings.ToUpper(clipRunes(a.Name, 1))
 		}
-		if a.Check {
+		if a.Check && !statusOff {
 			t.State = "down"
 			if up[a.URL] {
 				t.State = "up"
