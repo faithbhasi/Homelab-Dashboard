@@ -1,0 +1,51 @@
+{{define "content"}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+<div class="card">
+<p><b>Run an action by itself.</b> Pick a container, VM or LXC, an action, the days and a time (the server's time zone). Only systems with their <i>Allow start and stop</i> or <i>Allow power actions</i> option ticked can be scheduled, and only these actions: containers restart, start or stop; VMs and LXCs start, shut down or reboot. Creating a task asks for your Lighthouse password and a fresh authenticator code, because it lets Lighthouse act later without asking.</p>
+<p class="help">Docker tasks store nothing secret. A Proxmox task needs a Proxmox API token that is <b>held in memory only</b> for the number of days you choose. If it expires, or Lighthouse restarts, that task pauses and reports it until you arm it again. A task more than 10 minutes late (Lighthouse was off) is skipped, not run at a surprising time. Failures go to your alert channels.</p>
+{{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on, which cannot confirm an action. Sign in with a local account to use this page.</p>{{end}}
+</div>
+
+<h2>Tasks</h2>
+{{if .Rows}}
+<table class="plain"><thead><tr><th>Task</th><th>When</th><th>Last run</th><th></th></tr></thead><tbody>
+{{range .Rows}}{{$id := .T.ID}}<tr><td><b>{{.T.Name}}</b><br><span class="help">{{.T.Label}}</span>{{if eq .T.Kind "guest"}}<br><span class="help">{{if .Armed}}Armed until {{.Until.Format "2 Jan 15:04"}}{{else}}<b>Not armed</b>: the Proxmox credential is not held{{end}}</span>{{end}}</td>
+<td>{{.DaysText}} at {{.T.At}}<br><span class="help">{{if .T.Enabled}}Next {{.T.Next.Format "Mon 2 Jan 15:04"}}{{else}}Paused{{end}}</span></td>
+<td>{{if .T.Last.IsZero}}<span class="help">not yet</span>{{else}}<span class="pill {{if .T.LastOK}}ok{{else}}updates{{end}}">{{if .T.LastOK}}ok{{else}}failed{{end}}</span> <span class="help">{{.T.Last.Format "2 Jan 15:04"}}</span><br><span class="help">{{.T.LastMsg}}</span>{{end}}</td>
+<td class="acts">
+{{if .T.Enabled}}<form method="post" action="/schedules/{{$id}}/pause"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Pause</button></form>{{else}}<form method="post" action="/schedules/{{$id}}/resume"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Resume</button></form>{{end}}
+<form method="post" action="/schedules/{{$id}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bad">Remove</button></form>
+<details><summary>Run now{{if eq .T.Kind "guest"}} or arm{{end}}…</summary>
+<form method="post" action="/schedules/{{$id}}/run" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+{{if eq .T.Kind "guest"}}<p class="help">To arm (or re-arm) a Proxmox task, also type its token. <b>Run now</b> uses the armed token.</p>
+<label>Proxmox token ID <input name="token_id" autocomplete="off"></label>
+<label>Proxmox token secret <input type="password" name="token_secret" autocomplete="off"></label>
+<label>Hold it for (days, 1 to 30) <input name="valid_days" value="7" inputmode="numeric"></label>
+<button>Run now</button> <button formaction="/schedules/{{$id}}/arm">Arm with this token</button>{{else}}<button>Run now</button>{{end}}</form></details>
+</td></tr>{{end}}
+</tbody></table>
+{{else}}<p class="help">No scheduled tasks yet.</p>{{end}}
+
+<h2>New task</h2>
+{{if .Groups}}
+<form method="post" action="/schedules" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Name <input name="name" required maxlength="60" placeholder="Restart Plex weekly"></label>
+<label>What <select name="subject" required>{{range .Groups}}<optgroup label="{{.System}}">{{range .Opts}}<option value="{{.Value}}">{{.Kind}}: {{.Label}}</option>{{end}}</optgroup>{{end}}</select></label>
+{{range .Groups}}{{if .Err}}<p class="msg bad" role="alert">{{.System}}: {{.Err}}</p>{{end}}{{end}}
+<label>Action <select name="action"><option value="restart">Restart (containers)</option><option value="start">Start</option><option value="stop">Stop (containers)</option><option value="shutdown">Shut down (VMs, LXCs)</option><option value="reboot">Reboot (VMs, LXCs)</option></select></label>
+<fieldset><legend>Days</legend>{{range $i, $d := .Days}}<label class="inline"><input type="checkbox" name="day" value="{{$i}}" {{if or (eq $i 0) (eq $i 6)}}checked{{end}}> {{$d}}</label> {{end}}</fieldset>
+<label>Time <input name="at" value="03:00" required pattern="[0-2][0-9]:[0-5][0-9]" placeholder="03:00"></label>
+<p class="help">For a VM or LXC, also type the Proxmox token it will use (role PVEVMUser, see docs/proxmox-control.md). Containers need nothing here.</p>
+<label>Proxmox token ID <input name="token_id" autocomplete="off"></label>
+<label>Proxmox token secret <input type="password" name="token_secret" autocomplete="off"></label>
+<label>Hold the token for (days, 1 to 30) <input name="valid_days" value="7" inputmode="numeric"></label>
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <span class="help">A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<button>Schedule it</button></form>
+{{else}}
+<p class="help">Nothing can be scheduled yet. Tick <i>Allow start and stop</i> on a Docker system, or <i>Allow power actions</i> on a Proxmox system, under <a href="/systems">Systems</a>.</p>
+{{end}}
+{{end}}

@@ -1,0 +1,340 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
+)
+
+// Scheduled tasks. Creating one (or arming a Proxmox one) asks for the signed-in person's password and
+// a fresh authenticator code, because it authorises Lighthouse to act later without being asked.
+// Docker tasks need no stored credential. Proxmox tasks hold a typed token in memory only, for a number
+// of days chosen when arming; a restart of Lighthouse or its expiry pauses them until they are armed again.
+
+func (s *Server) registerTaskRoutes() {
+	s.mux.HandleFunc("GET /schedules", s.protected(s.tasksPage))
+	s.mux.HandleFunc("POST /schedules", s.protected(s.taskCreate))
+	s.mux.HandleFunc("POST /schedules/{id}/arm", s.protected(s.taskArm))
+	s.mux.HandleFunc("POST /schedules/{id}/pause", s.protected(s.taskPause))
+	s.mux.HandleFunc("POST /schedules/{id}/resume", s.protected(s.taskResume))
+	s.mux.HandleFunc("POST /schedules/{id}/delete", s.protected(s.taskDelete))
+	s.mux.HandleFunc("POST /schedules/{id}/run", s.protected(s.taskRunNow))
+}
+
+type subjectOpt struct{ Value, Label, Kind string }
+
+type taskRow struct {
+	T        *store.Task
+	System   string
+	Armed    bool
+	Until    time.Time
+	DaysText string
+}
+
+var dayNames = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
+
+func (s *Server) renderTasks(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
+	tasks, _ := s.Store.Tasks()
+	names := map[int64]string{}
+	ts, _ := s.Store.Targets()
+	for _, t := range ts {
+		names[t.ID] = t.Name
+	}
+	var rows []taskRow
+	for _, t := range tasks {
+		row := taskRow{T: t, System: names[t.TargetID], DaysText: daysText(t.Days)}
+		if t.Kind == "guest" {
+			row.Armed = s.Vault.Has(sched.VaultKey(t.ID))
+			row.Until = s.Vault.Expires(sched.VaultKey(t.ID))
+		}
+		rows = append(rows, row)
+	}
+	// what can be scheduled: only systems whose opt-in is on
+	type group struct {
+		System string
+		Opts   []subjectOpt
+		Err    string
+	}
+	var groups []group
+	for _, t := range s.controlTargets() {
+		g := group{System: t.Name}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		items, err := checks.DockerContainers(ctx, dockerClient(), t.Config["url"])
+		cancel()
+		if err != nil {
+			g.Err = err.Error()
+		}
+		for _, c := range items {
+			if !isSelf(c) && !isProxy(c) {
+				g.Opts = append(g.Opts, subjectOpt{Value: "d|" + strconv.FormatInt(t.ID, 10) + "|" + c.Name, Label: c.Name, Kind: "Container"})
+			}
+		}
+		groups = append(groups, g)
+	}
+	for _, t := range s.guestTargets() {
+		g := group{System: t.Name}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		items, err := s.guestList(ctx, t)
+		cancel()
+		if err != nil {
+			g.Err = err.Error()
+		}
+		for _, gu := range items {
+			if gu.Template {
+				continue
+			}
+			k := "VM"
+			if gu.Type == "lxc" {
+				k = "LXC"
+			}
+			g.Opts = append(g.Opts, subjectOpt{Value: "g|" + strconv.FormatInt(t.ID, 10) + "|" + gu.Node + "|" + gu.Type + "|" + strconv.Itoa(gu.VMID),
+				Label: gu.Name + " (" + strconv.Itoa(gu.VMID) + ")", Kind: k})
+		}
+		groups = append(groups, g)
+	}
+	s.render(w, r, ses, "schedules", status, map[string]any{
+		"Title": "Schedules", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
+		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "Days": dayNames, "Max": store.MaxTasks,
+	})
+}
+
+func (s *Server) tasksPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	s.renderTasks(w, r, ses, "", 200)
+}
+
+// confirm checks the signed-in person's password and a fresh authenticator code. On failure it has
+// already answered the request.
+func (s *Server) confirm(w http.ResponseWriter, r *http.Request, ses *Sess, what string) bool {
+	if strings.HasPrefix(ses.User.Name, "oidc:") {
+		s.renderTasks(w, r, ses, "Scheduling needs a local account with a password and an authenticator app. Single sign-on accounts cannot confirm it.", 403)
+		return false
+	}
+	ip, key := s.clientIP(r), "ctl:"+ses.User.Name
+	if err := s.byUser.Allow(key); err != nil {
+		s.renderTasks(w, r, ses, err.Error(), 429)
+		return false
+	}
+	if err := s.byIP.Allow(ip); err != nil {
+		s.renderTasks(w, r, ses, err.Error(), 429)
+		return false
+	}
+	pw, code := r.FormValue("password"), strings.TrimSpace(r.FormValue("code"))
+	ok := auth.Verify(pw, ses.User.Salt, ses.User.Hash, auth.Params{MemKiB: ses.User.MemKiB, Time: ses.User.Iters})
+	if ok {
+		_, ok = s.checkSecond(ses.User.ID, code)
+	}
+	if !ok {
+		s.byUser.Fail(key)
+		s.byIP.Fail(ip)
+		s.Store.Audit(s.actor(ses), what+"-denied", "wrong password or code")
+		s.renderTasks(w, r, ses, "The password or the authenticator code is not right (a code works once). Nothing was changed.", 401)
+		return false
+	}
+	return true
+}
+
+func parseDays(r *http.Request) int {
+	d := 0
+	for _, v := range r.Form["day"] {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 6 {
+			d |= 1 << uint(n)
+		}
+	}
+	return d
+}
+
+func validHHMM(v string) bool {
+	t, err := time.Parse("15:04", v)
+	return err == nil && t.Format("15:04") == v
+}
+
+func clean(v string, n int) string {
+	v = strings.TrimSpace(v)
+	if len(v) > n {
+		v = v[:n]
+	}
+	return v
+}
+
+// armCredential reads the typed token and the validity in days. ok is false when it answered the request.
+func (s *Server) armCredential(w http.ResponseWriter, r *http.Request, ses *Sess) (cred string, ttl time.Duration, ok bool) {
+	id, sec := strings.TrimSpace(r.FormValue("token_id")), strings.TrimSpace(r.FormValue("token_secret"))
+	days, _ := strconv.Atoi(r.FormValue("valid_days"))
+	if id == "" || sec == "" || strings.ContainsAny(id+sec, "\n\r") {
+		s.renderTasks(w, r, ses, "Type the Proxmox API token ID and secret this task will use. Nothing was changed.", 400)
+		return "", 0, false
+	}
+	if days < 1 || days > 30 {
+		days = 7
+	}
+	return id + "\n" + sec, time.Duration(days) * 24 * time.Hour, true
+}
+
+func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	r.ParseForm()
+	name, at, days := clean(r.FormValue("name"), 60), r.FormValue("at"), parseDays(r)
+	parts := strings.Split(r.FormValue("subject"), "|")
+	action := r.FormValue("action")
+	t := &store.Task{Name: name, At: at, Days: days, Action: action}
+	var tg *store.Target
+	switch {
+	case len(parts) == 3 && parts[0] == "d":
+		t.Kind, t.Subject = "docker", parts[2]
+		t.TargetID, _ = strconv.ParseInt(parts[1], 10, 64)
+		if !sched.DockerActions[action] {
+			s.renderTasks(w, r, ses, "Containers can be restarted, started or stopped on a schedule.", 400)
+			return
+		}
+	case len(parts) == 5 && parts[0] == "g" && (parts[3] == "qemu" || parts[3] == "lxc"):
+		t.Kind, t.Node, t.CType, t.Subject = "guest", parts[2], parts[3], parts[4]
+		t.TargetID, _ = strconv.ParseInt(parts[1], 10, 64)
+		if n, _ := strconv.Atoi(parts[4]); n <= 0 || !sched.GuestActions[action] {
+			s.renderTasks(w, r, ses, "VMs and LXCs can be started, shut down or rebooted on a schedule.", 400)
+			return
+		}
+	default:
+		s.renderTasks(w, r, ses, "Choose what to act on.", 400)
+		return
+	}
+	tg, err := s.Store.Target(t.TargetID)
+	want := map[string]string{"docker": "docker", "guest": "proxmox"}[t.Kind]
+	if err != nil || tg.Kind != want || tg.Config["control"] != "1" {
+		s.renderTasks(w, r, ses, "That system does not have its power or start-and-stop option switched on.", 403)
+		return
+	}
+	if name == "" || days == 0 || !validHHMM(at) {
+		s.renderTasks(w, r, ses, "Give the task a name, at least one day and a time like 03:00. Nothing was changed.", 400)
+		return
+	}
+	if !s.confirm(w, r, ses, "task-create") {
+		return
+	}
+	var cred string
+	var ttl time.Duration
+	if t.Kind == "guest" {
+		var ok bool
+		if cred, ttl, ok = s.armCredential(w, r, ses); !ok {
+			return
+		}
+	}
+	subjName := t.Subject
+	if t.Kind == "guest" {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		items, err := s.guestList(ctx, tg)
+		cancel()
+		found := false
+		for _, g := range items {
+			if strconv.Itoa(g.VMID) == t.Subject && g.Node == t.Node && g.Type == t.CType {
+				subjName, found = g.Name, true
+			}
+		}
+		if err != nil || !found {
+			s.renderTasks(w, r, ses, "That guest was not found on "+tg.Name+". Nothing was changed.", 404)
+			return
+		}
+	}
+	t.Label = tg.Name + "/" + clean(subjName, 80) + " " + action
+	t.Next = sched.NextDue(time.Now(), days, at)
+	id, err := s.Store.CreateTask(t)
+	if err != nil {
+		s.renderTasks(w, r, ses, err.Error(), 400)
+		return
+	}
+	if t.Kind == "guest" {
+		s.Vault.Put(sched.VaultKey(id), []byte(cred), ttl)
+	}
+	s.Store.Audit(s.actor(ses), "task-create", t.Name+": "+t.Label+" at "+at)
+	redirect(w, r, "/schedules"+flashParam("task-created"))
+}
+
+func (s *Server) loadTask(w http.ResponseWriter, r *http.Request, ses *Sess) *store.Task {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	t, err := s.Store.Task(id)
+	if err != nil {
+		s.fail(w, r, ses, 404, "No such scheduled task.")
+		return nil
+	}
+	return t
+}
+
+func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	t := s.loadTask(w, r, ses)
+	if t == nil {
+		return
+	}
+	if t.Kind != "guest" {
+		s.fail(w, r, ses, 400, "Only Proxmox tasks need a credential.")
+		return
+	}
+	if !s.confirm(w, r, ses, "task-arm") {
+		return
+	}
+	cred, ttl, ok := s.armCredential(w, r, ses)
+	if !ok {
+		return
+	}
+	s.Vault.Put(sched.VaultKey(t.ID), []byte(cred), ttl)
+	s.Store.Audit(s.actor(ses), "task-arm", t.Name)
+	redirect(w, r, "/schedules"+flashParam("task-armed"))
+}
+
+func (s *Server) taskPause(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if t := s.loadTask(w, r, ses); t != nil {
+		s.Store.SetTaskEnabled(t.ID, false, time.Time{})
+		s.Store.Audit(s.actor(ses), "task-pause", t.Name)
+		redirect(w, r, "/schedules"+flashParam("task-paused"))
+	}
+}
+
+func (s *Server) taskResume(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if t := s.loadTask(w, r, ses); t != nil {
+		s.Store.SetTaskEnabled(t.ID, true, sched.NextDue(time.Now(), t.Days, t.At))
+		s.Store.Audit(s.actor(ses), "task-resume", t.Name)
+		redirect(w, r, "/schedules"+flashParam("task-resumed"))
+	}
+}
+
+func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if t := s.loadTask(w, r, ses); t != nil {
+		s.Vault.Wipe(sched.VaultKey(t.ID))
+		s.Store.DeleteTask(t.ID)
+		s.Store.Audit(s.actor(ses), "task-delete", t.Name)
+		redirect(w, r, "/schedules"+flashParam("task-deleted"))
+	}
+}
+
+// taskRunNow runs a task once, now, after the same password and code check as any manual action.
+func (s *Server) taskRunNow(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	t := s.loadTask(w, r, ses)
+	if t == nil || !s.confirm(w, r, ses, "task-run") {
+		return
+	}
+	msg, err := s.Sched.Execute(r.Context(), t)
+	if err != nil {
+		s.Store.Audit(s.actor(ses), "task-run-failed", t.Label+": "+err.Error())
+		s.renderTasks(w, r, ses, "Could not run it: "+err.Error(), 502)
+		return
+	}
+	s.Store.Audit(s.actor(ses), "task-run", t.Label+": "+msg)
+	redirect(w, r, "/schedules"+flashParam("task-ran"))
+}
+
+func daysText(d int) string {
+	if d&0x7f == 0x7f {
+		return "Every day"
+	}
+	var out []string
+	for i, n := range dayNames {
+		if d&(1<<uint(i)) != 0 {
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, " ")
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -61,4 +62,20 @@ func DockerControl(ctx context.Context, c *http.Client, base, id, action string)
 		return fmt.Errorf("that container no longer exists")
 	}
 	return fmt.Errorf("Docker answered HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+}
+
+// IsSelf stops Lighthouse from switching itself off (it could not be switched back on from here).
+func IsSelf(c Container) bool {
+	if c.Name == "lighthouse" {
+		return true
+	}
+	h, _ := os.Hostname()
+	return h != "" && len(h) >= 12 && strings.HasPrefix(c.ID, h)
+}
+
+// IsProxy is the Docker socket proxy Lighthouse talks through. Stopping it would cut Lighthouse off
+// from Docker, and starting it again is not possible from here.
+func IsProxy(c Container) bool {
+	n, i := strings.ToLower(c.Name), strings.ToLower(c.Image)
+	return strings.Contains(n, "socket-proxy") || strings.Contains(n, "docker-proxy") || strings.Contains(i, "docker-socket-proxy")
 }
