@@ -1,8 +1,8 @@
-# updmon: one container, one volume. Read-only by default.
+# Lighthouse (updmon): one container, one volume. Read-only by default.
 services:
-  updmon:
+  lighthouse:
     image: ghcr.io/faithbhasi/homelab-dashboard:latest   # published by the release workflow
-    container_name: updmon
+    container_name: lighthouse
     restart: unless-stopped
     ports:
       - "8443:8080"              # https with a self-signed certificate; put a reverse proxy in front for a trusted one

@@ -1,4 +1,4 @@
-# updmon
+# Lighthouse (updmon)
 
 A small, read-only-by-default dashboard that tells you what in your homelab needs updating.
 
@@ -19,8 +19,8 @@ The first check of a system is a silent baseline. After that you hear only about
 ## Quick start
 
 ```sh
-docker run -d --name updmon -p 8443:8080 --memory 100m --memory-swap 100m -v updmon-data:/data -e TZ=Europe/London ghcr.io/faithbhasi/homelab-dashboard:latest
-docker logs updmon      # prints the one-time setup code
+docker run -d --name lighthouse -p 8443:8080 --memory 100m --memory-swap 100m -v updmon-data:/data -e TZ=Europe/London ghcr.io/faithbhasi/homelab-dashboard:latest
+docker logs lighthouse      # prints the one-time setup code
 ```
 
 Open `https://<host>:8443`, accept the self-signed certificate once, enter the setup code, choose a password (12 characters or more),
