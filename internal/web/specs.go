@@ -32,6 +32,7 @@ var specList = []Spec{
 			{Key: "url", Label: "Address", Placeholder: "https://10.0.2.10:8006", Required: true},
 			{Key: "node", Label: "Node name", Placeholder: "homelab", Required: true, Help: "Shown under Datacenter in the Proxmox sidebar."},
 			{Key: "token_id", Label: "Token ID", Placeholder: "updmon@pve!monitor", Required: true, Help: "user@realm!tokenname"},
+			{Key: "control", Label: "Allow power actions from the VMs and LXCs page", Checkbox: true, Default: "0", Help: "Off by default. Start, shut down, reboot or stop a guest. Each action asks for your password, a fresh authenticator code and a Proxmox API token typed for that action (never stored), because the token above stays read-only."},
 			{Key: "tls_pin", Label: "Pinned certificate (SHA-256)", Help: "Proxmox uses a self-signed certificate. Use Fetch certificate, check it, and Lighthouse will trust only that one."},
 		},
 		SecretLabel: "Token secret", SecretHelp: "The UUID shown once when the token is created.",
