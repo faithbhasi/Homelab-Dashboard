@@ -8,7 +8,7 @@
 {{if .RefreshSlow}}<meta http-equiv="refresh" content="60">{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
 <title>{{.Title}} · {{if .Board.TabTitle}}{{.Board.TabTitle}}{{else}}{{.Ap.Brand}}{{end}}</title>
-{{if and .Board.Favicon .Nav}}<link rel="icon" href="/board/img/favicon?v={{.Board.Favicon}}">{{else}}<link rel="icon" type="image/svg+xml" href="/static/icon.svg">{{end}}
+{{if and .Board.Favicon .Nav}}<link rel="icon" href="/board/img/favicon?v={{.Board.Favicon}}">{{else}}<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">{{end}}
 <link rel="stylesheet" href="/static/style.css">
 {{if .Nav}}<link rel="stylesheet" href="/board.css">{{end}}
 </head>
