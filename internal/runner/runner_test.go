@@ -174,3 +174,88 @@ func TestWithPortAndTruenasURL(t *testing.T) {
 		}
 	}
 }
+
+func TestUndeliveredAlertsAreRetried(t *testing.T) {
+	r, _, res := setup(t)
+	addTarget(t, r, "homelab", "needs-secret")
+	res["homelab"] = checks.Result{Pending: []string{"libc6 1 -> 2"}}
+	r.ScanAll(context.Background(), "t") // baseline
+
+	var delivered []string
+	down := true
+	r.Send = func(_ context.Context, title, body string) error {
+		if down {
+			return errors.New("ntfy unreachable")
+		}
+		delivered = append(delivered, body)
+		return nil
+	}
+	res["homelab"] = checks.Result{Pending: []string{"libc6 1 -> 2", "curl 7 -> 8"}}
+	if sum, _ := r.ScanAll(context.Background(), "t"); sum.Alerted {
+		t.Fatal("delivery was down")
+	}
+	down = false
+	if sum, _ := r.ScanAll(context.Background(), "t"); !sum.Alerted || len(delivered) != 1 || !strings.Contains(delivered[0], "curl 7 -> 8") {
+		t.Fatalf("the update must be alerted once delivery works again: %+v %q", sum, delivered)
+	}
+	if r.ScanAll(context.Background(), "t"); len(delivered) != 1 {
+		t.Fatal("and then only once")
+	}
+}
+
+func TestUndeliveredFailureAlertIsRetried(t *testing.T) {
+	r, _, res := setup(t)
+	addTarget(t, r, "homelab", "needs-secret")
+	res["homelab"] = checks.Result{}
+	r.ScanAll(context.Background(), "t")
+
+	var delivered []string
+	down := true
+	r.Send = func(_ context.Context, title, body string) error {
+		if down {
+			return errors.New("down")
+		}
+		delivered = append(delivered, body)
+		return nil
+	}
+	res["homelab"] = checks.Result{Err: errors.New("403 forbidden")}
+	r.ScanAll(context.Background(), "t") // fails, alert undeliverable
+	down = false
+	r.ScanAll(context.Background(), "t")
+	if len(delivered) != 1 || !strings.Contains(delivered[0], "403 forbidden") {
+		t.Fatalf("failure alert lost: %q", delivered)
+	}
+	r.ScanAll(context.Background(), "t")
+	if len(delivered) != 1 {
+		t.Fatal("failure alerted again once delivered")
+	}
+}
+
+func TestUndeliveredWeeklyDigestIsNotMarkedSent(t *testing.T) {
+	r, _, res := setup(t)
+	addTarget(t, r, "homelab", "needs-secret")
+	r.Store.SetSetting("alert_mode", "weekly")
+	r.Store.SetSetting("weekly_day", time.Now().Weekday().String())
+	res["homelab"] = checks.Result{Pending: []string{"libc6 1 -> 2"}}
+	r.Send = func(context.Context, string, string) error { return errors.New("down") }
+	r.ScanAll(context.Background(), "t")
+	if r.Store.Setting("last_weekly", "") != "" {
+		t.Fatal("a weekly digest that was never delivered was recorded as sent")
+	}
+	var got int
+	r.Send = func(context.Context, string, string) error { got++; return nil }
+	r.ScanAll(context.Background(), "t")
+	if got != 1 {
+		t.Fatalf("digest should go out on the next scan, got %d", got)
+	}
+}
+
+func TestPanicInACheckBecomesAFailure(t *testing.T) {
+	r, _, _ := setup(t)
+	addTarget(t, r, "homelab", "needs-secret")
+	r.Check = func(context.Context, string, map[string]string, []byte) checks.Result { panic("index out of range") }
+	sum, err := r.ScanAll(context.Background(), "t")
+	if err != nil || sum.Failed != 1 {
+		t.Fatalf("a panicking check must be reported as a failed check: %+v %v", sum, err)
+	}
+}

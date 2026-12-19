@@ -59,6 +59,7 @@ func redact(msg, rawURL string) string {
 
 // Item is one system's contribution to a digest.
 type Item struct {
+	ID     int64 // the system's id, so a failed delivery can be undone per system
 	System string
 	Kind   string
 	Lines  []string // new pending updates, or all of them in a weekly digest

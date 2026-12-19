@@ -129,12 +129,44 @@ func (l *Limiter) Fail(key string) (lockedNow bool) {
 		}
 	}
 	keep = append(keep, now)
+	if _, known := l.failures[key]; !known && len(l.failures) >= maxTracked {
+		l.makeRoom(now)
+	}
 	l.failures[key] = keep
 	if len(keep) >= l.max {
 		l.locked[key] = now.Add(l.lockFor)
 		return true
 	}
 	return false
+}
+
+// maxTracked bounds the limiter's memory: keys are attacker-supplied (user names), so without
+// a cap a flood of made-up names would grow the maps for as long as it lasts.
+const maxTracked = 4096
+
+// makeRoom drops expired entries and, if the table is still full, one entry that is not locked.
+func (l *Limiter) makeRoom(now time.Time) {
+	for k, fs := range l.failures {
+		if until, locked := l.locked[k]; locked {
+			if now.After(until) {
+				delete(l.locked, k)
+				delete(l.failures, k)
+			}
+			continue
+		}
+		if len(fs) == 0 || now.Sub(fs[len(fs)-1]) >= l.window {
+			delete(l.failures, k)
+		}
+	}
+	if len(l.failures) < maxTracked {
+		return
+	}
+	for k := range l.failures {
+		if _, locked := l.locked[k]; !locked {
+			delete(l.failures, k)
+			return
+		}
+	}
 }
 
 func (l *Limiter) Reset(key string) {
