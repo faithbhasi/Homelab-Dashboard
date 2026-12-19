@@ -74,6 +74,13 @@ func isSelf(c checks.Container) bool {
 	return h != "" && len(h) >= 12 && strings.HasPrefix(c.ID, h)
 }
 
+// isProxy is the Docker socket proxy Lighthouse talks through. Stopping it would cut Lighthouse off
+// from Docker, and starting it again is not possible from here.
+func isProxy(c checks.Container) bool {
+	n, i := strings.ToLower(c.Name), strings.ToLower(c.Image)
+	return strings.Contains(n, "socket-proxy") || strings.Contains(n, "docker-proxy") || strings.Contains(i, "docker-socket-proxy")
+}
+
 func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	tid, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	cid, action := r.PathValue("cid"), r.PathValue("action")
@@ -132,6 +139,10 @@ func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess)
 	}
 	if action == "stop" && isSelf(*ct) {
 		s.renderContainers(w, r, ses, "Lighthouse will not stop itself. Use the Docker host for that.", 400)
+		return
+	}
+	if action == "stop" && isProxy(*ct) {
+		s.renderContainers(w, r, ses, "Lighthouse will not stop the Docker socket proxy it relies on. Use the Docker host for that.", 400)
 		return
 	}
 	if err := checks.DockerControl(ctx, cl, t.Config["url"], cid, action); err != nil {
