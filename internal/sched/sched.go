@@ -13,7 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
@@ -42,12 +45,14 @@ type Scheduler struct {
 	// replaceable in tests
 	DockerClient func() *http.Client
 	PVEClient    func(cfg map[string]string) *http.Client
+	Dial         func(ctx context.Context, addr string, hk ssh.PublicKey, c patch.Cred) (patch.Executor, error)
 }
 
 func New(st *store.Store, box *secrets.Box, v *secrets.Vault) *Scheduler {
 	return &Scheduler{Store: st, Box: box, Vault: v, Now: time.Now,
 		DockerClient: func() *http.Client { return checks.HTTPClient(nil, 60*time.Second) },
-		PVEClient:    func(cfg map[string]string) *http.Client { return checks.HTTPClient(runner.TLSFor(cfg), 60*time.Second) }}
+		PVEClient:    func(cfg map[string]string) *http.Client { return checks.HTTPClient(runner.TLSFor(cfg), 60*time.Second) },
+		Dial:         patch.DialSSH}
 }
 
 // VaultKey is where a task's Proxmox credential is held.
@@ -121,7 +126,11 @@ func (s *Scheduler) Tick(ctx context.Context) {
 
 // Execute does one task now and says what happened.
 func (s *Scheduler) Execute(ctx context.Context, t *store.Task) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	limit := 2 * time.Minute
+	if t.Kind == "script" {
+		limit = ScriptTimeout + time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	tg, err := s.Store.Target(t.TargetID)
 	if err != nil {
@@ -132,6 +141,8 @@ func (s *Scheduler) Execute(ctx context.Context, t *store.Task) (string, error) 
 		return s.docker(ctx, t, tg)
 	case "guest":
 		return s.guest(ctx, t, tg)
+	case "script":
+		return s.script(ctx, t, tg)
 	}
 	return "", fmt.Errorf("unknown task kind")
 }

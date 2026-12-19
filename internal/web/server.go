@@ -196,6 +196,7 @@ func (s *Server) routes() {
 	s.registerDockerRoutes()
 	s.registerGuestRoutes()
 	s.registerTaskRoutes()
+	s.registerScriptRoutes()
 }
 
 // ---- session handling
@@ -306,7 +307,7 @@ type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
 var nav = []navItem{{"/", "Overview"}, {"/apps", "Apps"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
-var menu = []navItem{{"/widgets", "Widgets"}, {"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+var menu = []navItem{{"/widgets", "Widgets"}, {"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/scripts", "Scripts"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
 	t := s.pages[page]
@@ -382,6 +383,9 @@ var flashes = map[string]string{
 	"task-armed":       "Armed. The credential is held in memory only.",
 	"task-storage-on":  "Tokens you arm from now on are kept encrypted, so those tasks survive a restart. Re-arm each task once to store its token.",
 	"task-storage-off": "Back to memory only. Every stored token was erased.",
+	"script-saved":     "Script saved.",
+	"script-deleted":   "Script removed.",
+	"script-started":   "Started. This page refreshes while it runs.",
 	"task-paused":      "Paused.",
 	"task-resumed":     "Resumed.",
 	"task-deleted":     "Removed.",
