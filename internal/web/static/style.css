@@ -511,3 +511,28 @@ details.tip>p b{color:var(--fg)}
 @media(max-width:900px){main{padding-top:1.5rem}h1{font-size:1.7rem;margin-bottom:1.4rem}.side{padding-top:.55rem}}
 
 .backlink{margin:-.6rem 0 1rem;font-size:.9rem}
+
+/* ---- vibrant accents, sidebar groups, theme toggle in the page header ---- */
+:root{--acc2:#7c5cff}
+html[data-accent=violet]{--acc2:#e056fd}html[data-accent=teal]{--acc2:#0ea5e9}html[data-accent=green]{--acc2:#14b8a6}html[data-accent=orange]{--acc2:#f43f5e}html[data-accent=pink]{--acc2:#8b5cf6}
+html[data-accent=blue]{--acc-l:#2f6bff}
+.pagehead{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:2rem}
+.pagehead h1{margin:0}
+.themeform{margin:0}
+.themeform button.icon{width:2.4rem;height:2.4rem;border-radius:12px;font-size:1.1rem}
+.side{background:linear-gradient(180deg,color-mix(in srgb,var(--acc-l) 9%,var(--side)),var(--side) 38%)}
+.side nav.general{flex:none;margin-top:.5rem;padding-top:.6rem;border-top:1px solid var(--line)}
+.side nav:not(.general){flex:1}
+.side nav a:hover{background:var(--accbg);color:var(--fg)}
+.side nav a:hover .ic{color:var(--acc);opacity:1}
+.side nav a[aria-current]{background:linear-gradient(135deg,var(--acc-l),var(--acc2));color:#fff;font-weight:600;box-shadow:0 8px 18px -8px var(--acc-l)}
+.side nav a[aria-current] .ic{color:#fff}
+.tools{margin-top:.5rem}
+button:not(.secondary):not(.link):not(.icon):not(.bad),.btn:not(.secondary){background:linear-gradient(135deg,var(--acc-l),var(--acc2));color:#fff;box-shadow:0 6px 16px -8px var(--acc-l)}
+html[data-theme=dark] button:not(.secondary):not(.link):not(.icon):not(.bad),html[data-theme=dark] .btn:not(.secondary){background:linear-gradient(135deg,var(--acc-l),var(--acc2))}
+button:not(.secondary):not(.link):not(.icon):not(.bad):hover,.btn:not(.secondary):hover{filter:brightness(1.08);box-shadow:0 8px 22px -8px var(--acc-l)}
+.avatar{background:linear-gradient(135deg,var(--acc-l),var(--acc2));color:#fff}
+.tile b{background:linear-gradient(135deg,var(--fg),var(--mut));-webkit-background-clip:text;background-clip:text}
+.tile.ok b{color:var(--ok)}.tile.warn b{color:var(--warn)}.tile.bad b{color:var(--bad)}
+main{background:radial-gradient(60rem 22rem at 85% -6rem,color-mix(in srgb,var(--acc-l) 8%,transparent),transparent 70%)}
+@media(max-width:900px){.side nav.general{flex:1 1 100%;border:0;margin:0;padding:0;order:4;flex-direction:row;overflow-x:auto}.pagehead{margin-bottom:1.2rem}}
