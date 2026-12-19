@@ -1,4 +1,5 @@
 {{define "content"}}
+<p class="backlink"><a href="/?edit=1">← Back to the overview</a></p>
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 <p class="help">Set where each app and widget sits on the {{.B.Cols}}-column grid. Column and row count from 1 at the top left; width and height are in grid cells. With a script-enabled browser you can drag and resize on the <a href="/?edit=1">overview</a> instead. An item that would cover another moves to the next free spot.</p>
 {{if not .Items}}<div class="card empty"><p class="help">There are no apps or widgets to place yet. <a href="/apps">Add an app</a> or <a href="/widgets">add a widget</a>.</p></div>{{else}}

@@ -8,14 +8,14 @@
     <form method="post" action="/board/layout" id="layoutform" class="actions">
       <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="layout" id="layoutdata" value="">
       <button>Save layout</button><button name="reset" value="1" class="secondary" formnovalidate>Reset to automatic</button>
-      <a class="btn secondary" href="/">Cancel</a><a class="btn secondary" href="/apps">Add app</a><a class="btn secondary" href="/widgets">Add widget</a><a class="btn secondary" href="/board">Board settings</a>
+      <a class="btn secondary" href="/">Cancel</a><a class="btn secondary" href="/apps">Add or edit apps</a><a class="btn secondary" href="/widgets">Add or edit widgets</a><a class="btn secondary" href="/board">Board settings</a>
     </form>
     <p class="sr" role="status" aria-live="polite" id="editlive"></p>
   </div>
   {{else}}
   <div class="bar-row">
     <form method="get" action="/" class="search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Find an app" aria-label="Find an app"><button class="secondary">Find</button></form>
-    <div class="actions"><a class="btn secondary" href="/?edit=1">Edit layout</a><a class="btn secondary" href="/widgets">Widgets</a><a class="btn secondary" href="/apps">Edit apps</a></div>
+    <div class="actions"><a class="btn secondary" href="/?edit=1">Edit overview</a></div>
   </div>
   {{end}}
   {{if .Items}}

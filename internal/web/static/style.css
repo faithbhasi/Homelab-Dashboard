@@ -509,3 +509,5 @@ details.tip>p b{color:var(--fg)}
 .badge{border-radius:12px}
 .avatar,button.icon{border-radius:10px}
 @media(max-width:900px){main{padding-top:1.5rem}h1{font-size:1.7rem;margin-bottom:1.4rem}.side{padding-top:.55rem}}
+
+.backlink{margin:-.6rem 0 1rem;font-size:.9rem}
