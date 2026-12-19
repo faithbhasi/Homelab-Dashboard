@@ -3,27 +3,29 @@
 {{if not .Cards}}
 <div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p><p><a class="btn" href="/systems">Add your first system</a></p></div>
 {{else}}
-<section class="tiles">
+{{if .ShowSummary}}<section class="tiles">
   <div class="tile {{if .Pending}}warn{{else}}ok{{end}}"><b>{{.Pending}}</b><span>{{noun .Pending "update waiting" "updates waiting"}}</span></div>
   <div class="tile {{if .Failing}}bad{{else}}ok{{end}}"><b>{{.Failing}}</b><span>{{noun .Failing "check failing" "checks failing"}}</span></div>
   <div class="tile"><b>{{len .Cards}}</b><span>{{noun (len .Cards) "system watched" "systems watched"}}</span></div>
-</section>
+</section>{{end}}
 <div class="bar-row">
   <span class="help">{{if .Running}}Checking now…{{else}}{{if not .Last.IsZero}}Last checked {{ago .Last}}. {{end}}Next automatic check {{.NextScan.Format "Mon 15:04"}}.{{end}}</span>
-  <form method="post" action="/scan"><input type="hidden" name="csrf" value="{{.CSRF}}"><button {{if .Running}}disabled{{end}}>Check now</button></form>
+  <div class="actions"><a class="btn secondary" href="/arrange">Arrange tiles</a><form method="post" action="/scan"><input type="hidden" name="csrf" value="{{.CSRF}}"><button {{if .Running}}disabled{{end}}>Check now</button></form></div>
 </div>
+{{if .Hidden}}<p class="help">{{.Hidden}} {{noun .Hidden "system is" "systems are"}} hidden from this page. <a href="/arrange">Arrange tiles</a> to show {{if eq .Hidden 1}}it{{else}}them{{end}}.</p>{{end}}
 {{$csrf := .CSRF}}
+<div class="cards cols-{{$.Cols}}">
 {{range .Groups}}
 {{if .Name}}<h2 class="group">{{.Name}}</h2>{{end}}
-<div class="cards">
 {{range .Cards}}
-<article class="card sys {{.Status}}{{if .Wide}} wide{{end}}">
-  <header><h2><a href="/systems/{{.T.ID}}">{{.T.Name}}</a> <small>{{.Spec.Title}}</small></h2>
+<article class="card sys {{.Status}}{{if .Wide}} wide{{end}}{{if .Compact}} compact{{end}}">
+  <header><span class="badge {{.Status}}" aria-hidden="true">{{.Initial}}</span><h2><a href="/systems/{{.T.ID}}">{{.T.Name}}</a> <small>{{.Spec.Title}}</small></h2>
     <span class="pill {{.Status}}">{{if eq .Status "ok"}}up to date{{else if eq .Status "updates"}}{{plural .Pending "update" "updates"}}{{else if eq .Status "failed"}}check failed{{else}}not checked yet{{end}}</span></header>
   {{if .R}}
     {{if not .R.OK}}<p class="msg bad">{{.R.Err}}</p>{{end}}
     {{if .R.Installed}}<p class="help">Installed {{.R.Installed}}{{if .R.Available}} · available <b>{{.R.Available}}</b>{{end}} · checked {{ago .R.Checked}}</p>{{else}}<p class="help">Checked {{ago .R.Checked}}</p>{{end}}
-    {{if .R.Pending}}<details {{if lt (len .R.Pending) 8}}open{{end}}><summary>{{len .R.Pending}} pending</summary><ul class="list">{{range .R.Pending}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+    {{if .R.Resources}}<ul class="chips"><li><span class="dot ok"></span>{{.Up}} up</li>{{if .Down}}<li><span class="dot stopped"></span>{{.Down}} down</li>{{end}}{{if .HasCPU}}<li>CPU {{pct .AvgCPU}}</li>{{end}}</ul>{{end}}
+    {{if .Compact}}{{else}}{{if .R.Pending}}<details {{if lt (len .R.Pending) 8}}open{{end}}><summary>{{len .R.Pending}} pending</summary><ul class="list">{{range .R.Pending}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
     {{if .R.Notes}}<ul class="notes">{{range .R.Notes}}<li class="{{noteTone .}}">{{.}}</li>{{end}}</ul>{{end}}
     {{if .R.Resources}}
     {{$c := .}}
@@ -36,12 +38,13 @@
       {{if $c.HasDisk}}<td>{{if .DiskMax}}<div class="gauge"><span>{{bytes .DiskUsed}} / {{bytes .DiskMax}}</span><meter min="0" max="100" low="75" high="90" optimum="0" value="{{width .DiskUsed .DiskMax}}"></meter></div>{{else}}<span class="help">-</span>{{end}}</td>{{end}}
       {{if $c.HasUp}}<td>{{if .Uptime}}{{uptime .Uptime}}{{else}}<span class="help">-</span>{{end}}</td>{{end}}
     </tr>{{end}}</tbody></table></div>
-    {{end}}
+    {{end}}{{end}}
   {{end}}
-  <form method="post" action="/scan/{{.T.ID}}" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="secondary">Check this one</button></form>
+  <div class="tilefoot"><span class="help" title="Change this on the Arrange tiles page or in Settings.">Refreshes {{.Every}}</span>
+  <form method="post" action="/scan/{{.T.ID}}" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="secondary">Check now</button></form></div>
 </article>
 {{end}}
-</div>
 {{end}}
+</div>
 {{end}}
 {{end}}

@@ -276,6 +276,7 @@ func (r *Runner) Schedule(ctx context.Context) {
 			return
 		case <-time.After(wait):
 		}
+		r.scanIntervals(ctx, now())
 		if cur := r.Store.Setting("scan_time", "00:00"); cur != at {
 			at, next = cur, NextRun(now(), cur) // settings changed: aim at the new time
 			continue
@@ -283,11 +284,66 @@ func (r *Runner) Schedule(ctx context.Context) {
 		if now().Before(next) {
 			continue
 		}
-		if _, err := r.ScanAll(ctx, "schedule"); err != nil {
-			log.Printf("scheduled scan: %v", err)
+		if ts, err := r.Store.Targets(); err == nil {
+			var daily []*store.Target
+			for _, t := range ts {
+				if r.Every(t) == 0 { // systems on their own interval are not part of the nightly run
+					daily = append(daily, t)
+				}
+			}
+			if _, err := r.scan(ctx, "schedule", daily); err != nil {
+				log.Printf("scheduled scan: %v", err)
+			}
 		}
 		at = r.Store.Setting("scan_time", "00:00")
 		next = NextRun(now(), at)
+	}
+}
+
+// Every is how often one system is refreshed: its own setting if it has one, else the overview-wide
+// setting. Zero means once a day at the nightly check time.
+func (r *Runner) Every(t *store.Target) time.Duration {
+	return EveryFor(t, r.Store.Setting("scan_every", "0"))
+}
+
+// MinEvery and MaxEvery bound a refresh interval, in minutes.
+const (
+	MinEvery = 5
+	MaxEvery = 7 * 24 * 60
+)
+
+// EveryFor reads a system's own "poll_every" (minutes) and falls back to the global value.
+func EveryFor(t *store.Target, global string) time.Duration {
+	for _, v := range []string{t.Config["poll_every"], global} {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= MinEvery && n <= MaxEvery {
+			return time.Duration(n) * time.Minute
+		}
+	}
+	return 0
+}
+
+// scanIntervals checks the systems that are on an interval and have not been checked for that long.
+func (r *Runner) scanIntervals(ctx context.Context, now time.Time) {
+	ts, err := r.Store.Targets()
+	if err != nil {
+		return
+	}
+	res, _ := r.Store.Results()
+	var due []*store.Target
+	for _, t := range ts {
+		every := r.Every(t)
+		if every == 0 {
+			continue
+		}
+		if rr := res[t.ID]; rr == nil || now.Sub(rr.Checked) >= every {
+			due = append(due, t)
+		}
+	}
+	if len(due) == 0 || r.Running() {
+		return
+	}
+	if _, err := r.scan(ctx, "schedule", due); err != nil && !errors.Is(err, ErrBusy) {
+		log.Printf("interval scan: %v", err)
 	}
 }
 
