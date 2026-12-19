@@ -1,0 +1,28 @@
+{{define "content"}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+<div class="card">
+<p><b>Off by default.</b> This page lists Proxmox systems that have <i>Allow power actions</i> ticked on their settings. The stored token stays read-only, so each action asks for your Lighthouse password, a fresh authenticator code and a Proxmox API token with <code>VM.PowerMgmt</code> (the <code>PVEVMUser</code> role), typed for that one action. None of them is saved.</p>
+{{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on, which cannot confirm an action. Sign in with a local account to use this page.</p>{{end}}
+</div>
+{{range .Groups}}
+<h2>{{.T.Name}}</h2>
+{{if .Err}}<p class="msg bad" role="alert">{{.Err}}</p>{{end}}
+{{if .Items}}
+{{$tid := .T.ID}}
+<table class="plain"><thead><tr><th>Guest</th><th>Type</th><th>State</th><th></th></tr></thead><tbody>
+{{range .Items}}{{if not .Template}}{{$base := printf "/guests/%d/%s/%s/%d" $tid .Node .Type .VMID}}<tr><td>{{.Name}} <span class="help">{{.VMID}} on {{.Node}}</span></td><td>{{if eq .Type "qemu"}}VM{{else}}LXC{{end}}</td><td><span class="pill {{if eq .Status "running"}}ok{{else}}updates{{end}}">{{.Status}}</span></td>
+<td class="acts"><details><summary>{{if eq .Status "running"}}Shut down, reboot or stop…{{else}}Start…{{end}}</summary>
+<form method="post" action="{{$base}}/{{if eq .Status "running"}}shutdown{{else}}start{{end}}" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <span class="help">Six digits, or a backup code. A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<label>Proxmox token ID <span class="help">user@realm!tokenname, with VM.PowerMgmt on this guest.</span> <input name="token_id" required autocomplete="off"></label>
+<label>Proxmox token secret <input type="password" name="token_secret" required autocomplete="off"></label>
+{{if eq .Status "running"}}<button>Shut down {{.Name}}</button> <button formaction="{{$base}}/reboot">Reboot {{.Name}}</button> <button class="bad" formaction="{{$base}}/stop">Force stop {{.Name}}</button>
+<p class="help">Shut down and reboot ask the guest to do it cleanly. Force stop cuts the power and can lose unsaved data.</p>{{else}}<button>Start {{.Name}}</button>{{end}}</form></details></td></tr>{{end}}{{end}}
+</tbody></table>
+{{end}}
+{{else}}
+<p class="help">No Proxmox system has power actions switched on. Open a Proxmox system under <a href="/systems">Systems</a>, tick <i>Allow power actions</i> and save.</p>
+{{end}}
+{{end}}

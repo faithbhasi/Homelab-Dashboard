@@ -192,6 +192,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /settings/pushtest", s.protected(s.pushTest))
 	s.registerPatchRoutes()
 	s.registerDockerRoutes()
+	s.registerGuestRoutes()
 }
 
 // ---- session handling
@@ -302,7 +303,7 @@ type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
 var nav = []navItem{{"/", "Overview"}, {"/apps", "Apps"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
-var menu = []navItem{{"/containers", "Containers"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+var menu = []navItem{{"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
 	t := s.pages[page]
@@ -359,18 +360,22 @@ func redirect(w http.ResponseWriter, r *http.Request, to string) {
 func flashParam(code string) string { return "?m=" + url.QueryEscape(code) }
 
 var flashes = map[string]string{
-	"scan-started": "Check started. This page refreshes while it runs.",
-	"scan-busy":    "A check is already running.",
-	"saved":        "Saved.",
-	"deleted":      "Removed.",
-	"settings":     "Settings saved.",
-	"pushok":       "Phone approval works. You can now choose it as the second check.",
-	"rotated":      "Rotated. The new credential was tested before the old one was replaced.",
-	"armed":        "Armed. The machine will run the update by itself at the time shown. You can close this page.",
-	"ctr-start":    "Started.",
-	"ctr-stop":     "Stopped.",
-	"ctr-restart":  "Restarted.",
-	"cancelled":    "Cancelled. The timer was removed from the machine.",
+	"scan-started":   "Check started. This page refreshes while it runs.",
+	"scan-busy":      "A check is already running.",
+	"saved":          "Saved.",
+	"deleted":        "Removed.",
+	"settings":       "Settings saved.",
+	"pushok":         "Phone approval works. You can now choose it as the second check.",
+	"rotated":        "Rotated. The new credential was tested before the old one was replaced.",
+	"armed":          "Armed. The machine will run the update by itself at the time shown. You can close this page.",
+	"ctr-start":      "Started.",
+	"ctr-stop":       "Stopped.",
+	"ctr-restart":    "Restarted.",
+	"guest-start":    "Start sent. Proxmox runs it in the background.",
+	"guest-shutdown": "Shutdown sent. The guest is asked to power off cleanly.",
+	"guest-reboot":   "Reboot sent. The guest is asked to restart cleanly.",
+	"guest-stop":     "Stop sent. The guest was powered off immediately.",
+	"cancelled":      "Cancelled. The timer was removed from the machine.",
 }
 
 func flashFrom(r *http.Request) string { return flashes[r.URL.Query().Get("m")] }

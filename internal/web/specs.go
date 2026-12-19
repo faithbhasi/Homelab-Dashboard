@@ -32,6 +32,7 @@ var specList = []Spec{
 			{Key: "url", Label: "Address", Placeholder: "https://10.0.2.10:8006", Required: true},
 			{Key: "node", Label: "Node name", Placeholder: "homelab", Required: true, Help: "Shown under Datacenter in the Proxmox sidebar."},
 			{Key: "token_id", Label: "Token ID", Placeholder: "updmon@pve!monitor", Required: true, Help: "user@realm!tokenname"},
+			{Key: "control", Label: "Allow power actions from the VMs and LXCs page", Checkbox: true, Default: "0", Help: "Off by default. Start, shut down, reboot or stop a guest. Each action asks for your password, a fresh authenticator code and a Proxmox API token typed for that action (never stored), because the token above stays read-only."},
 			{Key: "tls_pin", Label: "Pinned certificate (SHA-256)", Help: "Proxmox uses a self-signed certificate. Use Fetch certificate, check it, and Lighthouse will trust only that one."},
 		},
 		SecretLabel: "Token secret", SecretHelp: "The UUID shown once when the token is created.",
@@ -98,7 +99,7 @@ var specList = []Spec{
 		},
 		Steps: []string{
 			"Run a read-only proxy next to Docker: tecnativa/docker-socket-proxy with CONTAINERS=1, IMAGES=1, INFO=1 (everything else stays off, so it cannot change anything), the socket mounted read-only, and no published port.",
-			"Put Lighthouse and the proxy on one Docker network (docker network create lighthouse-net, then docker network connect lighthouse-net lighthouse) and use http://<proxy container name>:2375 below.",
+			"Put Lighthouse and the proxy on one Docker network. The bundled compose.yml already joins Lighthouse to one called lighthouse-net, so just attach the proxy to it (docker network connect lighthouse-net <proxy container>, or list the network in the proxy's compose file) and use http://<proxy container name>:2375 below. With plain docker run, use docker network connect lighthouse-net lighthouse instead.",
 			"Optional, only for start and stop: the proxy must allow writes. Add POST=1 to it (this lets anything that reaches the proxy create and delete containers too, so keep it private to Lighthouse), then tick the box below. Leave it off and the proxy stays read-only. See docs/docker-control.md.",
 			"Note: the proxy's container section also exposes container settings, including environment variables. Keep its port on a trusted network.",
 		},
