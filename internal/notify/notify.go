@@ -94,13 +94,13 @@ func Digest(items []Item, weekly bool) (title, body string) {
 	}
 	switch {
 	case weekly && fails == 0:
-		title = fmt.Sprintf("updmon weekly: %d updates waiting", n)
+		title = fmt.Sprintf("Lighthouse weekly: %d updates waiting", n)
 	case n > 0 && fails > 0:
-		title = fmt.Sprintf("updmon: %d new updates, %d checks failed", n, fails)
+		title = fmt.Sprintf("Lighthouse: %d new updates, %d checks failed", n, fails)
 	case n > 0:
-		title = fmt.Sprintf("updmon: %d new updates", n)
+		title = fmt.Sprintf("Lighthouse: %d new updates", n)
 	default:
-		title = fmt.Sprintf("updmon: %d checks failed", fails)
+		title = fmt.Sprintf("Lighthouse: %d checks failed", fails)
 	}
 	body = strings.TrimSpace(b.String())
 	if len(body) > 1500 {

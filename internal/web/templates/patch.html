@@ -2,7 +2,7 @@
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 <div class="card">
 <p><b>Read-only is the default.</b> Nothing below does anything until you switch a system on and arm a job. To arm one you type an admin credential for that job only. It is held in memory for a few minutes, used once, then wiped. It is never saved.</p>
-<p>The machine does the work itself: updmon installs a one-shot timer on it and disconnects. The update, and any final reboot or recreation of this dashboard, carries on even if updmon is stopped.</p>
+<p>The machine does the work itself: Lighthouse installs a one-shot timer on it and disconnects. The update, and any final reboot or recreation of this dashboard, carries on even if Lighthouse is stopped.</p>
 </div>
 <table class="plain"><thead><tr><th>System</th><th>Type</th><th>Patching</th><th></th></tr></thead><tbody>
 {{range .Rows}}<tr><td>{{.T.Name}}</td><td>{{.Spec.Title}}</td>

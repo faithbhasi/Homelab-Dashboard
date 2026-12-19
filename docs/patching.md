@@ -6,8 +6,8 @@ Off by default. To use it: **Patching**, switch a system on, then **Arm an updat
 
 1. You type an admin credential (password, or a private key with its passphrase) for this one job. Passwords and passphrases need 25 or more characters.
    For a non-root user, the machine needs `sudo` (passwordless for a key).
-2. updmon connects with the host key you pinned, checks the machine (systemd present, Docker live-restore, Proxmox guests that will not restart on boot) and **shows you the exact script**. Nothing is armed yet.
-3. When you press *Arm it*, updmon writes the script to `/run/updmon/` on the machine and arms a one-shot `systemd-run` timer, confirms the timer exists, and disconnects. The credential is wiped from memory straight away.
+2. Lighthouse connects with the host key you pinned, checks the machine (systemd present, Docker live-restore, Proxmox guests that will not restart on boot) and **shows you the exact script**. Nothing is armed yet.
+3. When you press *Arm it*, Lighthouse writes the script to `/run/updmon/` on the machine and arms a one-shot `systemd-run` timer, confirms the timer exists, and disconnects. The credential is wiped from memory straight away.
 4. At the chosen time the machine runs the script itself, as root, with no credentials and no dashboard. Its log is `/var/log/updmon-<id>.log` on the machine.
 
 Because the timer lives on the machine, it survives the dashboard being stopped, recreated or rebooted.

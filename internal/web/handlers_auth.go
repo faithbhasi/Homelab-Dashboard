@@ -46,7 +46,7 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 	code := s.setupCodeLocked()
 	if !auth.EqualConst(strings.TrimSpace(r.FormValue("code")), code) {
 		s.byIP.Fail("setup:" + ip)
-		fail("That setup code is wrong. It is printed in the container log when updmon starts.")
+		fail("That setup code is wrong. It is printed in the container log when Lighthouse starts.")
 		return
 	}
 	name, pw := strings.TrimSpace(r.FormValue("username")), r.FormValue("password")
@@ -112,7 +112,7 @@ func (s *Server) renderEnrol(w http.ResponseWriter, r *http.Request, ses *Sess, 
 		s.fail(w, r, ses, 500, "The authenticator secret cannot be read: "+err.Error())
 		return
 	}
-	png, err := auth.QRPNG(auth.ProvisioningURI("updmon", ses.User.Name, string(b32)))
+	png, err := auth.QRPNG(auth.ProvisioningURI("Lighthouse", ses.User.Name, string(b32)))
 	if err != nil {
 		s.fail(w, r, ses, 500, err.Error())
 		return

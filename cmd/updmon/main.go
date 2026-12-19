@@ -1,4 +1,4 @@
-// updmon watches a homelab for pending updates. One static binary, one container, read-only by default.
+// Lighthouse watches a homelab for pending updates. One static binary, one container, read-only by default.
 package main
 
 import (
@@ -175,7 +175,7 @@ func main() {
 		defer cancel()
 		hs.Shutdown(c)
 	}()
-	log.Printf("updmon %s listening on %s (tls=%s)", version, addr, tlsMode)
+	log.Printf("Lighthouse %s listening on %s (tls=%s)", version, addr, tlsMode)
 	switch tlsMode {
 	case "off":
 		err = hs.ListenAndServe()

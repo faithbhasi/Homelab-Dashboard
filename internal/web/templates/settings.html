@@ -3,7 +3,7 @@
 <h2>Appearance</h2>
 <form method="post" action="/settings" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="appearance">
-  <label>Name in the header <span class="help">Shown in the header and the browser tab. Up to 30 characters.</span><input name="title" value="{{.Ap.Brand}}" maxlength="30" placeholder="updmon"></label>
+  <label>Name in the header <span class="help">Shown in the header and the browser tab. Up to 30 characters.</span><input name="title" value="{{.Ap.Brand}}" maxlength="30" placeholder="Lighthouse"></label>
   <fieldset><legend>Theme</legend>{{range .Themes}}<label class="check"><input type="radio" name="theme" value="{{.}}" {{if eq . $.Ap.Theme}}checked{{end}}> {{if eq . "auto"}}Match my device{{else}}{{title .}}{{end}}</label>{{end}}</fieldset>
   <fieldset><legend>Accent colour</legend><div class="swatches">{{range .Accents}}<label class="swatch {{.}}"><input type="radio" name="accent" value="{{.}}" {{if eq . $.AccentNow}}checked{{end}}><span>{{title .}}</span></label>{{end}}</div></fieldset>
   <fieldset><legend>Density</legend>{{range .Densities}}<label class="check"><input type="radio" name="density" value="{{.}}" {{if eq . $.Ap.Density}}checked{{end}}> {{if eq . "cozy"}}Roomy{{else}}Compact: more on screen{{end}}</label>{{end}}</fieldset>

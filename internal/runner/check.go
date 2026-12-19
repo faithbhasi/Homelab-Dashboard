@@ -13,7 +13,7 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
 
-// Kinds are the system types updmon can check.
+// Kinds are the system types Lighthouse can check.
 var Kinds = []string{"proxmox", "truenas", "homeassistant", "linux", "docker"}
 
 // RunCheck runs one check from stored configuration. It never panics on bad

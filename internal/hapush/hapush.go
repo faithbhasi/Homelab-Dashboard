@@ -89,7 +89,7 @@ func (s *Service) Start(ctx context.Context, user string) (string, error) {
 	right := list[randNum(3)]
 	body, _ := json.Marshal(map[string]any{
 		"challenge": id, "numbers": list, "expires_in": int(s.cfg.Expiry.Seconds()),
-		"title": "updmon sign-in", "message": "Tap the number shown on the sign-in page. If you did not just sign in, ignore this.", "user": user,
+		"title": "Lighthouse sign-in", "message": "Tap the number shown on the sign-in page. If you did not just sign in, ignore this.", "user": user,
 	}) // note: the right number is deliberately not sent
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.WebhookURL, bytes.NewReader(body))
 	if err != nil {

@@ -1,4 +1,4 @@
-# Updating updmon without losing your settings
+# Updating Lighthouse without losing your settings
 
 Everything you configure (systems, stored credentials, alert channels, appearance, history) lives in one folder, `/data`.
 The container itself holds nothing, so it can be replaced at any time as long as that folder is kept.
@@ -29,28 +29,28 @@ docker run -d --name lighthouse --restart unless-stopped \
 
 With compose: `docker compose pull && docker compose up -d`.
 
-If you also use the Docker socket proxy, reconnect the networks after recreating updmon:
-`docker network connect updmon-net lighthouse` (or list the network in your compose file).
+If you also use the Docker socket proxy, reconnect the networks after recreating Lighthouse:
+`docker network connect lighthouse-net lighthouse` (or list the network in your compose file).
 
 ## Using a folder instead of a named volume
 
-A bind mount (`-v /srv/updmon:/data`) works if the folder belongs to the container user first:
+A bind mount (`-v /srv/lighthouse:/data`) works if the folder belongs to the container user first:
 
 ```sh
-mkdir -p /srv/updmon && chown -R 65532:65532 /srv/updmon
+mkdir -p /srv/lighthouse && chown -R 65532:65532 /srv/lighthouse
 ```
 
-If the folder is not writable, updmon stops at start-up and says so in `docker logs lighthouse`.
+If the folder is not writable, Lighthouse stops at start-up and says so in `docker logs lighthouse`.
 
 ## What deletes your settings
 
-- Starting the container **without** `-v lighthouse-data:/data` (the data then lives in the container and goes with it). updmon warns in its log when it sees this.
+- Starting the container **without** `-v lighthouse-data:/data` (the data then lives in the container and goes with it). Lighthouse warns in its log when it sees this.
 - `docker compose down -v`, `docker volume rm lighthouse-data` or `docker system prune --volumes`.
 - Deleting the folder you bind-mounted.
 
 ## Backups
 
-- updmon saves a snapshot every day to `/data/backups/updmon-YYYY-MM-DD.db` and keeps the newest 7. It also takes one at start-up.
+- Lighthouse saves a snapshot every day to `/data/backups/updmon-YYYY-MM-DD.db` and keeps the newest 7. It also takes one at start-up.
 - **Settings → Backup** downloads a fresh snapshot after you enter your password.
 - A snapshot is a normal SQLite database. Stored credentials inside it are encrypted with `master.key`, which is **not** in the snapshot.
   Keep `master.key` somewhere safe and separate (for example in a password manager).
@@ -62,7 +62,7 @@ The snapshots sit on the same volume, so they protect against mistakes, not agai
 ```sh
 docker stop lighthouse
 docker run --rm -v lighthouse-data:/data -v "$PWD":/in alpine sh -c 'cp /in/updmon-2026-12-19.db /data/updmon.db && chown 65532:65532 /data/updmon.db && rm -f /data/updmon.db-wal /data/updmon.db-shm'
-docker start updmon
+docker start lighthouse
 ```
 
 The `master.key` in `/data` must be the one the snapshot was made with, otherwise stored credentials cannot be read and you will need to enter them again.
@@ -70,4 +70,4 @@ The `master.key` in `/data` must be the one the snapshot was made with, otherwis
 ## Memory
 
 The container is capped at 100 MB (`--memory 100m`, `mem_limit: 100m` in `compose.yml`) and the Go runtime is told to stay under 80 MB (`UPDMON_MEMLIMIT_MB`).
-To apply the cap to a running container without recreating it: `docker update --memory 100m --memory-swap 100m updmon`.
+To apply the cap to a running container without recreating it: `docker update --memory 100m --memory-swap 100m lighthouse`.

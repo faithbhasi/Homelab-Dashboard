@@ -1,6 +1,6 @@
 # Phone approval through Home Assistant
 
-updmon holds **no Home Assistant token**. It knows one secret webhook URL and one shared secret for the reply.
+Lighthouse holds **no Home Assistant token**. It knows one secret webhook URL and one shared secret for the reply.
 
 1. Pick a long random webhook id and a shared secret of 25+ characters.
 2. In `secrets.yaml`: `updmon_push_secret: "<the shared secret>"`.
@@ -9,7 +9,7 @@ updmon holds **no Home Assistant token**. It knows one secret webhook URL and on
 ```yaml
 rest_command:
   updmon_callback:
-    url: "https://updmon.example.org/hook/ha-push"   # the dashboard
+    url: "https://lighthouse.example.org/hook/ha-push"   # the dashboard
     method: POST
     headers:
       X-Updmon-Secret: !secret updmon_push_secret
