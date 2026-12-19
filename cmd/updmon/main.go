@@ -24,6 +24,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // zone database inside the binary: the scratch image has none
 
 	"github.com/faithbhasi/homelab-dashboard/internal/hapush"
 	"github.com/faithbhasi/homelab-dashboard/internal/oidc"
@@ -142,9 +143,11 @@ func main() {
 	if code := srv.SetupCode(); code != "" {
 		log.Printf("FIRST RUN: open the dashboard and create the administrator account. Setup code: %s", code)
 	}
+	drained := make(chan struct{})
 	go func() {
+		defer close(drained)
 		<-ctx.Done()
-		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		c, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		hs.Shutdown(c)
 	}()
@@ -164,13 +167,16 @@ func main() {
 	if err != nil && err != http.ErrServerClosed {
 		log.Fatalf("server: %v", err)
 	}
+	// ListenAndServe returns as soon as Shutdown starts. Wait for it to finish, so a request that is
+	// part-way (arming an update, say) is completed instead of being cut off.
+	<-drained
 }
 
 // selfSigned loads, or creates once, a certificate for the dashboard itself.
 func selfSigned(dir string) (tls.Certificate, error) {
 	cp, kp := filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key")
-	if c, err := tls.LoadX509KeyPair(cp, kp); err == nil {
-		return c, nil
+	if c, err := tls.LoadX509KeyPair(cp, kp); err == nil && (c.Leaf == nil || time.Until(c.Leaf.NotAfter) > 30*24*time.Hour) {
+		return c, nil // still good; an old one is replaced below
 	}
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

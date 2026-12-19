@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -18,7 +19,7 @@ type pveApt struct {
 // Needs Sys.Audit (pve-manager >= 9.2.31) or Sys.Modify on older versions.
 func Proxmox(ctx context.Context, c *http.Client, baseURL, node, tokenID, secret string) Result {
 	r := Result{System: "proxmox:" + node, Checked: time.Now()}
-	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/api2/json/nodes/%s/apt/update", baseURL, node), nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/api2/json/nodes/%s/apt/update", baseURL, url.PathEscape(node)), nil)
 	req.Header.Set("Authorization", fmt.Sprintf("PVEAPIToken=%s=%s", tokenID, secret))
 	resp, err := c.Do(req)
 	if err != nil {
@@ -40,11 +41,16 @@ func Proxmox(ctx context.Context, c *http.Client, baseURL, node, tokenID, secret
 		r.Err = fmt.Errorf("proxmox: bad JSON: %w", err)
 		return r
 	}
+	kernel := false
 	for _, p := range out.Data {
 		r.Pending = append(r.Pending, fmt.Sprintf("%s %s -> %s", p.Package, p.OldVersion, p.Version))
-		if strings.HasPrefix(p.Package, "proxmox-kernel") || strings.HasPrefix(p.Package, "pve-kernel") {
-			r.Notes = append(r.Notes, "new kernel pending: reboot needed after upgrade")
+		// proxmox-kernel-helper is a tool, not a kernel: it needs no reboot
+		if (strings.HasPrefix(p.Package, "proxmox-kernel") || strings.HasPrefix(p.Package, "pve-kernel")) && !strings.HasSuffix(p.Package, "-helper") {
+			kernel = true
 		}
+	}
+	if kernel {
+		r.Notes = append(r.Notes, "new kernel pending: reboot needed after upgrade")
 	}
 	return r
 }
@@ -54,7 +60,9 @@ func Proxmox(ctx context.Context, c *http.Client, baseURL, node, tokenID, secret
 // figures is a note, not a failed check.
 func ProxmoxCheck(ctx context.Context, c *http.Client, baseURL, node, tokenID, secret string) Result {
 	r := Proxmox(ctx, c, baseURL, node, tokenID, secret)
-	if r.Err != nil && strings.Contains(r.Err.Error(), "HTTP") && !strings.Contains(r.Err.Error(), "403") {
+	// A 403 on the apt list still leaves the figures readable (PVEAuditor); any other failure,
+	// including an unreachable host, ends here instead of waiting on a second request.
+	if r.Err != nil && !strings.HasPrefix(r.Err.Error(), "403") {
 		return r
 	}
 	res, err := ProxmoxResources(ctx, c, baseURL, tokenID, secret)

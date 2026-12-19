@@ -33,8 +33,11 @@ type Result struct {
 	Pending   []string // human-readable pending items
 	Notes     []string // reboot hints, release notes URL, etc.
 	Resources []Resource
-	Err       error // a failed check is a state, not a crash
-	Checked   time.Time
+	// Partial means part of the check could not be done (one registry was unreachable, say), so the
+	// pending list may be missing items that are really still pending.
+	Partial bool
+	Err     error // a failed check is a state, not a crash
+	Checked time.Time
 }
 
 func (r Result) UpdateAvailable() bool { return r.Available != "" || len(r.Pending) > 0 }
@@ -58,5 +61,7 @@ func PinnedTLS(fingerprintHex string) *tls.Config {
 }
 
 func HTTPClient(tlsCfg *tls.Config, timeout time.Duration) *http.Client {
-	return &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: tlsCfg}}
+	// One connection per request: each call builds its own transport, and idle keep-alive
+	// connections of a transport nobody uses again would stay open until the server closes them.
+	return &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: tlsCfg, DisableKeepAlives: true}}
 }

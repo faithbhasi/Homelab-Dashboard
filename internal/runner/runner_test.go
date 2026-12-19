@@ -259,3 +259,37 @@ func TestPanicInACheckBecomesAFailure(t *testing.T) {
 		t.Fatalf("a panicking check must be reported as a failed check: %+v %v", sum, err)
 	}
 }
+
+// A system whose first check failed (wrong password, say) has no baseline yet: when it starts
+// working, what is pending then is the baseline, not a flood of "new" updates.
+func TestFirstGoodScanAfterAFailedOneIsStillTheBaseline(t *testing.T) {
+	r, out, res := setup(t)
+	addTarget(t, r, "homelab", "needs-secret")
+	res["homelab"] = checks.Result{Err: errors.New("401 wrong password")}
+	r.ScanAll(context.Background(), "test")
+	*out = nil
+	res["homelab"] = checks.Result{Pending: []string{"libc6 1 -> 2", "curl 7 -> 8"}}
+	if sum, _ := r.ScanAll(context.Background(), "test"); sum.Alerted || len(*out) != 0 {
+		t.Fatalf("the first good scan must be silent: %+v %+v", sum, *out)
+	}
+	res["homelab"] = checks.Result{Pending: []string{"libc6 1 -> 2", "curl 7 -> 8", "openssl 3 -> 4"}}
+	if sum, _ := r.ScanAll(context.Background(), "test"); !sum.Alerted || len(*out) != 1 {
+		t.Fatalf("a genuinely new item after the baseline must alert: %+v %+v", sum, *out)
+	}
+}
+
+// If part of a check could not run (one registry down), the items it would have shown are not
+// gone. They must not be announced as new when the check works again.
+func TestPartialResultDoesNotCauseRepeatAlerts(t *testing.T) {
+	r, out, res := setup(t)
+	addTarget(t, r, "homelab", "needs-secret")
+	res["homelab"] = checks.Result{Pending: []string{"a: 1 -> 2", "b: 1 -> 2"}}
+	r.ScanAll(context.Background(), "test") // baseline
+	res["homelab"] = checks.Result{Pending: []string{"a: 1 -> 2"}, Partial: true}
+	r.ScanAll(context.Background(), "test")
+	res["homelab"] = checks.Result{Pending: []string{"a: 1 -> 2", "b: 1 -> 2"}}
+	r.ScanAll(context.Background(), "test")
+	if len(*out) != 0 {
+		t.Fatalf("b was announced again after a flaky scan: %+v", *out)
+	}
+}

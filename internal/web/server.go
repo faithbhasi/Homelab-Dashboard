@@ -34,7 +34,8 @@ type Server struct {
 	Version string
 	// Secure marks cookies Secure (and uses the __Host- prefix). Set it when served over HTTPS.
 	Secure bool
-	// TrustProxy reads the client address from X-Forwarded-For (only behind your own reverse proxy).
+	// TrustProxy reads the client address from the last entry of X-Forwarded-For (only behind your own
+	// reverse proxy, which must append the address it saw).
 	TrustProxy bool
 
 	pages     map[string]*template.Template
@@ -42,6 +43,7 @@ type Server struct {
 	byIP      *auth.Limiter
 	byUser    *auth.Limiter
 	setupMu   sync.Mutex
+	secondMu  sync.Mutex // serialises spending of second-check codes
 	setupCode string
 
 	// optional features, wired by main
@@ -266,8 +268,13 @@ func (s *Server) protected(h func(http.ResponseWriter, *http.Request, *Sess)) ht
 
 func (s *Server) clientIP(r *http.Request) string {
 	if s.TrustProxy {
+		// The last entry is the one our own proxy appended. Earlier ones were sent by the client
+		// and can say anything, so using them would let a client pick its own address.
 		if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
-			return strings.TrimSpace(strings.Split(xf, ",")[0])
+			parts := strings.Split(xf, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+				return ip
+			}
 		}
 	}
 	h, _, err := net.SplitHostPort(r.RemoteAddr)

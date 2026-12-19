@@ -78,8 +78,16 @@ func TestApproveWithRightNumber(t *testing.T) {
 	if !found {
 		t.Fatal("the right number must be one of the three shown on the phone")
 	}
-	if strings.Count(h.raw, right) != 1 {
-		t.Fatalf("the right number appears among the choices only, never labelled: %s", h.raw)
+	// Outside the list of choices the right number must not appear anywhere. (Searching the raw text
+	// would trip over digits inside the random challenge id or "expires_in".)
+	rest := map[string]any{}
+	for k, v := range h.last {
+		if k != "numbers" && k != "challenge" && k != "expires_in" {
+			rest[k] = v
+		}
+	}
+	if b, _ := json.Marshal(rest); strings.Contains(string(b), right) {
+		t.Fatalf("the right number must appear among the choices only, never labelled: %s", h.raw)
 	}
 	if h.last["challenge"] != ch {
 		t.Fatal("challenge id not sent")

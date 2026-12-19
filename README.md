@@ -2,7 +2,7 @@
 
 A small, read-only-by-default dashboard that tells you what in your homelab needs updating.
 
-One static Go binary in one container (about 20 MB image, about 20 MB of RAM idle, about 40 MB peak while checking a sign-in).
+One static Go binary in one container (about 7 MB image, about 20 MB of RAM idle, about 40 MB peak while checking a sign-in).
 No agent runs on anything you monitor. It uses read-only API tokens and SSH.
 
 | Watches | How | Credential it needs |
@@ -52,7 +52,7 @@ Read [docs/patching.md](docs/patching.md) first.
 | `UPDMON_ADDR` | `:8080` | listen address |
 | `UPDMON_DATA` | `/data` | database, master key, certificate |
 | `UPDMON_TLS` | `self-signed` | `self-signed`, `off` (behind your own proxy) or `files` (`UPDMON_TLS_CERT`, `UPDMON_TLS_KEY`) |
-| `UPDMON_TRUST_PROXY` | off | `1` to read the client address from `X-Forwarded-For` |
+| `UPDMON_TRUST_PROXY` | off | `1` to read the client address from the last entry of `X-Forwarded-For` (your proxy must append the address it saw) |
 | `UPDMON_MASTER_KEY_FILE` | `<data>/master.key` | keep the key outside the data volume |
 | `UPDMON_SETUP_CODE` | random, logged | first-run code |
 | `UPDMON_MEMLIMIT_MB` | `120` | soft Go memory limit |

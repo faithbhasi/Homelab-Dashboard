@@ -272,24 +272,7 @@ func (s *Server) secondPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := strings.TrimSpace(r.FormValue("code"))
-	used, ok := "", false
-	if strings.Contains(code, "-") { // backup code
-		if rem, good := auth.UseBackupCode(ses.User.BackupHashes, code); good {
-			s.Store.SetUserBackup(ses.User.ID, rem)
-			used, ok = fmt.Sprintf("backup code (%d left)", len(rem)), true
-		}
-	} else {
-		b32, err := s.Box.Open(ses.User.TOTPSealed, totpAAD(ses.User.ID))
-		if err == nil {
-			if sec, err := auth.DecodeTOTPSecret(string(b32)); err == nil {
-				step, good := auth.VerifyTOTP(sec, time.Now().Unix(), strings.ReplaceAll(code, " ", ""))
-				if good && step > ses.User.TOTPStep { // a code works once
-					s.Store.SetUserTOTPStep(ses.User.ID, step)
-					used, ok = "authenticator code", true
-				}
-			}
-		}
-	}
+	used, ok := s.checkSecond(ses.User.ID, code)
 	if !ok {
 		s.byUser.Fail(key)
 		s.byIP.Fail(ip)
@@ -298,6 +281,39 @@ func (s *Server) secondPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.finishLogin(w, r, ses, used)
+}
+
+// checkSecond verifies an authenticator or backup code and spends it. It runs under a lock, on
+// a fresh copy of the user, so two requests carrying the same code cannot both succeed, and two
+// different backup codes used at once cannot bring each other back.
+func (s *Server) checkSecond(userID int64, code string) (used string, ok bool) {
+	s.secondMu.Lock()
+	defer s.secondMu.Unlock()
+	u, err := s.Store.UserByID(userID)
+	if err != nil {
+		return "", false
+	}
+	if strings.Contains(code, "-") { // backup code
+		if rem, good := auth.UseBackupCode(u.BackupHashes, code); good {
+			s.Store.SetUserBackup(u.ID, rem)
+			return fmt.Sprintf("backup code (%d left)", len(rem)), true
+		}
+		return "", false
+	}
+	b32, err := s.Box.Open(u.TOTPSealed, totpAAD(u.ID))
+	if err != nil {
+		return "", false
+	}
+	sec, err := auth.DecodeTOTPSecret(string(b32))
+	if err != nil {
+		return "", false
+	}
+	step, good := auth.VerifyTOTP(sec, time.Now().Unix(), strings.ReplaceAll(code, " ", ""))
+	if good && step > u.TOTPStep { // a code works once
+		s.Store.SetUserTOTPStep(u.ID, step)
+		return "authenticator code", true
+	}
+	return "", false
 }
 
 func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, ses *Sess, how string) {
@@ -341,7 +357,11 @@ func (s *Server) pushStart(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) pushStatus(w http.ResponseWriter, r *http.Request) {
 	ses := s.pwSession(w, r)
-	if ses == nil || s.Push == nil {
+	if ses == nil {
+		return
+	}
+	if s.Push == nil {
+		redirect(w, r, "/login/second")
 		return
 	}
 	ch := strings.TrimPrefix(ses.S.Extra, "push:")

@@ -136,6 +136,10 @@ func (s *Service) Poll(_ context.Context, id string) string {
 	switch {
 	case c.state == "approved":
 		delete(s.m, id)
+		// a tap that came in time may be collected a moment late, but not long after
+		if s.now().After(c.expires.Add(15 * time.Second)) {
+			return "expired"
+		}
 		return "approved"
 	case c.state == "denied":
 		delete(s.m, id)
