@@ -29,7 +29,7 @@
     {{$c := .}}
     <div class="scroll"><table class="res"><thead><tr><th>Name</th><th>State</th>{{if $c.HasCPU}}<th>CPU</th>{{end}}{{if $c.HasMem}}<th>Memory</th>{{end}}{{if $c.HasDisk}}<th>Storage</th>{{end}}{{if $c.HasUp}}<th>Up</th>{{end}}</tr></thead><tbody>
     {{range .R.Resources}}<tr>
-      <td class="name">{{.Name}}<br><span class="help">{{.Type}}{{if .Detail}} · {{.Detail}}{{end}}</span></td>
+      <td class="name">{{.Name}}<br><span class="help" title="{{.Type}}{{if .Detail}} · {{.Detail}}{{end}}">{{.Type}}{{if .Detail}} · {{.Detail}}{{end}}</span></td>
       <td><span class="dot {{.Status}}"></span>{{.Status}}</td>
       {{if $c.HasCPU}}<td>{{if .CPUPct}}<div class="gauge"><span>{{pct .CPUPct}}</span><meter min="0" max="100" low="70" high="90" optimum="0" value="{{printf "%.0f" .CPUPct}}"></meter></div>{{else}}<span class="help">-</span>{{end}}</td>{{end}}
       {{if $c.HasMem}}<td>{{if .MemMax}}<div class="gauge"><span>{{bytes .MemUsed}} / {{bytes .MemMax}}</span><meter min="0" max="100" low="75" high="90" optimum="0" value="{{width .MemUsed .MemMax}}"></meter></div>{{else if .MemUsed}}{{bytes .MemUsed}}{{else}}<span class="help">-</span>{{end}}</td>{{end}}

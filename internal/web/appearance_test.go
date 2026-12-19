@@ -173,3 +173,36 @@ func TestThemeToggleKeepsThePageAndQuery(t *testing.T) {
 		}
 	}
 }
+
+func TestTextSizeAndCornersAreSavedValidatedAndOptional(t *testing.T) {
+	h := newHarness(t)
+	tok := h.signedIn()
+	base := func() url.Values {
+		return url.Values{"csrf": {tok}, "action": {"appearance"}, "theme": {"dark"}, "accent": {"blue"}, "density": {"cozy"}}
+	}
+	v := base()
+	v.Set("size", "large")
+	v.Set("corners", "square")
+	if code, _, _ := h.post("/settings", v); code != 303 {
+		t.Fatalf("valid options rejected: %d", code)
+	}
+	if _, body, _ := h.get("/"); !strings.Contains(body, `data-size="large"`) || !strings.Contains(body, `data-corners="square"`) {
+		t.Fatal("size and corners were not applied")
+	}
+	// A form that leaves them out keeps what was saved.
+	if code, _, _ := h.post("/settings", base()); code != 303 {
+		t.Fatal("older form was rejected")
+	}
+	if _, body, _ := h.get("/"); !strings.Contains(body, `data-size="large"`) {
+		t.Fatal("omitting the field reset the setting")
+	}
+	for _, bad := range []url.Values{{"size": {"huge"}}, {"corners": {"x\" onload=\""}}} {
+		v := base()
+		for k, vals := range bad {
+			v[k] = vals
+		}
+		if code, _, _ := h.post("/settings", v); code != 400 {
+			t.Errorf("%v accepted: %d", bad, code)
+		}
+	}
+}

@@ -21,6 +21,16 @@ With compose: `docker compose pull && docker compose up -d`.
 If you also use the Docker socket proxy, reconnect the networks after recreating updmon:
 `docker network connect updmon-net updmon` (or list the network in your compose file).
 
+## Using a folder instead of a named volume
+
+A bind mount (`-v /srv/updmon:/data`) works if the folder belongs to the container user first:
+
+```sh
+mkdir -p /srv/updmon && chown -R 65532:65532 /srv/updmon
+```
+
+If the folder is not writable, updmon stops at start-up and says so in `docker logs updmon`.
+
 ## What deletes your settings
 
 - Starting the container **without** `-v updmon-data:/data` (the data then lives in the container and goes with it). updmon warns in its log when it sees this.

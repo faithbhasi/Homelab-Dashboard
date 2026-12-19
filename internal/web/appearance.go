@@ -14,11 +14,15 @@ type Appearance struct {
 	Accent  string
 	Density string // cozy | compact
 	Brand   string // the name shown in the header and the tab title
+	Size    string // normal | large (text size)
+	Corners string // round | square
 }
 
 var (
 	themes    = []string{"auto", "light", "dark"}
 	densities = []string{"cozy", "compact"}
+	sizes     = []string{"normal", "large"}
+	cornerSet = []string{"round", "square"}
 	// Accent names map to colours in style.css. Keep them in step.
 	accents  = []string{"blue", "violet", "teal", "green", "orange", "pink"}
 	brandRe  = regexp.MustCompile(`^[A-Za-z0-9 ._()&'-]{1,30}$`)
@@ -41,6 +45,8 @@ func (s *Server) appearance() Appearance {
 		Accent:  oneOf(s.Store.Setting("ui_accent", "blue"), accents, "blue"),
 		Density: oneOf(s.Store.Setting("ui_density", "cozy"), densities, "cozy"),
 		Brand:   s.Store.Setting("ui_title", "updmon"),
+		Size:    oneOf(s.Store.Setting("ui_size", "normal"), sizes, "normal"),
+		Corners: oneOf(s.Store.Setting("ui_corners", "round"), cornerSet, "round"),
 	}
 	if !brandRe.MatchString(a.Brand) {
 		a.Brand = "updmon"

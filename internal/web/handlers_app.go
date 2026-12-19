@@ -572,7 +572,7 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"Second": ses.User.Second, "PushTested": s.Store.Setting("ha_push_tested", "") == "1", "PushAvailable": s.Push != nil && s.Push.Enabled(), "BackupLeft": len(ses.User.BackupHashes),
 		"OK": ok, "Bad": bad, "Days": []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
 		"SSO":    strings.HasPrefix(ses.User.Name, "oidc:"),
-		"Themes": themes, "Accents": accents, "Densities": densities, "AccentNow": s.appearance().Accent,
+		"Themes": themes, "Accents": accents, "Densities": densities, "Sizes": sizes, "CornerSet": cornerSet, "AccentNow": s.appearance().Accent,
 		"About": s.about(),
 	}
 }
@@ -658,11 +658,20 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	case "appearance":
 		theme, accent, dens := r.FormValue("theme"), r.FormValue("accent"), r.FormValue("density")
 		brand := strings.TrimSpace(r.FormValue("title"))
+		// Text size and corners are optional in the form: an older form that omits them keeps the saved value.
+		cur := s.appearance()
+		size, corners := r.FormValue("size"), r.FormValue("corners")
+		if size == "" {
+			size = cur.Size
+		}
+		if corners == "" {
+			corners = cur.Corners
+		}
 		if brand == "" {
 			brand = "updmon"
 		}
 		switch {
-		case oneOf(theme, themes, "") == "" || oneOf(accent, accents, "") == "" || oneOf(dens, densities, "") == "":
+		case oneOf(theme, themes, "") == "" || oneOf(accent, accents, "") == "" || oneOf(dens, densities, "") == "" || oneOf(size, sizes, "") == "" || oneOf(corners, cornerSet, "") == "":
 			show(400, "", "Pick one of the listed options.")
 			return
 		case !brandRe.MatchString(brand):
@@ -673,7 +682,9 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.SetSetting("ui_accent", accent)
 		s.Store.SetSetting("ui_density", dens)
 		s.Store.SetSetting("ui_title", brand)
-		s.Store.Audit(s.actor(ses), "appearance", fmt.Sprintf("%s, %s, %s", theme, accent, dens))
+		s.Store.SetSetting("ui_size", size)
+		s.Store.SetSetting("ui_corners", corners)
+		s.Store.Audit(s.actor(ses), "appearance", fmt.Sprintf("%s, %s, %s, %s, %s", theme, accent, dens, size, corners))
 		redirect(w, r, "/settings"+flashParam("saved"))
 	case "download":
 		// The snapshot holds every setting and the encrypted credentials, so it needs the password,
