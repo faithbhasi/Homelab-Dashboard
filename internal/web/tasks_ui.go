@@ -53,7 +53,7 @@ func (s *Server) renderTasks(w http.ResponseWriter, r *http.Request, ses *Sess, 
 	var rows []taskRow
 	for _, t := range tasks {
 		row := taskRow{T: t, System: names[t.TargetID], DaysText: daysText(t.Days), Stored: stored[t.ID]}
-		if t.Kind == "guest" {
+		if t.Kind == "guest" || t.Kind == "script" {
 			row.Armed = s.Vault.Has(sched.VaultKey(t.ID))
 			row.Until = s.Vault.Expires(sched.VaultKey(t.ID))
 		}
@@ -101,6 +101,16 @@ func (s *Server) renderTasks(w http.ResponseWriter, r *http.Request, ses *Sess, 
 				Label: gu.Name + " (" + strconv.Itoa(gu.VMID) + ")", Kind: k})
 		}
 		groups = append(groups, g)
+	}
+	scripts, _ := s.Store.Scripts()
+	if len(scripts) > 0 {
+		for _, t := range s.scriptSystems() {
+			g := group{System: t.Name + " (scripts)"}
+			for _, sc := range scripts {
+				g.Opts = append(g.Opts, subjectOpt{Value: "s|" + strconv.FormatInt(sc.ID, 10) + "|" + strconv.FormatInt(t.ID, 10), Label: sc.Name, Kind: "Script"})
+			}
+			groups = append(groups, g)
+		}
 	}
 	s.render(w, r, ses, "schedules", status, map[string]any{
 		"Title": "Schedules", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
@@ -167,7 +177,21 @@ func clean(v string, n int) string {
 }
 
 // armCredential reads the typed token and the validity in days. ok is false when it answered the request.
-func (s *Server) armCredential(w http.ResponseWriter, r *http.Request, ses *Sess) (cred string, ttl time.Duration, ok bool) {
+func (s *Server) armCredential(w http.ResponseWriter, r *http.Request, ses *Sess, kind string) (cred string, ttl time.Duration, ok bool) {
+	if kind == "script" {
+		c, err := sshCredFromForm(r)
+		if err != nil {
+			s.renderTasks(w, r, ses, err.Error()+" Nothing was changed.", 400)
+			return "", 0, false
+		}
+		days, _ := strconv.Atoi(r.FormValue("valid_days"))
+		if days < 1 || days > 30 {
+			days = 7
+		}
+		b := sched.EncodeCred(c)
+		zeroCred(&c)
+		return string(b), time.Duration(days) * 24 * time.Hour, true
+	}
 	id, sec := strings.TrimSpace(r.FormValue("token_id")), strings.TrimSpace(r.FormValue("token_secret"))
 	days, _ := strconv.Atoi(r.FormValue("valid_days"))
 	if id == "" || sec == "" || strings.ContainsAny(id+sec, "\n\r") {
@@ -202,13 +226,27 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			s.renderTasks(w, r, ses, "VMs and LXCs can be started, shut down or rebooted on a schedule.", 400)
 			return
 		}
+	case len(parts) == 3 && parts[0] == "s" && action == "run":
+		t.Kind, t.Subject, t.Action = "script", parts[1], "run"
+		t.TargetID, _ = strconv.ParseInt(parts[2], 10, 64)
 	default:
 		s.renderTasks(w, r, ses, "Choose what to act on.", 400)
 		return
 	}
 	tg, err := s.Store.Target(t.TargetID)
-	want := map[string]string{"docker": "docker", "guest": "proxmox"}[t.Kind]
-	if err != nil || tg.Kind != want || tg.Config["control"] != "1" {
+	if t.Kind == "script" {
+		sid, _ := strconv.ParseInt(t.Subject, 10, 64)
+		sc, serr := s.Store.Script(sid)
+		if err != nil || serr != nil {
+			s.renderTasks(w, r, ses, "That script or system no longer exists.", 404)
+			return
+		}
+		if _, _, e := sched.ScriptEndpoint(tg); e != nil {
+			s.renderTasks(w, r, ses, e.Error(), 403)
+			return
+		}
+		t.Label = sc.Name + " on " + tg.Name
+	} else if want := map[string]string{"docker": "docker", "guest": "proxmox"}[t.Kind]; err != nil || tg.Kind != want || tg.Config["control"] != "1" {
 		s.renderTasks(w, r, ses, "That system does not have its power or start-and-stop option switched on.", 403)
 		return
 	}
@@ -221,9 +259,9 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	var cred string
 	var ttl time.Duration
-	if t.Kind == "guest" {
+	if t.Kind == "guest" || t.Kind == "script" {
 		var ok bool
-		if cred, ttl, ok = s.armCredential(w, r, ses); !ok {
+		if cred, ttl, ok = s.armCredential(w, r, ses, t.Kind); !ok {
 			return
 		}
 	}
@@ -243,14 +281,16 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 	}
-	t.Label = tg.Name + "/" + clean(subjName, 80) + " " + action
+	if t.Kind != "script" {
+		t.Label = tg.Name + "/" + clean(subjName, 80) + " " + action
+	}
 	t.Next = sched.NextDue(time.Now(), days, at)
 	id, err := s.Store.CreateTask(t)
 	if err != nil {
 		s.renderTasks(w, r, ses, err.Error(), 400)
 		return
 	}
-	if t.Kind == "guest" {
+	if t.Kind == "guest" || t.Kind == "script" {
 		s.Vault.Put(sched.VaultKey(id), []byte(cred), ttl)
 		s.keepCred(id, cred)
 	}
@@ -273,14 +313,14 @@ func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if t == nil {
 		return
 	}
-	if t.Kind != "guest" {
-		s.fail(w, r, ses, 400, "Only Proxmox tasks need a credential.")
+	if t.Kind != "guest" && t.Kind != "script" {
+		s.fail(w, r, ses, 400, "Only Proxmox and script tasks need a credential.")
 		return
 	}
 	if !s.confirm(w, r, ses, "task-arm") {
 		return
 	}
-	cred, ttl, ok := s.armCredential(w, r, ses)
+	cred, ttl, ok := s.armCredential(w, r, ses, t.Kind)
 	if !ok {
 		return
 	}
