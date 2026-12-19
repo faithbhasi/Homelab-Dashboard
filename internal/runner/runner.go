@@ -291,7 +291,10 @@ func (r *Runner) Schedule(ctx context.Context) {
 					daily = append(daily, t)
 				}
 			}
-			if _, err := r.scan(ctx, "schedule", daily); err != nil {
+			if _, err := r.scan(ctx, "schedule", daily); errors.Is(err, ErrBusy) {
+				// an interval scan was running at that moment: try again at the next tick instead of skipping the night
+				continue
+			} else if err != nil {
 				log.Printf("scheduled scan: %v", err)
 			}
 		}
