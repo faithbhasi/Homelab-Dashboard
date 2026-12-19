@@ -7,9 +7,9 @@ The **Systems** page shows these steps beside each form. They are repeated here.
 2. Datacenter, Permissions, API Tokens: add token `monitor` for it. Keep Privilege Separation on.
 3. Datacenter, Permissions: add an API Token Permission, path `/`, token `updmon@pve!monitor`, role `PVEAuditor`.
    Reading the pending-update list needs `Sys.Audit`, included in `PVEAuditor` from Proxmox VE 9.2.31. On older versions the endpoint needs `Sys.Modify`; avoid granting that and update from the Proxmox screen instead.
-4. In updmon use **Fetch certificate** to pin the host's self-signed certificate. Compare the fingerprint with Datacenter, Node, System, Certificates.
+4. In Lighthouse use **Fetch certificate** to pin the host's self-signed certificate. Compare the fingerprint with Datacenter, Node, System, Certificates.
 
-Proxmox refreshes its update list on its own schedule. updmon only reads it.
+Proxmox refreshes its update list on its own schedule. Lighthouse only reads it.
 
 ## TrueNAS
 1. Credentials, Users: add `updmon`, no shell, no home.
@@ -26,7 +26,7 @@ Home Assistant has no read-only role. A non-administrator token can still call s
 ## Debian or Ubuntu VM or LXC
 1. `adduser --disabled-password updmon`
 2. On your computer: `ssh-keygen -t ed25519 -f updmon_key -N ''`. Put `updmon_key.pub` in `/home/updmon/.ssh/authorized_keys`, ideally preceded by `from="<dashboard address>"`.
-3. Paste the private key into updmon (25 characters or more, which any real key is).
+3. Paste the private key into Lighthouse (25 characters or more, which any real key is).
 4. Optional list refresh: a sudoers rule allowing exactly `/usr/bin/apt-get update`, then tick *Refresh package lists first*.
 
 ## Docker

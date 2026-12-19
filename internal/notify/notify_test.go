@@ -17,7 +17,7 @@ func TestDigest(t *testing.T) {
 		{System: "homelab", Kind: "proxmox", Lines: []string{"libc6 1 -> 2", "pve-manager 9.3.0 -> 9.3.1"}},
 		{System: "truenas", Kind: "truenas", Failed: "ENONET no network"},
 	}, false)
-	if title != "updmon: 2 new updates, 1 checks failed" || !strings.Contains(body, "! truenas (truenas): check failed") || !strings.Contains(body, "- libc6 1 -> 2") {
+	if title != "Lighthouse: 2 new updates, 1 checks failed" || !strings.Contains(body, "! truenas (truenas): check failed") || !strings.Contains(body, "- libc6 1 -> 2") {
 		t.Fatalf("%q\n%s", title, body)
 	}
 	long := make([]string, 20)
@@ -28,7 +28,7 @@ func TestDigest(t *testing.T) {
 	if !strings.Contains(body, "...and 14 more") || len(body) > 1600 {
 		t.Fatal(len(body))
 	}
-	if title, _ = Digest([]Item{{System: "s", Kind: "k", Lines: []string{"a"}}}, true); title != "updmon weekly: 1 updates waiting" {
+	if title, _ = Digest([]Item{{System: "s", Kind: "k", Lines: []string{"a"}}}, true); title != "Lighthouse weekly: 1 updates waiting" {
 		t.Fatal(title)
 	}
 }

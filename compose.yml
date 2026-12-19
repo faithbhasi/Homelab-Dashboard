@@ -1,4 +1,4 @@
-# Lighthouse (updmon): one container, one volume. Read-only by default.
+# Lighthouse: one container, one volume. Read-only by default.
 name: lighthouse                # project name, so the network is lighthouse_default whatever the folder is called
 services:
   lighthouse:

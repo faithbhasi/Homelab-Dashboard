@@ -283,7 +283,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 	}
 	if spec.Kind == "linux" && f.Values["host_key"] == "" {
-		bad("Scan the host key first, so updmon only ever talks to this exact host.")
+		bad("Scan the host key first, so Lighthouse only ever talks to this exact host.")
 		return
 	}
 	if existing == nil && secret == "" && spec.SecretLabel != "" {
@@ -298,7 +298,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		if spec.Kind == "linux" {
 			if _, err := ssh.ParsePrivateKey([]byte(secret)); err != nil {
 				if strings.Contains(err.Error(), "passphrase") {
-					bad("That key has a passphrase. Stored read-only keys must not have one: updmon encrypts them itself. Create a dedicated key with -N ''.")
+					bad("That key has a passphrase. Stored read-only keys must not have one: Lighthouse encrypts them itself. Create a dedicated key with -N ''.")
 				} else {
 					bad("That is not a valid private key: " + err.Error())
 				}
@@ -460,7 +460,7 @@ func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		c := store.Channel{ID: id}
 		s.Store.SetChannelURL(id, s.Box.Seal([]byte(u), c.AAD()))
 		s.Store.Audit(s.actor(ses), "alert-channel-added", name+" ("+notify.Scheme(u)+")")
-		err = notify.Send(r.Context(), u, "updmon", "updmon test: this channel works.")
+		err = notify.Send(r.Context(), u, "Lighthouse", "Lighthouse test: this channel works.")
 		if err != nil {
 			s.renderAlerts(w, r, ses, "", "Saved, but the test message failed: "+err.Error(), 200)
 			return
@@ -483,7 +483,7 @@ func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 				s.renderAlerts(w, r, ses, "", err.Error(), 500)
 				return
 			}
-			err = notify.Send(r.Context(), string(u), "updmon", "updmon test: this channel works.")
+			err = notify.Send(r.Context(), string(u), "Lighthouse", "Lighthouse test: this channel works.")
 			secrets.Zero(u)
 			if err != nil {
 				s.renderAlerts(w, r, ses, "", "Test failed: "+err.Error(), 200)
@@ -668,7 +668,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			corners = cur.Corners
 		}
 		if brand == "" {
-			brand = "updmon"
+			brand = "Lighthouse"
 		}
 		switch {
 		case oneOf(theme, themes, "") == "" || oneOf(accent, accents, "") == "" || oneOf(dens, densities, "") == "" || oneOf(size, sizes, "") == "" || oneOf(corners, cornerSet, "") == "":

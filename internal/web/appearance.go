@@ -44,12 +44,12 @@ func (s *Server) appearance() Appearance {
 		Theme:   oneOf(s.Store.Setting("ui_theme", "auto"), themes, "auto"),
 		Accent:  oneOf(s.Store.Setting("ui_accent", "blue"), accents, "blue"),
 		Density: oneOf(s.Store.Setting("ui_density", "cozy"), densities, "cozy"),
-		Brand:   s.Store.Setting("ui_title", "updmon"),
+		Brand:   s.Store.Setting("ui_title", "Lighthouse"),
 		Size:    oneOf(s.Store.Setting("ui_size", "normal"), sizes, "normal"),
 		Corners: oneOf(s.Store.Setting("ui_corners", "round"), cornerSet, "round"),
 	}
 	if !brandRe.MatchString(a.Brand) {
-		a.Brand = "updmon"
+		a.Brand = "Lighthouse"
 	}
 	return a
 }

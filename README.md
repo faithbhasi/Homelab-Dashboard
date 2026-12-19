@@ -1,4 +1,4 @@
-# Lighthouse (updmon)
+# Lighthouse
 
 A small, read-only-by-default dashboard that tells you what in your homelab needs updating.
 
@@ -88,7 +88,7 @@ The nightly check time, alert mode (daily or weekly) and the patching unlock win
 
 ```sh
 go vet ./... && CGO_ENABLED=1 go test -race ./...
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o updmon ./cmd/updmon
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o lighthouse ./cmd/updmon
 ```
 
 Images for amd64, arm64 and armv7, and a 386 binary, are built by the release workflow.
