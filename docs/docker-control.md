@@ -4,21 +4,25 @@ Off by default. Lighthouse normally reads Docker through a read-only socket prox
 
 ## What you must change
 
-The proxy has to allow writes. With `tecnativa/docker-socket-proxy`, add these to its environment, next to the existing `CONTAINERS=1`, `IMAGES=1`, `INFO=1`:
+The proxy has to allow write calls. With `tecnativa/docker-socket-proxy`:
 
 ```yaml
     environment:
       CONTAINERS: 1
       IMAGES: 1
       INFO: 1
-      POST: 1            # allow write calls at all
-      ALLOW_START: 1     # only if you want Start
-      ALLOW_STOP: 1      # only if you want Stop
+      POST: 1            # allow anything other than GET
 ```
 
 Then open the Docker system under **Systems**, tick **Allow start and stop from the Containers page**, and save.
 
-`POST=1` is not limited to start and stop on every proxy version. Newer versions of the proxy gate start, stop and restart separately (`ALLOW_START`, `ALLOW_STOP`, `ALLOW_RESTARTS`); on an older one `POST=1` also lets a caller create and delete containers. Check the version you run, and keep the proxy on a private Docker network with no published port, reachable only by Lighthouse. If you only want read-only monitoring, change nothing: the Containers page stays empty.
+**Be clear about the cost.** In that proxy, `POST=1` together with `CONTAINERS=1` allows every write under `/containers`, not just start and stop. That includes creating a container, which on a Docker host is as good as root on the host. `ALLOW_START` and `ALLOW_STOP` do not narrow this: they only open those two calls when `CONTAINERS` is off, and Lighthouse needs `CONTAINERS=1` to list containers. So Lighthouse itself only ever sends start and stop, but anything else that can reach the proxy could do far more.
+
+Keep the risk small:
+
+- Run the writable proxy on a private Docker network that only Lighthouse joins, with no published port.
+- Do not share it with other services. If another service needs read-only access, give it a second, read-only proxy.
+- If you only want monitoring, change nothing. The Containers page stays empty and the proxy stays read-only.
 
 ## What Lighthouse does
 
@@ -30,4 +34,4 @@ Then open the Docker system under **Systems**, tick **Allow start and stop from 
 
 ## If it does not work
 
-"The Docker socket proxy refused it" means the proxy still has `POST=0` or lacks `ALLOW_START` or `ALLOW_STOP`.
+"The Docker socket proxy refused it" means the proxy still has `POST=0`.

@@ -56,7 +56,7 @@ func DockerControl(ctx context.Context, c *http.Client, base, id, action string)
 	case 204, 304: // done, or already in that state
 		return nil
 	case 403:
-		return fmt.Errorf("the Docker socket proxy refused it. Start and stop need POST=1, plus ALLOW_START=1 or ALLOW_STOP=1 (see docs/docker-control.md)")
+		return fmt.Errorf("the Docker socket proxy refused it. Start and stop need POST=1 on the proxy (see docs/docker-control.md)")
 	case 404:
 		return fmt.Errorf("that container no longer exists")
 	}
