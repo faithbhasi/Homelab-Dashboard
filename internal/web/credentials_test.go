@@ -93,3 +93,32 @@ func TestCredentialsPage(t *testing.T) {
 		t.Fatal("audit log missing credential actions")
 	}
 }
+
+// A token pasted from a terminal or a password manager usually ends in a newline. Adding a system
+// trims it; rotating must too, or the stored token is one the target will never accept.
+func TestRotateTrimsAPastedToken(t *testing.T) {
+	h := newHarness(t)
+	sec, _ := h.setupAdmin()
+	tok := h.csrf("/")
+	h.post("/logout", url.Values{"csrf": {tok}})
+	h.signIn(sec, 30)
+	tok = h.csrf("/credentials")
+	id, _ := h.st.CreateTarget("NAS", "truenas", map[string]string{"host": "10.0.0.2"})
+	tg, _ := h.st.Target(id)
+	h.st.SetTargetSecret(id, h.box.Seal([]byte("the old api key goes in here 123"), tg.AAD()))
+	var tried string
+	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
+		tried = string(secret)
+		return checks.Result{System: kind}
+	}
+	fresh := "the brand new api key for the nas 999"
+	code, _, _ := h.post("/credentials/"+itoa(id)+"/rotate", url.Values{"csrf": {tok}, "secret": {"  " + fresh + " \r\n"}})
+	if code != 303 {
+		t.Fatalf("rotate: %d", code)
+	}
+	tg, _ = h.st.Target(id)
+	got, err := h.box.Open(tg.SecretSealed, tg.AAD())
+	if err != nil || string(got) != fresh || tried != fresh {
+		t.Fatalf("stored %q, tested %q (err %v), want %q", got, tried, err, fresh)
+	}
+}

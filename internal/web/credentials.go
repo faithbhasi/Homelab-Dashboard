@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/auth"
@@ -119,6 +120,8 @@ func (s *Server) rotatePost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	secret := r.FormValue("secret")
 	if sp.SecretArea {
 		secret = normalisePEM(secret)
+	} else {
+		secret = strings.TrimSpace(secret) // a pasted token often carries a trailing newline
 	}
 	bad := func(m string) { s.renderRotate(w, r, ses, t, m, 400) }
 	if err := auth.CheckLength(secret); err != nil {
@@ -128,6 +131,7 @@ func (s *Server) rotatePost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	plain := []byte(secret)
 	res := s.Runner.Check(r.Context(), t.Kind, t.Config, plain)
 	if res.Err != nil {
+		secrets.Zero(plain)
 		bad("The new credential did not work, so nothing was changed: " + res.Err.Error())
 		return
 	}

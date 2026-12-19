@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,6 +42,9 @@ func OpenBox(dataDir string) (b *Box, created bool, err error) {
 	}
 	if err != nil {
 		return nil, false, err
+	}
+	if fi, serr := os.Stat(path); serr == nil && fi.Mode().Perm()&0o077 != 0 {
+		log.Printf("warning: %s can be read by other users on this machine (mode %o). Run: chmod 600 %s", path, fi.Mode().Perm(), path)
 	}
 	key, err := hex.DecodeString(strings.TrimSpace(string(raw)))
 	if err != nil || len(key) != 32 {
