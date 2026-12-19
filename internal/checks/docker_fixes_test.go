@@ -1,0 +1,46 @@
+package checks
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// Two containers can run the same tag from different images: one recreated after a pull, one not.
+// Each is judged on its own image, and a container whose tag moved on is called out.
+func TestDockerJudgesEachImageAndFlagsRepulledOnes(t *testing.T) {
+	fakeRegistry(t)
+	tagCache = map[string]cachedTags{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/containers/json", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[
+		 {"Id":"aaaaaaaaaaaaaaaa","Names":["/adguard-new"],"Image":"adguard/adguardhome:latest","ImageID":"sha256:i1","State":"running"},
+		 {"Id":"bbbbbbbbbbbbbbbb","Names":["/adguard-old"],"Image":"adguard/adguardhome:latest","ImageID":"sha256:i2","State":"running"},
+		 {"Id":"cc","Names":["/stale"],"Image":"sha256:deadbeef","ImageID":"sha256:i4","State":"running"},
+		 {"Id":"dddddddddddddddd","Names":["/private"],"Image":"registry.local/app:latest","ImageID":"sha256:i5","State":"running"}]`))
+	})
+	mux.HandleFunc("/images/", func(w http.ResponseWriter, r *http.Request) {
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/images/sha256:"), "/json")
+		d := map[string]string{"i1": "adguard/adguardhome@sha256:NEW", "i2": "adguard/adguardhome@sha256:OLD"}[id]
+		json.NewEncoder(w).Encode(map[string]any{"RepoDigests": []string{d}})
+	})
+	s := httptest.NewServer(mux)
+	defer s.Close()
+	r := Docker(context.Background(), s.Client(), s.URL, DockerOpts{})
+	if r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	if len(r.Pending) != 1 || !strings.HasPrefix(r.Pending[0], "adguard-old: ") {
+		t.Fatalf("only the container on the old image is behind, got %q", r.Pending)
+	}
+	notes := strings.Join(r.Notes, "\n")
+	if !strings.Contains(notes, "stale: runs an image that is no longer tagged") {
+		t.Errorf("a container whose tag moved on must be flagged:\n%s", notes)
+	}
+	if !r.Partial {
+		t.Error("a registry that could not be reached makes the result partial")
+	}
+}

@@ -16,3 +16,25 @@ jobs:
       - run: CGO_ENABLED=0 GOARCH=arm GOARM=7 go build -o /dev/null ./cmd/updmon
       - uses: golang/govulncheck-action@v1
         with: { go-version-file: go.mod }
+  image:
+    # The release workflow builds this same Dockerfile; build and start it here too, so a broken
+    # image is found in a pull request and not on release day.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg VERSION=ci -t updmon:ci .
+      - name: Image stays small
+        run: |
+          size=$(docker image inspect updmon:ci --format '{{.Size}}')
+          echo "image size: $((size / 1048576)) MB"
+          test "$size" -lt 52428800
+      - name: Starts hardened and passes its own health check
+        run: |
+          docker run -d --name updmon --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            -e UPDMON_SETUP_CODE=ci-only-setup-code-0123456789 updmon:ci
+          for i in $(seq 1 30); do
+            if docker exec updmon /updmon -healthcheck; then echo "healthy after ${i}s"; exit 0; fi
+            sleep 1
+          done
+          docker logs updmon
+          exit 1

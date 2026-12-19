@@ -29,6 +29,10 @@ type Runner struct {
 	mu      sync.Mutex
 	running bool
 	Last    time.Time
+
+	// Now and Poll are for tests: the clock, and how often the schedule looks at it.
+	Now  func() time.Time
+	Poll time.Duration
 }
 
 func New(s *store.Store, b *secrets.Box) *Runner {
@@ -175,6 +179,9 @@ func (r *Runner) scan(ctx context.Context, actor string, targets []*store.Target
 
 func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*store.ResultRow, items *[]notify.Item, sum *Summary, today string, weekly bool, fresh map[int64][]string, retryFail map[int64]bool) {
 	sum.Checked++
+	// The silent baseline is the first *successful* check. A first check that failed (wrong password,
+	// host down) must not turn the first good one into a flood of "new" updates.
+	baseline := !r.Store.EverOK(t.ID)
 	if err := r.Store.SaveResult(t.ID, res); err != nil {
 		log.Printf("save result: %v", err)
 	}
@@ -193,12 +200,12 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 		all = append(all, "new version "+res.Available)
 	}
 	sum.Pending += len(all)
-	fresh2, err := r.Store.NewItems(t.ID, all)
+	fresh2, err := r.Store.NewItems(t.ID, all, !res.Partial)
 	if err != nil {
 		log.Printf("seen: %v", err)
 		return
 	}
-	if !hadPrev { // first scan of a new system: record the baseline, do not flood
+	if baseline { // first good scan of a new system: record the baseline, do not flood
 		return
 	}
 	sum.NewItems += len(fresh2)
@@ -246,19 +253,41 @@ func NextRun(now time.Time, hhmm string) time.Time {
 	return n
 }
 
-// Schedule runs the nightly scan until ctx ends. The time is read each round, so
-// a change in settings applies without a restart.
+// Schedule runs the nightly scan until ctx ends. The time is read every minute, so a change in
+// settings applies at once instead of after the next scan.
 func (r *Runner) Schedule(ctx context.Context) {
+	now := r.Now
+	if now == nil {
+		now = time.Now
+	}
+	poll := r.Poll
+	if poll <= 0 {
+		poll = time.Minute
+	}
+	at := r.Store.Setting("scan_time", "00:00")
+	next := NextRun(now(), at)
 	for {
-		next := NextRun(time.Now(), r.Store.Setting("scan_time", "00:00"))
+		wait := next.Sub(now())
+		if wait > poll {
+			wait = poll
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Until(next)):
-			if _, err := r.ScanAll(ctx, "schedule"); err != nil {
-				log.Printf("scheduled scan: %v", err)
-			}
+		case <-time.After(wait):
 		}
+		if cur := r.Store.Setting("scan_time", "00:00"); cur != at {
+			at, next = cur, NextRun(now(), cur) // settings changed: aim at the new time
+			continue
+		}
+		if now().Before(next) {
+			continue
+		}
+		if _, err := r.ScanAll(ctx, "schedule"); err != nil {
+			log.Printf("scheduled scan: %v", err)
+		}
+		at = r.Store.Setting("scan_time", "00:00")
+		next = NextRun(now(), at)
 	}
 }
 

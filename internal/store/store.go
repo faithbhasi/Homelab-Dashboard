@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS runs(
 `
 
 func Open(path string) (*Store, error) {
-	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=temp_store(2)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -405,9 +405,18 @@ func (s *Store) History(limitDays int) ([]HistoryRow, error) {
 	return out, rows.Err()
 }
 
+// EverOK reports whether this system has ever been checked successfully (within the history
+// kept). The first successful check is the silent baseline; a first check that failed is not.
+func (s *Store) EverOK(id int64) bool {
+	var one int
+	return s.db.QueryRow(`SELECT 1 FROM history WHERE target_id=? AND ok=1 LIMIT 1`, id).Scan(&one) == nil
+}
+
 // NewItems records items as seen and returns the ones not seen before.
-// Items no longer pending are forgotten, so a later reappearance alerts again.
-func (s *Store) NewItems(id int64, items []string) (fresh []string, err error) {
+// With forget set, items no longer pending are forgotten, so a later reappearance alerts again.
+// Pass forget=false for a partial result: an item missing only because part of the check
+// failed must not be announced a second time when the check works again.
+func (s *Store) NewItems(id int64, items []string, forget bool) (fresh []string, err error) {
 	have := map[string]bool{}
 	rows, err := s.db.Query(`SELECT item FROM seen WHERE target_id=?`, id)
 	if err != nil {
@@ -429,9 +438,11 @@ func (s *Store) NewItems(id int64, items []string) (fresh []string, err error) {
 			}
 		}
 	}
-	for it := range have {
-		if !cur[it] {
-			s.db.Exec(`DELETE FROM seen WHERE target_id=? AND item=?`, id, it)
+	if forget {
+		for it := range have {
+			if !cur[it] {
+				s.db.Exec(`DELETE FROM seen WHERE target_id=? AND item=?`, id, it)
+			}
 		}
 	}
 	return fresh, nil

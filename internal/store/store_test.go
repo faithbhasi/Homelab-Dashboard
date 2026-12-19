@@ -47,19 +47,19 @@ func TestTargetsAndResults(t *testing.T) {
 
 func TestNewItemsOnlyAlertsOnce(t *testing.T) {
 	s := open(t)
-	f, _ := s.NewItems(1, []string{"a", "b"})
+	f, _ := s.NewItems(1, []string{"a", "b"}, true)
 	if len(f) != 2 {
 		t.Fatal(f)
 	}
-	f, _ = s.NewItems(1, []string{"a", "b", "c"})
+	f, _ = s.NewItems(1, []string{"a", "b", "c"}, true)
 	if len(f) != 1 || f[0] != "c" {
 		t.Fatal("only c is new:", f)
 	}
-	f, _ = s.NewItems(1, []string{"c"}) // a, b were installed
+	f, _ = s.NewItems(1, []string{"c"}, true) // a, b were installed
 	if len(f) != 0 {
 		t.Fatal(f)
 	}
-	f, _ = s.NewItems(1, []string{"a", "c"}) // a is back
+	f, _ = s.NewItems(1, []string{"a", "c"}, true) // a is back
 	if len(f) != 1 || f[0] != "a" {
 		t.Fatal("reappearing item must alert again:", f)
 	}
@@ -91,5 +91,34 @@ func TestUserRoundTrip(t *testing.T) {
 	got, _ := s.UserByName("admin")
 	if !got.TOTPConfirmed || len(got.BackupHashes) != 2 || s.CountUsers() != 1 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestNewItemsPartialResultKeepsWhatWasSeen(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.NewItems(1, []string{"a", "b"}, true)
+	s.NewItems(1, []string{"a"}, false) // b missing only because part of the check failed
+	if f, _ := s.NewItems(1, []string{"a", "b"}, true); len(f) != 0 {
+		t.Fatalf("b was announced again after a partial scan: %v", f)
+	}
+}
+
+func TestEverOK(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.AddHistory("2026-12-01", 1, checks.Result{Err: errors.New("down")})
+	if s.EverOK(1) {
+		t.Fatal("a failed check is not a baseline")
+	}
+	s.AddHistory("2026-12-02", 1, checks.Result{})
+	if !s.EverOK(1) {
+		t.Fatal("a successful check is")
 	}
 }
