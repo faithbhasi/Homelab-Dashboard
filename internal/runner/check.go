@@ -26,14 +26,14 @@ func RunCheck(ctx context.Context, kind string, cfg map[string]string, secret []
 	switch kind {
 	case "proxmox":
 		certURL = cfg["url"]
-		r = checks.ProxmoxCheck(ctx, checks.HTTPClient(tlsFor(cfg), 30*time.Second), strings.TrimRight(cfg["url"], "/"), cfg["node"], cfg["token_id"], string(secret))
+		r = checks.ProxmoxCheck(ctx, checks.HTTPClient(TLSFor(cfg), 30*time.Second), strings.TrimRight(cfg["url"], "/"), cfg["node"], cfg["token_id"], string(secret))
 		r.System = "proxmox"
 	case "truenas":
 		certURL = truenasURL(cfg["host"])
-		r = checks.TrueNAS(ctx, tlsFor(cfg), certURL+"/api/current", string(secret))
+		r = checks.TrueNAS(ctx, TLSFor(cfg), certURL+"/api/current", string(secret))
 	case "homeassistant":
 		certURL = cfg["url"]
-		r = checks.HomeAssistant(ctx, checks.HTTPClient(tlsFor(cfg), 30*time.Second), strings.TrimRight(cfg["url"], "/"), string(secret))
+		r = checks.HomeAssistant(ctx, checks.HTTPClient(TLSFor(cfg), 30*time.Second), strings.TrimRight(cfg["url"], "/"), string(secret))
 	case "linux":
 		r = checks.AptKey(ctx, withPort(cfg["addr"], "22"), cfg["user"], secret, cfg["host_key"], cfg["refresh"] == "1")
 	case "docker":
@@ -57,7 +57,7 @@ func RunCheck(ctx context.Context, kind string, cfg map[string]string, secret []
 	return r
 }
 
-func tlsFor(cfg map[string]string) *tls.Config {
+func TLSFor(cfg map[string]string) *tls.Config {
 	if pin := strings.ToLower(strings.TrimSpace(cfg["tls_pin"])); pin != "" {
 		return checks.PinnedTLS(pin)
 	}

@@ -10,6 +10,9 @@ services:
       - "8443:8080"              # https with a self-signed certificate; put a reverse proxy in front for a trusted one
     volumes:
       - lighthouse-data:/data
+    networks:
+      - default
+      - lighthouse-net            # shared with your Docker socket proxy, so rebuilds keep the connection
     environment:
       TZ: Europe/London           # the nightly check time uses this
       # UPDMON_TLS: "off"         # only behind your own TLS-terminating reverse proxy (then also UPDMON_TRUST_PROXY: "1")
@@ -30,6 +33,9 @@ services:
     healthcheck:
       test: ["CMD", "/lighthouse", "-healthcheck"]
       interval: 60s
+networks:
+  lighthouse-net:
+    name: lighthouse-net         # reused if it already exists, created if not. Put your socket proxy on it too.
 volumes:
   lighthouse-data:
     name: lighthouse-data        # same volume as `docker run -v lighthouse-data:/data`

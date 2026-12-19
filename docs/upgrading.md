@@ -30,7 +30,7 @@ docker run -d --name lighthouse --restart unless-stopped \
 With compose: `docker compose pull && docker compose up -d`.
 
 If you also use the Docker socket proxy, reconnect the networks after recreating Lighthouse:
-`docker network connect lighthouse-net lighthouse` (or list the network in your compose file).
+`docker network connect lighthouse-net lighthouse`. The bundled `compose.yml` already joins `lighthouse-net`, so with `docker compose up -d --build` this is automatic and survives rebuilds.
 
 ## Using a folder instead of a named volume
 
