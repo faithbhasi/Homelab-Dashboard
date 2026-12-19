@@ -1,0 +1,16 @@
+{{define "content"}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+<p class="help">Set where each app and widget sits on the {{.B.Cols}}-column grid. Column and row count from 1 at the top left; width and height are in grid cells. With a script-enabled browser you can drag and resize on the <a href="/?edit=1">overview</a> instead. An item that would cover another moves to the next free spot.</p>
+{{if not .Items}}<div class="card empty"><p class="help">There are no apps or widgets to place yet. <a href="/apps">Add an app</a> or <a href="/widgets">add a widget</a>.</p></div>{{else}}
+<form method="post" action="/board/layout" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <table class="plain layouttable"><thead><tr><th>Item</th><th>Column</th><th>Row</th><th>Width</th><th>Height</th></tr></thead><tbody>
+  {{range .Items}}<tr><td><b>{{.Name}}</b> <span class="help">{{if eq .Kind "app"}}app{{else}}{{.Widget.Type}} widget{{end}}</span></td>
+    <td><input type="number" min="1" max="{{$.B.Cols}}" name="x_{{.Key}}" value="{{add1 .P.X}}" aria-label="Column of {{.Name}}"></td>
+    <td><input type="number" min="1" max="200" name="y_{{.Key}}" value="{{add1 .P.Y}}" aria-label="Row of {{.Name}}"></td>
+    <td><input type="number" min="1" max="{{$.B.Cols}}" name="w_{{.Key}}" value="{{.P.W}}" aria-label="Width of {{.Name}}"></td>
+    <td><input type="number" min="1" max="24" name="h_{{.Key}}" value="{{.P.H}}" aria-label="Height of {{.Name}}"></td></tr>{{end}}
+  </tbody></table>
+  <p class="actions"><button>Save layout</button><button name="reset" value="1" class="secondary">Reset to automatic</button><a class="btn secondary" href="/board">Board settings</a></p>
+</form>{{end}}
+{{end}}

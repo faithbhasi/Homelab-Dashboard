@@ -129,7 +129,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) secureHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
@@ -173,6 +173,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /apps", s.protected(s.appsPost))
 	s.mux.HandleFunc("GET /widgets", s.protected(s.widgetsForm))
 	s.mux.HandleFunc("POST /widgets", s.protected(s.widgetsPost))
+	s.registerBoardRoutes()
 	s.mux.HandleFunc("GET /arrange", s.protected(s.arrangeForm))
 	s.mux.HandleFunc("POST /arrange", s.protected(s.arrangePost))
 	s.mux.HandleFunc("GET /systems", s.protected(s.systems))
@@ -262,6 +263,11 @@ func (s *Server) promote(w http.ResponseWriter, old *Sess) error {
 }
 
 func (s *Server) protected(h func(http.ResponseWriter, *http.Request, *Sess)) http.HandlerFunc {
+	return s.protectedMax(1<<20, h)
+}
+
+// protectedMax is protected with its own limit on the size of a posted body (uploads need more).
+func (s *Server) protectedMax(limit int64, h func(http.ResponseWriter, *http.Request, *Sess)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.Store.CountUsers() == 0 {
 			http.Redirect(w, r, "/setup", http.StatusSeeOther)
@@ -273,7 +279,13 @@ func (s *Server) protected(h func(http.ResponseWriter, *http.Request, *Sess)) ht
 			return
 		}
 		if r.Method == http.MethodPost {
-			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+			if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+				if err := r.ParseMultipartForm(limit); err != nil {
+					s.fail(w, r, ses, http.StatusRequestEntityTooLarge, "That upload is too large. Logos and favicons can be up to 512 KB and 256 KB, and a background image up to 4 MB.")
+					return
+				}
+			}
 			if err := r.ParseForm(); err != nil || !auth.EqualConst(r.FormValue("csrf"), ses.S.CSRF) {
 				s.fail(w, r, ses, http.StatusForbidden, "The page expired or the request did not come from this site. Reload the page and try again.")
 				return
@@ -307,7 +319,7 @@ type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
 var nav = []navItem{{"/", "Overview"}, {"/apps", "Apps"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
-var menu = []navItem{{"/widgets", "Widgets"}, {"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/scripts", "Scripts"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+var menu = []navItem{{"/board", "Board"}, {"/widgets", "Widgets"}, {"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/scripts", "Scripts"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
 	t := s.pages[page]
@@ -328,6 +340,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	}
 	ap := s.appearance()
 	data["Ap"] = ap
+	data["Board"] = s.board()
 	if ses != nil && ses.S.Stage == "full" {
 		data["Nav"] = nav
 		data["Menu"] = menu
