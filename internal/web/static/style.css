@@ -267,7 +267,7 @@ h2.group{font-size:.75rem;letter-spacing:.09em;margin:1.6rem 0 .7rem}
 .choice:hover{transform:none;box-shadow:0 4px 18px rgb(0 0 0/.08)}
 .choice .badge{position:absolute;left:1.1rem;top:1.1rem;font-style:normal;background:var(--accbg);color:var(--acc)}
 .choice b{display:block;font-size:1rem}.choice span{font-size:.88rem;line-height:1.45}
-.grid{grid-template-columns:repeat(auto-fill,minmax(19rem,1fr))}
+.grid{grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))}
 
 /* app editor rows */
 ol.arrange.edit{grid-template-columns:1fr}
