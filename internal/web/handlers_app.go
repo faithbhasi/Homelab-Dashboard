@@ -214,7 +214,7 @@ func (s *Server) scanOne(w http.ResponseWriter, r *http.Request, ses *Sess) {
 
 func (s *Server) systems(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	cs, _ := s.cards()
-	s.render(w, r, ses, "systems", 200, map[string]any{"Title": "Systems", "Cards": cs, "Specs": specList, "Flash": flashFrom(r)})
+	s.render(w, r, ses, "systems", 200, map[string]any{"Title": "Systems", "Cards": cs, "Specs": specList, "Host": r.URL.Query().Get("add") == "host", "Flash": flashFrom(r)})
 }
 
 type formState struct {

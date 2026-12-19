@@ -5,8 +5,20 @@
 {{range .Cards}}<tr><td>{{.T.Name}}</td><td>{{.Spec.Title}}</td><td><span class="pill {{.Status}}">{{if eq .Status "ok"}}up to date{{else if eq .Status "updates"}}updates{{else if eq .Status "failed"}}check failed{{else}}not checked{{end}}</span></td><td><a class="btn secondary sm" href="/systems/{{.T.ID}}">Edit</a></td></tr>{{end}}
 </tbody></table>
 {{end}}
+{{if .Host}}
+<h2>Add a host</h2>
+<p class="help">What does the host run?</p>
+<div class="grid">
+{{range .Specs}}{{if ne .Kind "docker"}}<a class="card choice" href="/systems/new?kind={{.Kind}}"><i class="badge" aria-hidden="true">{{slice .Title 0 1}}</i><b>{{.Title}}</b><span>{{.Blurb}}</span></a>{{end}}{{end}}
+</div>
+<p><a href="/systems">Back</a></p>
+{{else}}
 <h2>Add a system</h2>
 <div class="grid">
-{{range .Specs}}<a class="card choice" href="/systems/new?kind={{.Kind}}"><i class="badge" aria-hidden="true">{{slice .Title 0 1}}</i><b>{{.Title}}</b><span>{{.Blurb}}</span></a>{{end}}
+  <a class="card choice" href="/systems?add=host"><i class="badge" aria-hidden="true">H</i><b>Host</b><span>A physical machine or hypervisor: Proxmox VE, TrueNAS, Home Assistant or a Linux box.</span></a>
+  <a class="card choice" href="/systems/new?kind=linux"><i class="badge" aria-hidden="true">V</i><b>VM</b><span>A virtual machine. Checks packages, disk and memory over SSH.</span></a>
+  <a class="card choice" href="/systems/new?kind=linux"><i class="badge" aria-hidden="true">L</i><b>LXC</b><span>A Proxmox container. Checks packages, disk and memory over SSH.</span></a>
+  <a class="card choice" href="/systems/new?kind=docker"><i class="badge" aria-hidden="true">C</i><b>Container</b><span>Docker containers, their CPU and memory, and whether a newer image is out.</span></a>
 </div>
+{{end}}
 {{end}}
