@@ -16,7 +16,7 @@ The proxy has to allow write calls. With `tecnativa/docker-socket-proxy`:
 
 Then open the Docker system under **Systems**, tick **Allow start and stop from the Containers page**, and save.
 
-**Be clear about the cost.** In that proxy, `POST=1` together with `CONTAINERS=1` allows every write under `/containers`, not just start and stop. That includes creating a container, which on a Docker host is as good as root on the host. `ALLOW_START` and `ALLOW_STOP` do not narrow this: they only open those two calls when `CONTAINERS` is off, and Lighthouse needs `CONTAINERS=1` to list containers. So Lighthouse itself only ever sends start and stop, but anything else that can reach the proxy could do far more.
+**Be clear about the cost.** In that proxy, `POST=1` together with `CONTAINERS=1` allows every write under `/containers`, not just start and stop. That includes creating a container, which on a Docker host is as good as root on the host. `ALLOW_START` and `ALLOW_STOP` do not narrow this: they only matter when `CONTAINERS` is off (they still need `POST=1`), and Lighthouse needs `CONTAINERS=1` to list containers. So Lighthouse itself only ever sends start and stop, but anything else that can reach the proxy could do far more.
 
 Keep the risk small:
 
