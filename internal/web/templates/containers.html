@@ -2,7 +2,7 @@
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
 <div class="card">
-<p><b>Off by default.</b> This page lists Docker systems that have <i>Allow start and stop</i> ticked on their settings. Each start or stop asks for your Lighthouse password and a fresh authenticator code, typed for that one action. Neither is saved.</p>
+<p><b>Off by default.</b> This page lists Docker systems that have <i>Allow start and stop</i> ticked on their settings. Each start, restart or stop asks for your Lighthouse password and a fresh authenticator code, typed for that one action. Neither is saved.</p>
 {{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on, which cannot confirm an action. Sign in with a local account to use this page.</p>{{end}}
 </div>
 {{range .Groups}}
@@ -12,11 +12,11 @@
 {{$tid := .T.ID}}
 <table class="plain"><thead><tr><th>Container</th><th>Image</th><th>State</th><th></th></tr></thead><tbody>
 {{range .Items}}<tr><td>{{.Name}}</td><td>{{.Image}}</td><td><span class="pill {{if eq .State "running"}}ok{{else}}updates{{end}}">{{.State}}</span><br><span class="help">{{.Status}}</span></td>
-<td class="acts"><details><summary>{{if eq .State "running"}}Stop…{{else}}Start…{{end}}</summary>
-<form method="post" action="/containers/{{$tid}}/{{.ID}}/{{if eq .State "running"}}stop{{else}}start{{end}}" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<td class="acts"><details><summary>{{if eq .State "running"}}Restart or stop…{{else}}Start…{{end}}</summary>
+<form method="post" action="/containers/{{$tid}}/{{.ID}}/{{if eq .State "running"}}restart{{else}}start{{end}}" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
 <label>Authenticator code <span class="help">Six digits, or a backup code. A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
-<button {{if eq .State "running"}}class="bad"{{end}}>{{if eq .State "running"}}Stop {{.Name}}{{else}}Start {{.Name}}{{end}}</button></form></details></td></tr>{{end}}
+{{if eq .State "running"}}<button>Restart {{.Name}}</button> <button class="bad" formaction="/containers/{{$tid}}/{{.ID}}/stop">Stop {{.Name}}</button>{{else}}<button>Start {{.Name}}</button>{{end}}</form></details></td></tr>{{end}}
 </tbody></table>
 {{end}}
 {{else}}

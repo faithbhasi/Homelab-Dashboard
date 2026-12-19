@@ -76,8 +76,16 @@ func TestDockerStartStop(t *testing.T) {
 	if len(posts) != 0 {
 		t.Fatalf("something was sent without a valid credential: %v", posts)
 	}
+	// restart works the same way and is audited
+	if c, _ := code(nil, "restart"); c != 303 {
+		t.Fatalf("restart: %d", c)
+	}
+	if len(posts) != 1 || posts[0] != "/containers/"+ctrID+"/restart" {
+		t.Fatalf("restart posts: %v", posts)
+	}
+	posts = nil
 	// good credentials
-	if c, _ := code(nil, "stop"); c != 303 {
+	if c, _ := code(url.Values{"code": {auth.TOTP(sec, time.Now().Unix()+30, 6)}}, "stop"); c != 303 {
 		t.Fatalf("stop: %d", c)
 	}
 	if len(posts) != 1 || posts[0] != "/containers/"+ctrID+"/stop" {
@@ -89,6 +97,7 @@ func TestDockerStartStop(t *testing.T) {
 	}
 	// proxy still read-only: a clear message
 	allow = false
+	h.st.SetUserTOTPStep(u.ID, 0)
 	if c, body := code(url.Values{"code": {auth.TOTP(sec, time.Now().Unix()+30, 6)}}, "start"); c != 502 || !strings.Contains(body, "POST=1") {
 		t.Fatalf("read-only proxy: %d", c)
 	}

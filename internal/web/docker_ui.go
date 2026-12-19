@@ -93,7 +93,7 @@ func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.fail(w, r, ses, 403, "Start and stop is switched off for this Docker system. Switch it on from the system's settings first.")
 		return
 	}
-	if !checks.ValidContainerID(cid) || (action != "start" && action != "stop") {
+	if !checks.ValidContainerID(cid) || (action != "start" && action != "stop" && action != "restart") {
 		s.fail(w, r, ses, 400, "That is not a container or an action Lighthouse knows.")
 		return
 	}
@@ -137,12 +137,12 @@ func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.renderContainers(w, r, ses, "That container was not found on "+t.Name+".", 404)
 		return
 	}
-	if action == "stop" && isSelf(*ct) {
-		s.renderContainers(w, r, ses, "Lighthouse will not stop itself. Use the Docker host for that.", 400)
+	if action != "start" && isSelf(*ct) {
+		s.renderContainers(w, r, ses, "Lighthouse will not "+action+" itself. Use the Docker host for that.", 400)
 		return
 	}
-	if action == "stop" && isProxy(*ct) {
-		s.renderContainers(w, r, ses, "Lighthouse will not stop the Docker socket proxy it relies on. Use the Docker host for that.", 400)
+	if action != "start" && isProxy(*ct) {
+		s.renderContainers(w, r, ses, "Lighthouse will not "+action+" the Docker socket proxy it relies on. Use the Docker host for that.", 400)
 		return
 	}
 	if err := checks.DockerControl(ctx, cl, t.Config["url"], cid, action); err != nil {
