@@ -1,7 +1,8 @@
 {{define "content"}}
 <p class="backlink"><a href="/?edit=1">← Back to the overview</a></p>
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
-<p class="help">Widgets are the small panels on the overview. Add, remove and reorder them here. The weather widget makes the Lighthouse server ask open-meteo.com for the forecast at the coordinates you give, at most every 15 minutes. The clock shows the time when the page loads, and the overview reloads once a minute while a clock is shown.</p>
+<details class="tip"><summary>About this page</summary>
+<p>Widgets are the small panels on the overview. Add, remove and reorder them here. The weather widget makes the Lighthouse server ask open-meteo.com for the forecast at the coordinates you give, at most every 15 minutes. The clock shows the time when the page loads, and the overview reloads once a minute while a clock is shown.</p></details>
 <form method="post" action="/widgets" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{$d := .Docker}}

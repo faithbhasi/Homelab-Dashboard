@@ -1,7 +1,8 @@
 {{define "content"}}
 <p class="backlink"><a href="/?edit=1">← Back to the overview</a></p>
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
-<p class="lead">Each app becomes a tile on the overview that opens in a new tab. Link an app to a system you monitor to see its updates on the tile with a Patch button. The status dot asks the address for an answer every 30 seconds at most, and nothing else is sent. Icons are an emoji or up to four letters.</p>
+<details class="tip"><summary>About this page</summary>
+<p>Each app becomes a tile on the overview that opens in a new tab. Link an app to a system you monitor to see its updates on the tile with a Patch button. The status dot asks the address for an answer every 30 seconds at most, and nothing else is sent. Icons are an emoji or up to four letters.</p></details>
 <form method="post" action="/apps" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{$sys := .Systems}}
