@@ -197,6 +197,7 @@ func (s *Server) routes() {
 	s.registerGuestRoutes()
 	s.registerTaskRoutes()
 	s.registerScriptRoutes()
+	s.registerStatusRoutes()
 }
 
 // ---- session handling
@@ -307,7 +308,7 @@ type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
 var nav = []navItem{{"/", "Overview"}, {"/apps", "Apps"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
-var menu = []navItem{{"/widgets", "Widgets"}, {"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/scripts", "Scripts"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+var menu = []navItem{{"/widgets", "Widgets"}, {"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/scripts", "Scripts"}, {"/credentials", "Credentials"}, {"/status", "Status"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
 	t := s.pages[page]

@@ -186,6 +186,9 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 		log.Printf("save result: %v", err)
 	}
 	r.Store.AddHistory(today, t.ID, res)
+	if res.Err == nil {
+		r.Store.AddSamples(t.ID, time.Now(), res.Resources)
+	}
 	p, hadPrev := prev[t.ID]
 	if res.Err != nil {
 		sum.Failed++

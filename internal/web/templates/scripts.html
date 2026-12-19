@@ -32,7 +32,7 @@
 </div>
 {{if .Runs}}<table class="plain"><thead><tr><th>Run</th><th>System</th><th>Result</th></tr></thead><tbody>
 {{range .Runs}}<tr><td>{{.Started.Format "2 Jan 15:04"}}<br><span class="help">{{.Actor}}</span></td><td>{{.Target}}</td>
-<td><span class="pill {{if eq .State "ok"}}ok{{else if eq .State "running"}}updates{{else}}bad{{end}}">{{.State}}</span>
+<td><span class="pill {{if eq .State "ok"}}ok{{else if eq .State "running"}}updates{{else}}failed{{end}}">{{.State}}</span>
 {{if .Output}}<details><summary>Output</summary><pre class="script">{{.Output}}</pre></details>{{end}}</td></tr>{{end}}
 </tbody></table>{{end}}
 {{end}}
