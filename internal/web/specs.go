@@ -88,16 +88,18 @@ var specList = []Spec{
 		},
 	},
 	{
-		Kind: "docker", Least: "No credential. Read-only socket proxy with POST=0", Title: "Docker",
+		Kind: "docker", Least: "No credential. Read-only socket proxy with POST=0 (POST=1 only if you enable start and stop)", Title: "Docker",
 		Blurb: "Containers, their CPU and memory, and whether a newer image is out. Reads through a read-only proxy, never the Docker socket itself.",
 		Fields: []Field{
 			{Key: "url", Label: "Socket proxy address", Placeholder: "http://docker-proxy:2375", Required: true, Help: "Where the read-only proxy listens. If Lighthouse and the proxy share a Docker network, use the proxy container's name."},
 			{Key: "manual_only", Label: "Manual-only containers", Placeholder: "immich_server, immich_postgres", Help: "Comma-separated. Their updates are flagged: read the release notes first."},
 			{Key: "stats", Label: "Read CPU and memory use", Checkbox: true, Default: "1"},
+			{Key: "control", Label: "Allow start and stop from the Containers page", Checkbox: true, Default: "0", Help: "Off by default. Needs a proxy that allows writes (see the setup steps). Every start or stop asks for your password and a fresh authenticator code."},
 		},
 		Steps: []string{
 			"Run a read-only proxy next to Docker: tecnativa/docker-socket-proxy with CONTAINERS=1, IMAGES=1, INFO=1 (everything else stays off, so it cannot change anything), the socket mounted read-only, and no published port.",
 			"Put Lighthouse and the proxy on one Docker network (docker network create lighthouse-net, then docker network connect lighthouse-net lighthouse) and use http://<proxy container name>:2375 below.",
+			"Optional, only for start and stop: the proxy must allow writes. Add POST=1 to it (this lets anything that reaches the proxy create and delete containers too, so keep it private to Lighthouse), then tick the box below. Leave it off and the proxy stays read-only. See docs/docker-control.md.",
 			"Note: the proxy's container section also exposes container settings, including environment variables. Keep its port on a trusted network.",
 		},
 	},
