@@ -7,6 +7,8 @@
   <fieldset><legend>Theme</legend>{{range .Themes}}<label class="check"><input type="radio" name="theme" value="{{.}}" {{if eq . $.Ap.Theme}}checked{{end}}> {{if eq . "auto"}}Match my device{{else}}{{title .}}{{end}}</label>{{end}}</fieldset>
   <fieldset><legend>Accent colour</legend><div class="swatches">{{range .Accents}}<label class="swatch {{.}}"><input type="radio" name="accent" value="{{.}}" {{if eq . $.AccentNow}}checked{{end}}><span>{{title .}}</span></label>{{end}}</div></fieldset>
   <fieldset><legend>Density</legend>{{range .Densities}}<label class="check"><input type="radio" name="density" value="{{.}}" {{if eq . $.Ap.Density}}checked{{end}}> {{if eq . "cozy"}}Roomy{{else}}Compact: more on screen{{end}}</label>{{end}}</fieldset>
+  <fieldset><legend>Text size</legend>{{range .Sizes}}<label class="check"><input type="radio" name="size" value="{{.}}" {{if eq . $.Ap.Size}}checked{{end}}> {{if eq . "normal"}}Normal{{else}}Large: easier to read{{end}}</label>{{end}}</fieldset>
+  <fieldset><legend>Corners</legend>{{range .CornerSet}}<label class="check"><input type="radio" name="corners" value="{{.}}" {{if eq . $.Ap.Corners}}checked{{end}}> {{if eq . "round"}}Rounded{{else}}Square{{end}}</label>{{end}}</fieldset>
   <button>Save appearance</button>
 </form>
 <h2>Schedule and alerts</h2>

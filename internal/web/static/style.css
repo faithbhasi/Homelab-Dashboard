@@ -11,6 +11,9 @@ html[data-accent=violet]{--acc-l:#7c3aed;--acc-d:#a78bfa}html[data-accent=teal]{
 html[data-accent=green]{--acc-l:#15803d;--acc-d:#4ade80}html[data-accent=orange]{--acc-l:#c2410c;--acc-d:#fb923c}
 html[data-accent=pink]{--acc-l:#be185d;--acc-d:#f472b6}
 html[data-density=compact]{--pad:.7rem;--gap:.65rem;--fs:15px;--r:10px}
+html[data-size=large]{--fs:18px}
+html[data-corners=square][data-density]{--r:3px}
+html[data-corners=square] nav a,html[data-corners=square] .avatar,html[data-corners=square] button.icon{border-radius:4px}
 html[data-density=compact] .tile b{font-size:1.5rem}html[data-density=compact] th,html[data-density=compact] td{padding:.25rem .45rem}
 
 @supports (color:color-mix(in srgb,red 50%,blue)){:root{--accbg:color-mix(in srgb,var(--acc) 12%,transparent)}}
@@ -49,7 +52,7 @@ footer{text-align:center;color:var(--mut);font-size:.8rem;padding:1.5rem 1rem}
 .narrow{max-width:26rem;margin-left:auto;margin-right:auto}.center{text-align:center}
 .empty{text-align:center;padding:2.5rem 1rem}.empty h2{margin-top:0}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,31rem),1fr));gap:var(--gap);align-items:start}
-.cards .card{margin:0;min-width:0}.cards .card.wide{grid-column:1/-1}
+.cards .card{margin:0;min-width:0}.cards .card.wide,.cards .card:only-child{grid-column:1/-1}
 
 /* forms */
 label{display:block;margin:0 0 .9rem;font-weight:600}label.check{font-weight:400;display:flex;gap:.55rem;align-items:center;margin:0 0 .5rem}input[type=radio],input[type=checkbox]{margin:0;flex:none;width:1.05rem;height:1.05rem;accent-color:var(--acc)}
@@ -105,7 +108,7 @@ table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:.45rem .6rem;border-bottom:1px solid var(--line);vertical-align:top;font-size:.88rem}
 tr:last-child td{border-bottom:0}
 th{color:var(--mut);font-weight:600;font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;background:var(--soft);white-space:nowrap}
-.res td{white-space:nowrap}.res td.name{white-space:normal;min-width:8rem;max-width:15rem;overflow-wrap:anywhere}
+.res td{white-space:nowrap}.res td.name{white-space:normal;min-width:8rem;max-width:15rem;overflow-wrap:anywhere}.res td.name .help{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gauge{display:flex;flex-direction:column;gap:.25rem;min-width:4.5rem}.gauge span{font-size:.82rem}
 table.plain{margin:0 0 var(--gap);background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:table}
 .acts form{display:flex;gap:.4rem;margin:0}.hist td.ok{color:var(--ok)}.hist td.warn{color:var(--warn)}.hist td.bad{color:var(--bad)}
@@ -126,7 +129,7 @@ meter::-moz-meter-bar{background:var(--ok);border-radius:99px}meter:-moz-meter-s
 @media(max-width:640px){
  .top{flex-wrap:wrap;padding:.5rem .75rem}.brand span{max-width:9rem}
  nav{order:3;flex-basis:100%;margin:0 -.2rem}.tools{margin-left:auto}
- .res td.name{min-width:6rem;max-width:9rem}
+ .res td.name{min-width:6rem;max-width:9rem}.res td.name .help{max-width:9rem}
  main{padding:.75rem .75rem 2rem}.codes{columns:1}
  .about{grid-template-columns:1fr}.about dt{margin-top:.4rem}
  .pop{position:fixed;right:.75rem;top:3.2rem}
