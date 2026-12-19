@@ -26,4 +26,5 @@ Please report vulnerabilities privately through GitHub's "Report a vulnerability
 - Go strings and library internals can leave copies of a typed secret in process memory until the garbage collector reuses it. The vault zeroes its own copies. An experimental Go build (`GOEXPERIMENT=runtimesecret`, linux amd64 and arm64 only) can erase more, and is supported by the `secrets.Do` wrapper but is not the default build.
 - Anyone who can read the container's memory or log, or who holds both the database and `master.key`, can read stored read-only credentials.
 - The dashboard cannot protect a machine from an admin credential you type into a page served over a connection you do not trust. Use HTTPS.
+- Docker start and stop is off by default and needs a proxy that allows writes (POST=1). Each action asks for your password and a fresh authenticator code. See docs/docker-control.md.
 - The Docker socket proxy exposes container settings including environment variables to anyone who can reach it. Publish it only to the dashboard.

@@ -1,0 +1,101 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+)
+
+const ctrID = "0123456789abcdef0123456789abcdef"
+
+func TestDockerStartStop(t *testing.T) {
+	h := newHarness(t)
+	sec, _ := h.setupAdmin()
+	tok := h.csrf("/")
+	h.post("/logout", url.Values{"csrf": {tok}})
+	h.signIn(sec, 30)
+	u, _ := h.st.UserByName("admin")
+	h.st.SetUserTOTPStep(u.ID, 0) // the sign-in spent a code; the test needs fresh ones
+
+	var mu sync.Mutex
+	var posts []string
+	allow := true
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == "POST" {
+			if !allow {
+				w.WriteHeader(403)
+				return
+			}
+			posts = append(posts, r.URL.Path)
+			w.WriteHeader(204)
+			return
+		}
+		w.Write([]byte(`[{"Id":"` + ctrID + `","Names":["/web"],"Image":"nginx","ImageID":"sha256:x","State":"running","Status":"Up 2 hours"}]`))
+	}))
+	defer proxy.Close()
+
+	// off by default: nothing is listed and nothing can be posted
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": proxy.URL})
+	base := "/containers/" + itoa(id) + "/" + ctrID
+	tok = h.csrf("/containers")
+	code := func(extra url.Values, act string) (int, string) {
+		v := url.Values{"csrf": {tok}, "password": {goodPW}, "code": {auth.TOTP(sec, time.Now().Unix(), 6)}}
+		for k, x := range extra {
+			v[k] = x
+		}
+		c, b, _ := h.post(base+"/"+act, v)
+		return c, b
+	}
+	if c, _ := code(nil, "stop"); c != 403 {
+		t.Fatalf("control must be off by default, got %d", c)
+	}
+	h.st.UpdateTarget(id, "VM", map[string]string{"url": proxy.URL, "control": "1"})
+
+	if _, body, _ := h.get("/containers"); !strings.Contains(body, "web") || !strings.Contains(body, "Stop") {
+		t.Fatal("container not listed")
+	}
+	// wrong password, then missing code: refused, nothing sent
+	if c, _ := code(url.Values{"password": {"wrong password wrong password"}}, "stop"); c != 401 {
+		t.Fatalf("wrong password: %d", c)
+	}
+	if c, _ := code(url.Values{"code": {"000000"}}, "stop"); c != 401 {
+		t.Fatalf("wrong code: %d", c)
+	}
+	// bad action and bad id
+	if c, _ := code(nil, "kill"); c != 400 {
+		t.Fatalf("bad action: %d", c)
+	}
+	if len(posts) != 0 {
+		t.Fatalf("something was sent without a valid credential: %v", posts)
+	}
+	// good credentials
+	if c, _ := code(nil, "stop"); c != 303 {
+		t.Fatalf("stop: %d", c)
+	}
+	if len(posts) != 1 || posts[0] != "/containers/"+ctrID+"/stop" {
+		t.Fatalf("posts: %v", posts)
+	}
+	// the same code cannot be used twice
+	if c, _ := code(nil, "stop"); c != 401 {
+		t.Fatalf("reused code accepted: %d", c)
+	}
+	// proxy still read-only: a clear message
+	allow = false
+	if c, body := code(url.Values{"code": {auth.TOTP(sec, time.Now().Unix()+30, 6)}}, "start"); c != 502 || !strings.Contains(body, "POST=1") {
+		t.Fatalf("read-only proxy: %d", c)
+	}
+	_, body, _ := h.get("/audit")
+	for _, w := range []string{"container-stop", "container-stop-denied", "container-start-failed"} {
+		if !strings.Contains(body, w) {
+			t.Errorf("audit lacks %s", w)
+		}
+	}
+}

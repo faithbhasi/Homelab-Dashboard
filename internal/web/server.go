@@ -185,6 +185,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /settings", s.protected(s.settingsPost))
 	s.mux.HandleFunc("GET /settings/pushtest", s.protected(s.pushTest))
 	s.registerPatchRoutes()
+	s.registerDockerRoutes()
 }
 
 // ---- session handling
@@ -295,7 +296,7 @@ type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
 var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
-var menu = []navItem{{"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+var menu = []navItem{{"/containers", "Containers"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
 	t := s.pages[page]
@@ -360,6 +361,8 @@ var flashes = map[string]string{
 	"pushok":       "Phone approval works. You can now choose it as the second check.",
 	"rotated":      "Rotated. The new credential was tested before the old one was replaced.",
 	"armed":        "Armed. The machine will run the update by itself at the time shown. You can close this page.",
+	"ctr-start":    "Started.",
+	"ctr-stop":     "Stopped.",
 	"cancelled":    "Cancelled. The timer was removed from the machine.",
 }
 
