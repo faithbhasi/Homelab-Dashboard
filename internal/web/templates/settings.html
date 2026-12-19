@@ -4,11 +4,11 @@
 <form method="post" action="/settings" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="appearance">
   <label>Name in the header <span class="help">Shown in the header and the browser tab. Up to 30 characters.</span><input name="title" value="{{.Ap.Brand}}" maxlength="30" placeholder="Lighthouse"></label>
-  <fieldset><legend>Theme</legend>{{range .Themes}}<label class="check"><input type="radio" name="theme" value="{{.}}" {{if eq . $.Ap.Theme}}checked{{end}}> {{if eq . "auto"}}Match my device{{else}}{{title .}}{{end}}</label>{{end}}</fieldset>
+  <fieldset class="seg"><legend>Theme</legend><div>{{range .Themes}}<label class="check"><input type="radio" name="theme" value="{{.}}" {{if eq . $.Ap.Theme}}checked{{end}}> {{if eq . "auto"}}Match my device{{else}}{{title .}}{{end}}</label>{{end}}</div></fieldset>
   <fieldset><legend>Accent colour</legend><div class="swatches">{{range .Accents}}<label class="swatch {{.}}"><input type="radio" name="accent" value="{{.}}" {{if eq . $.AccentNow}}checked{{end}}><span>{{title .}}</span></label>{{end}}</div></fieldset>
-  <fieldset><legend>Density</legend>{{range .Densities}}<label class="check"><input type="radio" name="density" value="{{.}}" {{if eq . $.Ap.Density}}checked{{end}}> {{if eq . "cozy"}}Roomy{{else}}Compact: more on screen{{end}}</label>{{end}}</fieldset>
-  <fieldset><legend>Text size</legend>{{range .Sizes}}<label class="check"><input type="radio" name="size" value="{{.}}" {{if eq . $.Ap.Size}}checked{{end}}> {{if eq . "normal"}}Normal{{else}}Large: easier to read{{end}}</label>{{end}}</fieldset>
-  <fieldset><legend>Corners</legend>{{range .CornerSet}}<label class="check"><input type="radio" name="corners" value="{{.}}" {{if eq . $.Ap.Corners}}checked{{end}}> {{if eq . "round"}}Rounded{{else}}Square{{end}}</label>{{end}}</fieldset>
+  <fieldset class="seg"><legend>Density</legend><div>{{range .Densities}}<label class="check"><input type="radio" name="density" value="{{.}}" {{if eq . $.Ap.Density}}checked{{end}}> {{if eq . "cozy"}}Roomy{{else}}Compact: more on screen{{end}}</label>{{end}}</div></fieldset>
+  <fieldset class="seg"><legend>Text size</legend><div>{{range .Sizes}}<label class="check"><input type="radio" name="size" value="{{.}}" {{if eq . $.Ap.Size}}checked{{end}}> {{if eq . "normal"}}Normal{{else}}Large: easier to read{{end}}</label>{{end}}</div></fieldset>
+  <fieldset class="seg"><legend>Corners</legend><div>{{range .CornerSet}}<label class="check"><input type="radio" name="corners" value="{{.}}" {{if eq . $.Ap.Corners}}checked{{end}}> {{if eq . "round"}}Rounded{{else}}Square{{end}}</label>{{end}}</div></fieldset>
   <button>Save appearance</button>
 </form>
 <h2>Schedule and alerts</h2>

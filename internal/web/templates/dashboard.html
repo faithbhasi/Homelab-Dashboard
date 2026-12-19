@@ -3,7 +3,7 @@
 <section class="launcher" aria-label="Apps">
   <div class="bar-row">
     <form method="get" action="/" class="search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Find an app" aria-label="Find an app"><button class="secondary">Find</button></form>
-    <div class="actions"><a class="btn secondary" href="/apps">Edit apps</a></div>
+    <div class="actions"><a class="btn secondary" href="/widgets">Widgets</a><a class="btn secondary" href="/apps">Edit apps</a></div>
   </div>
   {{if .Launcher}}{{range .Launcher}}
   {{if .Name}}<h2 class="group">{{.Name}}</h2>{{end}}
@@ -27,6 +27,7 @@
   {{else if eq .Type "containers"}}{{if .Missing}}<p class="help">No checked Docker system to show. <a href="/systems">Add one</a> or run a check.</p>{{else}}
     <div class="scroll"><table class="res"><thead><tr><th>Container</th><th>State</th><th>Host</th><th>CPU</th><th>Memory</th></tr></thead><tbody>{{range .Rows}}<tr><td class="name">{{.Name}}</td><td><span class="dot {{.Status}}"></span>{{.Status}}</td><td>{{.Host}}</td><td>{{if .CPU}}{{pct .CPU}}{{else}}-{{end}}</td><td>{{if .Mem}}{{bytes .Mem}}{{else}}-{{end}}</td></tr>{{end}}</tbody></table></div>
     <p class="help">{{if gt .Total (len .Rows)}}Showing {{len .Rows}} of {{.Total}} containers.{{else}}{{.Total}} {{noun .Total "container" "containers"}}.{{end}}</p>{{end}}
+  {{else if eq .Type "history"}}{{if .Hist}}<ul class="hist-strip">{{range .Hist}}<li><span class="hn">{{.Name}}</span><span class="days" role="img" aria-label="Last {{len .Days}} days, oldest first">{{range .Days}}<i class="d {{.Class}}" title="{{.Title}}"></i>{{end}}</span><span class="pill {{.Class}}">{{.Latest}}</span></li>{{end}}</ul><p class="help">Last 7 nightly checks, oldest on the left. <a href="/history">Full history</a></p>{{else}}<p class="help">No systems to show yet.</p>{{end}}
   {{else if eq .Type "note"}}<p class="note">{{index .Opt "text"}}</p>{{end}}
   </article>{{end}}
 </section>{{end}}
