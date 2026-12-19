@@ -128,6 +128,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	st.FailInterruptedScriptRuns()
 	go rn.Schedule(ctx)
 	srv.Sched.Notify = rn.Alert
 	go srv.Sched.Run(ctx)

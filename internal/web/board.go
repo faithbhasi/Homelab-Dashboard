@@ -211,7 +211,7 @@ func defaultSize(kind, typ string) (int, int) {
 	}
 	switch typ {
 	case "containers":
-		return 5, 4
+		return 6, 4
 	case "history":
 		return 4, 3
 	case "clock", "weather", "note":

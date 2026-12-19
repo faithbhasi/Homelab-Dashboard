@@ -13,7 +13,7 @@ No agent runs on anything you monitor. It uses read-only API tokens and SSH.
 | Debian or Ubuntu VM or LXC | `apt list --upgradable` over SSH, reboot-required, disk, memory | Dedicated SSH key, no passphrase |
 | Docker containers | Read-only socket proxy and registry digest or tag checks | None (network access to the proxy). Optional start and stop: [docs/docker-control.md](docs/docker-control.md) |
 
-Optional, off by default: restart containers, start, stop or reboot VMs and LXCs, and run these on a schedule ([docker-control.md](docs/docker-control.md), [proxmox-control.md](docs/proxmox-control.md), [schedules.md](docs/schedules.md)).
+Optional, off by default: restart containers, start, stop or reboot VMs and LXCs, and run these on a schedule ([docker-control.md](docs/docker-control.md), [proxmox-control.md](docs/proxmox-control.md), [schedules.md](docs/schedules.md), [scripts.md](docs/scripts.md)).
 
 Alerts go to ntfy, Gotify, Telegram, Discord, Slack, Matrix, Mattermost, Teams, Pushover, Pushbullet, Bark, SMTP, Home Assistant or any webhook, through [Shoutrrr](https://shoutrrr.nickfedor.com/).
 The first check of a system is a silent baseline. After that you hear only about *new* updates and about checks that start failing.
