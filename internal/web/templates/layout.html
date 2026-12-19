@@ -16,7 +16,7 @@
   {{if .Nav}}
   <nav aria-label="Main">{{$p := .Path}}{{range .Nav}}<a href="{{.Path}}"{{if eq .Path $p}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
   <div class="tools">
-    <form method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Path}}"><button class="icon" title="Theme: {{.Ap.Theme}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.Ap.Theme}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
+    <form method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.Ap.Theme}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.Ap.Theme}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
     <details class="menu{{if .InMenu}} here{{end}}">
       <summary aria-label="Account and more"><span class="avatar">{{.Initial}}</span></summary>
       <div class="pop">

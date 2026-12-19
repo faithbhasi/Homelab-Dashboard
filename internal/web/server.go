@@ -306,6 +306,12 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	}
 	data["Version"] = s.Version
 	data["Path"] = r.URL.Path
+	q := r.URL.Query()
+	q.Del("m") // the one-off message is not part of the page to come back to
+	data["Next"] = r.URL.Path
+	if len(q) > 0 {
+		data["Next"] = r.URL.Path + "?" + q.Encode()
+	}
 	ap := s.appearance()
 	data["Ap"] = ap
 	if ses != nil && ses.S.Stage == "full" {

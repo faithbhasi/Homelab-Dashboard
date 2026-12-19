@@ -132,7 +132,12 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 		}
 		seenRef[vkey(ct)] = true
 		if inspected[ct.ImageID] && len(digests[ct.ImageID]) == 0 {
-			continue // built or loaded locally: it never came from a registry, so there is nothing to compare
+			// Built or loaded on this host: it has no registry digest, so there is nothing to compare.
+			// A namespaced name (owner/app) looks like a registry image, so say it is not being checked.
+			if strings.Contains(ref, "/") {
+				r.Notes = append(r.Notes, fmt.Sprintf("%s: %s has no registry digest (loaded or built locally), so it is not checked", ctName(ct), ref))
+			}
+			continue
 		}
 		wg.Add(1)
 		go func(ref, imgID, key string) {

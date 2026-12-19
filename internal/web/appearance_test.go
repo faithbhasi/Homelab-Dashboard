@@ -157,3 +157,19 @@ func TestNoteTone(t *testing.T) {
 		}
 	}
 }
+
+func TestThemeToggleKeepsThePageAndQuery(t *testing.T) {
+	h := newHarness(t)
+	tok := h.signedIn()
+	for next, want := range map[string]string{
+		"/systems/new?kind=docker": "/systems/new?kind=docker",
+		"/systems/3":               "/systems/3",
+		"/?x=1":                    "/?x=1",
+		"/a\nb":                    "/",
+		"//evil.example/x":         "/",
+	} {
+		if _, _, loc := h.post("/theme", url.Values{"csrf": {tok}, "next": {next}}); loc != want {
+			t.Errorf("next=%q -> %q, want %q", next, loc, want)
+		}
+	}
+}

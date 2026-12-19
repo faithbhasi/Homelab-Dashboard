@@ -29,15 +29,20 @@ func (s *Store) Backup(path string) error {
 	return os.Chmod(path, 0o600)
 }
 
-// BackupDaily makes today's snapshot in dir unless it already exists, then removes all but the
-// newest KeepBackups. A snapshot is written under a temporary name and renamed, so a crash
+// RefreshAfter is how old today's snapshot may get before it is replaced by a newer one, so a
+// snapshot taken at start-up (possibly before anything was configured) does not stand all day.
+const RefreshAfter = 3 * time.Hour
+
+// BackupDaily makes today's snapshot in dir (and refreshes it when it is older than RefreshAfter),
+// then removes all but the newest KeepBackups. A snapshot is written under a temporary name and renamed, so a crash
 // never leaves a half-written file that looks real.
 func (s *Store) BackupDaily(dir string, now time.Time) (created bool, err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return false, err
 	}
+	cleanStale(dir, now)
 	final := filepath.Join(dir, BackupName(now))
-	if _, err := os.Stat(final); err == nil {
+	if fi, err := os.Stat(final); err == nil && now.Sub(fi.ModTime()) < RefreshAfter {
 		return false, nil
 	}
 	tmp := final + ".tmp"
@@ -56,6 +61,18 @@ func (s *Store) BackupDaily(dir string, now time.Time) (created bool, err error)
 		}
 	}
 	return true, nil
+}
+
+// cleanStale removes work files a crash left behind (download copies and half-written snapshots).
+func cleanStale(dir string, now time.Time) {
+	for _, pat := range []string{"download-*.tmp", "updmon-*.db.tmp"} {
+		m, _ := filepath.Glob(filepath.Join(dir, pat))
+		for _, f := range m {
+			if fi, err := os.Stat(f); err == nil && now.Sub(fi.ModTime()) > time.Hour {
+				os.Remove(f)
+			}
+		}
+	}
 }
 
 // BackupTemp writes a snapshot to a new private file in dir and returns its path. The caller

@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 )
@@ -57,15 +58,23 @@ func nextTheme(cur string) string {
 	return "light"
 }
 
-// safeNext turns the page a form came from into a local path. Only paths the app itself serves
-// are accepted, so the redirect can never leave the site.
+// safeNext turns the page a form came from into a local path with its query. Anything that is not a
+// plain "/path?query" on this site (another host, a scheme, "//", a backslash, control characters)
+// becomes "/", so the redirect can never leave the site.
 func safeNext(p string) string {
-	for _, n := range append(append([]navItem{}, nav...), menu...) {
-		if p == n.Path {
-			return p
+	if len(p) < 1 || len(p) > 300 || p[0] != '/' || strings.HasPrefix(p, "//") || strings.ContainsAny(p, "\\") {
+		return "/"
+	}
+	for _, c := range p {
+		if c < 0x20 || c == 0x7f {
+			return "/"
 		}
 	}
-	return "/"
+	u, err := url.Parse(p)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil {
+		return "/"
+	}
+	return u.RequestURI()
 }
 
 // themeToggle is the header button: one click moves auto, light, dark round.

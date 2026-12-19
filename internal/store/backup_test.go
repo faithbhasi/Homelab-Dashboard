@@ -70,3 +70,35 @@ func TestOldDatabaseStillOpens(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestTodaysSnapshotIsRefreshedAndStaleTempFilesGoAway(t *testing.T) {
+	s := open(t)
+	dir := filepath.Join(t.TempDir(), "b")
+	os.MkdirAll(dir, 0o700)
+	old := filepath.Join(dir, "download-deadbeef.tmp")
+	os.WriteFile(old, []byte("x"), 0o600)
+	past := time.Now().Add(-5 * time.Hour)
+	os.Chtimes(old, past, past)
+	now := time.Now()
+	if made, err := s.BackupDaily(dir, now); err != nil || !made {
+		t.Fatalf("first: %v %v", made, err)
+	}
+	if _, err := os.Stat(old); err == nil {
+		t.Error("a stale download copy should have been removed")
+	}
+	if made, _ := s.BackupDaily(dir, now.Add(time.Hour)); made {
+		t.Error("a fresh snapshot must not be redone within the refresh window")
+	}
+	s.SetSetting("ui_title", "Changed")
+	if made, err := s.BackupDaily(dir, now.Add(RefreshAfter+time.Minute)); err != nil || !made {
+		t.Fatalf("an old snapshot of the same day should be refreshed: %v %v", made, err)
+	}
+	c, err := Open(filepath.Join(dir, BackupName(now)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if c.Setting("ui_title", "") != "Changed" {
+		t.Error("the refreshed snapshot must hold the newer data")
+	}
+}
