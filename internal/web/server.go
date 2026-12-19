@@ -369,6 +369,7 @@ var flashes = map[string]string{
 	"armed":        "Armed. The machine will run the update by itself at the time shown. You can close this page.",
 	"ctr-start":    "Started.",
 	"ctr-stop":     "Stopped.",
+	"ctr-restart":  "Restarted.",
 	"cancelled":    "Cancelled. The timer was removed from the machine.",
 }
 

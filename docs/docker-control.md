@@ -1,4 +1,4 @@
-# Docker start and stop
+# Docker start, restart and stop
 
 Off by default. Lighthouse normally reads Docker through a read-only socket proxy and cannot change anything. This optional feature adds **Start** and **Stop** buttons on the **Containers** page (account menu). Turning a container on or off needs write access, so it is a real trade-off. Read this page before you enable it.
 
@@ -26,7 +26,7 @@ Keep the risk small:
 
 ## What Lighthouse does
 
-- Only start and stop. Nothing else is ever sent, and only to a container id that Lighthouse has just listed.
+- Only start, restart and stop. Nothing else is ever sent, and only to a container id that Lighthouse has just listed.
 - Every action asks for your **Lighthouse password and a fresh authenticator code** (or a backup code), typed for that one action. The code works once, so two actions in a row need two codes. Nothing is remembered.
 - Wrong attempts count against the same lockout as sign-in. Every attempt, allowed or refused, is in the **Audit** log.
 - Lighthouse refuses to stop its own container.

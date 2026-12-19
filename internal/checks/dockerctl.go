@@ -35,13 +35,13 @@ func DockerContainers(ctx context.Context, c *http.Client, base string) ([]Conta
 	return out, nil
 }
 
-// DockerControl starts or stops one container. It is the only write Lighthouse ever makes to Docker,
+// DockerControl starts, stops or restarts one container. It is the only write Lighthouse ever makes to Docker,
 // and it needs a socket proxy that allows POST (see docs/docker-control.md).
 func DockerControl(ctx context.Context, c *http.Client, base, id, action string) error {
 	if !ValidContainerID(id) {
 		return fmt.Errorf("not a container id")
 	}
-	if action != "start" && action != "stop" {
+	if action != "start" && action != "stop" && action != "restart" {
 		return fmt.Errorf("unknown action %q", action)
 	}
 	url := strings.TrimRight(base, "/") + "/containers/" + id + "/" + action
