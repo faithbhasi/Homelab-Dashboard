@@ -22,19 +22,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build --build-arg VERSION=ci -t updmon:ci .
+      - run: docker build --build-arg VERSION=ci -t lighthouse:ci .
       - name: Image stays small
         run: |
-          size=$(docker image inspect updmon:ci --format '{{.Size}}')
+          size=$(docker image inspect lighthouse:ci --format '{{.Size}}')
           echo "image size: $((size / 1048576)) MB"
           test "$size" -lt 52428800
       - name: Starts hardened and passes its own health check
         run: |
-          docker run -d --name updmon --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-            -e UPDMON_SETUP_CODE=ci-only-setup-code-0123456789 updmon:ci
+          docker run -d --name lighthouse --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            -e UPDMON_SETUP_CODE=ci-only-setup-code-0123456789 lighthouse:ci
           for i in $(seq 1 30); do
-            if docker exec updmon /updmon -healthcheck; then echo "healthy after ${i}s"; exit 0; fi
+            if docker exec lighthouse /lighthouse -healthcheck; then echo "healthy after ${i}s"; exit 0; fi
             sleep 1
           done
-          docker logs updmon
+          docker logs lighthouse
           exit 1

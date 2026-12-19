@@ -1,14 +1,15 @@
 # Lighthouse (updmon): one container, one volume. Read-only by default.
+name: lighthouse                # project name, so the network is lighthouse_default whatever the folder is called
 services:
   lighthouse:
     build: .                                              # a fresh clone builds the image itself: docker compose up -d --build
-    image: ghcr.io/faithbhasi/homelab-dashboard:latest   # also the tag it is built as; pulled instead once the release workflow has published it
+    image: ghcr.io/faithbhasi/lighthouse:latest   # also the tag it is built as; pulled instead once the release workflow has published it
     container_name: lighthouse
     restart: unless-stopped
     ports:
       - "8443:8080"              # https with a self-signed certificate; put a reverse proxy in front for a trusted one
     volumes:
-      - updmon-data:/data
+      - lighthouse-data:/data
     environment:
       TZ: Europe/London           # the nightly check time uses this
       # UPDMON_TLS: "off"         # only behind your own TLS-terminating reverse proxy (then also UPDMON_TRUST_PROXY: "1")
@@ -27,7 +28,8 @@ services:
     mem_limit: 100m
     memswap_limit: 100m           # no swap: the limit is a hard 100 MB
     healthcheck:
-      test: ["CMD", "/updmon", "-healthcheck"]
+      test: ["CMD", "/lighthouse", "-healthcheck"]
       interval: 60s
 volumes:
-  updmon-data:
+  lighthouse-data:
+    name: lighthouse-data        # same volume as `docker run -v lighthouse-data:/data`

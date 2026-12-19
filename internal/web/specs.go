@@ -97,7 +97,7 @@ var specList = []Spec{
 		},
 		Steps: []string{
 			"Run a read-only proxy next to Docker: tecnativa/docker-socket-proxy with CONTAINERS=1, IMAGES=1, INFO=1 (everything else stays off, so it cannot change anything), the socket mounted read-only, and no published port.",
-			"Put updmon and the proxy on one Docker network (docker network create updmon-net, then docker network connect updmon-net updmon) and use http://<proxy container name>:2375 below.",
+			"Put updmon and the proxy on one Docker network (docker network create updmon-net, then docker network connect updmon-net lighthouse) and use http://<proxy container name>:2375 below.",
 			"Note: the proxy's container section also exposes container settings, including environment variables. Keep its port on a trusted network.",
 		},
 	},
