@@ -14,7 +14,7 @@
 </head>
 <body class="{{if eq .Path "/"}}wide{{end}}{{if not .Nav}} bare{{end}}">
 {{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
-{{if .Nav}}{{$p := .Path}}
+{{if .Nav}}{{$p := .NavAt}}
 <div class="shell">
 <aside class="side">
   <a class="brand" href="/">{{if and .Board.Logo .Nav}}<img src="/board/img/logo?v={{.Board.Logo}}" alt="" class="logo" height="24">{{else}}<img src="/static/icon.svg" alt="" width="24" height="24">{{end}}<span>{{.Ap.Brand}}</span></a>

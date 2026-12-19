@@ -319,8 +319,8 @@ func (s *Server) clientIP(r *http.Request) string {
 type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
-var nav = []navItem{{"/", "Overview"}, {"/apps", "Apps"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
-var menu = []navItem{{"/board", "Board"}, {"/widgets", "Widgets"}, {"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/scripts", "Scripts"}, {"/credentials", "Credentials"}, {"/status", "Status"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
+var menu = []navItem{{"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/scripts", "Scripts"}, {"/credentials", "Credentials"}, {"/status", "Status"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
 	t := s.pages[page]
@@ -333,6 +333,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	}
 	data["Version"] = s.Version
 	data["Path"] = r.URL.Path
+	// Apps, widgets and board settings are edited from the overview, so the overview stays lit there.
+	data["NavAt"] = r.URL.Path
+	for _, p := range []string{"/apps", "/widgets", "/board"} {
+		if r.URL.Path == p || strings.HasPrefix(r.URL.Path, p+"/") {
+			data["NavAt"] = "/"
+		}
+	}
 	q := r.URL.Query()
 	q.Del("m") // the one-off message is not part of the page to come back to
 	data["Next"] = r.URL.Path

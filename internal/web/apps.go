@@ -100,7 +100,9 @@ func probeAll(urls []string) map[string]bool {
 		c, ok := probeCache[u]
 		probeMu.Unlock()
 		if ok && time.Since(c.at) < 30*time.Second {
+			mu.Lock()
 			out[u] = c.up
+			mu.Unlock()
 			continue
 		}
 		wg.Add(1)

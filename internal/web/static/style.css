@@ -425,3 +425,4 @@ h2.group{font-size:.7rem}
 
 .strip{display:flex;gap:2px;flex-wrap:wrap;margin:.3rem 0}.strip i{display:block;width:9px;height:20px;border-radius:2px;background:var(--line)}.strip i.ok{background:var(--ok)}.strip i.bad{background:var(--bad)}
 .spark{width:100%;max-width:9rem;height:1.6rem;display:block}.spark polyline{fill:none;stroke:var(--info);stroke-width:1.5;vector-effect:non-scaling-stroke}.spark.mem polyline{stroke:var(--warn)}.spark.disk polyline{stroke:var(--ok)}
+.backlink{margin:-.6rem 0 1rem;font-size:.9rem}
