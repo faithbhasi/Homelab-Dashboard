@@ -18,6 +18,16 @@ The first check of a system is a silent baseline. After that you hear only about
 
 ## Quick start
 
+From a fresh clone (no published image needed; Docker builds it, about a minute):
+
+```sh
+git clone https://github.com/faithbhasi/homelab-dashboard.git && cd homelab-dashboard
+docker compose up -d --build
+docker compose logs      # prints the one-time setup code
+```
+
+Or, once an image has been published to the registry:
+
 ```sh
 docker run -d --name lighthouse -p 8443:8080 --memory 100m --memory-swap 100m -v updmon-data:/data -e TZ=Europe/London ghcr.io/faithbhasi/homelab-dashboard:latest
 docker logs lighthouse      # prints the one-time setup code
