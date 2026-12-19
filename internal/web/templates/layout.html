@@ -19,10 +19,11 @@
 <aside class="side">
   <a class="brand" href="/">{{if and .Board.Logo .Nav}}<img src="/board/img/logo?v={{.Board.Logo}}" alt="" class="logo" height="24">{{else}}<img src="/static/icon.svg" alt="" width="24" height="24">{{end}}<span>{{.Ap.Brand}}</span></a>
   <nav aria-label="Main">
-    <p class="navhead">Main</p>
     {{range .Nav}}<a href="{{.Path}}"{{if or (eq .Path $p) (and (ne .Path "/") (hasPrefix $p (printf "%s/" .Path)))}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span></a>{{end}}
-    <p class="navhead">Manage</p>
-    {{range .Menu}}<a href="{{.Path}}"{{if or (eq .Path $p) (hasPrefix $p (printf "%s/" .Path))}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span></a>{{end}}
+    {{range .Menu}}{{if not (or (eq .Path "/settings") (eq .Path "/credentials") (eq .Path "/history") (eq .Path "/audit"))}}<a href="{{.Path}}"{{if or (eq .Path $p) (hasPrefix $p (printf "%s/" .Path))}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span></a>{{end}}{{end}}
+  </nav>
+  <nav class="general" aria-label="General">
+    {{range .Menu}}{{if or (eq .Path "/credentials") (eq .Path "/history") (eq .Path "/audit") (eq .Path "/settings")}}<a href="{{.Path}}"{{if or (eq .Path $p) (hasPrefix $p (printf "%s/" .Path))}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span></a>{{end}}{{end}}
   </nav>
   <div class="tools">
     <details class="menu">
@@ -32,12 +33,11 @@
         <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
       </div>
     </details>
-    <form method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.Ap.Theme}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.Ap.Theme}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
   </div>
 </aside>
 <div class="stage">
 <main>
-<h1>{{.Title}}</h1>
+<div class="pagehead"><h1>{{.Title}}</h1><form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.Ap.Theme}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.Ap.Theme}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form></div>
 {{template "content" .}}
 </main>
 <footer>Lighthouse {{.Version}} · MIT licence · read-only by default</footer>
