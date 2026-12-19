@@ -99,7 +99,7 @@ var specList = []Spec{
 		},
 		Steps: []string{
 			"Run a read-only proxy next to Docker: tecnativa/docker-socket-proxy with CONTAINERS=1, IMAGES=1, INFO=1 (everything else stays off, so it cannot change anything), the socket mounted read-only, and no published port.",
-			"Put Lighthouse and the proxy on one Docker network (docker network create lighthouse-net, then docker network connect lighthouse-net lighthouse) and use http://<proxy container name>:2375 below.",
+			"Put Lighthouse and the proxy on one Docker network. The bundled compose.yml already joins Lighthouse to one called lighthouse-net, so just attach the proxy to it (docker network connect lighthouse-net <proxy container>, or list the network in the proxy's compose file) and use http://<proxy container name>:2375 below. With plain docker run, use docker network connect lighthouse-net lighthouse instead.",
 			"Optional, only for start and stop: the proxy must allow writes. Add POST=1 to it (this lets anything that reaches the proxy create and delete containers too, so keep it private to Lighthouse), then tick the box below. Leave it off and the proxy stays read-only. See docs/docker-control.md.",
 			"Note: the proxy's container section also exposes container settings, including environment variables. Keep its port on a trusted network.",
 		},
