@@ -75,6 +75,8 @@ Read [docs/patching.md](docs/patching.md) first.
 
 **Settings → Appearance** sets the theme (light, dark, or match your device), an accent colour, roomy or compact spacing, and the name shown in the header.
 The sun and moon button in the header cycles the theme. Give a system a **Group** to keep related systems together on the Overview. **Arrange tiles** on the Overview lets you reorder, hide or resize tiles, pick which figures (CPU, memory, storage, uptime) each tile shows, and set how often each system refreshes.
+
+**Apps** is a launcher: each app is a tile on the Overview that opens in a new tab, with an optional status dot. Link an app to a monitored system and its tile shows waiting updates with a **Patch** button. **Widgets** (in the account menu) adds a clock, weather (the server asks open-meteo.com every 15 minutes at most), a container list and notes. The page runs no script, so the clock shows the time when the page loads and the Overview reloads once a minute while a clock is shown.
 All of it is plain server-side CSS: still no JavaScript and nothing loaded from outside.
 
 ## Backups

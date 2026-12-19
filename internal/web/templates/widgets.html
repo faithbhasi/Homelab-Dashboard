@@ -1,0 +1,39 @@
+{{define "content"}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+<p class="help">Widgets are the small panels on the overview. Add, remove and reorder them here. The weather widget makes the Lighthouse server ask open-meteo.com for the forecast at the coordinates you give, at most every 15 minutes. The clock shows the time when the page loads, and the overview reloads once a minute while a clock is shown.</p>
+<form method="post" action="/widgets" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{$d := .Docker}}
+  <h2 class="group">Your widgets</h2>
+  <ol class="arrange">
+  {{range $i, $x := .Widgets}}{{$p := printf "%d" $x.ID}}
+    <li>
+      <span class="moves"><button name="act" value="up:{{$x.ID}}" class="secondary" aria-label="Move widget {{add1 $i}} up" {{if eq $i 0}}disabled{{end}}>↑</button><button name="act" value="down:{{$x.ID}}" class="secondary" aria-label="Move widget {{add1 $i}} down" {{if eq (add1 $i) (len $.Widgets)}}disabled{{end}}>↓</button></span>
+      <span class="who"><b>{{$x.Type | title}}</b></span>
+      <label>Title <input name="title_{{$p}}" value="{{$x.Title}}" maxlength="40" placeholder="optional"></label>
+      {{if eq $x.Type "clock"}}<label>Time zone <input name="tz_{{$p}}" value="{{index $x.Opt "tz"}}" placeholder="Europe/London"></label>{{end}}
+      {{if eq $x.Type "weather"}}<label>Place name <input name="place_{{$p}}" value="{{index $x.Opt "place"}}" maxlength="40"></label>
+        <label>Latitude <input name="lat_{{$p}}" value="{{index $x.Opt "lat"}}" inputmode="decimal" required></label>
+        <label>Longitude <input name="lon_{{$p}}" value="{{index $x.Opt "lon"}}" inputmode="decimal" required></label>
+        <label class="check"><input type="checkbox" name="unit_{{$p}}" value="f" {{if eq (index $x.Opt "unit") "f"}}checked{{end}}> Fahrenheit</label>{{end}}
+      {{if eq $x.Type "containers"}}<label>Docker system <select name="sys_{{$p}}"><option value="0">All Docker systems</option>{{range $d}}<option value="{{.ID}}" {{if eq (printf "%d" .ID) (index $x.Opt "sys")}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+      {{if eq $x.Type "note"}}<label>Text <textarea name="text_{{$p}}" rows="3" maxlength="500">{{index $x.Opt "text"}}</textarea></label>{{end}}
+      <button name="act" value="delete:{{$x.ID}}" class="secondary" aria-label="Remove widget {{add1 $i}}">Remove</button>
+    </li>
+  {{else}}<li class="help">No widgets yet. Add one below.</li>{{end}}
+  </ol>
+  <h2 class="group">Add a widget</h2>
+  <ol class="arrange"><li>
+    <label>Type <select name="type_new"><option value="">Choose…</option>{{range .Types}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
+    <label>Title <input name="title_new" maxlength="40" placeholder="optional"></label>
+    <label>Time zone (clock) <input name="tz_new" placeholder="Europe/London"></label>
+    <label>Place name (weather) <input name="place_new" maxlength="40"></label>
+    <label>Latitude (weather) <input name="lat_new" inputmode="decimal" placeholder="51.5"></label>
+    <label>Longitude (weather) <input name="lon_new" inputmode="decimal" placeholder="-0.12"></label>
+    <label class="check"><input type="checkbox" name="unit_new" value="f"> Fahrenheit</label>
+    <label>Docker system (containers) <select name="sys_new"><option value="0">All Docker systems</option>{{range $d}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+    <label>Text (note) <textarea name="text_new" rows="3" maxlength="500"></textarea></label>
+  </li></ol>
+  <div class="actions"><button name="act" value="done">Save and view overview</button><button name="act" value="save" class="secondary">Save</button><a href="/">Cancel</a></div>
+</form>
+{{end}}

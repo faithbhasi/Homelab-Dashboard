@@ -167,6 +167,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
 	s.mux.HandleFunc("POST /scan", s.protected(s.scanAll))
 	s.mux.HandleFunc("POST /scan/{id}", s.protected(s.scanOne))
+	s.mux.HandleFunc("GET /apps", s.protected(s.appsForm))
+	s.mux.HandleFunc("POST /apps", s.protected(s.appsPost))
+	s.mux.HandleFunc("GET /widgets", s.protected(s.widgetsForm))
+	s.mux.HandleFunc("POST /widgets", s.protected(s.widgetsPost))
 	s.mux.HandleFunc("GET /arrange", s.protected(s.arrangeForm))
 	s.mux.HandleFunc("POST /arrange", s.protected(s.arrangePost))
 	s.mux.HandleFunc("GET /systems", s.protected(s.systems))
@@ -297,7 +301,7 @@ func (s *Server) clientIP(r *http.Request) string {
 type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
-var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
+var nav = []navItem{{"/", "Overview"}, {"/apps", "Apps"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
 var menu = []navItem{{"/containers", "Containers"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {

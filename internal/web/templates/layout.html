@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "dark"}}dark{{else}}light dark{{end}}">
 {{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
+{{if .RefreshSlow}}<meta http-equiv="refresh" content="60">{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
 <title>{{.Title}} · {{.Ap.Brand}}</title>
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
