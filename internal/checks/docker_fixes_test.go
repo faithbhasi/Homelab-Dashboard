@@ -44,3 +44,51 @@ func TestDockerJudgesEachImageAndFlagsRepulledOnes(t *testing.T) {
 		t.Error("a registry that could not be reached makes the result partial")
 	}
 }
+
+// An image built or loaded on the host has no registry, so it is not checked and not an error.
+// An image that could not be inspected is unknown, which is a partial result, not a clean one.
+func TestDockerSkipsLocalImagesButNotUnreadableOnes(t *testing.T) {
+	fakeRegistry(t)
+	tagCache = map[string]cachedTags{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/containers/json", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[
+		 {"Id":"aaaaaaaaaaaaaaaa","Names":["/updmon"],"Image":"updmon:local","ImageID":"sha256:l1","State":"running"},
+		 {"Id":"bbbbbbbbbbbbbbbb","Names":["/broken"],"Image":"adguard/adguardhome:latest","ImageID":"sha256:l2","State":"running"}]`))
+	})
+	mux.HandleFunc("/images/", func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "l2") {
+			http.Error(w, "boom", 500)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"RepoDigests": []string{}})
+	})
+	s := httptest.NewServer(mux)
+	defer s.Close()
+	r := Docker(context.Background(), s.Client(), s.URL, DockerOpts{})
+	notes := strings.Join(r.Notes, "\n")
+	if strings.Contains(notes, "updmon") {
+		t.Errorf("a local image must not produce a note:\n%s", notes)
+	}
+	if !strings.Contains(notes, "broken: could not inspect") || !r.Partial {
+		t.Errorf("an unreadable image must be flagged and make the result partial:\n%s", notes)
+	}
+}
+
+func TestDockerSaysWhenANamespacedImageHasNoRegistryDigest(t *testing.T) {
+	fakeRegistry(t)
+	tagCache = map[string]cachedTags{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/containers/json", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[{"Id":"aaaaaaaaaaaaaaaa","Names":["/app"],"Image":"ghcr.io/foo/bar:latest","ImageID":"sha256:z1","State":"running"}]`))
+	})
+	mux.HandleFunc("/images/", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"RepoDigests": []string{}})
+	})
+	s := httptest.NewServer(mux)
+	defer s.Close()
+	r := Docker(context.Background(), s.Client(), s.URL, DockerOpts{})
+	if !strings.Contains(strings.Join(r.Notes, "\n"), "app: ghcr.io/foo/bar:latest has no registry digest") {
+		t.Errorf("the skip must be visible: %q", r.Notes)
+	}
+}

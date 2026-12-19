@@ -89,6 +89,7 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 
 	// 1. image inspect, once per image id
 	digests := map[string][]string{}
+	inspected := map[string]bool{} // images whose inspect call worked
 	seenImg := map[string]bool{}
 	var mu sync.Mutex
 	sem := make(chan struct{}, 6)
@@ -107,6 +108,7 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 			if err := getJSON(ctx, c, base+"/images/"+id+"/json", &img); err == nil {
 				mu.Lock()
 				digests[id] = img.RepoDigests
+				inspected[id] = true
 				mu.Unlock()
 			}
 		}(ct.ImageID)
@@ -129,6 +131,14 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 			continue
 		}
 		seenRef[vkey(ct)] = true
+		if inspected[ct.ImageID] && len(digests[ct.ImageID]) == 0 {
+			// Built or loaded on this host: it has no registry digest, so there is nothing to compare.
+			// A namespaced name (owner/app) looks like a registry image, so say it is not being checked.
+			if strings.Contains(ref, "/") {
+				r.Notes = append(r.Notes, fmt.Sprintf("%s: %s has no registry digest (loaded or built locally), so it is not checked", ctName(ct), ref))
+			}
+			continue
+		}
 		wg.Add(1)
 		go func(ref, imgID, key string) {
 			defer wg.Done()
@@ -199,6 +209,11 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 			// container still runs the old one, so it needs recreating.
 			r.Notes = append(r.Notes, fmt.Sprintf("%s: runs an image that is no longer tagged. A newer image was probably pulled but the container was not recreated", n))
 			continue
+		}
+		if !inspected[ct.ImageID] {
+			// Without the image's own digests a moved tag cannot be told from an unchanged one.
+			r.Partial = true
+			r.Notes = append(r.Notes, fmt.Sprintf("%s: could not inspect the image, so a changed tag cannot be detected", n))
 		}
 		v, ok := verdicts[vkey(ct)]
 		if !ok {

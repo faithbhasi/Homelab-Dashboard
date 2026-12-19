@@ -54,7 +54,7 @@ func main() {
 
 	// Keep memory small: the dashboard is tiny, so collect early.
 	debug.SetGCPercent(50)
-	if lim := env("UPDMON_MEMLIMIT_MB", "120"); lim != "" {
+	if lim := env("UPDMON_MEMLIMIT_MB", "80"); lim != "" {
 		if n, err := strconv.Atoi(lim); err == nil && n > 0 {
 			debug.SetMemoryLimit(int64(n) << 20)
 		}
@@ -63,6 +63,9 @@ func main() {
 	dataDir := env("UPDMON_DATA", "/data")
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		log.Fatalf("data directory: %v", err)
+	}
+	if dataIsEphemeral(dataDir) {
+		log.Printf("WARNING: %s is not a mounted volume, so your settings are lost when this container is recreated or updated. Start it with -v updmon-data:%s", dataDir, dataDir)
 	}
 	if tz := os.Getenv("TZ"); tz != "" {
 		if loc, err := time.LoadLocation(tz); err == nil {
@@ -88,6 +91,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("web: %v", err)
 	}
+	srv.DataDir = dataDir
 	srv.Secure = tlsMode != "off"
 	srv.TrustProxy = env("UPDMON_TRUST_PROXY", "") == "1"
 	srv.Patch = web.NewPatchUI(st, box, vault, rn)
@@ -118,6 +122,15 @@ func main() {
 	defer stop()
 	go rn.Schedule(ctx)
 	st.Prune(time.Now())
+	backupDir := filepath.Join(dataDir, "backups")
+	daily := func() {
+		if made, err := st.BackupDaily(backupDir, time.Now()); err != nil {
+			log.Printf("backup failed: %v", err)
+		} else if made {
+			log.Printf("saved a daily snapshot of the settings under %s", backupDir)
+		}
+	}
+	daily()
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
@@ -132,6 +145,9 @@ func main() {
 				srv.Patch.Reconcile()
 				if tick%60 == 0 {
 					st.Prune(time.Now())
+				}
+				if tick%30 == 0 {
+					daily() // cheap: does nothing unless the date changed
 				}
 			}
 		}

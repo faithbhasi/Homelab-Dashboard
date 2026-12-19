@@ -71,8 +71,8 @@ var specList = []Spec{
 		},
 	},
 	{
-		Kind: "linux", Least: "Dedicated SSH key for an unprivileged user, restricted with from=, no passphrase, no sudo except an optional apt-get update", Title: "Linux host or LXC (apt over SSH)", HostKey: true, HostKeyAddrKey: "addr",
-		Blurb: "Pending Debian or Ubuntu packages, reboot required, disk and memory. Use it for the Docker VM, the Tailscale LXC and any other Debian guest.",
+		Kind: "linux", Least: "Dedicated SSH key for an unprivileged user, restricted with from=, no passphrase, no sudo except an optional apt-get update", Title: "Linux host", HostKey: true, HostKeyAddrKey: "addr",
+		Blurb: "Pending Debian or Ubuntu packages, reboot needed, disk and memory, over SSH. For VMs and LXCs.",
 		Fields: []Field{
 			{Key: "addr", Label: "Address", Placeholder: "10.0.3.40", Required: true, Help: "Port 22 unless you add :port."},
 			{Key: "user", Label: "SSH user", Default: "updmon", Required: true},
@@ -88,15 +88,16 @@ var specList = []Spec{
 		},
 	},
 	{
-		Kind: "docker", Least: "No credential. Read-only socket proxy with POST=0", Title: "Docker containers (read-only socket proxy)",
-		Blurb: "Running containers and whether a newer image exists in the registry. Never touches the Docker socket directly.",
+		Kind: "docker", Least: "No credential. Read-only socket proxy with POST=0", Title: "Docker",
+		Blurb: "Containers, their CPU and memory, and whether a newer image is out. Reads through a read-only proxy, never the Docker socket itself.",
 		Fields: []Field{
-			{Key: "url", Label: "Socket proxy address", Placeholder: "http://10.0.3.40:2375", Required: true},
+			{Key: "url", Label: "Socket proxy address", Placeholder: "http://docker-proxy:2375", Required: true, Help: "Where the read-only proxy listens. If updmon and the proxy share a Docker network, use the proxy container's name."},
 			{Key: "manual_only", Label: "Manual-only containers", Placeholder: "immich_server, immich_postgres", Help: "Comma-separated. Their updates are flagged: read the release notes first."},
 			{Key: "stats", Label: "Read CPU and memory use", Checkbox: true, Default: "1"},
 		},
 		Steps: []string{
-			"Run a read-only proxy next to Docker, for example tecnativa/docker-socket-proxy with CONTAINERS=1, IMAGES=1, INFO=1 and POST=0, and publish its port only to this dashboard.",
+			"Run a read-only proxy next to Docker: tecnativa/docker-socket-proxy with CONTAINERS=1, IMAGES=1, INFO=1 (everything else stays off, so it cannot change anything), the socket mounted read-only, and no published port.",
+			"Put updmon and the proxy on one Docker network (docker network create updmon-net, then docker network connect updmon-net updmon) and use http://<proxy container name>:2375 below.",
 			"Note: the proxy's container section also exposes container settings, including environment variables. Keep its port on a trusted network.",
 		},
 	},

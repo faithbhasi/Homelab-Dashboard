@@ -1,20 +1,31 @@
 {{define "layout"}}<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{.Ap.Theme}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "dark"}}dark{{else}}light dark{{end}}">
 {{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
-<title>{{.Title}} · updmon</title>
+<title>{{.Title}} · {{.Ap.Brand}}</title>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/">updmon</a>
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="22" height="22"><span>{{.Ap.Brand}}</span></a>
   {{if .Nav}}
-  <nav>{{$p := .Path}}{{range .Nav}}<a href="{{.Path}}"{{if eq .Path $p}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
-  <form method="post" action="/logout" class="signout"><input type="hidden" name="csrf" value="{{.CSRF}}"><span class="who">{{.User}}</span><button class="link">Sign out</button></form>
+  <nav aria-label="Main">{{$p := .Path}}{{range .Nav}}<a href="{{.Path}}"{{if eq .Path $p}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+  <div class="tools">
+    <form method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.Ap.Theme}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.Ap.Theme}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
+    <details class="menu{{if .InMenu}} here{{end}}">
+      <summary aria-label="Account and more"><span class="avatar">{{.Initial}}</span></summary>
+      <div class="pop">
+        <p class="who">Signed in as <b>{{.User}}</b></p>
+        {{range .Menu}}<a href="{{.Path}}"{{if eq .Path $p}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
+      </div>
+    </details>
+  </div>
   {{end}}
 </header>
 <main>

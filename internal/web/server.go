@@ -37,6 +37,8 @@ type Server struct {
 	// TrustProxy reads the client address from the last entry of X-Forwarded-For (only behind your own
 	// reverse proxy, which must append the address it saw).
 	TrustProxy bool
+	// DataDir is where the database and the daily snapshots live.
+	DataDir string
 
 	pages     map[string]*template.Template
 	mux       *http.ServeMux
@@ -75,7 +77,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join,
-		"plural": plural,
+		"plural": plural, "noteTone": noteTone, "noun": noun,
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
@@ -158,6 +160,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /totp/setup", s.enrolForm)
 	s.mux.HandleFunc("POST /totp/setup", s.enrolPost)
 	s.mux.HandleFunc("POST /logout", s.protected(s.logout))
+	s.mux.HandleFunc("POST /theme", s.protected(s.themeToggle))
 
 	s.mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
 	s.mux.HandleFunc("POST /scan", s.protected(s.scanAll))
@@ -286,9 +289,11 @@ func (s *Server) clientIP(r *http.Request) string {
 
 // ---- rendering
 
-var nav = []struct{ Path, Label string }{
-	{"/", "Overview"}, {"/systems", "Systems"}, {"/credentials", "Credentials"}, {"/patch", "Patching"}, {"/alerts", "Alerts"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"},
-}
+type navItem struct{ Path, Label string }
+
+// nav is the short row in the header; menu is everything else, behind the account button.
+var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
+var menu = []navItem{{"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
 	t := s.pages[page]
@@ -301,9 +306,26 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	}
 	data["Version"] = s.Version
 	data["Path"] = r.URL.Path
+	q := r.URL.Query()
+	q.Del("m") // the one-off message is not part of the page to come back to
+	data["Next"] = r.URL.Path
+	if len(q) > 0 {
+		data["Next"] = r.URL.Path + "?" + q.Encode()
+	}
+	ap := s.appearance()
+	data["Ap"] = ap
 	if ses != nil && ses.S.Stage == "full" {
 		data["Nav"] = nav
+		data["Menu"] = menu
 		data["User"] = ses.User.Name
+		data["Initial"] = initial(ses.User.Name)
+		data["ThemeSym"] = themeSym[ap.Theme]
+		data["ThemeNext"] = nextTheme(ap.Theme)
+		for _, m := range menu {
+			if m.Path == r.URL.Path {
+				data["InMenu"] = true
+			}
+		}
 	}
 	if ses != nil {
 		data["CSRF"] = ses.S.CSRF
@@ -340,3 +362,12 @@ var flashes = map[string]string{
 }
 
 func flashFrom(r *http.Request) string { return flashes[r.URL.Query().Get("m")] }
+
+// initial is the letter shown on the account button.
+func initial(name string) string {
+	name = strings.TrimPrefix(name, "oidc:")
+	for _, r := range name {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
+}

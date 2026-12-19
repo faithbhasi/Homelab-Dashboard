@@ -4,9 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,6 +32,37 @@ type card struct {
 	Spec    Spec
 	Status  string // ok, updates, failed, unchecked
 	Pending int
+	Group   string
+	// which resource columns have anything to show, so empty columns are left out
+	HasCPU, HasMem, HasDisk, HasUp bool
+	Wide                           bool // a wide table: give the card the full row
+}
+
+// cardGroup is a run of cards under one heading. Systems with no group are shown first.
+type cardGroup struct {
+	Name  string
+	Cards []card
+}
+
+func groupCards(cs []card) []cardGroup {
+	idx := map[string]int{}
+	var out []cardGroup
+	for _, c := range cs {
+		i, ok := idx[c.Group]
+		if !ok {
+			i = len(out)
+			idx[c.Group] = i
+			out = append(out, cardGroup{Name: c.Group})
+		}
+		out[i].Cards = append(out[i].Cards, c)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if (out[i].Name == "") != (out[j].Name == "") {
+			return out[i].Name == ""
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out
 }
 
 func (s *Server) cards() ([]card, error) {
@@ -41,8 +76,21 @@ func (s *Server) cards() ([]card, error) {
 	}
 	var out []card
 	for _, t := range ts {
-		c := card{T: t, R: rs[t.ID], Spec: specs[t.Kind], Status: "unchecked"}
+		c := card{T: t, R: rs[t.ID], Spec: specs[t.Kind], Status: "unchecked", Group: t.Config["group"]}
 		if c.R != nil {
+			for _, x := range c.R.Resources {
+				c.HasCPU = c.HasCPU || x.CPUPct > 0
+				c.HasMem = c.HasMem || x.MemMax > 0 || x.MemUsed > 0
+				c.HasDisk = c.HasDisk || x.DiskMax > 0
+				c.HasUp = c.HasUp || x.Uptime > 0
+			}
+			n := 0
+			for _, b := range []bool{c.HasCPU, c.HasMem, c.HasDisk, c.HasUp} {
+				if b {
+					n++
+				}
+			}
+			c.Wide = n >= 4
 			c.Pending = len(c.R.Pending)
 			if c.R.Available != "" {
 				c.Pending++
@@ -83,7 +131,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	running := s.Runner.Running()
 	s.render(w, r, ses, "dashboard", 200, map[string]any{
-		"Title": "Overview", "Cards": cs, "Pending": pending, "Failing": failing, "WithUpdates": withUpdates,
+		"Title": "Overview", "Cards": cs, "Groups": groupCards(cs), "Pending": pending, "Failing": failing, "WithUpdates": withUpdates,
 		"Last": last, "Running": running, "Flash": flashFrom(r), "NextScan": runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00")),
 		"Refresh": running,
 	})
@@ -204,6 +252,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		f.Values[fld.Key] = v
 	}
+	f.Values["group"] = strings.TrimSpace(r.FormValue("group"))
 	secret := r.FormValue("secret")
 	if spec.SecretArea {
 		secret = normalisePEM(secret)
@@ -221,6 +270,10 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	bad := func(msg string) { f.Error = msg; s.renderSystemForm(w, r, ses, f, 400) }
 	if !nameRe.MatchString(f.Name) {
 		bad("Give it a short name using letters, numbers, spaces, dots, dashes or brackets.")
+		return
+	}
+	if !groupRe.MatchString(f.Values["group"]) {
+		bad("The group can be up to 24 letters, numbers, spaces or . _ ( ) & ' -")
 		return
 	}
 	for _, fld := range spec.Fields {
@@ -518,8 +571,25 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"WeeklyDay": s.Store.Setting("weekly_day", "Monday"), "ArmHours": s.Store.Setting("arm_hours", "24"),
 		"Second": ses.User.Second, "PushTested": s.Store.Setting("ha_push_tested", "") == "1", "PushAvailable": s.Push != nil && s.Push.Enabled(), "BackupLeft": len(ses.User.BackupHashes),
 		"OK": ok, "Bad": bad, "Days": []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
-		"SSO": strings.HasPrefix(ses.User.Name, "oidc:"),
+		"SSO":    strings.HasPrefix(ses.User.Name, "oidc:"),
+		"Themes": themes, "Accents": accents, "Densities": densities, "AccentNow": s.appearance().Accent,
+		"About": s.about(),
 	}
+}
+
+type aboutInfo struct {
+	DataDir, DBSize, Memory string
+	Backups                 []store.BackupInfo
+}
+
+func (s *Server) about() aboutInfo {
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	a := aboutInfo{DataDir: s.DataDir, Memory: fmtBytes(int64(ms.HeapInuse + ms.StackInuse + ms.MSpanInuse)), Backups: store.ListBackups(filepath.Join(s.DataDir, "backups"))}
+	if fi, err := os.Stat(filepath.Join(s.DataDir, "updmon.db")); err == nil {
+		a.DBSize = fmtBytes(fi.Size())
+	}
+	return a
 }
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -585,6 +655,56 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.SetUserBackup(ses.User.ID, hashes)
 		s.Store.Audit(s.actor(ses), "backup-codes-regenerated", "")
 		s.render(w, r, ses, "backup_codes", 200, map[string]any{"Title": "Your new backup codes", "Codes": codes})
+	case "appearance":
+		theme, accent, dens := r.FormValue("theme"), r.FormValue("accent"), r.FormValue("density")
+		brand := strings.TrimSpace(r.FormValue("title"))
+		if brand == "" {
+			brand = "updmon"
+		}
+		switch {
+		case oneOf(theme, themes, "") == "" || oneOf(accent, accents, "") == "" || oneOf(dens, densities, "") == "":
+			show(400, "", "Pick one of the listed options.")
+			return
+		case !brandRe.MatchString(brand):
+			show(400, "", "The name can be up to 30 letters, numbers, spaces or . _ ( ) & ' -")
+			return
+		}
+		s.Store.SetSetting("ui_theme", theme)
+		s.Store.SetSetting("ui_accent", accent)
+		s.Store.SetSetting("ui_density", dens)
+		s.Store.SetSetting("ui_title", brand)
+		s.Store.Audit(s.actor(ses), "appearance", fmt.Sprintf("%s, %s, %s", theme, accent, dens))
+		redirect(w, r, "/settings"+flashParam("saved"))
+	case "download":
+		// The snapshot holds every setting and the encrypted credentials, so it needs the password,
+		// is rate limited, is written to a private file that is removed straight after, and is audited.
+		if err := s.byUser.Allow("backup:" + ses.User.Name); err != nil {
+			show(429, "", err.Error())
+			return
+		}
+		if !checkPW() {
+			s.byUser.Fail("backup:" + ses.User.Name)
+			s.Store.Audit(s.actor(ses), "backup-download-failed", "wrong password")
+			show(401, "", "The password is wrong.")
+			return
+		}
+		p, err := s.Store.BackupTemp(filepath.Join(s.DataDir, "backups"))
+		if err != nil {
+			show(500, "", "Could not make the snapshot: "+err.Error())
+			return
+		}
+		defer os.Remove(p)
+		f, err := os.Open(p)
+		if err != nil {
+			show(500, "", "Could not read the snapshot: "+err.Error())
+			return
+		}
+		defer f.Close()
+		s.Store.Audit(s.actor(ses), "backup-downloaded", "")
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+store.BackupName(time.Now())+`"`)
+		w.Header().Set("Cache-Control", "no-store")
+		io.Copy(w, f)
 	case "pushtest":
 		if s.Push == nil || !s.Push.Enabled() {
 			show(400, "", "Phone approval is not configured.")

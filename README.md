@@ -19,13 +19,15 @@ The first check of a system is a silent baseline. After that you hear only about
 ## Quick start
 
 ```sh
-docker run -d --name updmon -p 8443:8080 -v updmon-data:/data -e TZ=Europe/London ghcr.io/faithbhasi/homelab-dashboard:latest
+docker run -d --name updmon -p 8443:8080 --memory 100m --memory-swap 100m -v updmon-data:/data -e TZ=Europe/London ghcr.io/faithbhasi/homelab-dashboard:latest
 docker logs updmon      # prints the one-time setup code
 ```
 
 Open `https://<host>:8443`, accept the self-signed certificate once, enter the setup code, choose a password (12 characters or more),
 scan the authenticator QR code, and save the backup codes. Then add your systems under **Systems**. Each form includes the steps
 to create the least-privilege credential for it. `compose.yml` is a ready example.
+
+Keep the `-v updmon-data:/data` part: that volume is where your settings live, so updating or recreating the container never loses them. See [docs/upgrading.md](docs/upgrading.md).
 
 For a trusted certificate, run it behind your reverse proxy with `UPDMON_TLS=off` and `UPDMON_TRUST_PROXY=1`.
 
@@ -55,9 +57,20 @@ Read [docs/patching.md](docs/patching.md) first.
 | `UPDMON_TRUST_PROXY` | off | `1` to read the client address from the last entry of `X-Forwarded-For` (your proxy must append the address it saw) |
 | `UPDMON_MASTER_KEY_FILE` | `<data>/master.key` | keep the key outside the data volume |
 | `UPDMON_SETUP_CODE` | random, logged | first-run code |
-| `UPDMON_MEMLIMIT_MB` | `120` | soft Go memory limit |
+| `UPDMON_MEMLIMIT_MB` | `80` | soft Go memory limit (the container is capped at 100 MB) |
 | `UPDMON_HA_PUSH_URL`, `UPDMON_HA_PUSH_SECRET` | off | phone approval, see [docs/home-assistant-approval.md](docs/home-assistant-approval.md) |
 | `UPDMON_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URL`, `_ALLOWED` | off | single sign-on |
+
+## Look and feel
+
+**Settings → Appearance** sets the theme (light, dark, or match your device), an accent colour, roomy or compact spacing, and the name shown in the header.
+The sun and moon button in the header cycles the theme. Give a system a **Group** to keep related systems together on the Overview.
+All of it is plain server-side CSS: still no JavaScript and nothing loaded from outside.
+
+## Backups
+
+A snapshot of the database is saved once a day to `/data/backups` (the newest 7 are kept), and **Settings → Backup** downloads one on demand after you re-enter your password.
+Credentials in a snapshot stay encrypted, so a restore also needs `master.key`. Details are in [docs/upgrading.md](docs/upgrading.md).
 
 The nightly check time, alert mode (daily or weekly) and the patching unlock window are set on the **Settings** page.
 

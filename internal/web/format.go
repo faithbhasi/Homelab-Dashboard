@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -80,4 +81,23 @@ func plural(n int, one, many string) string {
 		return fmt.Sprintf("%d %s", n, one)
 	}
 	return fmt.Sprintf("%d %s", n, many)
+}
+
+// noun picks the singular or plural word without the number, for places that print the count themselves.
+func noun(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+// noteTone says whether a note from a check needs attention ("warn") or is only information.
+func noteTone(n string) string {
+	l := strings.ToLower(n)
+	for _, k := range []string{"could not", "unavailable", "no longer tagged", "reboot", "new kernel", "failed", "error"} {
+		if strings.Contains(l, k) {
+			return "warn"
+		}
+	}
+	return "info"
 }

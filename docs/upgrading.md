@@ -1,0 +1,52 @@
+# Updating updmon without losing your settings
+
+Everything you configure (systems, stored credentials, alert channels, appearance, history) lives in one folder, `/data`.
+The container itself holds nothing, so it can be replaced at any time as long as that folder is kept.
+
+## Update
+
+With a named volume, as in the quick start:
+
+```sh
+docker pull ghcr.io/faithbhasi/homelab-dashboard:latest        # or: git pull && docker build -t updmon:local .
+docker stop updmon && docker rm updmon
+docker run -d --name updmon --restart unless-stopped \
+  --memory 100m --memory-swap 100m \
+  -p 8443:8080 -v updmon-data:/data -e TZ=Europe/London \
+  ghcr.io/faithbhasi/homelab-dashboard:latest                   # or updmon:local
+```
+
+With compose: `docker compose pull && docker compose up -d`.
+
+If you also use the Docker socket proxy, reconnect the networks after recreating updmon:
+`docker network connect updmon-net updmon` (or list the network in your compose file).
+
+## What deletes your settings
+
+- Starting the container **without** `-v updmon-data:/data` (the data then lives in the container and goes with it). updmon warns in its log when it sees this.
+- `docker compose down -v`, `docker volume rm updmon-data` or `docker system prune --volumes`.
+- Deleting the folder you bind-mounted.
+
+## Backups
+
+- updmon saves a snapshot every day to `/data/backups/updmon-YYYY-MM-DD.db` and keeps the newest 7. It also takes one at start-up.
+- **Settings → Backup** downloads a fresh snapshot after you enter your password.
+- A snapshot is a normal SQLite database. Stored credentials inside it are encrypted with `master.key`, which is **not** in the snapshot.
+  Keep `master.key` somewhere safe and separate (for example in a password manager).
+
+The snapshots sit on the same volume, so they protect against mistakes, not against losing the disk. Copy a downloaded one elsewhere.
+
+## Restore
+
+```sh
+docker stop updmon
+docker run --rm -v updmon-data:/data -v "$PWD":/in alpine sh -c 'cp /in/updmon-2026-12-19.db /data/updmon.db && chown 65532:65532 /data/updmon.db && rm -f /data/updmon.db-wal /data/updmon.db-shm'
+docker start updmon
+```
+
+The `master.key` in `/data` must be the one the snapshot was made with, otherwise stored credentials cannot be read and you will need to enter them again.
+
+## Memory
+
+The container is capped at 100 MB (`--memory 100m`, `mem_limit: 100m` in `compose.yml`) and the Go runtime is told to stay under 80 MB (`UPDMON_MEMLIMIT_MB`).
+To apply the cap to a running container without recreating it: `docker update --memory 100m --memory-swap 100m updmon`.
