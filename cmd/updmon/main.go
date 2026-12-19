@@ -67,13 +67,13 @@ func main() {
 	// A bind-mounted folder owned by root is the usual reason the container cannot save anything.
 	// Say so plainly instead of failing later with a database error.
 	if f, err := os.CreateTemp(dataDir, ".write-test-*"); err != nil {
-		log.Fatalf("cannot write to %s (%v). The container runs as user 65532: for a bind mount run `chown -R 65532:65532 <host folder>`, or use a named volume (-v updmon-data:%s)", dataDir, err, dataDir)
+		log.Fatalf("cannot write to %s (%v). The container runs as user 65532: for a bind mount run `chown -R 65532:65532 <host folder>`, or use a named volume (-v lighthouse-data:%s)", dataDir, err, dataDir)
 	} else {
 		f.Close()
 		os.Remove(f.Name())
 	}
 	if dataIsEphemeral(dataDir) {
-		log.Printf("WARNING: %s is not a mounted volume, so your settings are lost when this container is recreated or updated. Start it with -v updmon-data:%s", dataDir, dataDir)
+		log.Printf("WARNING: %s is not a mounted volume, so your settings are lost when this container is recreated or updated. Start it with -v lighthouse-data:%s", dataDir, dataDir)
 	}
 	if tz := os.Getenv("TZ"); tz != "" {
 		if loc, err := time.LoadLocation(tz); err == nil {

@@ -5,18 +5,26 @@ The container itself holds nothing, so it can be replaced at any time as long as
 
 ## Update
 
-The container is now called `lighthouse` (it was `updmon`). The volume is still `updmon-data`, so your settings carry over.
-If you have the old container, run `docker stop updmon && docker rm updmon` once, then start `lighthouse` with the same volume.
+The container, image and volume are all called `lighthouse` now (they were `updmon`, `homelab-dashboard` and `updmon-data`).
+Moving an existing install across keeps your settings if you copy the old volume once:
+
+```sh
+docker stop updmon && docker rm updmon
+docker volume create lighthouse-data
+docker run --rm -v updmon-data:/from -v lighthouse-data:/to alpine sh -c 'cp -a /from/. /to/'
+```
+
+Then start `lighthouse` as below. A fresh install needs none of this.
 
 With a named volume, as in the quick start:
 
 ```sh
-docker pull ghcr.io/faithbhasi/homelab-dashboard:latest        # or: git pull && docker build -t updmon:local .
+docker pull ghcr.io/faithbhasi/lighthouse:latest        # or: git pull && docker build -t lighthouse:local .
 docker stop lighthouse && docker rm lighthouse
 docker run -d --name lighthouse --restart unless-stopped \
   --memory 100m --memory-swap 100m \
-  -p 8443:8080 -v updmon-data:/data -e TZ=Europe/London \
-  ghcr.io/faithbhasi/homelab-dashboard:latest                   # or updmon:local
+  -p 8443:8080 -v lighthouse-data:/data -e TZ=Europe/London \
+  ghcr.io/faithbhasi/lighthouse:latest                   # or lighthouse:local
 ```
 
 With compose: `docker compose pull && docker compose up -d`.
@@ -36,8 +44,8 @@ If the folder is not writable, updmon stops at start-up and says so in `docker l
 
 ## What deletes your settings
 
-- Starting the container **without** `-v updmon-data:/data` (the data then lives in the container and goes with it). updmon warns in its log when it sees this.
-- `docker compose down -v`, `docker volume rm updmon-data` or `docker system prune --volumes`.
+- Starting the container **without** `-v lighthouse-data:/data` (the data then lives in the container and goes with it). updmon warns in its log when it sees this.
+- `docker compose down -v`, `docker volume rm lighthouse-data` or `docker system prune --volumes`.
 - Deleting the folder you bind-mounted.
 
 ## Backups
@@ -53,7 +61,7 @@ The snapshots sit on the same volume, so they protect against mistakes, not agai
 
 ```sh
 docker stop lighthouse
-docker run --rm -v updmon-data:/data -v "$PWD":/in alpine sh -c 'cp /in/updmon-2026-12-19.db /data/updmon.db && chown 65532:65532 /data/updmon.db && rm -f /data/updmon.db-wal /data/updmon.db-shm'
+docker run --rm -v lighthouse-data:/data -v "$PWD":/in alpine sh -c 'cp /in/updmon-2026-12-19.db /data/updmon.db && chown 65532:65532 /data/updmon.db && rm -f /data/updmon.db-wal /data/updmon.db-shm'
 docker start updmon
 ```
 

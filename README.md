@@ -29,7 +29,7 @@ docker compose logs      # prints the one-time setup code
 Or, once an image has been published to the registry:
 
 ```sh
-docker run -d --name lighthouse -p 8443:8080 --memory 100m --memory-swap 100m -v updmon-data:/data -e TZ=Europe/London ghcr.io/faithbhasi/homelab-dashboard:latest
+docker run -d --name lighthouse -p 8443:8080 --memory 100m --memory-swap 100m -v lighthouse-data:/data -e TZ=Europe/London ghcr.io/faithbhasi/lighthouse:latest
 docker logs lighthouse      # prints the one-time setup code
 ```
 
@@ -37,7 +37,7 @@ Open `https://<host>:8443`, accept the self-signed certificate once, enter the s
 scan the authenticator QR code, and save the backup codes. Then add your systems under **Systems**. Each form includes the steps
 to create the least-privilege credential for it. `compose.yml` is a ready example.
 
-Keep the `-v updmon-data:/data` part: that volume is where your settings live, so updating or recreating the container never loses them. See [docs/upgrading.md](docs/upgrading.md).
+Keep the `-v lighthouse-data:/data` part: that volume is where your settings live, so updating or recreating the container never loses them. See [docs/upgrading.md](docs/upgrading.md).
 
 For a trusted certificate, run it behind your reverse proxy with `UPDMON_TLS=off` and `UPDMON_TRUST_PROXY=1`.
 
