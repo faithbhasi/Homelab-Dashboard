@@ -48,6 +48,9 @@ CREATE TABLE IF NOT EXISTS tasks(
   action TEXT NOT NULL, days INTEGER NOT NULL, at TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
   next_run INTEGER NOT NULL DEFAULT 0, last_run INTEGER NOT NULL DEFAULT 0, last_ok INTEGER NOT NULL DEFAULT 0,
   last_msg TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS samples(
+  target_id INTEGER NOT NULL, name TEXT NOT NULL, ts INTEGER NOT NULL, cpu INTEGER NOT NULL, mem INTEGER NOT NULL, disk INTEGER NOT NULL,
+  PRIMARY KEY(target_id, name, ts));
 CREATE TABLE IF NOT EXISTS scripts(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS script_runs(
   id INTEGER PRIMARY KEY, script_id INTEGER NOT NULL, target_id INTEGER NOT NULL, target_name TEXT NOT NULL, actor TEXT NOT NULL,
@@ -319,7 +322,7 @@ func (s *Store) SetPatchEnabled(id int64, on bool) error {
 }
 
 func (s *Store) DeleteTarget(id int64) error {
-	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM tasks WHERE target_id=?`, `DELETE FROM script_runs WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
+	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM tasks WHERE target_id=?`, `DELETE FROM samples WHERE target_id=?`, `DELETE FROM script_runs WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
 		if _, err := s.db.Exec(q, id); err != nil {
 			return err
 		}
@@ -541,6 +544,7 @@ func (s *Store) Prune(now time.Time) int64 {
 		sql string
 		arg any
 	}{
+		{`DELETE FROM samples WHERE ts < ?`, ts(now.AddDate(0, 0, -SampleDays))},
 		{`DELETE FROM history WHERE day < ?`, now.AddDate(0, 0, -HistoryDays).Format("2006-01-02")},
 		{`DELETE FROM audit WHERE ts < ?`, ts(now.AddDate(0, 0, -AuditDays))},
 		{`DELETE FROM runs WHERE finished > 0 AND finished < ?`, ts(now.AddDate(0, 0, -RunDays))},

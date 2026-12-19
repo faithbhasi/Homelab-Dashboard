@@ -422,3 +422,6 @@ h2.group{font-size:.7rem}
 }
 @media(max-width:640px){.tile{border-right:0;border-bottom:1px solid var(--line)}.tile:last-child{border-bottom:0}}
 .card.choice{padding:1.1rem 1.25rem 1.2rem 4.2rem}
+
+.strip{display:flex;gap:2px;flex-wrap:wrap;margin:.3rem 0}.strip i{display:block;width:9px;height:20px;border-radius:2px;background:var(--line)}.strip i.ok{background:var(--ok)}.strip i.bad{background:var(--bad)}
+.spark{width:100%;max-width:9rem;height:1.6rem;display:block}.spark polyline{fill:none;stroke:var(--info);stroke-width:1.5;vector-effect:non-scaling-stroke}.spark.mem polyline{stroke:var(--warn)}.spark.disk polyline{stroke:var(--ok)}
