@@ -1,6 +1,6 @@
 # Board settings and layout
 
-Open **Board** in the account menu to change how the overview looks and where things sit on it.
+Everything about the overview is edited from the overview itself, so there is no separate Apps, Widgets or Board entry in the sidebar. Click **Edit overview**, then use **Add or edit apps**, **Add or edit widgets** or **Board settings** in the bar that appears.
 
 - **General:** page title (header), tab title, an uploaded logo and favicon.
 - **Layout:** columns on a computer (4 to 24, default 12) and on a phone (1 to 6, default 3).
@@ -19,7 +19,7 @@ snapshot, so keep the data volume in your backups.
 
 ## Placing tiles and widgets
 
-Apps and widgets share one grid. Click **Edit layout** on the overview to drag a tile, pull its bottom-right corner to resize,
+Apps and widgets share one grid. In edit mode to drag a tile, pull its bottom-right corner to resize,
 or focus it and use the arrow keys (Shift with the arrows resizes). A tile dropped on another pushes it down. Nothing is saved
 until you press **Save layout**; **Reset to automatic** forgets all places.
 

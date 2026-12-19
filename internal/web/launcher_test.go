@@ -72,10 +72,23 @@ func TestWidgets(t *testing.T) {
 	post(url.Values{"type_new": {"note"}, "text_new": {"<b>hi</b>"}})
 	post(url.Values{"type_new": {"history"}, "title_new": {"Check history"}})
 	_, body, _ := h.get("/")
-	for _, want := range []string{"Check history", `href="/widgets"`, "Europe/London", "9°C", "Rain", "&lt;b&gt;hi&lt;/b&gt;", `http-equiv="refresh" content="60"`} {
+	for _, want := range []string{"Check history", "Europe/London", "9°C", "Rain", "&lt;b&gt;hi&lt;/b&gt;", `http-equiv="refresh" content="60"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("overview lacks %q", want)
 		}
+	}
+	_, edit, _ := h.get("/?edit=1")
+	for _, want := range []string{`href="/widgets"`, `href="/apps"`, `href="/board"`} {
+		if !strings.Contains(edit, want) {
+			t.Errorf("edit mode lacks %q", want)
+		}
+	}
+	if strings.Contains(body, `<a href="/apps"><svg`) || strings.Contains(body, `<a href="/widgets"><svg`) || strings.Contains(body, `<a href="/board"><svg`) {
+		t.Errorf("apps, widgets and board should not be in the sidebar")
+	}
+	_, wpage, _ := h.get("/widgets")
+	if !strings.Contains(wpage, `href="/" aria-current="page"`) {
+		t.Errorf("overview should stay lit on the widgets page")
 	}
 	if code, _, _ := h.get("/widgets"); code != 200 {
 		t.Fatalf("widgets page %d", code)
