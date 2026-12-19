@@ -425,3 +425,87 @@ h2.group{font-size:.7rem}
 
 .strip{display:flex;gap:2px;flex-wrap:wrap;margin:.3rem 0}.strip i{display:block;width:9px;height:20px;border-radius:2px;background:var(--line)}.strip i.ok{background:var(--ok)}.strip i.bad{background:var(--bad)}
 .spark{width:100%;max-width:9rem;height:1.6rem;display:block}.spark polyline{fill:none;stroke:var(--info);stroke-width:1.5;vector-effect:non-scaling-stroke}.spark.mem polyline{stroke:var(--warn)}.spark.disk polyline{stroke:var(--ok)}
+
+/* ---- minimal pass: fewer boxes, more air, stronger hierarchy, quiet motion ---- */
+:root{--line:#e9ecf1;--soft:#f2f4f8;--r:14px;--shadow:0 1px 2px rgb(16 24 40/.04),0 10px 28px -14px rgb(16 24 40/.12);--lift:0 2px 4px rgb(16 24 40/.05),0 16px 36px -14px rgb(16 24 40/.2)}
+html[data-theme=dark]{--bg:#080a0f;--card:#0f131b;--side:#0b0e14;--line:#1b2230;--soft:#161c28;--shadow:inset 0 0 0 1px rgb(255 255 255/.05);--lift:inset 0 0 0 1px rgb(255 255 255/.09),0 16px 36px -14px rgb(0 0 0/.7)}
+@media(prefers-color-scheme:dark){html[data-theme=auto]{--bg:#080a0f;--card:#0f131b;--side:#0b0e14;--line:#1b2230;--soft:#161c28;--shadow:inset 0 0 0 1px rgb(255 255 255/.05);--lift:inset 0 0 0 1px rgb(255 255 255/.09),0 16px 36px -14px rgb(0 0 0/.7)}}
+html{--sw:13.5rem}
+body{letter-spacing:-.005em}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+main{animation:rise .35s cubic-bezier(.2,.7,.2,1) both;padding-top:2.75rem;padding-bottom:4rem}
+@media(prefers-reduced-motion:reduce){main{animation:none}}
+
+/* chrome: no divider lines, quiet sidebar */
+.side{border-right:0;background:var(--side);padding-top:1.4rem}
+.navhead{display:none}
+.side nav{gap:1px}
+.side nav a{padding:.5rem .7rem;font-size:.92rem;font-weight:500;border-radius:9px;transition:background .15s,color .15s}
+.side nav a:hover{background:var(--soft)}
+.side nav a[aria-current]{background:var(--soft);color:var(--fg);font-weight:600}
+.side nav a[aria-current] .ic{color:var(--acc);opacity:1}
+.side nav a[aria-current]::before{display:none}
+.tools{border-top:0}
+footer{display:none}
+h1{font-size:2.1rem;font-weight:680;letter-spacing:-.035em;border:0;padding:0;margin:0 0 2rem}
+h2{font-size:1.05rem;font-weight:640;letter-spacing:-.02em;margin:2.6rem 0 .9rem}
+main>h2{border:0;padding-top:0}
+h2.group{font-size:.78rem;font-weight:600;letter-spacing:.01em;text-transform:none;color:var(--mut);margin:2rem 0 .8rem}
+
+/* surfaces: borderless, depth from shadow */
+.card,.tile,.tiles,.app,.sys,.wg,.choice,.scroll,table.plain{border-color:transparent;border-radius:var(--r);box-shadow:var(--shadow)}
+.tiles{border:0}.tile{box-shadow:none;border-right:1px solid var(--line)}
+.sys,.app,.choice{transition:box-shadow .2s,transform .2s}
+.sys:hover,.app:hover,.choice:hover{box-shadow:var(--lift);transform:translateY(-2px);border-color:transparent}
+.sys::before{display:none}
+.sys.updates{box-shadow:var(--shadow),inset 3px 0 0 var(--warn)}.sys.failed{box-shadow:var(--shadow),inset 3px 0 0 var(--bad)}
+.scroll .res,.scroll table.plain{box-shadow:none}
+.scroll{background:none;box-shadow:none;border:0;border-radius:0}
+.sys .scroll{margin-top:.6rem}
+.card{padding:1.4rem 1.5rem}
+
+/* tables: airy rows, no header fill */
+th{background:none;border-bottom:1px solid var(--line);font-size:.78rem;font-weight:550;letter-spacing:0;text-transform:none;color:var(--mut);padding:.9rem 1.1rem}
+td{padding:.95rem 1.1rem;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:none}
+.res td,.res th{padding-left:.6rem;padding-right:.6rem}
+.res th:first-child,.res td:first-child{padding-left:0}
+
+/* controls: filled, soft, rounded */
+input:not([type=checkbox]):not([type=radio]),textarea,select{background:var(--soft);border:1px solid transparent;border-radius:10px;padding:.65rem .85rem}
+html[data-theme=dark] input:not([type=checkbox]):not([type=radio]),html[data-theme=dark] textarea,html[data-theme=dark] select{background:var(--soft)}
+@media(prefers-color-scheme:dark){html[data-theme=auto] input:not([type=checkbox]):not([type=radio]),html[data-theme=auto] textarea,html[data-theme=auto] select{background:var(--soft)}}
+input:not([type=checkbox]):not([type=radio]):hover,select:hover,textarea:hover{border-color:var(--line)}
+input:focus,textarea:focus,select:focus{background:var(--card)!important;border-color:var(--acc)}
+button,.btn{border-radius:10px;padding:.6rem 1.15rem;font-weight:600;transition:transform .1s,box-shadow .15s,background .15s}
+button:active,.btn:active{transform:scale(.98)}
+button.secondary,.btn.secondary{background:var(--soft);border-color:transparent;color:var(--fg)}
+button.secondary:hover,.btn.secondary:hover{background:var(--line);border-color:transparent}
+.btn.sm{padding:.35rem .85rem}
+fieldset.seg>div{background:var(--soft)}
+.pill{background:none;padding:.1rem 0;font-weight:600}
+.pill.ok,.pill.updates,.pill.failed{background:none}
+.chips li{background:var(--soft)}
+.msg{border:0;border-radius:12px}
+
+/* long explanations collapse into a quiet hint */
+details.tip{margin:-.6rem 0 1.6rem;max-width:44rem}
+details.tip>summary{display:inline-flex;align-items:center;gap:.4rem;font-size:.84rem;font-weight:500;color:var(--mut);list-style:none;cursor:pointer;padding:.15rem 0}
+details.tip>summary::-webkit-details-marker{display:none}
+details.tip>summary::before{content:"?";display:grid;place-items:center;width:1.05rem;height:1.05rem;border-radius:50%;background:var(--soft);font-size:.7rem;font-weight:700}
+details.tip>summary:hover{color:var(--fg)}
+details.tip[open]>summary{margin-bottom:.5rem}
+details.tip>p{margin:.4rem 0;color:var(--mut);font-size:.92rem;line-height:1.6}
+details.tip>p b{color:var(--fg)}
+.lead,.help{color:var(--mut)}
+.bar-row{margin-bottom:1.4rem}
+
+/* overview details */
+.tile span{font-size:.78rem;text-transform:none;letter-spacing:0;font-weight:550}
+.tile b{font-size:2.3rem;font-weight:660;letter-spacing:-.04em}
+.tiles{margin-bottom:1.4rem}
+.app{gap:.8rem}.app .glyph{border-radius:16px}
+.badge{border-radius:12px}
+.avatar,button.icon{border-radius:10px}
+@media(max-width:900px){main{padding-top:1.5rem}h1{font-size:1.7rem;margin-bottom:1.4rem}.side{padding-top:.55rem}}

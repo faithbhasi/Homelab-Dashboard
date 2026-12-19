@@ -3,7 +3,8 @@
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
 <div class="card">
 <p><b>Run an action by itself.</b> Pick a container, VM or LXC, an action, the days and a time (the server's time zone). Only systems with their <i>Allow start and stop</i> or <i>Allow power actions</i> option ticked can be scheduled, and only these actions: containers restart, start or stop; VMs and LXCs start, shut down or reboot. Creating a task asks for your Lighthouse password and a fresh authenticator code, because it lets Lighthouse act later without asking.</p>
-<p class="help">Docker tasks store nothing secret. A Proxmox task needs a Proxmox API token that is <b>held in memory only</b> for the number of days you choose. If it expires, or Lighthouse restarts, that task pauses and reports it until you arm it again. A task more than 10 minutes late (Lighthouse was off) is skipped, not run at a surprising time. Failures go to your alert channels.</p>
+<details class="tip"><summary>About this page</summary>
+<p>Docker tasks store nothing secret. A Proxmox task needs a Proxmox API token that is <b>held in memory only</b> for the number of days you choose. If it expires, or Lighthouse restarts, that task pauses and reports it until you arm it again. A task more than 10 minutes late (Lighthouse was off) is skipped, not run at a surprising time. Failures go to your alert channels.</p></details>
 {{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on, which cannot confirm an action. Sign in with a local account to use this page.</p>{{end}}
 </div>
 

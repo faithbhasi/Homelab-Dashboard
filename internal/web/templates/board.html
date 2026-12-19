@@ -1,6 +1,7 @@
 {{define "content"}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}{{if .Err}}<p class="msg bad" role="alert">{{.Err}}</p>{{end}}
-<p class="help">How the overview looks and where things sit on it. Images you choose are uploaded to Lighthouse and served from it, never linked from another site. Lighthouse has one user, so there are no per-user permissions here.</p>
+<details class="tip"><summary>About this page</summary>
+<p>How the overview looks and where things sit on it. Images you choose are uploaded to Lighthouse and served from it, never linked from another site. Lighthouse has one user, so there are no per-user permissions here.</p></details>
 <form method="post" action="/board" enctype="multipart/form-data" class="board-form">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <section class="card">
