@@ -176,11 +176,16 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	running := s.Runner.Running()
 	q := r.URL.Query().Get("q")
-	wv, clock := s.widgetViews(cs)
-	s.render(w, r, ses, "dashboard", 200, map[string]any{"Launcher": s.appTiles(cs, q), "Q": q, "AppCount": len(s.loadApps()),
+	clock := false
+	for _, w := range s.loadWidgets() {
+		clock = clock || w.Type == "clock"
+	}
+	b := s.board()
+	edit := r.URL.Query().Get("edit") == "1" && q == ""
+	s.render(w, r, ses, "dashboard", 200, map[string]any{"Items": s.boardItems(cs, q, b), "BoardCols": b.Cols, "Edit": edit, "Q": q, "AppCount": len(s.loadApps()),
 		"Title": "Overview", "Cards": cs, "Groups": groupCards(shown), "Hidden": hidden, "Cols": oneOf(s.Store.Setting("ov_cols", "auto"), overviewCol, "auto"), "ShowSummary": s.Store.Setting("ov_summary", "1") != "0", "ScanTime": s.Store.Setting("scan_time", "00:00"), "Pending": pending, "Failing": failing, "WithUpdates": withUpdates,
 		"Last": last, "Running": running, "Flash": flashFrom(r), "NextScan": runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00")),
-		"Refresh": running, "Widgets": wv, "RefreshSlow": clock && !running && q == "",
+		"Refresh": running && !edit, "RefreshSlow": clock && !running && q == "" && !edit,
 	})
 }
 

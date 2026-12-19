@@ -7,13 +7,15 @@
 {{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
 {{if .RefreshSlow}}<meta http-equiv="refresh" content="60">{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
-<title>{{.Title}} · {{.Ap.Brand}}</title>
-<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<title>{{.Title}} · {{if .Board.TabTitle}}{{.Board.TabTitle}}{{else}}{{.Ap.Brand}}{{end}}</title>
+{{if and .Board.Favicon .Nav}}<link rel="icon" href="/board/img/favicon?v={{.Board.Favicon}}">{{else}}<link rel="icon" type="image/svg+xml" href="/static/icon.svg">{{end}}
 <link rel="stylesheet" href="/static/style.css">
+{{if .Nav}}<link rel="stylesheet" href="/board.css">{{end}}
 </head>
 <body class="{{if eq .Path "/"}}wide{{end}}">
+{{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
 <header class="top">
-  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="22" height="22"><span>{{.Ap.Brand}}</span></a>
+  <a class="brand" href="/">{{if and .Board.Logo .Nav}}<img src="/board/img/logo?v={{.Board.Logo}}" alt="" class="logo" height="24">{{else}}<img src="/static/icon.svg" alt="" width="22" height="22">{{end}}<span>{{.Ap.Brand}}</span></a>
   {{if .Nav}}
   <nav aria-label="Main">{{$p := .Path}}{{range .Nav}}<a href="{{.Path}}"{{if eq .Path $p}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
   <div class="tools">
