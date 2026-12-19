@@ -1,7 +1,7 @@
 {{define "content"}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
-<div class="card">
+<div class="card callout">
 <p><b>Off by default.</b> This page lists Proxmox systems that have <i>Allow power actions</i> ticked on their settings. The stored token stays read-only, so each action asks for your Lighthouse password, a fresh authenticator code and a Proxmox API token with <code>VM.PowerMgmt</code> (the <code>PVEVMUser</code> role), typed for that one action. None of them is saved.</p>
 {{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on, which cannot confirm an action. Sign in with a local account to use this page.</p>{{end}}
 </div>
