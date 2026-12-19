@@ -1,11 +1,11 @@
 {{define "content"}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
-<p class="help">Each app becomes a tile on the overview that opens in a new tab. Link an app to a system you monitor to see its updates on the tile with a Patch button. The status dot asks the address for an answer every 30 seconds at most, and nothing else is sent. Icons are an emoji or up to four letters.</p>
+<p class="lead">Each app becomes a tile on the overview that opens in a new tab. Link an app to a system you monitor to see its updates on the tile with a Patch button. The status dot asks the address for an answer every 30 seconds at most, and nothing else is sent. Icons are an emoji or up to four letters.</p>
 <form method="post" action="/apps" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{$sys := .Systems}}
   <h2 class="group">Your apps</h2>
-  <ol class="arrange">
+  <ol class="arrange edit">
   {{range $i, $a := .Apps}}{{$p := printf "%d" $a.ID}}
     <li>
       <span class="moves"><button name="act" value="up:{{$a.ID}}" class="secondary" aria-label="Move {{$a.Name}} up" {{if eq $i 0}}disabled{{end}}>↑</button><button name="act" value="down:{{$a.ID}}" class="secondary" aria-label="Move {{$a.Name}} down" {{if eq (add1 $i) (len $.Apps)}}disabled{{end}}>↓</button></span>
@@ -20,7 +20,7 @@
   {{else}}<li class="help">No apps yet. Add one below.</li>{{end}}
   </ol>
   <h2 class="group">Add an app</h2>
-  <ol class="arrange"><li>
+  <ol class="arrange edit"><li>
       <label>Name <input name="name_new" maxlength="40" placeholder="Plex"></label>
       <label>Address <input name="url_new" inputmode="url" placeholder="http://10.0.3.20:32400"></label>
       <label>Icon <input name="icon_new" maxlength="4" size="4" placeholder="🎬"></label>

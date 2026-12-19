@@ -70,8 +70,9 @@ func TestWidgets(t *testing.T) {
 	post(url.Values{"type_new": {"clock"}, "tz_new": {"Europe/London"}})
 	post(url.Values{"type_new": {"weather"}, "lat_new": {"51.5"}, "lon_new": {"-0.12"}, "place_new": {"Home"}})
 	post(url.Values{"type_new": {"note"}, "text_new": {"<b>hi</b>"}})
+	post(url.Values{"type_new": {"history"}, "title_new": {"Check history"}})
 	_, body, _ := h.get("/")
-	for _, want := range []string{"Europe/London", "9°C", "Rain", "&lt;b&gt;hi&lt;/b&gt;", `http-equiv="refresh" content="60"`} {
+	for _, want := range []string{"Check history", `href="/widgets"`, "Europe/London", "9°C", "Rain", "&lt;b&gt;hi&lt;/b&gt;", `http-equiv="refresh" content="60"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("overview lacks %q", want)
 		}

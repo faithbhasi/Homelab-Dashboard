@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
 	"io"
 	"math"
 	"net/http"
@@ -18,13 +19,13 @@ import (
 // and the overview reloads itself once a minute while a clock is present.
 type Widget struct {
 	ID    int               `json:"id"`
-	Type  string            `json:"type"` // clock, weather, containers, note
+	Type  string            `json:"type"` // clock, weather, containers, history, note
 	Title string            `json:"title,omitempty"`
 	Opt   map[string]string `json:"opt,omitempty"`
 }
 
 var widgetTypes = []struct{ Key, Label string }{
-	{"clock", "Clock and date"}, {"weather", "Weather"}, {"containers", "Containers"}, {"note", "Note"},
+	{"clock", "Clock and date"}, {"weather", "Weather"}, {"containers", "Containers"}, {"history", "Check history"}, {"note", "Note"},
 }
 
 func (s *Server) loadWidgets() []Widget {
@@ -159,7 +160,18 @@ type widgetView struct {
 	Total   int
 	Wide    bool
 	Missing bool
+	Hist    []histRow
 }
+
+// histRow is one system's last week of nightly checks, oldest day first, for the history widget.
+type histRow struct {
+	Name   string
+	Latest string
+	Class  string
+	Days   []histDay
+}
+
+type histDay struct{ Class, Title string }
 
 func (s *Server) widgetViews(cs []card) ([]widgetView, bool) {
 	var out []widgetView
@@ -199,6 +211,9 @@ func (s *Server) widgetViews(cs []card) ([]widgetView, bool) {
 				v.Temp, v.Words = conv(x.Temp), wxWords(x.Code)
 				v.Range = "↑ " + conv(x.Hi) + "  ↓ " + conv(x.Lo)
 			}
+		case "history":
+			v.Wide = true
+			v.Hist = s.historyStrip(7)
 		case "containers":
 			v.Wide = true
 			want, _ := strconv.ParseInt(w.Opt["sys"], 10, 64)
@@ -219,6 +234,48 @@ func (s *Server) widgetViews(cs []card) ([]widgetView, bool) {
 		out = append(out, v)
 	}
 	return out, clock
+}
+
+// historyStrip builds the last n days of nightly results for every system.
+func (s *Server) historyStrip(n int) []histRow {
+	rows, _ := s.Store.History(n)
+	ts, _ := s.Store.Targets()
+	by := map[int64]map[string]store.HistoryRow{}
+	for _, h := range rows {
+		if by[h.TargetID] == nil {
+			by[h.TargetID] = map[string]store.HistoryRow{}
+		}
+		by[h.TargetID][h.Day] = h
+	}
+	today := time.Now()
+	var out []histRow
+	for _, t := range ts {
+		r := histRow{Name: t.Name, Latest: "no data yet"}
+		for i := n - 1; i >= 0; i-- {
+			day := today.AddDate(0, 0, -i).Format("2006-01-02")
+			h, ok := by[t.ID][day]
+			d := histDay{Class: "none", Title: day + ": no check"}
+			switch {
+			case !ok:
+			case !h.OK:
+				d = histDay{"failed", day + ": check failed"}
+			case h.Pending > 0 || h.Available != "":
+				c := h.Pending
+				if h.Available != "" {
+					c++
+				}
+				d = histDay{"updates", day + ": " + strconv.Itoa(c) + " waiting"}
+			default:
+				d = histDay{"ok", day + ": up to date"}
+			}
+			if ok {
+				r.Latest, r.Class = d.Title[len(day)+2:], d.Class
+			}
+			r.Days = append(r.Days, d)
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // ---- manage page
