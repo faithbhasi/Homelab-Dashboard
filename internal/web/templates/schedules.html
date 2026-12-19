@@ -7,10 +7,23 @@
 {{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on, which cannot confirm an action. Sign in with a local account to use this page.</p>{{end}}
 </div>
 
+<div class="card">
+<h3>Where Proxmox tokens are kept</h3>
+{{if .StoreCred}}<p><b>Encrypted on disk.</b> The token of each Proxmox task you arm is kept encrypted (AES-256-GCM, key in <code>master.key</code>), so the task survives restarts and expiry. Anyone who has both the data volume and <code>master.key</code> could read those tokens, so give them only the <code>PVEVMUser</code> role. Switching back erases every stored token.</p>
+<form method="post" action="/schedules/storage"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="bad">Go back to memory only</button></form>
+{{else}}<p><b>Memory only (default).</b> Nothing secret is written to disk. A restart or the end of the validity period pauses Proxmox tasks until you arm them again.</p>
+<details><summary>Keep the token encrypted instead…</summary>
+<form method="post" action="/schedules/storage" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="store" value="on">
+<p class="help">Tasks then survive restarts, at the cost of a stored (encrypted) credential. It applies to tokens you arm after switching it on.</p>
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<button>Keep tokens encrypted</button></form></details>{{end}}
+</div>
+
 <h2>Tasks</h2>
 {{if .Rows}}
 <table class="plain"><thead><tr><th>Task</th><th>When</th><th>Last run</th><th></th></tr></thead><tbody>
-{{range .Rows}}{{$id := .T.ID}}<tr><td><b>{{.T.Name}}</b><br><span class="help">{{.T.Label}}</span>{{if eq .T.Kind "guest"}}<br><span class="help">{{if .Armed}}Armed until {{.Until.Format "2 Jan 15:04"}}{{else}}<b>Not armed</b>: the Proxmox credential is not held{{end}}</span>{{end}}</td>
+{{range .Rows}}{{$id := .T.ID}}<tr><td><b>{{.T.Name}}</b><br><span class="help">{{.T.Label}}</span>{{if eq .T.Kind "guest"}}<br><span class="help">{{if .Armed}}Armed in memory until {{.Until.Format "2 Jan 15:04"}}{{else if .Stored}}Token stored encrypted: survives restarts{{else}}<b>Not armed</b>: the Proxmox credential is not held{{end}}</span>{{end}}</td>
 <td>{{.DaysText}} at {{.T.At}}<br><span class="help">{{if .T.Enabled}}Next {{.T.Next.Format "Mon 2 Jan 15:04"}}{{else}}Paused{{end}}</span></td>
 <td>{{if .T.Last.IsZero}}<span class="help">not yet</span>{{else}}<span class="pill {{if .T.LastOK}}ok{{else}}updates{{end}}">{{if .T.LastOK}}ok{{else}}failed{{end}}</span> <span class="help">{{.T.Last.Format "2 Jan 15:04"}}</span><br><span class="help">{{.T.LastMsg}}</span>{{end}}</td>
 <td class="acts">

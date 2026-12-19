@@ -61,6 +61,9 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	// later additions to existing databases; a duplicate-column error just means it is already there
+	if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN cred_sealed TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	if _, err := db.Exec(`ALTER TABLE targets ADD COLUMN secret_changed INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}

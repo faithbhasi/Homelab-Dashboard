@@ -174,3 +174,38 @@ func TestGuestTaskNeedsArmedCredential(t *testing.T) {
 		t.Fatalf("armed: %v %v", posts, auths)
 	}
 }
+
+func TestStoredCredentialSurvivesRestartOnlyWhenSwitchedOn(t *testing.T) {
+	e := setup(t)
+	var posts, auths []string
+	pve := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			posts = append(posts, r.URL.Path)
+			auths = append(auths, r.Header.Get("Authorization"))
+			w.Write([]byte(`{"data":"UPID"}`))
+			return
+		}
+		w.Write([]byte(`{"data":[{"type":"qemu","name":"web","node":"pve1","vmid":100,"status":"running"}]}`))
+	}))
+	defer pve.Close()
+	box, _, _ := secrets.OpenBox(t.TempDir())
+	e.s.Box = box
+	id, _ := e.st.CreateTarget("Rack", "proxmox", map[string]string{"url": pve.URL, "token_id": "ro@pve!m", "control": "1"})
+	tg, _ := e.st.Target(id)
+	e.st.SetTargetSecret(id, box.Seal([]byte("read only secret read only secret"), tg.AAD()))
+	tid, _ := e.st.CreateTask(&store.Task{Name: "g", Kind: "guest", TargetID: id, Node: "pve1", CType: "qemu", Subject: "100", Label: "Rack/web reboot",
+		Action: "reboot", Days: 1, At: "03:00", Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
+	e.st.SetTaskCred(tid, box.Seal([]byte("admin@pve!power\nstored secret"), store.TaskCredAAD(tid)))
+	// vault empty (as after a restart) and the setting off: the stored copy must be ignored
+	e.s.Tick(context.Background())
+	if len(posts) != 0 {
+		t.Fatal("a stored credential was used while the setting was off")
+	}
+	e.st.SetSetting(SettingStoreCred, "1")
+	e.now = e.now.Add(7 * 24 * time.Hour)
+	e.st.SetTaskEnabled(tid, true, e.now.Add(-time.Second))
+	e.s.Tick(context.Background())
+	if len(posts) != 1 || auths[0] != "PVEAPIToken=admin@pve!power=stored secret" {
+		t.Fatalf("stored: %v %v", posts, auths)
+	}
+}

@@ -25,6 +25,10 @@ var (
 	GuestActions  = map[string]bool{"start": true, "shutdown": true, "reboot": true}
 )
 
+// SettingStoreCred is "1" when the user lets Lighthouse keep the Proxmox token of a task, encrypted.
+// The default is off: the token is held in memory only.
+const SettingStoreCred = "task_cred_store"
+
 // MaxLate is how far past its time a task may still run. After a longer outage the run is skipped
 // instead of firing at a surprising moment.
 const MaxLate = 10 * time.Minute
@@ -202,10 +206,20 @@ func (s *Scheduler) guest(ctx context.Context, t *store.Task, tg *store.Target) 
 	if t.Action != "start" && !running {
 		return "already stopped, nothing to do", nil
 	}
-	err = s.Vault.With(VaultKey(t.ID), func(b []byte) error {
+	use := func(b []byte) error {
 		id, sec, _ := strings.Cut(string(b), "\n")
 		return checks.ProxmoxControl(ctx, cl, tg.Config["url"], *g, t.Action, id, sec)
-	})
+	}
+	err = s.Vault.With(VaultKey(t.ID), use)
+	if errors.Is(err, secrets.ErrNoCredential) && s.Store.Setting(SettingStoreCred, "0") == "1" {
+		// the user chose to keep an encrypted copy so tasks survive a restart
+		if sealed := s.Store.TaskCred(t.ID); sealed != "" {
+			if b, oerr := s.Box.Open(sealed, store.TaskCredAAD(t.ID)); oerr == nil {
+				err = use(b)
+				secrets.Zero(b)
+			}
+		}
+	}
 	if errors.Is(err, secrets.ErrNoCredential) {
 		return "", fmt.Errorf("the Proxmox credential for this task has expired or Lighthouse restarted. Arm the task again on the Schedules page")
 	}

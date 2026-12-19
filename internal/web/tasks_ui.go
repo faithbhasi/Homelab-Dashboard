@@ -21,6 +21,7 @@ import (
 func (s *Server) registerTaskRoutes() {
 	s.mux.HandleFunc("GET /schedules", s.protected(s.tasksPage))
 	s.mux.HandleFunc("POST /schedules", s.protected(s.taskCreate))
+	s.mux.HandleFunc("POST /schedules/storage", s.protected(s.taskStorage))
 	s.mux.HandleFunc("POST /schedules/{id}/arm", s.protected(s.taskArm))
 	s.mux.HandleFunc("POST /schedules/{id}/pause", s.protected(s.taskPause))
 	s.mux.HandleFunc("POST /schedules/{id}/resume", s.protected(s.taskResume))
@@ -35,6 +36,7 @@ type taskRow struct {
 	System   string
 	Armed    bool
 	Until    time.Time
+	Stored   bool
 	DaysText string
 }
 
@@ -47,9 +49,10 @@ func (s *Server) renderTasks(w http.ResponseWriter, r *http.Request, ses *Sess, 
 	for _, t := range ts {
 		names[t.ID] = t.Name
 	}
+	stored := s.Store.TasksWithCred()
 	var rows []taskRow
 	for _, t := range tasks {
-		row := taskRow{T: t, System: names[t.TargetID], DaysText: daysText(t.Days)}
+		row := taskRow{T: t, System: names[t.TargetID], DaysText: daysText(t.Days), Stored: stored[t.ID]}
 		if t.Kind == "guest" {
 			row.Armed = s.Vault.Has(sched.VaultKey(t.ID))
 			row.Until = s.Vault.Expires(sched.VaultKey(t.ID))
@@ -101,7 +104,7 @@ func (s *Server) renderTasks(w http.ResponseWriter, r *http.Request, ses *Sess, 
 	}
 	s.render(w, r, ses, "schedules", status, map[string]any{
 		"Title": "Schedules", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
-		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "Days": dayNames, "Max": store.MaxTasks,
+		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "Days": dayNames, "Max": store.MaxTasks, "StoreCred": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
 	})
 }
 
@@ -249,6 +252,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	if t.Kind == "guest" {
 		s.Vault.Put(sched.VaultKey(id), []byte(cred), ttl)
+		s.keepCred(id, cred)
 	}
 	s.Store.Audit(s.actor(ses), "task-create", t.Name+": "+t.Label+" at "+at)
 	redirect(w, r, "/schedules"+flashParam("task-created"))
@@ -281,6 +285,7 @@ func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Vault.Put(sched.VaultKey(t.ID), []byte(cred), ttl)
+	s.keepCred(t.ID, cred)
 	s.Store.Audit(s.actor(ses), "task-arm", t.Name)
 	redirect(w, r, "/schedules"+flashParam("task-armed"))
 }
@@ -337,4 +342,31 @@ func daysText(d int) string {
 		}
 	}
 	return strings.Join(out, " ")
+}
+
+// keepCred stores an encrypted copy of a task's Proxmox credential, but only when the user has switched
+// that on. The default is memory only.
+func (s *Server) keepCred(id int64, cred string) {
+	if s.Store.Setting(sched.SettingStoreCred, "0") != "1" {
+		return
+	}
+	s.Store.SetTaskCred(id, s.Box.Seal([]byte(cred), store.TaskCredAAD(id)))
+}
+
+// taskStorage switches "keep the Proxmox token encrypted so tasks survive a restart" on or off.
+// Switching it on needs the password and a code. Switching it off erases every stored token at once.
+func (s *Server) taskStorage(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if r.FormValue("store") == "on" {
+		if !s.confirm(w, r, ses, "task-storage") {
+			return
+		}
+		s.Store.SetSetting(sched.SettingStoreCred, "1")
+		s.Store.Audit(s.actor(ses), "task-storage-on", "Proxmox task tokens will be kept encrypted when armed")
+		redirect(w, r, "/schedules"+flashParam("task-storage-on"))
+		return
+	}
+	s.Store.SetSetting(sched.SettingStoreCred, "0")
+	s.Store.ClearTaskCreds()
+	s.Store.Audit(s.actor(ses), "task-storage-off", "stored task tokens erased")
+	redirect(w, r, "/schedules"+flashParam("task-storage-off"))
 }

@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strconv"
 	"time"
 )
 
@@ -109,4 +110,44 @@ func (s *Store) DeleteTask(id int64) error {
 // DeleteTasksFor removes the tasks of a system that is being deleted.
 func (s *Store) DeleteTasksFor(targetID int64) {
 	s.db.Exec(`DELETE FROM tasks WHERE target_id=?`, targetID)
+}
+
+// TaskCredAAD binds a stored task credential to its task.
+func TaskCredAAD(id int64) string { return "task-cred:" + itoa(id) }
+
+func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// SetTaskCred keeps a sealed Proxmox credential for a task (empty clears it). It is only used when the
+// user has switched on "store the credential encrypted" on the Schedules page.
+func (s *Store) SetTaskCred(id int64, sealed string) error {
+	_, err := s.db.Exec(`UPDATE tasks SET cred_sealed=? WHERE id=?`, sealed, id)
+	return err
+}
+
+func (s *Store) TaskCred(id int64) string {
+	var v string
+	s.db.QueryRow(`SELECT cred_sealed FROM tasks WHERE id=?`, id).Scan(&v)
+	return v
+}
+
+// TaskHasCred reports which tasks have a stored credential.
+func (s *Store) TasksWithCred() map[int64]bool {
+	out := map[int64]bool{}
+	rows, err := s.db.Query(`SELECT id FROM tasks WHERE cred_sealed<>''`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		rows.Scan(&id)
+		out[id] = true
+	}
+	return out
+}
+
+// ClearTaskCreds erases every stored task credential.
+func (s *Store) ClearTaskCreds() error {
+	_, err := s.db.Exec(`UPDATE tasks SET cred_sealed=''`)
+	return err
 }

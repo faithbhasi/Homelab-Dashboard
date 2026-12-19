@@ -93,6 +93,13 @@ func TestScheduleTasks(t *testing.T) {
 	if c := send("/schedules", g); c != 400 {
 		t.Fatalf("missing token: %d", c)
 	}
+	// the default keeps nothing on disk; switching storage on needs the password and a code
+	if c := send("/schedules/storage", url.Values{"store": {"on"}, "password": {"wrong password wrong password"}}); c != 401 {
+		t.Fatalf("storage on with a wrong password: %d", c)
+	}
+	if h.st.Setting("task_cred_store", "0") != "0" {
+		t.Fatal("storage switched on without confirmation")
+	}
 	g.Set("token_id", "admin@pve!power")
 	g.Set("token_secret", "typed secret")
 	g.Set("valid_days", "3")
@@ -102,6 +109,22 @@ func TestScheduleTasks(t *testing.T) {
 	ts, _ = h.st.Tasks()
 	if len(ts) != 1 || ts[0].Label != "Rack/dns reboot" || !h.srv.Vault.Has(sched.VaultKey(ts[0].ID)) {
 		t.Fatalf("guest task: %+v", ts)
+	}
+	if h.st.TaskCred(ts[0].ID) != "" {
+		t.Fatal("a credential was stored although the setting is off")
+	}
+	if c := send("/schedules/storage", url.Values{"store": {"on"}}); c != 303 || h.st.Setting("task_cred_store", "0") != "1" {
+		t.Fatalf("storage on: %d", c)
+	}
+	if c := send("/schedules/"+itoa(ts[0].ID)+"/arm", url.Values{"token_id": {"admin@pve!power"}, "token_secret": {"typed secret"}}); c != 303 {
+		t.Fatalf("arm: %d", c)
+	}
+	sealed := h.st.TaskCred(ts[0].ID)
+	if sealed == "" || strings.Contains(sealed, "typed secret") {
+		t.Fatal("credential not stored sealed")
+	}
+	if c := send("/schedules/storage", url.Values{"store": {"off"}}); c != 303 || h.st.TaskCred(ts[0].ID) != "" || h.st.Setting("task_cred_store", "0") != "0" {
+		t.Fatal("switching back must erase every stored token")
 	}
 	_, body, _ := h.get("/audit")
 	if !strings.Contains(body, "task-create") || strings.Contains(body, "typed secret") {
