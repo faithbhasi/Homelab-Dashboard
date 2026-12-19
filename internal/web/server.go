@@ -19,6 +19,7 @@ import (
 
 	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
@@ -31,6 +32,7 @@ type Server struct {
 	Box     *secrets.Box
 	Runner  *runner.Runner
 	Vault   *secrets.Vault
+	Sched   *sched.Scheduler
 	Version string
 	// Secure marks cookies Secure (and uses the __Host- prefix). Set it when served over HTTPS.
 	Secure bool
@@ -70,7 +72,7 @@ type OIDCLogin interface {
 }
 
 func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault, version string) (*Server, error) {
-	s := &Server{Store: st, Box: box, Runner: rn, Vault: v, Version: version,
+	s := &Server{Store: st, Box: box, Runner: rn, Vault: v, Version: version, Sched: sched.New(st, box, v),
 		byIP:   auth.NewLimiter(8, 15*time.Minute, 15*time.Minute),
 		byUser: auth.NewLimiter(10, 15*time.Minute, 5*time.Minute),
 		mux:    http.NewServeMux(), pages: map[string]*template.Template{}}
@@ -193,6 +195,7 @@ func (s *Server) routes() {
 	s.registerPatchRoutes()
 	s.registerDockerRoutes()
 	s.registerGuestRoutes()
+	s.registerTaskRoutes()
 }
 
 // ---- session handling
@@ -303,7 +306,7 @@ type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
 var nav = []navItem{{"/", "Overview"}, {"/apps", "Apps"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
-var menu = []navItem{{"/widgets", "Widgets"}, {"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+var menu = []navItem{{"/widgets", "Widgets"}, {"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/credentials", "Credentials"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
 	t := s.pages[page]
@@ -360,22 +363,30 @@ func redirect(w http.ResponseWriter, r *http.Request, to string) {
 func flashParam(code string) string { return "?m=" + url.QueryEscape(code) }
 
 var flashes = map[string]string{
-	"scan-started":   "Check started. This page refreshes while it runs.",
-	"scan-busy":      "A check is already running.",
-	"saved":          "Saved.",
-	"deleted":        "Removed.",
-	"settings":       "Settings saved.",
-	"pushok":         "Phone approval works. You can now choose it as the second check.",
-	"rotated":        "Rotated. The new credential was tested before the old one was replaced.",
-	"armed":          "Armed. The machine will run the update by itself at the time shown. You can close this page.",
-	"ctr-start":      "Started.",
-	"ctr-stop":       "Stopped.",
-	"ctr-restart":    "Restarted.",
-	"guest-start":    "Start sent. Proxmox runs it in the background.",
-	"guest-shutdown": "Shutdown sent. The guest is asked to power off cleanly.",
-	"guest-reboot":   "Reboot sent. The guest is asked to restart cleanly.",
-	"guest-stop":     "Stop sent. The guest was powered off immediately.",
-	"cancelled":      "Cancelled. The timer was removed from the machine.",
+	"scan-started":     "Check started. This page refreshes while it runs.",
+	"scan-busy":        "A check is already running.",
+	"saved":            "Saved.",
+	"deleted":          "Removed.",
+	"settings":         "Settings saved.",
+	"pushok":           "Phone approval works. You can now choose it as the second check.",
+	"rotated":          "Rotated. The new credential was tested before the old one was replaced.",
+	"armed":            "Armed. The machine will run the update by itself at the time shown. You can close this page.",
+	"ctr-start":        "Started.",
+	"ctr-stop":         "Stopped.",
+	"ctr-restart":      "Restarted.",
+	"guest-start":      "Start sent. Proxmox runs it in the background.",
+	"guest-shutdown":   "Shutdown sent. The guest is asked to power off cleanly.",
+	"guest-reboot":     "Reboot sent. The guest is asked to restart cleanly.",
+	"guest-stop":       "Stop sent. The guest was powered off immediately.",
+	"task-created":     "Scheduled. It runs by itself at the time shown.",
+	"task-armed":       "Armed. The credential is held in memory only.",
+	"task-storage-on":  "Tokens you arm from now on are kept encrypted, so those tasks survive a restart. Re-arm each task once to store its token.",
+	"task-storage-off": "Back to memory only. Every stored token was erased.",
+	"task-paused":      "Paused.",
+	"task-resumed":     "Resumed.",
+	"task-deleted":     "Removed.",
+	"task-ran":         "Ran it once. See the result on the task.",
+	"cancelled":        "Cancelled. The timer was removed from the machine.",
 }
 
 func flashFrom(r *http.Request) string { return flashes[r.URL.Query().Get("m")] }

@@ -398,3 +398,8 @@ func (r *Runner) setUnalerted(scanned map[int64]bool, failed []int64) {
 	sort.Strings(ids)
 	r.Store.SetSetting(unalertedKey, strings.Join(ids, ","))
 }
+
+// Alert sends a message to every alert channel.
+func (r *Runner) Alert(ctx context.Context, title, body string) error {
+	return r.sendToChannels(ctx, title, body)
+}

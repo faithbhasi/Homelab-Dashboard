@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -65,21 +64,8 @@ func (s *Server) renderContainers(w http.ResponseWriter, r *http.Request, ses *S
 	})
 }
 
-// isSelf stops Lighthouse from switching itself off (it could not be switched back on from here).
-func isSelf(c checks.Container) bool {
-	if c.Name == "lighthouse" {
-		return true
-	}
-	h, _ := os.Hostname()
-	return h != "" && len(h) >= 12 && strings.HasPrefix(c.ID, h)
-}
-
-// isProxy is the Docker socket proxy Lighthouse talks through. Stopping it would cut Lighthouse off
-// from Docker, and starting it again is not possible from here.
-func isProxy(c checks.Container) bool {
-	n, i := strings.ToLower(c.Name), strings.ToLower(c.Image)
-	return strings.Contains(n, "socket-proxy") || strings.Contains(n, "docker-proxy") || strings.Contains(i, "docker-socket-proxy")
-}
+func isSelf(c checks.Container) bool  { return checks.IsSelf(c) }
+func isProxy(c checks.Container) bool { return checks.IsProxy(c) }
 
 func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	tid, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)

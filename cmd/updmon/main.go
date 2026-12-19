@@ -129,6 +129,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	go rn.Schedule(ctx)
+	srv.Sched.Notify = rn.Alert
+	go srv.Sched.Run(ctx)
 	st.Prune(time.Now())
 	backupDir := filepath.Join(dataDir, "backups")
 	daily := func() {

@@ -42,6 +42,12 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, ac
 CREATE TABLE IF NOT EXISTS runs(
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL, plan TEXT NOT NULL DEFAULT '{}',
   log TEXT NOT NULL DEFAULT '[]', started INTEGER NOT NULL, finished INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS tasks(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, target_id INTEGER NOT NULL,
+  node TEXT NOT NULL DEFAULT '', ctype TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL, days INTEGER NOT NULL, at TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+  next_run INTEGER NOT NULL DEFAULT 0, last_run INTEGER NOT NULL DEFAULT 0, last_ok INTEGER NOT NULL DEFAULT 0,
+  last_msg TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL);
 `
 
 func Open(path string) (*Store, error) {
@@ -55,6 +61,9 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	// later additions to existing databases; a duplicate-column error just means it is already there
+	if _, err := db.Exec(`ALTER TABLE tasks ADD COLUMN cred_sealed TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	if _, err := db.Exec(`ALTER TABLE targets ADD COLUMN secret_changed INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
@@ -306,7 +315,7 @@ func (s *Store) SetPatchEnabled(id int64, on bool) error {
 }
 
 func (s *Store) DeleteTarget(id int64) error {
-	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
+	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM tasks WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
 		if _, err := s.db.Exec(q, id); err != nil {
 			return err
 		}
