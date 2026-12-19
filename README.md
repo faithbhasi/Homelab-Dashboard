@@ -74,7 +74,7 @@ Read [docs/patching.md](docs/patching.md) first.
 ## Look and feel
 
 **Settings → Appearance** sets the theme (light, dark, or match your device), an accent colour, roomy or compact spacing, and the name shown in the header.
-The sun and moon button in the header cycles the theme. Give a system a **Group** to keep related systems together on the Overview.
+The sun and moon button in the header cycles the theme. Give a system a **Group** to keep related systems together on the Overview. **Arrange tiles** on the Overview lets you reorder, hide or resize tiles, pick which figures (CPU, memory, storage, uptime) each tile shows, and set how often each system refreshes.
 All of it is plain server-side CSS: still no JavaScript and nothing loaded from outside.
 
 ## Backups
@@ -82,7 +82,7 @@ All of it is plain server-side CSS: still no JavaScript and nothing loaded from 
 A snapshot of the database is saved once a day to `/data/backups` (the newest 7 are kept), and **Settings → Backup** downloads one on demand after you re-enter your password.
 Credentials in a snapshot stay encrypted, so a restore also needs `master.key`. Details are in [docs/upgrading.md](docs/upgrading.md).
 
-The nightly check time, alert mode (daily or weekly) and the patching unlock window are set on the **Settings** page.
+How often data refreshes (once a day, or every few minutes or hours), the nightly check time, alert mode (daily or weekly) and the patching unlock window are set on the **Settings** page.
 
 ## Build
 

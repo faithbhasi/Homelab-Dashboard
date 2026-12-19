@@ -36,6 +36,13 @@ type card struct {
 	// which resource columns have anything to show, so empty columns are left out
 	HasCPU, HasMem, HasDisk, HasUp bool
 	Wide                           bool // a wide table: give the card the full row
+	Compact                        bool // the person chose a small tile: headline numbers only
+	Hidden                         bool
+	Initial                        string
+	Up, Down                       int // resources running/stopped
+	AvgCPU                         float64
+	Size                           string
+	Every                          string // when this system refreshes, in words
 }
 
 // cardGroup is a run of cards under one heading. Systems with no group are shown first.
@@ -76,13 +83,34 @@ func (s *Server) cards() ([]card, error) {
 	}
 	var out []card
 	for _, t := range ts {
-		c := card{T: t, R: rs[t.ID], Spec: specs[t.Kind], Status: "unchecked", Group: t.Config["group"]}
+		c := card{T: t, R: rs[t.ID], Spec: specs[t.Kind], Status: "unchecked", Group: t.Config["group"],
+			Size: oneOf(t.Config["tile_size"], tileSizes, "auto"), Hidden: t.Config["tile_hide"] == "1"}
+		if r := []rune(c.Spec.Title); len(r) > 0 {
+			c.Initial = strings.ToUpper(string(r[:1]))
+		}
 		if c.R != nil {
+			var cpuN int
 			for _, x := range c.R.Resources {
+				switch x.Status {
+				case "running", "online", "ok", "ONLINE":
+					c.Up++
+				default:
+					c.Down++
+				}
+				if x.CPUPct > 0 {
+					c.AvgCPU += x.CPUPct
+					cpuN++
+				}
 				c.HasCPU = c.HasCPU || x.CPUPct > 0
 				c.HasMem = c.HasMem || x.MemMax > 0 || x.MemUsed > 0
 				c.HasDisk = c.HasDisk || x.DiskMax > 0
 				c.HasUp = c.HasUp || x.Uptime > 0
+			}
+			if m := t.Config["tile_cols"]; m != "" { // the person chose which columns this tile shows
+				c.HasCPU = c.HasCPU && metricOn(m, "cpu")
+				c.HasMem = c.HasMem && metricOn(m, "mem")
+				c.HasDisk = c.HasDisk && metricOn(m, "disk")
+				c.HasUp = c.HasUp && metricOn(m, "up")
 			}
 			n := 0
 			for _, b := range []bool{c.HasCPU, c.HasMem, c.HasDisk, c.HasUp} {
@@ -90,7 +118,15 @@ func (s *Server) cards() ([]card, error) {
 					n++
 				}
 			}
-			c.Wide = n >= 4
+			c.Wide = n >= 2
+			if c.Size == "wide" {
+				c.Wide = true
+			} else if c.Size == "compact" {
+				c.Wide = false
+			}
+			if cpuN > 0 {
+				c.AvgCPU /= float64(cpuN)
+			}
 			c.Pending = len(c.R.Pending)
 			if c.R.Available != "" {
 				c.Pending++
@@ -104,6 +140,8 @@ func (s *Server) cards() ([]card, error) {
 				c.Status = "ok"
 			}
 		}
+		c.Every = everyLabel(int(runner.EveryFor(t, s.Store.Setting("scan_every", "0")).Minutes()), s.Store.Setting("scan_time", "00:00"))
+		c.Compact = c.Size == "compact"
 		out = append(out, c)
 	}
 	return out, nil
@@ -115,9 +153,16 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 500, err.Error())
 		return
 	}
-	var pending, failing, withUpdates int
+	sortCards(cs)
+	var pending, failing, withUpdates, hidden int
 	var last time.Time
+	var shown []card
 	for _, c := range cs {
+		if c.Hidden {
+			hidden++
+		} else {
+			shown = append(shown, c)
+		}
 		pending += c.Pending
 		switch c.Status {
 		case "failed":
@@ -131,7 +176,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	running := s.Runner.Running()
 	s.render(w, r, ses, "dashboard", 200, map[string]any{
-		"Title": "Overview", "Cards": cs, "Groups": groupCards(cs), "Pending": pending, "Failing": failing, "WithUpdates": withUpdates,
+		"Title": "Overview", "Cards": cs, "Groups": groupCards(shown), "Hidden": hidden, "Cols": oneOf(s.Store.Setting("ov_cols", "auto"), overviewCol, "auto"), "ShowSummary": s.Store.Setting("ov_summary", "1") != "0", "ScanTime": s.Store.Setting("scan_time", "00:00"), "Pending": pending, "Failing": failing, "WithUpdates": withUpdates,
 		"Last": last, "Running": running, "Flash": flashFrom(r), "NextScan": runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00")),
 		"Refresh": running,
 	})
@@ -253,6 +298,13 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		f.Values[fld.Key] = v
 	}
 	f.Values["group"] = strings.TrimSpace(r.FormValue("group"))
+	if existing != nil { // the arrange page owns these; editing a system must not lose them
+		for _, k := range tileKeys {
+			if v, ok := existing.Config[k]; ok {
+				f.Values[k] = v
+			}
+		}
+	}
 	secret := r.FormValue("secret")
 	if spec.SecretArea {
 		secret = normalisePEM(secret)
@@ -566,7 +618,7 @@ var hhmm = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 var weekdays = map[string]bool{"Monday": true, "Tuesday": true, "Wednesday": true, "Thursday": true, "Friday": true, "Saturday": true, "Sunday": true}
 
 func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
-	return map[string]any{
+	d := map[string]any{
 		"Title": "Settings", "ScanTime": s.Store.Setting("scan_time", "00:00"), "AlertMode": s.Store.Setting("alert_mode", "daily"),
 		"WeeklyDay": s.Store.Setting("weekly_day", "Monday"), "ArmHours": s.Store.Setting("arm_hours", "24"),
 		"Second": ses.User.Second, "PushTested": s.Store.Setting("ha_push_tested", "") == "1", "PushAvailable": s.Push != nil && s.Push.Enabled(), "BackupLeft": len(ses.User.BackupHashes),
@@ -575,6 +627,8 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"Themes": themes, "Accents": accents, "Densities": densities, "Sizes": sizes, "CornerSet": cornerSet, "AccentNow": s.appearance().Accent,
 		"About": s.about(),
 	}
+	d["EveryOn"], d["EveryN"], d["EveryUnit"] = splitEvery(s.Store.Setting("scan_every", "0"))
+	return d
 }
 
 type aboutInfo struct {
@@ -621,6 +675,16 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			show(400, "", "Unlock window must be between 1 and 72 hours.")
 			return
 		}
+		every := "0"
+		if r.FormValue("refresh") == "every" {
+			m, err := parseEvery(r.FormValue("every_n"), r.FormValue("every_unit"))
+			if err != nil || m == 0 {
+				show(400, "", "Refresh interval: "+orDefault(err, "enter a number."))
+				return
+			}
+			every = strconv.Itoa(m)
+		}
+		s.Store.SetSetting("scan_every", every)
 		s.Store.SetSetting("scan_time", t)
 		s.Store.SetSetting("alert_mode", mode)
 		s.Store.SetSetting("weekly_day", day)

@@ -77,7 +77,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join,
-		"plural": plural, "noteTone": noteTone, "noun": noun,
+		"plural": plural, "add1": func(i int) int { return i + 1 }, "noteTone": noteTone, "noun": noun,
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
@@ -167,6 +167,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
 	s.mux.HandleFunc("POST /scan", s.protected(s.scanAll))
 	s.mux.HandleFunc("POST /scan/{id}", s.protected(s.scanOne))
+	s.mux.HandleFunc("GET /arrange", s.protected(s.arrangeForm))
+	s.mux.HandleFunc("POST /arrange", s.protected(s.arrangePost))
 	s.mux.HandleFunc("GET /systems", s.protected(s.systems))
 	s.mux.HandleFunc("GET /systems/new", s.protected(s.systemForm))
 	s.mux.HandleFunc("POST /systems/new", s.protected(s.systemSave))
