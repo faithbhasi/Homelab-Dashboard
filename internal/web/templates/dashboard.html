@@ -1,5 +1,35 @@
 {{define "content"}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+<section class="launcher" aria-label="Apps">
+  <div class="bar-row">
+    <form method="get" action="/" class="search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Find an app" aria-label="Find an app"><button class="secondary">Find</button></form>
+    <div class="actions"><a class="btn secondary" href="/apps">Edit apps</a></div>
+  </div>
+  {{if .Launcher}}{{range .Launcher}}
+  {{if .Name}}<h2 class="group">{{.Name}}</h2>{{end}}
+  <ul class="apps">{{range .Tiles}}
+    <li class="app{{if eq .SysState "updates"}} upd{{end}}">
+      <span class="glyph" style="--h:{{.Hue}}" aria-hidden="true">{{.Glyph}}</span>
+      <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b><span class="sr"> (opens in a new tab)</span></a>
+      {{if .State}}<span class="st {{.State}}" title="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}" role="img" aria-label="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}"></span>{{end}}
+      {{if eq .SysState "updates"}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>
+      {{else if eq .SysState "failed"}}<a class="patchlink bad" href="/systems/{{.System}}" title="The check on {{.SysName}} failed">check failed</a>{{end}}
+    </li>{{end}}
+  </ul>{{end}}
+  {{else if .Q}}<p class="help">No app matches “{{.Q}}”.</p>
+  {{else if not .AppCount}}<div class="card empty"><h2>No apps yet</h2><p class="help">Add the apps you open often, such as Plex or Immich. Each becomes a tile that opens in a new tab.</p><p><a class="btn" href="/apps">Add your first app</a></p></div>{{end}}
+</section>
+{{if .Widgets}}<section class="widgets" aria-label="Widgets">{{range .Widgets}}
+  <article class="card wg{{if .Wide}} wide{{end}}">
+  {{if .Title}}<h2 class="group">{{.Title}}</h2>{{end}}
+  {{if eq .Type "clock"}}<p class="clock"><b>{{.Now.Format "15:04"}}</b><span>{{.Now.Format "Monday, January 2"}}</span><span class="help">{{.TZ}}</span></p>
+  {{else if eq .Type "weather"}}{{if .Err}}<p class="help">{{.Err}}</p>{{else}}<p class="clock"><b>{{.Temp}}</b><span>{{.Words}}</span><span class="help">{{.Range}}{{if .Place}} · {{.Place}}{{end}}</span></p>{{end}}
+  {{else if eq .Type "containers"}}{{if .Missing}}<p class="help">No checked Docker system to show. <a href="/systems">Add one</a> or run a check.</p>{{else}}
+    <div class="scroll"><table class="res"><thead><tr><th>Container</th><th>State</th><th>Host</th><th>CPU</th><th>Memory</th></tr></thead><tbody>{{range .Rows}}<tr><td class="name">{{.Name}}</td><td><span class="dot {{.Status}}"></span>{{.Status}}</td><td>{{.Host}}</td><td>{{if .CPU}}{{pct .CPU}}{{else}}-{{end}}</td><td>{{if .Mem}}{{bytes .Mem}}{{else}}-{{end}}</td></tr>{{end}}</tbody></table></div>
+    <p class="help">{{if gt .Total (len .Rows)}}Showing {{len .Rows}} of {{.Total}} containers.{{else}}{{.Total}} {{noun .Total "container" "containers"}}.{{end}}</p>{{end}}
+  {{else if eq .Type "note"}}<p class="note">{{index .Opt "text"}}</p>{{end}}
+  </article>{{end}}
+</section>{{end}}
 {{if not .Cards}}
 <div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p><p><a class="btn" href="/systems">Add your first system</a></p></div>
 {{else}}

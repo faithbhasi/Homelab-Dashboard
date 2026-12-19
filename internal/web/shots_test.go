@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -62,13 +63,23 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	add("proxmox", "Proxmox", "Rack", url.Values{"url": {"https://10.0.0.5:8006"}, "node": {"pve1"}, "token_id": {"updmon@pve!monitor"}, "secret": {strings.Repeat("a", 30)}})
 	add("truenas", "NAS", "Storage", url.Values{"host": {"10.0.0.2"}, "secret": {strings.Repeat("b", 30)}})
 	add("homeassistant", "Home Assistant", "", url.Values{"url": {"http://10.0.0.9:8123"}, "secret": {strings.Repeat("c", 30)}})
+	for i, a := range [][3]string{{"Proxmox", "https://10.0.0.5:8006", "🖥"}, {"TrueNAS", "http://10.0.0.2", "💾"}, {"Home Assistant", "http://10.0.0.9:8123", "🏠"}, {"Immich", "http://10.0.0.6:2283", "📷"}, {"AdGuard", "http://10.0.0.3", "🛡"}, {"it-tools", "http://10.0.0.7", ""}} {
+		sys := "0"
+		if i < 4 {
+			sys = strconv.Itoa(i + 1)
+		}
+		h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {a[0]}, "url_new": {a[1]}, "icon_new": {a[2]}, "sys_new": {sys}, "check_new": {"1"}, "group_new": {map[bool]string{true: "Infrastructure", false: "Apps"}[i < 3]}})
+	}
+	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"clock"}, "tz_new": {"Europe/London"}})
+	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"containers"}, "title_new": {"Containers"}})
+	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"note"}, "title_new": {"Reminder"}, "text_new": {"Renew the TrueNAS cert in March."}})
 	h.post("/scan", url.Values{"csrf": {tok}})
 	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
 
 	type shot struct{ name, path string }
-	pages := []shot{{"overview", "/"}, {"arrange", "/arrange"}, {"systems", "/systems"}, {"alerts", "/alerts"}, {"patch", "/patch"}, {"credentials", "/credentials"},
+	pages := []shot{{"overview", "/"}, {"arrange", "/arrange"}, {"apps", "/apps"}, {"widgets", "/widgets"}, {"systems", "/systems"}, {"alerts", "/alerts"}, {"patch", "/patch"}, {"credentials", "/credentials"},
 		{"history", "/history"}, {"audit", "/audit"}, {"settings", "/settings"}, {"form-docker", "/systems/new?kind=docker"}, {"form-linux", "/systems/new?kind=linux"}}
 	for _, theme := range []string{"light", "dark"} {
 		h.st.SetSetting("ui_theme", theme)
