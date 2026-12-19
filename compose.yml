@@ -23,7 +23,8 @@ services:
     tmpfs: [/tmp]                 # SQLite and TLS work files; the root filesystem stays read-only
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 128m
+    mem_limit: 100m
+    memswap_limit: 100m           # no swap: the limit is a hard 100 MB
     healthcheck:
       test: ["CMD", "/updmon", "-healthcheck"]
       interval: 60s

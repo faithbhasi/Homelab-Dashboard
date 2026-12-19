@@ -49,6 +49,7 @@ func newHarness(t *testing.T) *harness {
 		t.Fatal(err)
 	}
 	srv.Patch = NewPatchUI(st, box, srv.Vault, rn)
+	srv.DataDir = dir
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	jar, _ := cookiejar.New(nil)
