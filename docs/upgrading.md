@@ -5,12 +5,15 @@ The container itself holds nothing, so it can be replaced at any time as long as
 
 ## Update
 
+The container is now called `lighthouse` (it was `updmon`). The volume is still `updmon-data`, so your settings carry over.
+If you have the old container, run `docker stop updmon && docker rm updmon` once, then start `lighthouse` with the same volume.
+
 With a named volume, as in the quick start:
 
 ```sh
 docker pull ghcr.io/faithbhasi/homelab-dashboard:latest        # or: git pull && docker build -t updmon:local .
-docker stop updmon && docker rm updmon
-docker run -d --name updmon --restart unless-stopped \
+docker stop lighthouse && docker rm lighthouse
+docker run -d --name lighthouse --restart unless-stopped \
   --memory 100m --memory-swap 100m \
   -p 8443:8080 -v updmon-data:/data -e TZ=Europe/London \
   ghcr.io/faithbhasi/homelab-dashboard:latest                   # or updmon:local
@@ -19,7 +22,7 @@ docker run -d --name updmon --restart unless-stopped \
 With compose: `docker compose pull && docker compose up -d`.
 
 If you also use the Docker socket proxy, reconnect the networks after recreating updmon:
-`docker network connect updmon-net updmon` (or list the network in your compose file).
+`docker network connect updmon-net lighthouse` (or list the network in your compose file).
 
 ## Using a folder instead of a named volume
 
@@ -29,7 +32,7 @@ A bind mount (`-v /srv/updmon:/data`) works if the folder belongs to the contain
 mkdir -p /srv/updmon && chown -R 65532:65532 /srv/updmon
 ```
 
-If the folder is not writable, updmon stops at start-up and says so in `docker logs updmon`.
+If the folder is not writable, updmon stops at start-up and says so in `docker logs lighthouse`.
 
 ## What deletes your settings
 
@@ -49,7 +52,7 @@ The snapshots sit on the same volume, so they protect against mistakes, not agai
 ## Restore
 
 ```sh
-docker stop updmon
+docker stop lighthouse
 docker run --rm -v updmon-data:/data -v "$PWD":/in alpine sh -c 'cp /in/updmon-2026-12-19.db /data/updmon.db && chown 65532:65532 /data/updmon.db && rm -f /data/updmon.db-wal /data/updmon.db-shm'
 docker start updmon
 ```

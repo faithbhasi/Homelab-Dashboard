@@ -1,8 +1,9 @@
-# updmon: one container, one volume. Read-only by default.
+# Lighthouse (updmon): one container, one volume. Read-only by default.
 services:
-  updmon:
-    image: ghcr.io/faithbhasi/homelab-dashboard:latest   # published by the release workflow
-    container_name: updmon
+  lighthouse:
+    build: .                                              # a fresh clone builds the image itself: docker compose up -d --build
+    image: ghcr.io/faithbhasi/homelab-dashboard:latest   # also the tag it is built as; pulled instead once the release workflow has published it
+    container_name: lighthouse
     restart: unless-stopped
     ports:
       - "8443:8080"              # https with a self-signed certificate; put a reverse proxy in front for a trusted one
