@@ -33,10 +33,10 @@
 <div class="sysbody{{if .V.Compact}} compact{{end}}">
 {{if .V.Group}}
 {{range .Groups}}<details class="hostgroup" open><summary>{{template "sysline" (pair .Host $)}}</summary>
-{{if .Children}}<div class="scroll"><table class="plain systable"><tbody>{{range .Children}}{{template "sysline" (pair . $)}}{{end}}</tbody></table></div>{{else}}<p class="help pad">No containers, VMs or LXCs match.</p>{{end}}
+{{if .Children}}<div class="syskids">{{range .Children}}{{template "sysline" (pair . $)}}{{end}}</div>{{else}}<p class="help pad">No containers, VMs or LXCs match.</p>{{end}}
 </details>{{end}}
 {{else}}
-<div class="scroll"><table class="plain systable"><tbody>{{range .Flat}}{{template "sysline" (pair . $)}}{{end}}</tbody></table></div>
+<div class="syskids card">{{range .Flat}}{{template "sysline" (pair . $)}}{{end}}</div>
 {{end}}
 </div>
 {{range .Drawers}}{{template "sysdrawer" (pair . $)}}{{end}}
@@ -53,14 +53,13 @@
 {{end}}
 {{end}}
 {{define "sysline"}}{{$p := .P}}{{with .R}}<div class="sysln {{.Kind}}">
-{{if $p.ApplyOn}}<input type="checkbox" name="sel" value="{{.Sel}}" form="selform" aria-label="Select {{.Name}}">{{end}}
-<button type="button" class="rowopen" popovertarget="d{{.N}}">{{.Name}}</button>
+<span class="nm">{{if $p.ApplyOn}}<input type="checkbox" name="sel" value="{{.Sel}}" form="selform" aria-label="Select {{.Name}}"> {{end}}<button type="button" class="rowopen" popovertarget="d{{.N}}">{{.Name}}</button></span>
 <span class="kind">{{.KindLabel}}{{if and .Group (eq .Kind "host")}} · {{.Group}}{{end}}</span>
 <span class="st"><span class="dot {{.State}}"></span>{{.StateText}}</span>
 <span class="num">{{if eq .Kind "host"}}{{if .C.HasCPU}}{{pct .C.AvgCPU}}{{end}}{{else if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}</span>
 <span class="num">{{if .R.MemMax}}{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}{{end}}</span>
-<span class="upd">{{if .Pending}}<span class="pill updates">{{if eq .Kind "host"}}{{.Pending}}{{else}}update{{end}}</span>{{end}}{{if eq .UpdKind "failed"}}<span class="pill bad" title="Could not check for an update">check failed</span>{{end}}</span>
-{{if $p.ModesOn}}{{if eq .Kind "host"}}<span class="pill">{{.ModeLabel}}</span>{{end}}{{end}}
+<span class="upd">{{if .Pending}}<span class="pill updates">{{if eq .Kind "host"}}{{.Pending}}{{else}}update{{end}}</span>{{end}}{{if and (eq .UpdKind "failed") (ne .Kind "host")}}<span class="pill bad" title="Could not check for an update">check failed</span>{{end}}</span>
+<span class="mode">{{if $p.ModesOn}}{{if eq .Kind "host"}}<span class="pill">{{.ModeLabel}}</span>{{end}}{{end}}</span>
 </div>{{end}}{{end}}
 {{define "sysdrawer"}}{{with .R}}{{$p := $.P}}
 <div id="d{{.N}}" popover class="modal drawer"><header><h3>{{.Name}} <span class="help">{{.KindLabel}}{{if and .Host (ne .Kind "host")}} on {{.Host}}{{end}}</span></h3><button type="button" class="icon" popovertarget="d{{.N}}" popovertargetaction="hide" aria-label="Close">×</button></header>

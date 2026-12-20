@@ -690,12 +690,13 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .hostgroup>summary::-webkit-details-marker{display:none}
 .hostgroup>summary .sysln{font-weight:600}
 .hostgroup .systable{margin:0}
-.sysln{display:grid;grid-template-columns:auto minmax(9rem,2fr) 8rem 8rem 4.5rem 9rem 9rem auto;gap:.6rem;align-items:center;padding:.55rem 0}
+.sysln{padding-left:.75rem;padding-right:.75rem;display:grid;grid-template-columns:minmax(10rem,2.2fr) 9rem 8rem 4rem 9rem 7rem 6rem;gap:.6rem;align-items:center;padding:.55rem .75rem}
 .sysln>.num{font-variant-numeric:tabular-nums;color:var(--mut);font-size:.85rem}
 .sysln .kind{color:var(--mut);font-size:.85rem}
-.hostgroup .sysln.container,.hostgroup .sysln.vm,.hostgroup .sysln.lxc{padding-left:1.4rem;border-top:1px solid var(--line)}
+.hostgroup .sysln.container .nm,.hostgroup .sysln.vm .nm,.hostgroup .sysln.lxc .nm{padding-left:1.2rem}.hostgroup .sysln.container,.hostgroup .sysln.vm,.hostgroup .sysln.lxc{border-top:1px solid var(--line)}
 .sysln input[type=checkbox]{margin:0}
 .systable td{padding:0 .75rem}
-.sysbody.compact .sysln{padding:.2rem 0;font-size:.88rem}
+.sysbody.compact .sysln{padding:.2rem .75rem;font-size:.88rem}
 .pill.bad{background:color-mix(in srgb,var(--bad,#c0392b) 18%,transparent);color:var(--bad,#c0392b)}
-@media (max-width:720px){.sysln{grid-template-columns:auto 1fr auto;grid-auto-flow:row}.sysln>.num,.sysln>.kind{display:none}}
+@media (max-width:720px){.sysln{grid-template-columns:1fr auto}.sysln>.num,.sysln>.kind{display:none}}
+.sysln .nm{display:flex;align-items:center;gap:.4rem}.hostgroup>summary{padding:0}.hostgroup>.help.pad{margin:.4rem .75rem}
