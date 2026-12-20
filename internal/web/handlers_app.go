@@ -190,23 +190,19 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) scanAll(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	if s.Runner.Running() {
+	if !s.Runner.StartScanAll(s.actor(ses)) { // the scan is claimed before this returns, so the redirect shows "running"
 		redirect(w, r, "/"+flashParam("scan-busy"))
 		return
 	}
-	go s.Runner.ScanAll(context.Background(), s.actor(ses))
-	time.Sleep(150 * time.Millisecond) // let it start so the redirect shows "running"
 	redirect(w, r, "/"+flashParam("scan-started"))
 }
 
 func (s *Server) scanOne(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if s.Runner.Running() {
+	if !s.Runner.StartScanOne(s.actor(ses), id) {
 		redirect(w, r, "/"+flashParam("scan-busy"))
 		return
 	}
-	go s.Runner.ScanOne(context.Background(), s.actor(ses), id)
-	time.Sleep(150 * time.Millisecond)
 	redirect(w, r, "/"+flashParam("scan-started"))
 }
 

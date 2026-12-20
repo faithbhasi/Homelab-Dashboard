@@ -94,14 +94,47 @@ func (r *Runner) ScanOne(ctx context.Context, actor string, id int64) (Summary, 
 	return r.scan(ctx, actor, []*store.Target{t})
 }
 
-func (r *Runner) scan(ctx context.Context, actor string, targets []*store.Target) (Summary, error) {
+// StartScanAll claims the scan right now and runs it in the background, so the caller can rely on
+// Running() being true when it returns. It reports false when a scan is already running.
+func (r *Runner) StartScanAll(actor string) bool {
+	if !r.claim() {
+		return false
+	}
+	go func() {
+		targets, _ := r.Store.Targets()
+		r.scanClaimed(context.Background(), actor, targets)
+	}()
+	return true
+}
+
+// StartScanOne is StartScanAll for one system.
+func (r *Runner) StartScanOne(actor string, id int64) bool {
+	t, err := r.Store.Target(id)
+	if err != nil || !r.claim() {
+		return false
+	}
+	go r.scanClaimed(context.Background(), actor, []*store.Target{t})
+	return true
+}
+
+func (r *Runner) claim() bool {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.running {
-		r.mu.Unlock()
-		return Summary{}, ErrBusy
+		return false
 	}
 	r.running = true
-	r.mu.Unlock()
+	return true
+}
+
+func (r *Runner) scan(ctx context.Context, actor string, targets []*store.Target) (Summary, error) {
+	if !r.claim() {
+		return Summary{}, ErrBusy
+	}
+	return r.scanClaimed(ctx, actor, targets)
+}
+
+func (r *Runner) scanClaimed(ctx context.Context, actor string, targets []*store.Target) (Summary, error) {
 	defer func() { r.mu.Lock(); r.running = false; r.Last = time.Now(); r.mu.Unlock() }()
 
 	var sum Summary
