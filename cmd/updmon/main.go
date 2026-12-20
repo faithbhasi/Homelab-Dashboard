@@ -129,10 +129,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	st.FailInterruptedScriptRuns()
+	srv.Sched.Engine.Recover()
 	go rn.Schedule(ctx)
 	srv.Sched.Notify = rn.Alert
 	go srv.Sched.Run(ctx)
 	st.Prune(time.Now())
+	st.PruneJobs(time.Now())
 	backupDir := filepath.Join(dataDir, "backups")
 	daily := func() {
 		if made, err := st.BackupDaily(backupDir, time.Now()); err != nil {

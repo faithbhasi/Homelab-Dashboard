@@ -1,0 +1,42 @@
+{{define "content"}}
+{{template "autotabs" .}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+<details class="tip"><summary>How jobs work</summary>
+<p>Everything Lighthouse does to a system is a <b>job</b>: a patch hand-off, a container update, a restart or power action, a script. A job is first shown to you as a <b>preview</b> with the exact commands, then <b>armed</b> or started only after you confirm with your password and a fresh authenticator code. It then goes <b>running</b>, <b>verifying</b> and <b>done</b>, or <b>failed</b> or <b>rolled back</b>. Only one job runs at a time. Every step is in the audit log.</p>
+<p>Nothing runs by itself unless you gave that system the <i>Scheduled</i> trust level and a maintenance window.</p>
+</details>
+{{if .Rows}}
+<table class="plain"><thead><tr><th>Job</th><th>System</th><th>When</th><th>State</th><th></th></tr></thead><tbody>
+{{range .Rows}}<tr{{if and $.Job (eq $.Job.J.ID .J.ID)}} class="sel"{{end}}><td><b>{{.J.Name}}</b><br><span class="help">{{.J.Label}}</span></td><td>{{.System}}</td><td>{{.When}}<br><span class="help">{{if not .J.Next.IsZero}}next {{.J.Next.Format "2 Jan 15:04"}}{{else if not .J.LastRun.IsZero}}last {{.J.LastRun.Format "2 Jan 15:04"}}{{end}}</span></td>
+<td><span class="pill {{.Pill}}">{{.J.State}}</span>{{if .J.LastMsg}}<br><span class="help">{{.J.LastMsg}}</span>{{end}}</td>
+<td class="acts"><a class="btn secondary sm" href="/jobs/{{.J.ID}}">Open</a></td></tr>{{end}}
+</tbody></table>
+{{else}}<p class="help">No jobs yet. Use <b>Update now</b> on a system or container, or schedule something on the <a href="/automation">Schedules</a> page.</p>{{end}}
+
+{{with .Job}}
+<aside class="drawer" aria-label="Job {{.J.Name}}">
+<header><div><h2>{{.J.Name}}</h2><span class="pill {{.Pill}}">{{.J.State}}</span></div><a class="btn secondary sm" href="/jobs">Close</a></header>
+<dl class="facts">
+<dt>System</dt><dd>{{.System}}</dd>
+<dt>What</dt><dd>{{.J.Label}}</dd>
+<dt>When</dt><dd>{{.When}}</dd>
+<dt>Trust</dt><dd>{{.J.Trust.Label}}</dd>
+{{if .J.Actor}}<dt>Started by</dt><dd>{{.J.Actor}}</dd>{{end}}
+{{if .J.LastMsg}}<dt>Result</dt><dd>{{.J.LastMsg}}</dd>{{end}}
+</dl>
+{{if $.Commands}}<h3>Commands</h3><pre class="script">{{$.Commands}}</pre>{{end}}
+<h3>Log{{if .J.State.Live}} <span class="help">(refreshes every 3 seconds)</span>{{end}}</h3>
+{{if $.Log}}<pre class="joblog">{{range $.Log}}<span class="l-{{.Level}}">{{.Time}} {{.Line}}</span>
+{{end}}</pre>{{else}}<p class="help">Nothing logged yet.</p>{{end}}
+<a id="end"></a>
+{{if $.CanCancel}}<form method="post" action="/jobs/{{.J.ID}}/cancel" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="help">Cancel this job. Confirm with your password and an authenticator code.</p>
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<button class="bad">Cancel the job</button></form>{{end}}
+{{template "jobactions" $}}
+</aside>
+{{end}}
+{{end}}
+{{define "jobactions"}}{{end}}

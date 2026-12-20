@@ -562,3 +562,15 @@ td.acts form{margin:0}
 .bandhead h2{margin:0}.bandhead .help{flex:1}
 h3.sub{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:1.4rem 0 .6rem}
 .bar-row header,header.bar-row{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}
+
+/* ---- jobs: drawer with a live log ---- */
+.drawer{position:fixed;top:0;right:0;bottom:0;z-index:30;width:min(36rem,100vw);overflow:auto;padding:0 1.25rem 1.5rem;background:var(--card);color:var(--fg);border-left:1px solid var(--line);box-shadow:-18px 0 50px -20px rgb(0 0 0/.45)}
+.drawer>header{position:sticky;top:0;z-index:1;display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;margin:0 -1.25rem 1rem;padding:1rem 1.25rem;background:var(--card);border-bottom:1px solid var(--line)}
+.drawer>header h2{margin:0 0 .25rem;font-size:1.1rem}
+.drawer h3{margin:1.2rem 0 .4rem;font-size:.95rem}
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}
+.facts dt{color:var(--muted)}.facts dd{margin:0;overflow-wrap:anywhere}
+pre.joblog{margin:0;padding:.75rem;max-height:22rem;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:.8rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+pre.joblog .l-error{color:var(--bad,#c0392b)}pre.joblog .l-out{opacity:.8}
+tr.sel{background:color-mix(in srgb,var(--accent,#3b82f6) 10%,transparent)}
+@media (max-width:700px){.drawer{width:100vw}}

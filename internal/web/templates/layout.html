@@ -75,3 +75,8 @@
 <a href="/guests"{{if hasPrefix .Path "/guests"}} aria-current="page"{{end}}>VMs and LXCs</a>
 <a href="/containers"{{if hasPrefix .Path "/containers"}} aria-current="page"{{end}}>Containers</a>
 </nav>{{end}}
+
+{{define "autotabs"}}<nav class="subtabs" aria-label="Automation">
+<a href="/jobs"{{if hasPrefix .Path "/jobs"}} aria-current="page"{{end}}>Jobs</a>
+<a href="/automation"{{if or (eq .Path "/automation") (hasPrefix .Path "/schedules") (hasPrefix .Path "/scripts")}} aria-current="page"{{end}}>Schedules and scripts</a>
+</nav>{{end}}

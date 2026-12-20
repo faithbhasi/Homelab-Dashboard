@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
@@ -98,7 +99,7 @@ func (s *Scheduler) runScript(ctx context.Context, tg *store.Target, sc *store.S
 
 // script is the scheduled path: the login comes from memory, or from the encrypted copy when the user
 // switched storage on.
-func (s *Scheduler) script(ctx context.Context, t *store.Task, tg *store.Target) (string, error) {
+func (s *Scheduler) script(ctx context.Context, t *jobs.Job, tg *store.Target) (string, error) {
 	if tg.Kind == "docker" {
 		return "", fmt.Errorf("scripts run on systems set up for patching")
 	}

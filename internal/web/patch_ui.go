@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
@@ -37,7 +38,7 @@ func NewPatchUI(st *store.Store, box *secrets.Box, v *secrets.Vault, rn *runner.
 	return &PatchUI{st: st, box: box, vault: v, rn: rn, Dial: patch.DialSSH}
 }
 
-// storedPlan is what is kept in the runs table for a handed-off job.
+// storedPlan is the view of a handed-off patch job that the Overview and Patching pages draw.
 type storedPlan struct {
 	Target   string    `json:"target"`
 	TargetID int64     `json:"target_id"`
@@ -51,29 +52,39 @@ type storedPlan struct {
 	Armed    string    `json:"armed_by"`
 }
 
-// Reconcile closes handed-off runs whose time has passed. The target did the work by itself, so the
-// dashboard only notes that it is time to look at the result.
-func (p *PatchUI) Reconcile() {
-	runs, err := p.st.RunsInState("handed-off")
-	if err != nil {
-		return
-	}
-	for _, r := range runs {
-		var sp storedPlan
-		if json.Unmarshal([]byte(r.Plan), &sp) != nil || sp.Ends.IsZero() || time.Now().Before(sp.Ends) {
-			continue
-		}
-		p.st.UpdateRun(r.ID, "done", r.Plan, appendLog(r.Log, "The job's time has passed. The machine ran it on its own. Check the Overview for the result."), true)
-	}
+// runView is the small part of a job that the patch templates read as ".R".
+type runView struct {
+	ID    int64
+	State string // handed-off, done, failed, aborted, skipped
 }
 
-func appendLog(cur, line string) string {
-	var l []string
-	json.Unmarshal([]byte(cur), &l)
-	l = append(l, time.Now().Format("15:04:05")+" "+line)
-	b, _ := json.Marshal(l)
-	return string(b)
+func planOf(j *jobs.Job) storedPlan {
+	p := storedPlan{Target: j.P("target_name"), TargetID: j.TargetID, Addr: j.P("addr"), JobID: j.P("job_id"), Mode: j.P("mode"),
+		Starts: j.When.At, Compose: j.P("compose"), Reboot: j.P("reboot"), Armed: j.Actor}
+	if t, err := time.Parse(time.RFC3339, j.P("ends")); err == nil {
+		p.Ends = t
+	}
+	return p
 }
+
+func runState(j *jobs.Job) string {
+	switch j.State {
+	case jobs.Armed, jobs.Running, jobs.Verifying, jobs.Preview:
+		return "handed-off"
+	case jobs.Done:
+		return "done"
+	case jobs.Cancelled:
+		return "aborted"
+	case jobs.Skipped:
+		return "skipped"
+	}
+	return "failed"
+}
+
+// Reconcile moves hand-off jobs along: a timer whose time came is running, one whose time has passed
+// is finished. The target did the work by itself, so the dashboard only notes that it is time to look
+// at the result.
+func (p *PatchUI) Reconcile() { jobs.Reconcile(p.st, time.Now()) }
 
 func (s *Server) registerPatchRoutes() {
 	s.mux.HandleFunc("GET /patch", s.protected(s.patchHome))
@@ -106,20 +117,23 @@ func (s *Server) patchData(skip map[int64]bool) map[string]any {
 		}
 		rows = append(rows, row{t, specs[t.Kind], patchable[t.Kind]})
 	}
-	runs, _ := s.Store.Runs(15)
 	type runRow struct {
-		R    *store.Run
+		R    runView
 		P    storedPlan
 		Logs []string
 		Live bool
 	}
 	var rr []runRow
-	for _, x := range runs {
-		var sp storedPlan
-		json.Unmarshal([]byte(x.Plan), &sp)
+	osJobs, _ := s.Store.JobsByKind(jobs.KindOS)
+	for i := len(osJobs) - 1; i >= 0 && len(rr) < 15; i-- {
+		x := osJobs[i]
 		var logs []string
-		json.Unmarshal([]byte(x.Log), &logs)
-		rr = append(rr, runRow{x, sp, logs, x.State == "handed-off"})
+		if ls, err := s.Store.JobLog(x.ID, 0); err == nil {
+			for _, l := range ls {
+				logs = append(logs, l.TS.Format("15:04:05")+" "+l.Line)
+			}
+		}
+		rr = append(rr, runRow{runView{x.ID, runState(x)}, planOf(x), logs, x.State == jobs.Armed || x.State == jobs.Running})
 	}
 	return map[string]any{"Rows": rows, "Runs": rr}
 }
@@ -339,9 +353,15 @@ func (s *Server) patchJobPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		if job.Mode == patch.Proxmox {
 			ends = starts.Add(job.RebootGap + 20*time.Minute)
 		}
-		plan, _ := json.Marshal(storedPlan{Target: t.Name, TargetID: t.ID, Addr: f.Addr, JobID: job.ID, Mode: string(job.Mode), Starts: starts, Ends: ends, Compose: job.Compose, Reboot: string(job.Reboot), Armed: s.actor(ses)})
-		rid, _ := s.Store.CreateRun("manual", "handed-off", string(plan))
-		s.Store.UpdateRun(rid, "handed-off", string(plan), appendLog("", "Armed on "+f.Addr+". Starts at "+starts.Format("15:04")+". The machine runs it by itself."), false)
+		jb := &jobs.Job{Name: "OS update on " + t.Name, Kind: jobs.KindOS, TargetID: t.ID, Action: "update", Subject: t.Name,
+			Label: fmt.Sprintf("Update %s (%s job %s)", t.Name, job.Mode, job.ID), Trust: jobs.TrustManual, State: jobs.Preview, Actor: s.actor(ses),
+			When: jobs.When{Mode: jobs.ModeAt, At: starts}, Params: map[string]string{"addr": f.Addr, "job_id": job.ID, "mode": string(job.Mode),
+				"compose": job.Compose, "reboot": string(job.Reboot), "handoff": "1", "target_name": t.Name, "ends": ends.Format(time.RFC3339)}}
+		if err := s.Store.SaveJob(jb); err == nil {
+			if err := s.Sched.Engine.Arm(jb, s.actor(ses)); err == nil {
+				s.Store.AddLog(jb.ID, "info", "Armed on "+f.Addr+". Starts at "+starts.Format("15:04")+". The machine runs it by itself.")
+			}
+		}
 		s.Store.Audit(s.actor(ses), "patch-armed", fmt.Sprintf("%s job %s starts %s", t.Name, job.ID, starts.Format(time.RFC3339)))
 		redirect(w, r, "/"+flashParam("armed")+"#patching")
 	default:
@@ -451,13 +471,12 @@ func (s *Server) withExec(ctx context.Context, vkey, addr string, pk ssh.PublicK
 // patchCancel stops an armed job. It needs the admin credential again.
 func (s *Server) patchCancel(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	rid, _ := strconv.ParseInt(r.PathValue("rid"), 10, 64)
-	run, err := s.Store.Run(rid)
-	if err != nil || run.State != "handed-off" {
+	run, err := s.Store.Job(rid)
+	if err != nil || run.Kind != jobs.KindOS || (run.State != jobs.Armed && run.State != jobs.Running) {
 		s.fail(w, r, ses, 404, "That job is not armed.")
 		return
 	}
-	var sp storedPlan
-	json.Unmarshal([]byte(run.Plan), &sp)
+	sp := planOf(run)
 	t, err := s.Store.Target(sp.TargetID)
 	if err != nil {
 		s.fail(w, r, ses, 404, "The system was removed.")
@@ -488,7 +507,9 @@ func (s *Server) patchCancel(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		s.fail(w, r, ses, 502, "Could not cancel: "+err.Error())
 		return
 	}
-	s.Store.UpdateRun(rid, "aborted", run.Plan, appendLog(run.Log, "Cancelled by "+s.actor(ses)+"."), true)
+	run.State, run.Finished, run.Next, run.LastMsg = jobs.Cancelled, time.Now(), time.Time{}, "cancelled"
+	s.Store.SaveJob(run)
+	s.Store.AddLog(run.ID, "info", "Cancelled by "+s.actor(ses)+". The timer was removed from the machine.")
 	s.Store.Audit(s.actor(ses), "patch-cancelled", sp.Target+" job "+sp.JobID)
 	redirect(w, r, "/"+flashParam("cancelled")+"#patching")
 }

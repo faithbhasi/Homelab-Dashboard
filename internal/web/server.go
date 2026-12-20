@@ -198,6 +198,7 @@ func (s *Server) routes() {
 	s.registerGuestRoutes()
 	s.registerTaskRoutes()
 	s.registerScriptRoutes()
+	s.registerJobRoutes()
 	s.registerStatusRoutes()
 }
 
@@ -325,7 +326,7 @@ var menu = []navItem{{"/credentials", "Credentials"}, {"/audit", "Audit"}, {"/se
 // navHome maps pages that live inside another section to the section's own path, so its tab stays lit.
 var navHome = map[string]string{
 	"/apps": "/", "/widgets": "/", "/board": "/", "/patch": "/", "/status": "/", "/history": "/",
-	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation",
+	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation", "/jobs": "/automation",
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
@@ -418,6 +419,7 @@ var flashes = map[string]string{
 	"task-deleted":     "Removed.",
 	"task-ran":         "Ran it once. See the result on the task.",
 	"cancelled":        "Cancelled. The timer was removed from the machine.",
+	"job-cancelled":    "Job cancelled. Nothing was changed on the system.",
 }
 
 func flashFrom(r *http.Request) string { return flashes[r.URL.Query().Get("m")] }

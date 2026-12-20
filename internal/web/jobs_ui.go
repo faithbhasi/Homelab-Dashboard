@@ -1,0 +1,140 @@
+package web
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
+)
+
+// The Jobs page lists everything Lighthouse has done or is going to do. A job opens in a drawer with
+// its live log. The page refreshes by itself while a job is running, with no JavaScript.
+
+func (s *Server) registerJobRoutes() {
+	s.mux.HandleFunc("GET /jobs", s.protected(s.jobsPage))
+	s.mux.HandleFunc("GET /jobs/{id}", s.protected(s.jobsPage))
+	s.mux.HandleFunc("POST /jobs/{id}/cancel", s.protected(s.jobCancel))
+	s.registerUpdateRoutes()
+}
+
+type jobRow struct {
+	J      *jobs.Job
+	System string
+	Pill   string
+	When   string
+}
+
+type logRow struct {
+	Time  string
+	Level string
+	Line  string
+}
+
+func pillFor(st jobs.State) string {
+	switch st {
+	case jobs.Done:
+		return "ok"
+	case jobs.Armed, jobs.Running, jobs.Verifying, jobs.Preview:
+		return "updates"
+	}
+	return "failed"
+}
+
+func whenText(w jobs.When) string {
+	switch w.Mode {
+	case jobs.ModeNow:
+		return "Now"
+	case jobs.ModeAt:
+		return w.At.Format("Mon 2 Jan 15:04")
+	case jobs.ModeWindow:
+		t := daysText(w.Days) + " at " + w.Start
+		if w.Length > 0 {
+			t += " for " + w.Length.String()
+		}
+		return t
+	}
+	return ""
+}
+
+func (s *Server) targetNames() map[int64]string {
+	names := map[int64]string{}
+	ts, _ := s.Store.Targets()
+	for _, t := range ts {
+		names[t.ID] = t.Name
+	}
+	return names
+}
+
+func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	s.renderJobs(w, r, ses, 0, "", 200)
+}
+
+func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, open int64, errMsg string, status int) {
+	if open == 0 {
+		open, _ = strconv.ParseInt(r.PathValue("id"), 10, 64)
+	}
+	names := s.targetNames()
+	list, _ := s.Store.Jobs(60)
+	var rows []jobRow
+	live := false
+	for _, j := range list {
+		rows = append(rows, jobRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)})
+		live = live || j.State.Live()
+	}
+	data := map[string]any{"Title": "Jobs", "Rows": rows, "Flash": flashFrom(r), "Error": errMsg, "Busy": s.Sched.Engine.Current(),
+		"Local": !strings.HasPrefix(ses.User.Name, "oidc:")}
+	if open != 0 {
+		j, err := s.Store.Job(open)
+		if err != nil {
+			s.fail(w, r, ses, 404, "No such job.")
+			return
+		}
+		var lines []logRow
+		ls, _ := s.Store.JobLog(j.ID, 0)
+		for _, l := range ls {
+			lines = append(lines, logRow{l.TS.Format("15:04:05"), l.Level, l.Line})
+		}
+		data["Job"] = jobRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)}
+		data["Log"] = lines
+		data["Commands"] = j.P("commands")
+		data["CanCancel"] = (j.State == jobs.Armed || j.State == jobs.Preview) && j.P("handoff") != "1"
+		data["CanRollback"] = j.Kind == jobs.KindContainer && j.P("prev_image") != "" && (j.State == jobs.Failed || j.State == jobs.Done) && j.Action == "update"
+		data["CanRun"] = j.State == jobs.Preview
+		live = live || j.State.Live()
+		data["Title"] = j.Name
+	}
+	data["Refresh"] = live
+	s.render(w, r, ses, "jobs", status, data)
+}
+
+func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	j, err := s.Store.Job(id)
+	if err != nil {
+		s.fail(w, r, ses, 404, "No such job.")
+		return
+	}
+	if j.P("handoff") == "1" {
+		s.fail(w, r, ses, 400, "This job runs from a timer on the machine itself. Cancel it from the Patching card on the Overview, which removes the timer.")
+		return
+	}
+	if code, msg := s.stepUp(r, ses, "job-cancel"); code != 0 {
+		s.renderJobs(w, r, ses, id, msg, code)
+		return
+	}
+	if err := s.Sched.Engine.Cancel(j, s.actor(ses), ""); err != nil {
+		s.renderJobs(w, r, ses, id, err.Error(), 409)
+		return
+	}
+	s.Vault.Wipe(jobVaultKey(j.ID))
+	redirect(w, r, "/jobs/"+strconv.FormatInt(j.ID, 10)+flashParam("job-cancelled"))
+}
+
+// jobVaultKey is where the login typed for one job is held in memory.
+func jobVaultKey(id int64) string { return "job:" + strconv.FormatInt(id, 10) }
+
+var _ = time.Now
+var _ = store.MaxTasks
