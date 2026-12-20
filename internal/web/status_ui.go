@@ -112,6 +112,13 @@ func (s *Server) statusData(skip map[int64]bool) map[string]any {
 		}
 		systems = append(systems, x)
 	}
+	attention = append(attention, s.taskAttention(skip)...)
+	return map[string]any{"Systems": systems, "Attention": attention}
+}
+
+// taskAttention lists scheduled tasks that failed or cannot run because nothing arms them.
+func (s *Server) taskAttention(skip map[int64]bool) []string {
+	var attention []string
 	tasks, _ := s.Store.Tasks()
 	for _, t := range tasks {
 		if skip[t.TargetID] {
@@ -124,5 +131,5 @@ func (s *Server) statusData(skip map[int64]bool) map[string]any {
 			attention = append(attention, "Task "+t.Name+" is not armed, so it will not run")
 		}
 	}
-	return map[string]any{"Systems": systems, "Attention": attention}
+	return attention
 }

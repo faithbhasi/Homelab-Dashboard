@@ -1,5 +1,17 @@
 {{define "content"}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{if .Cards}}{{if .Patch}}
+<section class="healthbar" aria-label="Health">
+  <p class="healthline"><span class="dot {{if .AttnCount}}warn{{else}}ok{{end}}" aria-hidden="true"></span><b>{{if .AttnCount}}{{.AttnCount}} {{noun .AttnCount "thing needs" "things need"}} attention{{else}}Everything is healthy{{end}}</b>
+  <span class="help">{{if .Running}}Checking now…{{else}}{{if not .Last.IsZero}}Last checked {{ago .Last}}. {{end}}Next automatic check {{.NextScan.Format "Mon 15:04"}}.{{end}}</span></p>
+  <div class="actions"><a class="btn secondary sm" href="/arrange">Arrange</a><form method="post" action="/scan"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="sm" {{if .Running}}disabled{{end}}>Check now</button></form></div>
+</section>
+<section class="bignums">
+  <div class="big"><span>Updates waiting</span><b class="{{if .Pending}}warn{{else}}ok{{end}}">{{.Pending}}</b>{{if .Spark.Pending}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Updates waiting, last 14 nights"><polyline points="{{.Spark.Pending}}"/></svg>{{end}}<small>{{if .Pending}}across {{.PendingSystems}} {{noun .PendingSystems "system" "systems"}}{{else}}nothing to install{{end}}</small></div>
+  <div class="big"><span>Checks failing</span><b class="{{if .Failing}}bad{{else}}ok{{end}}">{{.Failing}}</b>{{if .Spark.Failing}}<svg class="spark bad" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Failed checks, last 14 nights"><polyline points="{{.Spark.Failing}}"/></svg>{{end}}<small>{{if .Failing}}see below{{else}}all answering{{end}}</small></div>
+  <div class="big"><span>Systems watched</span><b>{{len .Cards}}</b><small>{{len .Healthy}} healthy</small></div>
+</section>
+{{end}}{{end}}
 <section class="launcher" aria-label="Apps and widgets">
   {{if .Edit}}
   <div class="editbar card" id="editbar">
@@ -28,53 +40,32 @@
 {{if not .Cards}}
 <div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p><p><a class="btn" href="/systems">Add your first system</a></p></div>
 {{else}}
-{{if .ShowSummary}}<section class="tiles">
-  <div class="tile {{if .Pending}}warn{{else}}ok{{end}}"><b>{{.Pending}}</b><span>{{noun .Pending "update waiting" "updates waiting"}}</span></div>
-  <div class="tile {{if .Failing}}bad{{else}}ok{{end}}"><b>{{.Failing}}</b><span>{{noun .Failing "check failing" "checks failing"}}</span></div>
-  <div class="tile"><b>{{len .Cards}}</b><span>{{noun (len .Cards) "system watched" "systems watched"}}</span></div>
-</section>{{end}}
-<div class="bar-row">
-  <span class="help">{{if .Running}}Checking now…{{else}}{{if not .Last.IsZero}}Last checked {{ago .Last}}. {{end}}Next automatic check {{.NextScan.Format "Mon 15:04"}}.{{end}}</span>
-  <div class="actions"><a class="btn secondary" href="/arrange">Arrange tiles</a><form method="post" action="/scan"><input type="hidden" name="csrf" value="{{.CSRF}}"><button {{if .Running}}disabled{{end}}>Check now</button></form></div>
-</div>
-{{if .Hidden}}<p class="help">{{.Hidden}} {{noun .Hidden "system is" "systems are"}} hidden from this page. <a href="/arrange">Arrange tiles</a> to show {{if eq .Hidden 1}}it{{else}}them{{end}}.</p>{{end}}
-{{$csrf := .CSRF}}
-<div class="cards cols-{{$.Cols}}">
-{{range .Groups}}
-{{if .Name}}<h2 class="group">{{.Name}}</h2>{{end}}
-{{range .Cards}}
-<article class="card sys {{.Status}}{{if .Wide}} wide{{end}}{{if .Compact}} compact{{end}}">
-  <header><span class="badge {{.Status}}" aria-hidden="true">{{.Initial}}</span><h2><a href="/systems/{{.T.ID}}">{{.T.Name}}</a> <small>{{.Spec.Title}}</small></h2>
-    <span class="pill {{.Status}}">{{if eq .Status "ok"}}up to date{{else if eq .Status "updates"}}{{plural .Pending "update" "updates"}}{{else if eq .Status "failed"}}check failed{{else}}not checked yet{{end}}</span></header>
-  {{if .R}}
-    {{if not .R.OK}}<p class="msg bad">{{.R.Err}}</p>{{end}}
-    {{if .R.Installed}}<p class="help">Installed {{.R.Installed}}{{if .R.Available}} · available <b>{{.R.Available}}</b>{{end}} · checked {{ago .R.Checked}}</p>{{else}}<p class="help">Checked {{ago .R.Checked}}</p>{{end}}
-    {{if .R.Resources}}<ul class="chips"><li><span class="dot ok"></span>{{.Up}} up</li>{{if .Down}}<li><span class="dot stopped"></span>{{.Down}} down</li>{{end}}{{if .HasCPU}}<li>CPU {{pct .AvgCPU}}</li>{{end}}</ul>{{end}}
-    {{if .Compact}}{{else}}{{if .R.Pending}}<details {{if lt (len .R.Pending) 8}}open{{end}}><summary>{{len .R.Pending}} pending</summary><ul class="list">{{range .R.Pending}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
-    {{if .R.Notes}}<ul class="notes">{{range .R.Notes}}<li class="{{noteTone .}}">{{.}}</li>{{end}}</ul>{{end}}
-    {{if .R.Resources}}
-    {{$c := .}}
-    <div class="scroll"><table class="res"><thead><tr><th>Name</th><th>State</th>{{if $c.HasCPU}}<th>CPU</th>{{end}}{{if $c.HasMem}}<th>Memory</th>{{end}}{{if $c.HasDisk}}<th>Storage</th>{{end}}{{if $c.HasUp}}<th>Up</th>{{end}}</tr></thead><tbody>
-    {{range .R.Resources}}<tr>
-      <td class="name">{{.Name}}<br><span class="help" title="{{.Type}}{{if .Detail}} · {{.Detail}}{{end}}">{{.Type}}{{if .Detail}} · {{.Detail}}{{end}}</span></td>
-      <td><span class="dot {{.Status}}"></span>{{.Status}}</td>
-      {{if $c.HasCPU}}<td>{{if .CPUPct}}<div class="gauge"><span>{{pct .CPUPct}}</span><meter min="0" max="100" low="70" high="90" optimum="0" value="{{printf "%.0f" .CPUPct}}"></meter></div>{{else}}<span class="help">-</span>{{end}}</td>{{end}}
-      {{if $c.HasMem}}<td>{{if .MemMax}}<div class="gauge"><span>{{bytes .MemUsed}} / {{bytes .MemMax}}</span><meter min="0" max="100" low="75" high="90" optimum="0" value="{{width .MemUsed .MemMax}}"></meter></div>{{else if .MemUsed}}{{bytes .MemUsed}}{{else}}<span class="help">-</span>{{end}}</td>{{end}}
-      {{if $c.HasDisk}}<td>{{if .DiskMax}}<div class="gauge"><span>{{bytes .DiskUsed}} / {{bytes .DiskMax}}</span><meter min="0" max="100" low="75" high="90" optimum="0" value="{{width .DiskUsed .DiskMax}}"></meter></div>{{else}}<span class="help">-</span>{{end}}</td>{{end}}
-      {{if $c.HasUp}}<td>{{if .Uptime}}{{uptime .Uptime}}{{else}}<span class="help">-</span>{{end}}</td>{{end}}
-    </tr>{{end}}</tbody></table></div>
-    {{end}}{{end}}
-  {{end}}
-  <div class="tilefoot"><span class="help" title="Change this on the Arrange tiles page or in Settings.">Refreshes {{.Every}}</span>
-  <form method="post" action="/scan/{{.T.ID}}" class="inline"><input type="hidden" name="csrf" value="{{$csrf}}"><button class="secondary">Check now</button></form></div>
-</article>
-{{end}}
-{{end}}
-</div>
-{{end}}
+{{if .Hidden}}<p class="help">{{.Hidden}} {{noun .Hidden "system is" "systems are"}} hidden from this page. <a href="/arrange">Arrange</a> to show {{if eq .Hidden 1}}it{{else}}them{{end}}.</p>{{end}}
 {{if .Patch}}
+<section id="attention" class="band">
+<div class="bandhead"><h2>Needs attention</h2></div>
+{{if or .Attn .TaskAttn}}
+<ul class="attn">
+{{range .Attn}}<li><span class="dot {{if eq .Kind "failed"}}bad{{else}}warn{{end}}" aria-hidden="true"></span>
+  <div class="at"><b><a href="/systems/{{.ID}}">{{.Name}}</a></b><span class="help">{{.Text}}</span></div>
+  <div class="actions">
+  {{if eq .Kind "failed"}}<form method="post" action="/scan/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="sm">Check again</button></form><a class="btn secondary sm" href="/systems/{{.ID}}">Edit</a>
+  {{else if and .Patchable .PatchOn}}<a class="btn sm" href="/patch/{{.ID}}">Arm update</a>
+  {{else if .Patchable}}<form method="post" action="/patch/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="on" value="1"><button class="secondary sm">Switch on patching</button></form>
+  {{else}}<span class="help">Update it from its own screen</span>{{end}}
+  </div></li>{{end}}
+{{range .TaskAttn}}<li><span class="dot warn" aria-hidden="true"></span><div class="at"><b>{{.}}</b></div><div class="actions"><a class="btn secondary sm" href="/automation">Open Automation</a></div></li>{{end}}
+</ul>
+{{else}}<p class="help"><span class="dot ok" aria-hidden="true"></span> Nothing needs attention.</p>{{end}}
+{{if .Healthy}}<details class="healthy"><summary>{{len .Healthy}} healthy {{noun (len .Healthy) "system" "systems"}}</summary>
+<ul class="chips">{{range .Healthy}}<li><a href="/systems/{{.T.ID}}"><span class="dot ok"></span>{{.T.Name}}</a></li>{{end}}</ul></details>{{end}}
+</section>
+
 <section id="patching" class="band">
-<div class="bandhead"><h2>Patching</h2><span class="help">Updates are never installed unless you arm one.</span></div>
+<div class="bandhead"><h2>Patching</h2><span class="help">{{if .Pending}}{{.Pending}} {{noun .Pending "update" "updates"}} across {{.PendingSystems}} {{noun .PendingSystems "system" "systems"}}. Nothing is installed unless you arm it.{{else}}Nothing to install. Nothing is installed unless you arm it.{{end}}</span><button type="button" class="secondary sm" popovertarget="patchdrawer">Manage patching…</button></div>
+</section>
+<div id="patchdrawer" popover class="modal drawer"><header><h3>Patching</h3><button type="button" class="icon" popovertarget="patchdrawer" popovertargetaction="hide" aria-label="Close">×</button></header>
+<div class="pad">
 <table class="plain"><thead><tr><th>System</th><th>Type</th><th>Patching</th><th></th></tr></thead><tbody>
 {{range .Patch.Rows}}<tr><td>{{.T.Name}}</td><td>{{.Spec.Title}}</td>
 <td>{{if .Support}}{{if .T.PatchEnabled}}<span class="pill updates">on</span>{{else}}off{{end}}{{else}}<span class="help">update it from its own screen</span>{{end}}</td>
@@ -95,12 +86,17 @@
 <button class="bad">Cancel the timer</button></form></div>{{end}}
 </article>{{end}}
 </div>{{end}}
-</section>
-{{end}}
+</div></div>
+
 {{if .Stat}}
 <section id="history" class="band">
-<div class="bandhead"><h2>History</h2><span class="help">Nightly checks, kept for 30 days.</span>{{if .HistT.Table}}<button type="button" class="secondary sm" popovertarget="daily">Day by day…</button>{{end}}</div>
-{{if .Stat.Attention}}<div class="card"><h3>Needs attention</h3><ul>{{range .Stat.Attention}}<li>{{.}}</li>{{end}}</ul></div>{{else}}<p class="msg ok" role="status">Nothing needs attention.</p>{{end}}
+<div class="bandhead"><h2>History</h2><span class="help">The last 7 nightly checks, oldest on the left.</span><button type="button" class="secondary sm" popovertarget="histdrawer">View all…</button></div>
+<ul class="hist7">
+{{range .Stat.Systems}}<li><span class="hn">{{.T.Name}}</span><span class="strip" role="img" aria-label="Last 7 nightly checks, oldest first">{{range slice .Strip 23}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span><span class="help">{{.Uptime}}</span></li>{{end}}
+</ul>
+</section>
+<div id="histdrawer" popover class="modal drawer"><header><h3>History</h3><button type="button" class="icon" popovertarget="histdrawer" popovertargetaction="hide" aria-label="Close">×</button></header>
+<div class="pad">
 <div class="cards">
 {{range .Stat.Systems}}
 <div class="card">
@@ -115,11 +111,13 @@
 </div>
 {{end}}
 </div>
-{{if .HistT.Table}}<div id="daily" popover class="modal wide"><header><h3>Day by day</h3><button type="button" class="icon" popovertarget="daily" popovertargetaction="hide" aria-label="Close">×</button></header>
+{{if .HistT.Table}}<h3 class="sub">Day by day</h3>
 <div class="scroll"><table class="plain hist"><thead><tr><th>Day</th>{{range .HistT.Heads}}<th>{{.}}</th>{{end}}</tr></thead><tbody>
 {{range .HistT.Table}}<tr><th>{{.Day}}</th>{{range .Cells}}<td class="{{.Class}}">{{.Text}}</td>{{end}}</tr>{{end}}
-</tbody></table></div></div>{{end}}
-</section>
+</tbody></table></div>{{end}}
+</div></div>
+{{end}}
+{{end}}
 {{end}}
 {{end}}
 
