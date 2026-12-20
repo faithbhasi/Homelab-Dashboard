@@ -139,9 +139,7 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 		if inspected[ct.ImageID] && len(digests[ct.ImageID]) == 0 {
 			// Built or loaded on this host: it has no registry digest, so there is nothing to compare.
 			// A namespaced name (owner/app) looks like a registry image, so say it is not being checked.
-			if strings.Contains(ref, "/") {
-				r.Notes = append(r.Notes, fmt.Sprintf("%s: %s has no registry digest (loaded or built locally), so it is not checked", ctName(ct), ref))
-			}
+			noteBuiltLocally(&r, ct)
 			continue
 		}
 		wg.Add(1)
@@ -190,6 +188,12 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 		if !ok {
 			continue
 		}
+		if v.res.Err != nil && looksLocal(ct.Image, v.res.Err) {
+			// The registry does not know this image: it was built on this host (it may carry a
+			// leftover digest from an old pull or push), so there is nothing to compare.
+			noteBuiltLocally(&r, ct)
+			continue
+		}
 		if v.res.Err != nil {
 			r.Partial = true // this container's updates are unknown, not gone
 			r.Notes = append(r.Notes, fmt.Sprintf("%s: could not check %s: %v", n, ct.Image, v.res.Err))
@@ -223,6 +227,26 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 		r.Notes = append(r.Notes, fmt.Sprintf("usage unavailable for %d containers (does the socket proxy allow container stats?)", statsFail))
 	}
 	return r
+}
+
+// BuiltLocallyMark is in the note of a container with no registry image to compare. The UI shows
+// it as a neutral "built locally" state, never as a failed check.
+const BuiltLocallyMark = "built locally"
+
+func noteBuiltLocally(r *Result, ct dockerContainer) {
+	r.Notes = append(r.Notes, fmt.Sprintf("%s: %s is %s (no registry image to compare), so it is not checked", ctName(ct), ct.Image, BuiltLocallyMark))
+}
+
+// looksLocal reports whether a registry error means the image simply is not there. Docker Hub
+// answers UNAUTHORIZED for a repository that does not exist, so that counts for a bare name such
+// as "meettunes:latest"; a namespaced image with UNAUTHORIZED may need a registry login, so it
+// stays a failure.
+func looksLocal(ref string, err error) bool {
+	m := err.Error()
+	if strings.Contains(m, "NAME_UNKNOWN") || strings.Contains(m, "MANIFEST_UNKNOWN") || strings.Contains(m, "NOT_FOUND") {
+		return true
+	}
+	return !strings.Contains(ref, "/") && (strings.Contains(m, "UNAUTHORIZED") || strings.Contains(m, "DENIED"))
 }
 
 func ctName(ct dockerContainer) string {

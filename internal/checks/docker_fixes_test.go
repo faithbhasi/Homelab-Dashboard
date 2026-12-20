@@ -88,7 +88,7 @@ func TestDockerSaysWhenANamespacedImageHasNoRegistryDigest(t *testing.T) {
 	s := httptest.NewServer(mux)
 	defer s.Close()
 	r := Docker(context.Background(), s.Client(), s.URL, DockerOpts{})
-	if !strings.Contains(strings.Join(r.Notes, "\n"), "app: ghcr.io/foo/bar:latest has no registry digest") {
+	if !strings.Contains(strings.Join(r.Notes, "\n"), "app: ghcr.io/foo/bar:latest is built locally") {
 		t.Errorf("the skip must be visible: %q", r.Notes)
 	}
 }

@@ -55,6 +55,19 @@ func TestContainerUpdatesLandOnTheirOwnRow(t *testing.T) {
 	}
 }
 
+func TestLocallyBuiltContainerIsNotAFailure(t *testing.T) {
+	h := newHarness(t)
+	c := card{T: &store.Target{ID: 1, Name: "Docker-VM", Kind: "docker"}, Status: "ok",
+		R: &store.ResultRow{
+			Notes:     []string{"lighthouse: lighthouse:latest is built locally (no registry image to compare), so it is not checked"},
+			Resources: []checks.Resource{{Name: "lighthouse", Type: "container", Status: "running"}},
+		}}
+	g := h.srv.buildSystems([]card{c}, nil)[0]
+	if got := g.Children[0]; got.UpdKind != "local" || len(got.Issues) != 0 {
+		t.Errorf("want local with no issues, got %+v", got)
+	}
+}
+
 func TestAutomationListAndUpdatesViews(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
