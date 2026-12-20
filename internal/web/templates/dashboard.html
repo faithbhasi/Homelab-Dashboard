@@ -45,7 +45,7 @@
 <section id="history" class="band">
 <div class="bandhead"><h2>History</h2><span class="help">The last 7 nightly checks, oldest on the left.</span><button type="button" class="secondary sm" popovertarget="histdrawer">View all…</button></div>
 <ul class="hist7">
-{{range .Stat.Systems}}<li><span class="hn">{{.T.Name}}</span><span class="strip" role="img" aria-label="Last 7 nightly checks, oldest first">{{range slice .Strip 23}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</span><span class="help">{{.Uptime}}</span></li>{{end}}
+{{range .Stat.Systems}}<li><span class="hn">{{.T.Name}}</span><span class="strip" role="img" aria-label="Last 7 nightly checks, oldest first">{{range slice .Strip 23}}{{$u := uid}}<i class="{{.Class}} hc" tabindex="0" aria-label="{{.Title}}" aria-describedby="{{$u}}">{{template "hcard" (sq $u .Title)}}</i>{{end}}</span><span class="help">{{.Uptime}}</span></li>{{end}}
 </ul>
 </section>
 <div id="histdrawer" popover class="modal drawer"><header><h3>History</h3><button type="button" class="icon" popovertarget="histdrawer" popovertargetaction="hide" aria-label="Close">×</button></header>
@@ -54,7 +54,7 @@
 {{range .Stat.Systems}}
 <div class="card">
 <h3>{{.T.Name}} <span class="help">{{.Uptime}}</span></h3>
-<div class="strip" role="img" aria-label="Daily check results for 30 days, oldest first">{{range .Strip}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</div>
+<div class="strip" role="img" aria-label="Daily check results for 30 days, oldest first">{{range .Strip}}{{$u := uid}}<i class="{{.Class}} hc" tabindex="0" aria-label="{{.Title}}" aria-describedby="{{$u}}">{{template "hcard" (sq $u .Title)}}</i>{{end}}</div>
 {{if .Trends}}<details><summary>Trends, 7 days</summary><table class="plain"><thead><tr><th>Resource</th><th>CPU</th><th>Memory</th><th>Disk</th></tr></thead><tbody>
 {{range .Trends}}<tr><td>{{.Name}}</td>
 <td>{{if .CPU}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="CPU trend"><polyline points="{{.CPU}}"/></svg><span class="help">{{.CPUNow}} now</span>{{else}}<span class="help">-</span>{{end}}</td>
@@ -137,6 +137,6 @@
   {{else if eq .Type "containers"}}{{if .Missing}}<p class="help">No checked Docker system to show. <a href="/systems">Add one</a> or run a check.</p>{{else}}
     <div class="scroll"><table class="res"><thead><tr><th>Container</th><th>State</th><th>Host</th><th>CPU</th><th>Memory</th></tr></thead><tbody>{{range .Rows}}<tr><td class="name">{{.Name}}</td><td><span class="dot {{.Status}}"></span>{{.Status}}</td><td>{{.Host}}</td><td>{{if .CPU}}{{pct .CPU}}{{else}}-{{end}}</td><td>{{if .Mem}}{{bytes .Mem}}{{else}}-{{end}}</td></tr>{{end}}</tbody></table></div>
     <p class="help">{{if gt .Total (len .Rows)}}Showing {{len .Rows}} of {{.Total}} containers.{{else}}{{.Total}} {{noun .Total "container" "containers"}}.{{end}}</p>{{end}}
-  {{else if eq .Type "history"}}{{if .Hist}}<ul class="hist-strip">{{range .Hist}}<li><span class="hn">{{.Name}}</span><span class="days" role="img" aria-label="Last {{len .Days}} days, oldest first">{{range .Days}}<i class="d {{.Class}}" title="{{.Title}}"></i>{{end}}</span><span class="pill {{.Class}}">{{.Latest}}</span></li>{{end}}</ul><p class="help">Last 7 nightly checks, oldest on the left. <a href="/#history">Full history</a></p>{{else}}<p class="help">No systems to show yet.</p>{{end}}
+  {{else if eq .Type "history"}}{{if .Hist}}<ul class="hist-strip">{{range .Hist}}<li><span class="hn">{{.Name}}</span><span class="days" role="img" aria-label="Last {{len .Days}} days, oldest first">{{range .Days}}{{$u := uid}}<i class="d {{.Class}} hc" tabindex="0" aria-label="{{.Title}}" aria-describedby="{{$u}}">{{template "hcard" (sq $u .Title)}}</i>{{end}}</span><span class="pill {{.Class}}">{{.Latest}}</span></li>{{end}}</ul><p class="help">Last 7 nightly checks, oldest on the left. <a href="/#history">Full history</a></p>{{else}}<p class="help">No systems to show yet.</p>{{end}}
   {{else if eq .Type "note"}}<p class="note">{{index .Opt "text"}}</p>{{end}}
 </article>{{end}}{{end}}

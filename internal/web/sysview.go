@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 )
 
 // The Systems page filters and sorts on the server from query parameters, so a view is a link you can
@@ -254,6 +255,17 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 			child(ci.Kind, ci.KindLabel, r, ci, sel)
 		}
 		out = append(out, g)
+	}
+	next := runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))
+	for gi := range out {
+		g := &out[gi]
+		c := cs[gi]
+		s.hoverFor(&g.Host, &c, nil, nil, nil, next)
+		for ci := range g.Children {
+			ch := &g.Children[ci]
+			res := ch.R
+			s.hoverFor(ch, &c, &res, ch.Issues, ch.Items, next)
+		}
 	}
 	return out
 }
