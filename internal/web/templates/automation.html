@@ -19,6 +19,7 @@
   </div>
 </div>
 
+{{template "savedviews" (lp .SV .)}}
 {{if eq .View "jobs"}}
 <form method="get" action="/automation" class="systools" role="search" data-autosubmit><input type="hidden" name="view" value="jobs">
   <label>Show <select name="f">{{range .Filters}}<option value="{{.Key}}"{{if eq .Key $.F}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>

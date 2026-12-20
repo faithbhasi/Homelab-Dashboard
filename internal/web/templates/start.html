@@ -1,0 +1,15 @@
+{{define "content"}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{if .Msg}}<p class="msg bad" role="alert">{{.Msg}}</p>{{end}}
+<h2>Get started</h2>
+<p class="help">Four steps from an empty install to a working one. Nothing here changes a credential or lets Lighthouse act by itself.</p>
+<ol class="guide">{{range .Steps}}<li class="card{{if .Done}} done{{end}}"><span class="dot {{if .Done}}ok{{else}}warn{{end}}" aria-hidden="true"></span><div><b>{{.Title}}</b>{{if .Done}} <span class="pill ok">done</span>{{end}}<br><span class="help">{{.Text}}</span></div>{{if not .Done}}<a class="btn secondary sm" href="{{.Link}}">{{.LinkText}}</a>{{end}}</li>{{end}}</ol>
+<h3 class="sub">Test the connection</h3>
+{{if .Systems}}<div class="scroll"><table class="plain"><thead><tr><th>System</th><th>Result</th><th></th></tr></thead><tbody>
+{{range .Systems}}<tr{{if eq .ID $.Tested}} class="sel"{{end}}><td class="name"><b>{{.Name}}</b><br><span class="help">{{.Kind}}</span></td>
+<td>{{if eq .State "ok"}}<span class="pill ok">connected</span>{{if not .Checked.IsZero}} <span class="help">checked {{ago .Checked}}</span>{{end}}{{else if eq .State "failed"}}<span class="pill bad">failed</span><br><span class="help">{{.Detail}}</span>{{else}}<span class="help">not tested yet</span>{{end}}</td>
+<td class="acts"><form method="post" action="/start/test/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Test connection</button></form></td></tr>{{end}}
+</tbody></table></div>
+{{else}}<p class="help">No systems yet. <a href="/systems/new">Add one</a>, then test it here.</p>{{end}}
+<form method="post" action="/start/dismiss" class="inl"><input type="hidden" name="csrf" value="{{.CSRF}}">{{if .Dismissed}}<input type="hidden" name="undo" value="1"><button class="secondary sm">Show the guide on the Overview again</button>{{else}}<button class="secondary sm">Hide the guide from the Overview</button>{{end}}</form>
+{{end}}

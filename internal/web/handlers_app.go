@@ -186,6 +186,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		"Title": "Overview", "Flash": flashFrom(r), "Refresh": running && !edit,
 		"RefreshSlow": clock && !running && refresh == 0 && !edit, "RefreshN": map[bool]int{true: 0, false: refresh}[edit],
 	}
+	if gp, gd, gt := s.guidePending(); gp && !edit {
+		data["Guide"], data["GuideDone"], data["GuideTotal"] = true, gd, gt
+	}
 	if edit {
 		data["Defs"], data["Presets"], data["SysOpts"], data["SizeSet"] = widgetDefs, presets, s.sysOptions(), sizeSet
 	}
@@ -473,6 +476,11 @@ func (s *Server) alerts(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) renderAlerts(w http.ResponseWriter, r *http.Request, ses *Sess, ok, bad string, status int) {
+	s.renderAlertsX(w, r, ses, ok, bad, status, nil)
+}
+
+// renderAlertsX is renderAlerts with extra page data (the new summary token, shown once).
+func (s *Server) renderAlertsX(w http.ResponseWriter, r *http.Request, ses *Sess, ok, bad string, status int, extra map[string]any) {
 	chans, _ := s.Store.Channels()
 	type row struct {
 		ID           int64
@@ -487,7 +495,12 @@ func (s *Server) renderAlerts(w http.ResponseWriter, r *http.Request, ses *Sess,
 		}
 		rows = append(rows, row{c.ID, c.Name, sch})
 	}
-	s.render(w, r, ses, "alerts", status, map[string]any{"Title": "Settings", "Tab": "alerts", "Rows": rows, "OK": ok, "Bad": bad})
+	data := map[string]any{"Title": "Settings", "Tab": "alerts", "Rows": rows, "OK": ok, "Bad": bad,
+		"HasSummary": s.Store.Setting(settingSummarySHA, "") != "", "SummaryAt": s.Store.Setting(settingSummaryAt, ""), "ExtURL": s.Store.Setting("external_url", "")}
+	for k, v := range extra {
+		data[k] = v
+	}
+	s.render(w, r, ses, "alerts", status, data)
 }
 
 func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {

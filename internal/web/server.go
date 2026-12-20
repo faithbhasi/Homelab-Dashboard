@@ -224,6 +224,11 @@ func (s *Server) routes() {
 	s.registerTaskRoutes()
 	s.registerScriptRoutes()
 	s.registerJobRoutes()
+	s.registerSummaryRoutes()
+	s.registerViewRoutes()
+	s.mux.HandleFunc("GET /start", s.protected(s.guidePage))
+	s.mux.HandleFunc("POST /start/test/{id}", s.protected(s.guideTest))
+	s.mux.HandleFunc("POST /start/dismiss", s.protected(s.guideDismiss))
 }
 
 // moved redirects a GET on an old address to its new home, keeping the one-off message.
@@ -371,7 +376,7 @@ var navSettings = navItem{"/settings", "Settings"}
 
 // navHome maps pages that live inside another section to the section's own path, so its tab stays lit.
 var navHome = map[string]string{
-	"/apps": "/", "/widgets": "/", "/board": "/", "/arrange": "/",
+	"/apps": "/", "/widgets": "/", "/start": "/", "/board": "/", "/arrange": "/",
 	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation", "/jobs": "/automation",
 	"/credentials": "/settings", "/alerts": "/settings", "/audit": "/settings",
 	"/patch": "/automation", "/bookmarks": "/",
@@ -397,6 +402,18 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 		data = map[string]any{}
 	}
 	data["Version"] = s.Version
+	if ses != nil && ses.S.Stage == "full" {
+		data["JumpViews"] = s.loadViews()
+		if ts, err := s.Store.Targets(); err == nil {
+			var names []string
+			for _, t := range ts {
+				if t.Config["tile_hide"] != "1" { // a system hidden from the Overview stays out of the jump menu too
+					names = append(names, t.Name)
+				}
+			}
+			data["JumpSystems"] = names
+		}
+	}
 	s.setRefresh(page, data)
 	data["Path"] = r.URL.Path
 	// Pages that belong to a section keep that section lit in the sidebar.

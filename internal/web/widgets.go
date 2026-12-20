@@ -175,6 +175,7 @@ type widgetView struct {
 	MD    []mdBlock
 	Q     string
 	SL    map[string]any // the systems list widget
+	HL    []healthRow    // the Lighthouse health widget
 	Def   wdef
 	CSRF  string
 }
@@ -274,6 +275,8 @@ func (s *Server) widgetViewsQ(cs []card, q string) ([]widgetView, bool) {
 				v.Temp, v.Words = conv(x.Temp), wxWords(x.Code)
 				v.Range = "↑ " + conv(x.Hi) + "  ↓ " + conv(x.Lo)
 			}
+		case "lhealth":
+			v.HL = s.healthRows()
 		case "history":
 			v.Wide = true
 			v.Hist = s.historyStrip(7, skip)

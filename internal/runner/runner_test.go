@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -319,5 +320,31 @@ func TestStartScanClaimsBeforeReturning(t *testing.T) {
 	}
 	if r.Running() {
 		t.Fatal("the scan must finish")
+	}
+}
+
+func TestAlertLinksOpenTheExactUpdateDialog(t *testing.T) {
+	r, out, res := setup(t)
+	id := addTarget(t, r, "vm", "docker")
+	res["vm"] = checks.Result{Pending: []string{"web: newer image behind x/web:latest"}}
+	r.ScanAll(context.Background(), "test") // baseline
+	r.Store.SetSetting("external_url", "https://lh.example/")
+	res["vm"] = checks.Result{Pending: []string{"web: newer image behind x/web:latest", "db: newer image behind x/db:1", "needs a space: no"}}
+	r.ScanAll(context.Background(), "test")
+	if len(*out) != 1 {
+		t.Fatalf("alerts: %v", *out)
+	}
+	body := (*out)[0].body
+	want := "https://lh.example/updates/start?sel=" + strconv.FormatInt(id, 10) + "%3Ac%3Adb"
+	if !strings.Contains(body, want) || strings.Contains(body, "%3Ac%3Aneeds") {
+		t.Errorf("body:\n%s", body)
+	}
+	r.Store.SetSetting("external_url", "")
+	if got := r.Link(id, "docker", []string{"web: x"}, false); got != "" {
+		t.Errorf("without an external URL there is no link: %q", got)
+	}
+	r.Store.SetSetting("external_url", "https://lh.example")
+	if got := r.Link(id, "linux", []string{"libc6 1 -> 2"}, false); got != "https://lh.example/updates/start?sel="+strconv.FormatInt(id, 10) {
+		t.Errorf("a host links to its own update: %q", got)
 	}
 }
