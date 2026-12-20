@@ -527,12 +527,16 @@ func (s *Server) previewPage(w http.ResponseWriter, r *http.Request, ses *Sess) 
 
 // statusRow is one job of an update that has been confirmed: what it is, when, how it is going.
 type statusRow struct {
-	J       *jobs.Job
-	System  string
-	Pill    string
-	Summary string // "Armed for Sat 21 Dec 03:00 (in 6 h 12 m)" or "Every Mon and Thu at 03:00"
-	Log     []string
-	Live    bool
+	J           *jobs.Job
+	System      string
+	Pill        string
+	Summary     string // "Armed for Sat 21 Dec 03:00 (in 6 h 12 m)" or "Every Mon and Thu at 03:00"
+	Log         []logRow
+	Live        bool
+	Stream      bool // the log is still growing, so the page follows it
+	After       int64
+	Commands    string
+	NeedsReboot bool
 }
 
 // whenSummary says in words when a confirmed job runs.
@@ -575,16 +579,21 @@ func (s *Server) renderBatchStatus(w http.ResponseWriter, r *http.Request, ses *
 		if row.Live {
 			live = true
 		}
+		row.Commands = j.P("commands")
+		row.Stream = !j.State.Terminal()
 		ls, _ := s.Store.JobLog(j.ID, 0)
-		if len(ls) > 30 {
-			ls = ls[len(ls)-30:]
-		}
 		for _, l := range ls {
-			row.Log = append(row.Log, l.TS.Format("15:04:05")+" "+l.Line)
+			row.Log = append(row.Log, logRow{l.TS.Format("15:04:05"), l.Level, l.Line})
+			if strings.Contains(strings.ToLower(l.Line), "reboot required") || strings.Contains(strings.ToLower(l.Line), "reboot is needed") {
+				row.NeedsReboot = true
+			}
+		}
+		if n := len(ls); n > 0 {
+			row.After = ls[n-1].ID
 		}
 		rows = append(rows, row)
 	}
-	data := map[string]any{"Title": "Update", "Batch": batch, "Status": rows, "Next": localPath(r.URL.Query().Get("next"), "/systems"), "Refresh": live || s.rescanPending()}
+	data := map[string]any{"Title": "Update", "Batch": batch, "Status": rows, "Next": localPath(r.URL.Query().Get("next"), "/systems"), "NoscriptRefresh": live || s.rescanPending()}
 	s.render(w, r, ses, "updates_preview", 200, data)
 }
 

@@ -26,9 +26,9 @@
 </dl>
 {{if $.Commands}}<h3>Commands</h3><pre class="script">{{$.Commands}}</pre>{{end}}
 <h3>Log <span class="help" id="logstatus" aria-live="polite">{{if $.Stream}}{{if .J.State.Live}}(live){{end}}{{end}}</span></h3>
-{{if or $.Log $.Stream}}<div class="logwrap"><pre class="joblog" id="joblog"{{if $.Stream}} data-stream="/jobs/{{.J.ID}}/stream?after={{$.LogAfter}}" data-pill="jobpill"{{end}}>{{range $.Log}}<span class="l-{{.Level}}">{{.Time}} {{.Line}}</span>
-{{end}}</pre>{{if $.Stream}}<button type="button" class="jumplatest secondary sm" id="jumplatest" hidden>Jump to latest</button>{{end}}</div>
-{{if and $.Stream (not $.Log)}}<p class="help" id="lognone">Nothing logged yet.</p>{{end}}{{else}}<p class="help">Nothing logged yet.</p>{{end}}
+{{if or $.Log $.Stream}}<div class="logwrap"><pre class="joblog" id="joblog"{{if $.Stream}} data-stream="/jobs/{{.J.ID}}/stream?after={{$.LogAfter}}" data-pill="jobpill" data-status="logstatus"{{end}}>{{range $.Log}}<span class="l-{{.Level}}">{{.Time}} {{.Line}}</span>
+{{end}}</pre>{{if $.Stream}}<button type="button" class="jumplatest secondary sm" hidden>Jump to latest</button>{{end}}</div>
+{{if and $.Stream (not $.Log)}}<p class="help lognone">Nothing logged yet.</p>{{end}}{{else}}<p class="help">Nothing logged yet.</p>{{end}}
 <a id="end"></a>
 {{if $.CanCancel}}<form method="post" action="/jobs/{{.J.ID}}/cancel" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <button class="bad">Cancel the job</button></form>{{end}}

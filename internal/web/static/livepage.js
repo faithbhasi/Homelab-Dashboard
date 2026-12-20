@@ -13,6 +13,7 @@
     var a = document.activeElement;
     if (a && node.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
     if (node.querySelector('input[type=search]:not(:placeholder-shown), [popover]:popover-open, dialog[open]')) return true;
+    if (node.querySelector('pre.joblog[data-stream]')) return true; // a log that is still streaming
     return false;
   }
   function keepOpen(oldNode, newNode) {
@@ -53,6 +54,8 @@
 
   var es = new EventSource('/live/events');
   es.addEventListener('change', function () { update(); });
+  document.addEventListener('lh:update', function () { update(); });
+  document.addEventListener('lh:jobend', function () { update(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) update(); });
   schedule();
 

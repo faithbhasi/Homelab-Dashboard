@@ -51,3 +51,21 @@ func TestServeForBrowser(t *testing.T) {
 	}()
 	time.Sleep(time.Duration(n) * time.Second)
 }
+
+// TestServeUpdateDialogForBrowser serves a Docker system with one container update ready and a slow fake
+// machine, for e2e/browser/updatedialog.js. Same switches as TestServeForBrowser.
+func TestServeUpdateDialogForBrowser(t *testing.T) {
+	info, secs := os.Getenv("UPDMON_BROWSER_INFO"), os.Getenv("UPDMON_BROWSER_SECS")
+	if info == "" || secs == "" {
+		t.Skip("set UPDMON_BROWSER_INFO and UPDMON_BROWSER_SECS to serve the app for a browser")
+	}
+	n, _ := strconv.Atoi(secs)
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	e.reply = func(string) string { time.Sleep(700 * time.Millisecond); return "done\n" }
+	var cookie string
+	for _, c := range e.h.c.Jar.Cookies(mustURL(e.h.ts.URL)) {
+		cookie += c.Name + "=" + c.Value + "\n"
+	}
+	os.WriteFile(info, []byte(e.h.ts.URL+"\n"+itoa(e.id)+"\n"+cookie), 0o600)
+	time.Sleep(time.Duration(n) * time.Second)
+}
