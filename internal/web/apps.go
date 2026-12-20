@@ -172,7 +172,7 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		}
 		if c, ok := byID[a.System]; ok {
 			t.SysName, t.Pending, t.SysState = c.T.Name, c.Pending, c.Status
-			t.PatchURL = "/patch"
+			t.PatchURL = "/#patching"
 			if c.T.PatchEnabled {
 				t.PatchURL = "/patch/" + strconv.FormatInt(c.T.ID, 10)
 			}

@@ -62,6 +62,13 @@ func spark(pts []store.Sample, f func(store.Sample) int) (points, now string) {
 }
 
 func (s *Server) statusPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	d := s.statusData(nil)
+	d["Title"] = "Status"
+	s.render(w, r, ses, "status", 200, d)
+}
+
+// statusData is the reliability strip, trends and attention list, shown on the Overview.
+func (s *Server) statusData(skip map[int64]bool) map[string]any {
 	ts, _ := s.Store.Targets()
 	hist, _ := s.Store.History(store.HistoryDays)
 	byDay := map[int64]map[string]bool{}
@@ -76,6 +83,9 @@ func (s *Server) statusPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	var attention []string
 	results, _ := s.Store.Results()
 	for _, t := range ts {
+		if skip[t.ID] {
+			continue
+		}
 		x := statusSys{T: t}
 		ok, seen := 0, 0
 		for i := 29; i >= 0; i-- {
@@ -115,6 +125,9 @@ func (s *Server) statusPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	tasks, _ := s.Store.Tasks()
 	for _, t := range tasks {
+		if skip[t.TargetID] {
+			continue
+		}
 		switch {
 		case !t.Last.IsZero() && !t.LastOK:
 			attention = append(attention, "Task "+t.Name+" failed: "+t.LastMsg)
@@ -122,5 +135,5 @@ func (s *Server) statusPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			attention = append(attention, "Task "+t.Name+" is not armed, so it will not run")
 		}
 	}
-	s.render(w, r, ses, "status", 200, map[string]any{"Title": "Status", "Systems": systems, "Attention": attention})
+	return map[string]any{"Systems": systems, "Attention": attention}
 }

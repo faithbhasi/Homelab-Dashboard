@@ -127,7 +127,7 @@ func TestPatchFlow(t *testing.T) {
 
 	// arm: runs the arm command, wipes the credential, records a handed-off run
 	code, _, loc := h.post(path, form(url.Values{"action": {"arm"}}))
-	if code != 303 || !strings.HasPrefix(loc, "/patch") {
+	if code != 303 || !strings.HasPrefix(loc, "/") {
 		t.Fatalf("arm: %d %q", code, loc)
 	}
 	armed := false

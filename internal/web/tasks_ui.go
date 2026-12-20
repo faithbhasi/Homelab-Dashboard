@@ -20,6 +20,7 @@ import (
 
 func (s *Server) registerTaskRoutes() {
 	s.mux.HandleFunc("GET /schedules", s.protected(s.tasksPage))
+	s.mux.HandleFunc("GET /automation", s.protected(s.tasksPage))
 	s.mux.HandleFunc("POST /schedules", s.protected(s.taskCreate))
 	s.mux.HandleFunc("POST /schedules/storage", s.protected(s.taskStorage))
 	s.mux.HandleFunc("POST /schedules/{id}/arm", s.protected(s.taskArm))
@@ -42,7 +43,9 @@ type taskRow struct {
 
 var dayNames = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 
-func (s *Server) renderTasks(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
+// renderAutomation draws the one Automation page: scheduled tasks and saved scripts together.
+// The task and script handlers all answer here, so an error shows up wherever the form was posted.
+func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
 	tasks, _ := s.Store.Tasks()
 	names := map[int64]string{}
 	ts, _ := s.Store.Targets()
@@ -112,30 +115,37 @@ func (s *Server) renderTasks(w http.ResponseWriter, r *http.Request, ses *Sess, 
 			groups = append(groups, g)
 		}
 	}
-	s.render(w, r, ses, "schedules", status, map[string]any{
-		"Title": "Schedules", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
+	data := s.scriptData()
+	for k, v := range map[string]any{
+		"Title": "Automation", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
 		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "Days": dayNames, "Max": store.MaxTasks, "StoreCred": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
-	})
+	} {
+		data[k] = v
+	}
+	if running, _ := data["Refresh"].(bool); !running {
+		delete(data, "Refresh")
+	}
+	s.render(w, r, ses, "automation", status, data)
 }
 
 func (s *Server) tasksPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.renderTasks(w, r, ses, "", 200)
+	s.renderAutomation(w, r, ses, "", 200)
 }
 
 // confirm checks the signed-in person's password and a fresh authenticator code. On failure it has
 // already answered the request.
 func (s *Server) confirm(w http.ResponseWriter, r *http.Request, ses *Sess, what string) bool {
 	if strings.HasPrefix(ses.User.Name, "oidc:") {
-		s.renderTasks(w, r, ses, "Scheduling needs a local account with a password and an authenticator app. Single sign-on accounts cannot confirm it.", 403)
+		s.renderAutomation(w, r, ses, "Scheduling needs a local account with a password and an authenticator app. Single sign-on accounts cannot confirm it.", 403)
 		return false
 	}
 	ip, key := s.clientIP(r), "ctl:"+ses.User.Name
 	if err := s.byUser.Allow(key); err != nil {
-		s.renderTasks(w, r, ses, err.Error(), 429)
+		s.renderAutomation(w, r, ses, err.Error(), 429)
 		return false
 	}
 	if err := s.byIP.Allow(ip); err != nil {
-		s.renderTasks(w, r, ses, err.Error(), 429)
+		s.renderAutomation(w, r, ses, err.Error(), 429)
 		return false
 	}
 	pw, code := r.FormValue("password"), strings.TrimSpace(r.FormValue("code"))
@@ -147,7 +157,7 @@ func (s *Server) confirm(w http.ResponseWriter, r *http.Request, ses *Sess, what
 		s.byUser.Fail(key)
 		s.byIP.Fail(ip)
 		s.Store.Audit(s.actor(ses), what+"-denied", "wrong password or code")
-		s.renderTasks(w, r, ses, "The password or the authenticator code is not right (a code works once). Nothing was changed.", 401)
+		s.renderAutomation(w, r, ses, "The password or the authenticator code is not right (a code works once). Nothing was changed.", 401)
 		return false
 	}
 	return true
@@ -181,7 +191,7 @@ func (s *Server) armCredential(w http.ResponseWriter, r *http.Request, ses *Sess
 	if kind == "script" {
 		c, err := sshCredFromForm(r)
 		if err != nil {
-			s.renderTasks(w, r, ses, err.Error()+" Nothing was changed.", 400)
+			s.renderAutomation(w, r, ses, err.Error()+" Nothing was changed.", 400)
 			return "", 0, false
 		}
 		days, _ := strconv.Atoi(r.FormValue("valid_days"))
@@ -195,7 +205,7 @@ func (s *Server) armCredential(w http.ResponseWriter, r *http.Request, ses *Sess
 	id, sec := strings.TrimSpace(r.FormValue("token_id")), strings.TrimSpace(r.FormValue("token_secret"))
 	days, _ := strconv.Atoi(r.FormValue("valid_days"))
 	if id == "" || sec == "" || strings.ContainsAny(id+sec, "\n\r") {
-		s.renderTasks(w, r, ses, "Type the Proxmox API token ID and secret this task will use. Nothing was changed.", 400)
+		s.renderAutomation(w, r, ses, "Type the Proxmox API token ID and secret this task will use. Nothing was changed.", 400)
 		return "", 0, false
 	}
 	if days < 1 || days > 30 {
@@ -216,21 +226,21 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		t.Kind, t.Subject = "docker", parts[2]
 		t.TargetID, _ = strconv.ParseInt(parts[1], 10, 64)
 		if !sched.DockerActions[action] {
-			s.renderTasks(w, r, ses, "Containers can be restarted, started or stopped on a schedule.", 400)
+			s.renderAutomation(w, r, ses, "Containers can be restarted, started or stopped on a schedule.", 400)
 			return
 		}
 	case len(parts) == 5 && parts[0] == "g" && (parts[3] == "qemu" || parts[3] == "lxc"):
 		t.Kind, t.Node, t.CType, t.Subject = "guest", parts[2], parts[3], parts[4]
 		t.TargetID, _ = strconv.ParseInt(parts[1], 10, 64)
 		if n, _ := strconv.Atoi(parts[4]); n <= 0 || !sched.GuestActions[action] {
-			s.renderTasks(w, r, ses, "VMs and LXCs can be started, shut down or rebooted on a schedule.", 400)
+			s.renderAutomation(w, r, ses, "VMs and LXCs can be started, shut down or rebooted on a schedule.", 400)
 			return
 		}
 	case len(parts) == 3 && parts[0] == "s" && action == "run":
 		t.Kind, t.Subject, t.Action = "script", parts[1], "run"
 		t.TargetID, _ = strconv.ParseInt(parts[2], 10, 64)
 	default:
-		s.renderTasks(w, r, ses, "Choose what to act on.", 400)
+		s.renderAutomation(w, r, ses, "Choose what to act on.", 400)
 		return
 	}
 	tg, err := s.Store.Target(t.TargetID)
@@ -238,20 +248,20 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		sid, _ := strconv.ParseInt(t.Subject, 10, 64)
 		sc, serr := s.Store.Script(sid)
 		if err != nil || serr != nil {
-			s.renderTasks(w, r, ses, "That script or system no longer exists.", 404)
+			s.renderAutomation(w, r, ses, "That script or system no longer exists.", 404)
 			return
 		}
 		if _, _, e := sched.ScriptEndpoint(tg); e != nil {
-			s.renderTasks(w, r, ses, e.Error(), 403)
+			s.renderAutomation(w, r, ses, e.Error(), 403)
 			return
 		}
 		t.Label = sc.Name + " on " + tg.Name
 	} else if want := map[string]string{"docker": "docker", "guest": "proxmox"}[t.Kind]; err != nil || tg.Kind != want || tg.Config["control"] != "1" {
-		s.renderTasks(w, r, ses, "That system does not have its power or start-and-stop option switched on.", 403)
+		s.renderAutomation(w, r, ses, "That system does not have its power or start-and-stop option switched on.", 403)
 		return
 	}
 	if name == "" || days == 0 || !validHHMM(at) {
-		s.renderTasks(w, r, ses, "Give the task a name, at least one day and a time like 03:00. Nothing was changed.", 400)
+		s.renderAutomation(w, r, ses, "Give the task a name, at least one day and a time like 03:00. Nothing was changed.", 400)
 		return
 	}
 	if !s.confirm(w, r, ses, "task-create") {
@@ -277,7 +287,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			}
 		}
 		if err != nil || !found {
-			s.renderTasks(w, r, ses, "That guest was not found on "+tg.Name+". Nothing was changed.", 404)
+			s.renderAutomation(w, r, ses, "That guest was not found on "+tg.Name+". Nothing was changed.", 404)
 			return
 		}
 	}
@@ -287,7 +297,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	t.Next = sched.NextDue(time.Now(), days, at)
 	id, err := s.Store.CreateTask(t)
 	if err != nil {
-		s.renderTasks(w, r, ses, err.Error(), 400)
+		s.renderAutomation(w, r, ses, err.Error(), 400)
 		return
 	}
 	if t.Kind == "guest" || t.Kind == "script" {
@@ -295,7 +305,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.keepCred(id, cred)
 	}
 	s.Store.Audit(s.actor(ses), "task-create", t.Name+": "+t.Label+" at "+at)
-	redirect(w, r, "/schedules"+flashParam("task-created"))
+	redirect(w, r, "/automation"+flashParam("task-created"))
 }
 
 func (s *Server) loadTask(w http.ResponseWriter, r *http.Request, ses *Sess) *store.Task {
@@ -327,14 +337,14 @@ func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	s.Vault.Put(sched.VaultKey(t.ID), []byte(cred), ttl)
 	s.keepCred(t.ID, cred)
 	s.Store.Audit(s.actor(ses), "task-arm", t.Name)
-	redirect(w, r, "/schedules"+flashParam("task-armed"))
+	redirect(w, r, "/automation"+flashParam("task-armed"))
 }
 
 func (s *Server) taskPause(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if t := s.loadTask(w, r, ses); t != nil {
 		s.Store.SetTaskEnabled(t.ID, false, time.Time{})
 		s.Store.Audit(s.actor(ses), "task-pause", t.Name)
-		redirect(w, r, "/schedules"+flashParam("task-paused"))
+		redirect(w, r, "/automation"+flashParam("task-paused"))
 	}
 }
 
@@ -342,7 +352,7 @@ func (s *Server) taskResume(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if t := s.loadTask(w, r, ses); t != nil {
 		s.Store.SetTaskEnabled(t.ID, true, sched.NextDue(time.Now(), t.Days, t.At))
 		s.Store.Audit(s.actor(ses), "task-resume", t.Name)
-		redirect(w, r, "/schedules"+flashParam("task-resumed"))
+		redirect(w, r, "/automation"+flashParam("task-resumed"))
 	}
 }
 
@@ -351,7 +361,7 @@ func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.Vault.Wipe(sched.VaultKey(t.ID))
 		s.Store.DeleteTask(t.ID)
 		s.Store.Audit(s.actor(ses), "task-delete", t.Name)
-		redirect(w, r, "/schedules"+flashParam("task-deleted"))
+		redirect(w, r, "/automation"+flashParam("task-deleted"))
 	}
 }
 
@@ -364,11 +374,11 @@ func (s *Server) taskRunNow(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	msg, err := s.Sched.Execute(r.Context(), t)
 	if err != nil {
 		s.Store.Audit(s.actor(ses), "task-run-failed", t.Label+": "+err.Error())
-		s.renderTasks(w, r, ses, "Could not run it: "+err.Error(), 502)
+		s.renderAutomation(w, r, ses, "Could not run it: "+err.Error(), 502)
 		return
 	}
 	s.Store.Audit(s.actor(ses), "task-run", t.Label+": "+msg)
-	redirect(w, r, "/schedules"+flashParam("task-ran"))
+	redirect(w, r, "/automation"+flashParam("task-ran"))
 }
 
 func daysText(d int) string {
@@ -402,11 +412,11 @@ func (s *Server) taskStorage(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		}
 		s.Store.SetSetting(sched.SettingStoreCred, "1")
 		s.Store.Audit(s.actor(ses), "task-storage-on", "Proxmox task tokens will be kept encrypted when armed")
-		redirect(w, r, "/schedules"+flashParam("task-storage-on"))
+		redirect(w, r, "/automation"+flashParam("task-storage-on"))
 		return
 	}
 	s.Store.SetSetting(sched.SettingStoreCred, "0")
 	s.Store.ClearTaskCreds()
 	s.Store.Audit(s.actor(ses), "task-storage-off", "stored task tokens erased")
-	redirect(w, r, "/schedules"+flashParam("task-storage-off"))
+	redirect(w, r, "/automation"+flashParam("task-storage-off"))
 }

@@ -319,8 +319,14 @@ func (s *Server) clientIP(r *http.Request) string {
 type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
-var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/alerts", "Alerts"}, {"/patch", "Patching"}}
-var menu = []navItem{{"/containers", "Containers"}, {"/guests", "VMs and LXCs"}, {"/schedules", "Schedules"}, {"/scripts", "Scripts"}, {"/credentials", "Credentials"}, {"/status", "Status"}, {"/history", "History"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/automation", "Automation"}, {"/alerts", "Alerts"}}
+var menu = []navItem{{"/credentials", "Credentials"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+
+// navHome maps pages that live inside another section to the section's own path, so its tab stays lit.
+var navHome = map[string]string{
+	"/apps": "/", "/widgets": "/", "/board": "/", "/patch": "/", "/status": "/", "/history": "/",
+	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation",
+}
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
 	t := s.pages[page]
@@ -333,11 +339,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	}
 	data["Version"] = s.Version
 	data["Path"] = r.URL.Path
-	// Apps, widgets and board settings are edited from the overview, so the overview stays lit there.
+	// Pages that belong to a section keep that section lit in the sidebar.
 	data["NavAt"] = r.URL.Path
-	for _, p := range []string{"/apps", "/widgets", "/board"} {
+	for p, home := range navHome {
 		if r.URL.Path == p || strings.HasPrefix(r.URL.Path, p+"/") {
-			data["NavAt"] = "/"
+			data["NavAt"] = home
 		}
 	}
 	q := r.URL.Query()

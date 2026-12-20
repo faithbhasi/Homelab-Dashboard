@@ -182,10 +182,20 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	b := s.board()
 	edit := r.URL.Query().Get("edit") == "1" && q == ""
+	var stat, histT, patchD map[string]any
+	if !edit && q == "" && len(cs) > 0 {
+		skip := map[int64]bool{}
+		for _, c := range cs {
+			if c.Hidden {
+				skip[c.T.ID] = true
+			}
+		}
+		stat, histT, patchD = s.statusData(skip), s.historyData(skip), s.patchData(skip)
+	}
 	s.render(w, r, ses, "dashboard", 200, map[string]any{"Items": s.boardItems(cs, q, b), "BoardCols": b.Cols, "Edit": edit, "Q": q, "AppCount": len(s.loadApps()),
 		"Title": "Overview", "Cards": cs, "Groups": groupCards(shown), "Hidden": hidden, "Cols": oneOf(s.Store.Setting("ov_cols", "auto"), overviewCol, "auto"), "ShowSummary": s.Store.Setting("ov_summary", "1") != "0", "ScanTime": s.Store.Setting("scan_time", "00:00"), "Pending": pending, "Failing": failing, "WithUpdates": withUpdates,
 		"Last": last, "Running": running, "Flash": flashFrom(r), "NextScan": runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00")),
-		"Refresh": running && !edit, "RefreshSlow": clock && !running && q == "" && !edit,
+		"Stat": stat, "HistT": histT, "Patch": patchD, "Refresh": running && !edit, "RefreshSlow": clock && !running && q == "" && !edit,
 	})
 }
 
@@ -560,11 +570,21 @@ func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 // ---- history, audit
 
 func (s *Server) history(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	d := s.historyData(nil)
+	d["Title"] = "History"
+	s.render(w, r, ses, "history", 200, d)
+}
+
+// historyData is the day-by-day table, shown on the Overview.
+func (s *Server) historyData(skip map[int64]bool) map[string]any {
 	rows, _ := s.Store.History(30)
 	ts, _ := s.Store.Targets()
 	names := map[int64]string{}
 	var order []int64
 	for _, t := range ts {
+		if skip[t.ID] {
+			continue
+		}
 		names[t.ID] = t.Name
 		order = append(order, t.ID)
 	}
@@ -611,7 +631,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	for _, id := range order {
 		heads = append(heads, names[id])
 	}
-	s.render(w, r, ses, "history", 200, map[string]any{"Title": "History", "Heads": heads, "Table": table})
+	return map[string]any{"Heads": heads, "Table": table}
 }
 
 func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
