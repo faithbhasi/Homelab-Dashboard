@@ -38,7 +38,7 @@ func DialSSH(ctx context.Context, addr string, hostKey ssh.PublicKey, c Cred) (E
 	if !ValidUser(c.User) {
 		return nil, errors.New("bad user name")
 	}
-	var am ssh.AuthMethod
+	var am []ssh.AuthMethod
 	switch {
 	case len(c.Key) > 0:
 		var s ssh.Signer
@@ -51,13 +51,24 @@ func DialSSH(ctx context.Context, addr string, hostKey ssh.PublicKey, c Cred) (E
 		if err != nil {
 			return nil, fmt.Errorf("private key: %w", err)
 		}
-		am = ssh.PublicKeys(s)
+		am = []ssh.AuthMethod{ssh.PublicKeys(s)}
 	case len(c.Password) > 0:
-		am = ssh.Password(string(c.Password))
+		pw := string(c.Password)
+		// Many servers only offer keyboard-interactive for passwords, so answer it with the same one.
+		am = []ssh.AuthMethod{
+			ssh.Password(pw),
+			ssh.KeyboardInteractive(func(_, _ string, qs []string, _ []bool) ([]string, error) {
+				a := make([]string, len(qs))
+				for i := range a {
+					a[i] = pw
+				}
+				return a, nil
+			}),
+		}
 	default:
 		return nil, errors.New("no credential")
 	}
-	cfg := &ssh.ClientConfig{User: c.User, Auth: []ssh.AuthMethod{am}, HostKeyCallback: ssh.FixedHostKey(hostKey), Timeout: 15 * time.Second}
+	cfg := &ssh.ClientConfig{User: c.User, Auth: am, HostKeyCallback: ssh.FixedHostKey(hostKey), Timeout: 15 * time.Second}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -66,9 +77,24 @@ func DialSSH(ctx context.Context, addr string, hostKey ssh.PublicKey, c Cred) (E
 	sc, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
 	if err != nil {
 		conn.Close()
-		return nil, err
+		return nil, explainAuth(err, c)
 	}
 	return &sshExec{cl: ssh.NewClient(sc, chans, reqs), cred: c}, nil
+}
+
+// explainAuth turns the ssh library's login failure into plain words.
+func explainAuth(err error, c Cred) error {
+	m := err.Error()
+	if !strings.Contains(m, "unable to authenticate") {
+		return err
+	}
+	if len(c.Password) > 0 && !strings.Contains(m, "password") && !strings.Contains(m, "keyboard-interactive") {
+		return fmt.Errorf("that machine does not allow password logins over SSH (it offered no password method). Use a private key instead, or turn on PasswordAuthentication in its sshd_config")
+	}
+	if len(c.Key) > 0 {
+		return fmt.Errorf("that machine refused the key for user %q. Check the user name and that the matching public key is in that user's authorized_keys (%s)", c.User, m)
+	}
+	return fmt.Errorf("that machine refused the login for user %q. Check the user name and password; if the password is right, the machine may only allow keys (%s)", c.User, m)
 }
 
 func (e *sshExec) Root(ctx context.Context, cmd string) (string, error) {
