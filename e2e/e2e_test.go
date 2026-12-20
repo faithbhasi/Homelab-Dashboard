@@ -211,9 +211,20 @@ func (a *app) waitFor(what string, d time.Duration, f func() bool) {
 func (a *app) scan() {
 	a.t.Helper()
 	tok := a.csrf("/")
-	a.waitFor("no scan running", 20*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
-	a.post("/scan", url.Values{"csrf": {tok}})
-	a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
+	idle := func(what string) {
+		a.waitFor(what, 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
+	}
+	// A new system's own baseline scan may still be running (or start between the wait and the click). The click is then
+	// answered "busy" and checks nothing, so wait for that scan and ask again until our full scan was really started.
+	for try := 0; try < 10; try++ {
+		idle("no scan running")
+		p := a.post("/scan", url.Values{"csrf": {tok}})
+		if !strings.Contains(p.loc, "scan-busy") {
+			idle("scan to finish")
+			return
+		}
+	}
+	a.t.Fatal("a full scan could not be started: a scan was always already running")
 }
 
 const (
@@ -436,7 +447,7 @@ func TestEndToEnd(t *testing.T) {
 			}
 		}
 		if o := a.get("/"); !strings.Contains(o.body, `warn">7</b>`) {
-			t.Errorf("expected 7 updates waiting in the summary:\n%s", tiles(o.body))
+			t.Errorf("expected 7 updates waiting in the summary:\n%s\n--- overview text:\n%s\n--- systems text:\n%s", tiles(o.body), plainText(o.body, 1500), plainText(p.body, 1500))
 		}
 		if n := len(w.hookBodies()); n != 0 {
 			t.Fatalf("no channel yet, nothing should be sent: %d", n)
@@ -799,4 +810,11 @@ func firstLine(pem string, n int) string {
 		return l[n]
 	}
 	return ""
+}
+
+// plainText is a page without its tags, cut to n bytes, for failure messages.
+func plainText(body string, n int) string {
+	t := regexp.MustCompile(`(?s)<(script|style)[^>]*>.*?</(script|style)>|<[^>]+>`).ReplaceAllString(body, " ")
+	t = strings.Join(strings.Fields(html.UnescapeString(t)), " ")
+	return t[:min(len(t), n)]
 }
