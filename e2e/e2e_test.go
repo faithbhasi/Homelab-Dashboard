@@ -211,9 +211,20 @@ func (a *app) waitFor(what string, d time.Duration, f func() bool) {
 func (a *app) scan() {
 	a.t.Helper()
 	tok := a.csrf("/")
-	a.waitFor("no scan running", 20*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
-	a.post("/scan", url.Values{"csrf": {tok}})
-	a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
+	idle := func(what string) {
+		a.waitFor(what, 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
+	}
+	// A new system's own baseline scan may still be running (or start between the wait and the click). The click is then
+	// answered "busy" and checks nothing, so wait for that scan and ask again until our full scan was really started.
+	for try := 0; try < 10; try++ {
+		idle("no scan running")
+		p := a.post("/scan", url.Values{"csrf": {tok}})
+		if !strings.Contains(p.loc, "scan-busy") {
+			idle("scan to finish")
+			return
+		}
+	}
+	a.t.Fatal("a full scan could not be started: a scan was always already running")
 }
 
 const (
