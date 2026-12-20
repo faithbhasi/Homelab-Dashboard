@@ -454,6 +454,14 @@ func (r *Runner) QueueScanOne(actor string, id int64) {
 			r.mu.Unlock()
 			time.Sleep(25 * time.Millisecond)
 		}
+		// While this waited, the system may have been deleted and its id handed to a new one. Scan only what was
+		// queued: a stale copy would write its result onto the new system.
+		if cur, err := r.Store.Target(id); err != nil || cur.Name != t.Name || cur.Kind != t.Kind || !cur.Created.Equal(t.Created) {
+			r.mu.Lock()
+			r.running = false
+			r.mu.Unlock()
+			return
+		}
 		r.scanClaimed(context.Background(), actor, []*store.Target{t})
 	}()
 }
