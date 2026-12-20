@@ -1,0 +1,137 @@
+{{define "content"}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+{{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on, which cannot confirm an action. Sign in with a local account to use this page.</p>{{end}}
+<details class="tip"><summary>How this works</summary>
+<p><b>Nothing runs unless you set it up.</b> A <b>schedule</b> restarts, starts or stops a container, or starts, shuts down or reboots a VM or LXC, on the days and time you pick (the server's time zone). Only systems with <i>Allow start and stop</i> or <i>Allow power actions</i> ticked can be scheduled. A <b>script</b> is shell text that Lighthouse runs as root over SSH on a system that is set up for patching, now or on a schedule. Every change asks for your Lighthouse password and a fresh authenticator code.</p>
+<p>A Proxmox token or script SSH login is <b>held in memory only</b> for the days you choose. If it expires, or Lighthouse restarts, that task pauses until you arm it again, unless you keep logins encrypted. A task more than 10 minutes late is skipped, not run at a surprising time. Failures go to your alert channels. Script output (last 64 KB) is kept for the last 20 runs, and a run stops after 10 minutes.</p>
+</details>
+
+<div class="toolbar">
+  <button type="button" popovertarget="new-task">New schedule</button>
+  <button type="button" popovertarget="new-script" class="secondary">New script</button>
+  <button type="button" popovertarget="storage" class="secondary">Credentials: {{if .StoreCred}}encrypted{{else}}memory only{{end}}</button>
+</div>
+
+<h2>Schedules</h2>
+{{if .Rows}}
+<table class="plain"><thead><tr><th>Task</th><th>When</th><th>Last run</th><th></th></tr></thead><tbody>
+{{range .Rows}}{{$id := .T.ID}}<tr><td><b>{{.T.Name}}</b><br><span class="help">{{.T.Label}}</span>{{if or (eq .T.Kind "guest") (eq .T.Kind "script")}}<br><span class="help">{{if .Armed}}Armed in memory until {{.Until.Format "2 Jan 15:04"}}{{else if .Stored}}Token stored encrypted: survives restarts{{else}}<b>Not armed</b>: the credential is not held{{end}}</span>{{end}}</td>
+<td>{{.DaysText}} at {{.T.At}}<br><span class="help">{{if .T.Enabled}}Next {{.T.Next.Format "Mon 2 Jan 15:04"}}{{else}}Paused{{end}}</span></td>
+<td>{{if .T.Last.IsZero}}<span class="help">not yet</span>{{else}}<span class="pill {{if .T.LastOK}}ok{{else}}updates{{end}}">{{if .T.LastOK}}ok{{else}}failed{{end}}</span> <span class="help">{{.T.Last.Format "2 Jan 15:04"}}</span><br><span class="help">{{.T.LastMsg}}</span>{{end}}</td>
+<td class="acts">
+<button type="button" class="secondary sm" popovertarget="run-{{$id}}">Run{{if or (eq .T.Kind "guest") (eq .T.Kind "script")}} or arm{{end}}…</button>
+{{if .T.Enabled}}<form method="post" action="/schedules/{{$id}}/pause"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Pause</button></form>{{else}}<form method="post" action="/schedules/{{$id}}/resume"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Resume</button></form>{{end}}
+<button type="button" class="secondary sm" popovertarget="rm-{{$id}}">Remove</button>
+</td></tr>{{end}}
+</tbody></table>
+{{range .Rows}}{{$id := .T.ID}}
+<div id="run-{{$id}}" popover class="modal"><header><h3>{{.T.Name}}</h3><button type="button" class="icon" popovertarget="run-{{$id}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/schedules/{{$id}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p class="help">{{.T.Label}}. Confirm with your password and an authenticator code.</p>
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+{{if eq .T.Kind "guest"}}<p class="help">To arm (or re-arm), also type its Proxmox token. <b>Run now</b> uses the armed token.</p>
+<label>Proxmox token ID <input name="token_id" autocomplete="off"></label>
+<label>Proxmox token secret <input type="password" name="token_secret" autocomplete="off"></label>
+<label>Hold it for (days, 1 to 30) <input name="valid_days" value="7" inputmode="numeric"></label>
+<div class="actions"><button>Run now</button><button formaction="/schedules/{{$id}}/arm" class="secondary">Arm with this token</button></div>
+{{else if eq .T.Kind "script"}}<p class="help">To arm (or re-arm), also type its SSH login. <b>Run now</b> uses the armed login.</p>
+<label>SSH user <input name="ssh_user" value="root" autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="off"></label>
+<label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="off"></label>
+<label>Hold it for (days, 1 to 30) <input name="valid_days" value="7" inputmode="numeric"></label>
+<div class="actions"><button>Run now</button><button formaction="/schedules/{{$id}}/arm" class="secondary">Arm with this login</button></div>
+{{else}}<div class="actions"><button>Run now</button></div>{{end}}
+</form></div>
+<div id="rm-{{$id}}" popover class="modal small"><header><h3>Remove {{.T.Name}}?</h3><button type="button" class="icon" popovertarget="rm-{{$id}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<p class="help">It stops running and any held credential is wiped.</p>
+<form method="post" action="/schedules/{{$id}}/delete" class="actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bad">Remove</button><button type="button" class="secondary" popovertarget="rm-{{$id}}" popovertargetaction="hide">Keep it</button></form></div>
+{{end}}
+{{else}}<p class="help">No schedules yet. Use <b>New schedule</b> to run a restart, power action or script by itself.</p>{{end}}
+
+<h2>Scripts</h2>
+{{if not .ScriptSystems}}<p class="help">No system can run scripts yet. Switch a Linux or Proxmox system on for patching and arm one patch job for it, so Lighthouse has its SSH address and host key. See <a href="/#patching">Patching on the Overview</a>.</p>{{end}}
+{{if .ScriptRows}}
+<div class="cards">
+{{range .ScriptRows}}{{$sid := .S.ID}}
+<article class="card">
+<header class="bar-row"><b>{{.S.Name}}</b>
+<span class="actions">{{if $.ScriptSystems}}<button type="button" class="sm" popovertarget="srun-{{$sid}}">Run…</button>{{end}}<button type="button" class="secondary sm" popovertarget="sedit-{{$sid}}">Edit…</button><button type="button" class="secondary sm" popovertarget="srm-{{$sid}}">Remove</button></span></header>
+<pre class="script">{{.S.Body}}</pre>
+{{if .Runs}}<details><summary>{{len .Runs}} recent {{noun (len .Runs) "run" "runs"}}</summary>
+<table class="plain"><thead><tr><th>Run</th><th>System</th><th>Result</th></tr></thead><tbody>
+{{range .Runs}}<tr><td>{{.Started.Format "2 Jan 15:04"}}<br><span class="help">{{.Actor}}</span></td><td>{{.Target}}</td>
+<td><span class="pill {{if eq .State "ok"}}ok{{else if eq .State "running"}}updates{{else}}failed{{end}}">{{.State}}</span>
+{{if .Output}}<details><summary>Output</summary><pre class="script">{{.Output}}</pre></details>{{end}}</td></tr>{{end}}
+</tbody></table></details>{{end}}
+</article>
+{{if $.ScriptSystems}}<div id="srun-{{$sid}}" popover class="modal"><header><h3>Run {{.S.Name}}</h3><button type="button" class="icon" popovertarget="srun-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/scripts/{{$sid}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>System <select name="system" required>{{range $.ScriptSystems}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+<label>SSH user <input name="ssh_user" value="root" required autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="off"></label>
+<label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="off"></label>
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<button>Run {{.S.Name}}</button></form></div>{{end}}
+<div id="sedit-{{$sid}}" popover class="modal"><header><h3>Edit {{.S.Name}}</h3><button type="button" class="icon" popovertarget="sedit-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/scripts/{{$sid}}/edit" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Name <input name="name" value="{{.S.Name}}" required maxlength="60"></label>
+<label>Commands <textarea name="body" rows="10" required spellcheck="false">{{.S.Body}}</textarea></label>
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<button>Save changes</button></form></div>
+<div id="srm-{{$sid}}" popover class="modal small"><header><h3>Remove {{.S.Name}}?</h3><button type="button" class="icon" popovertarget="srm-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<p class="help">Its schedules are removed with it.</p>
+<form method="post" action="/scripts/{{$sid}}/delete" class="actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bad">Remove</button><button type="button" class="secondary" popovertarget="srm-{{$sid}}" popovertargetaction="hide">Keep it</button></form></div>
+{{end}}
+</div>
+{{else}}<p class="help">No scripts yet. Use <b>New script</b> to save shell commands you run often.</p>{{end}}
+
+<div id="new-task" popover class="modal"><header><h3>New schedule</h3><button type="button" class="icon" popovertarget="new-task" popovertargetaction="hide" aria-label="Close">×</button></header>
+{{if .Groups}}
+<form method="post" action="/schedules" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Name <input name="name" required maxlength="60" placeholder="Restart Plex weekly"></label>
+<label>What <select name="subject" required>{{range .Groups}}<optgroup label="{{.System}}">{{range .Opts}}<option value="{{.Value}}">{{.Kind}}: {{.Label}}</option>{{end}}</optgroup>{{end}}</select></label>
+{{range .Groups}}{{if .Err}}<p class="msg bad" role="alert">{{.System}}: {{.Err}}</p>{{end}}{{end}}
+<label>Action <select name="action"><option value="restart">Restart (containers)</option><option value="start">Start</option><option value="stop">Stop (containers)</option><option value="shutdown">Shut down (VMs, LXCs)</option><option value="reboot">Reboot (VMs, LXCs)</option><option value="run">Run (scripts)</option></select></label>
+<fieldset><legend>Days</legend>{{range $i, $d := .Days}}<label class="inline"><input type="checkbox" name="day" value="{{$i}}" {{if or (eq $i 0) (eq $i 6)}}checked{{end}}> {{$d}}</label> {{end}}</fieldset>
+<label>Time <input name="at" value="03:00" required pattern="[0-2][0-9]:[0-5][0-9]" placeholder="03:00"></label>
+<details class="tip"><summary>Credentials for VMs, LXCs and scripts</summary>
+<p>Containers need nothing here. For a VM or LXC, type the Proxmox token it will use (role PVEVMUser, see docs/proxmox-control.md). For a script, type the SSH login instead (it runs as root on the system).</p></details>
+<label>Proxmox token ID <input name="token_id" autocomplete="off"></label>
+<label>Proxmox token secret <input type="password" name="token_secret" autocomplete="off"></label>
+<label>SSH user <input name="ssh_user" value="root" autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="off"></label>
+<label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="off"></label>
+<label>Hold the token or login for (days, 1 to 30) <input name="valid_days" value="7" inputmode="numeric"></label>
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <span class="help">A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<button>Schedule it</button></form>
+{{else}}
+<p class="help">Nothing can be scheduled yet. Tick <i>Allow start and stop</i> on a Docker system, or <i>Allow power actions</i> on a Proxmox system, under <a href="/systems">Systems</a>.</p>
+{{end}}</div>
+
+<div id="new-script" popover class="modal"><header><h3>New script</h3><button type="button" class="icon" popovertarget="new-script" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/scripts" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<p class="help"><b>Scripts run as root.</b> Plain shell, up to {{.MaxKB}} KB, run with <code>sh -c</code>.</p>
+<label>Name <input name="name" required maxlength="60" placeholder="Clean old logs"></label>
+<label>Commands <textarea name="body" rows="8" required spellcheck="false" placeholder="journalctl --vacuum-time=14d"></textarea></label>
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <span class="help">A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<button>Save script</button></form></div>
+
+<div id="storage" popover class="modal"><header><h3>Where tokens and SSH logins are kept</h3><button type="button" class="icon" popovertarget="storage" popovertargetaction="hide" aria-label="Close">×</button></header>
+{{if .StoreCred}}<p><b>Encrypted on disk.</b> The token or SSH login of each Proxmox or script task you arm is kept encrypted (AES-256-GCM, key in <code>master.key</code>), so tasks survive restarts and expiry. Anyone who has both the data volume and <code>master.key</code> could read them, so give them only the <code>PVEVMUser</code> role, and for scripts a dedicated SSH user. Switching back erases every stored token.</p>
+<form method="post" action="/schedules/storage"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="bad">Go back to memory only</button></form>
+{{else}}<p><b>Memory only (default).</b> Nothing secret is written to disk. A restart or the end of the validity period pauses Proxmox and script tasks until you arm them again.</p>
+<form method="post" action="/schedules/storage" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="store" value="on">
+<p class="help">Keep them encrypted instead and tasks survive restarts, at the cost of a stored (encrypted) credential. It applies to tokens you arm after switching it on.</p>
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<button>Keep logins encrypted</button></form>{{end}}</div>
+{{end}}

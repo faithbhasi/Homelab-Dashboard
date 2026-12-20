@@ -536,3 +536,29 @@ button:not(.secondary):not(.link):not(.icon):not(.bad):hover,.btn:not(.secondary
 .tile.ok b{color:var(--ok)}.tile.warn b{color:var(--warn)}.tile.bad b{color:var(--bad)}
 main{background:radial-gradient(60rem 22rem at 85% -6rem,color-mix(in srgb,var(--acc-l) 8%,transparent),transparent 70%)}
 @media(max-width:900px){.side nav.general{flex:1 1 100%;border:0;margin:0;padding:0;order:4;flex-direction:row;overflow-x:auto}.pagehead{margin-bottom:1.2rem}}
+
+/* ---- on-demand popups (native popover, no script) and section chrome ---- */
+.modal{width:min(36rem,calc(100vw - 2rem));max-height:calc(100vh - 3rem);overflow:auto;margin:auto;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);box-shadow:0 24px 60px -12px rgb(0 0 0/.45)}
+.modal.small{width:min(26rem,calc(100vw - 2rem))}
+.modal.wide{width:min(64rem,calc(100vw - 2rem))}
+.modal::backdrop{background:rgb(8 12 20/.55);backdrop-filter:blur(3px)}
+.modal>header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.9rem 1.25rem;background:var(--card);border-bottom:1px solid var(--line)}
+.modal>header h3{margin:0;font-size:1.05rem}
+.modal>form,.modal>p,.modal>.scroll,.modal>.help{margin:0;padding:1.1rem 1.25rem}
+.modal>form>:last-child{margin-bottom:0}
+.modal>.scroll{padding:0}
+.modal form.actions{padding-top:0}
+.modal .tip{margin:0 0 1rem}
+.toolbar{display:flex;flex-wrap:wrap;gap:.6rem;margin:0 0 .5rem}
+.sm{padding:.3rem .75rem;font-size:.85rem;border-radius:8px}
+td.acts{display:flex;gap:.4rem;justify-content:flex-end;align-items:center;flex-wrap:wrap}
+td.acts form{margin:0}
+.subtabs{display:inline-flex;gap:.2rem;padding:.25rem;margin:0 0 1.4rem;background:var(--soft);border-radius:11px;max-width:100%;overflow-x:auto}
+.subtabs a{padding:.4rem .95rem;border-radius:8px;color:var(--mut);text-decoration:none;font-weight:560;font-size:.92rem;white-space:nowrap}
+.subtabs a:hover{color:var(--fg)}
+.subtabs a[aria-current]{background:var(--card);color:var(--fg);box-shadow:var(--shadow)}
+.band{margin-top:2.2rem;scroll-margin-top:1rem}
+.bandhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4rem 1rem;margin:0 0 .8rem}
+.bandhead h2{margin:0}.bandhead .help{flex:1}
+h3.sub{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:1.4rem 0 .6rem}
+.bar-row header,header.bar-row{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap}

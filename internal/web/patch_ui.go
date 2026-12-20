@@ -86,6 +86,13 @@ func (s *Server) registerPatchRoutes() {
 var patchable = map[string]bool{"linux": true, "proxmox": true, "docker": true}
 
 func (s *Server) patchHome(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	d := s.patchData(nil)
+	d["Title"], d["Flash"] = "Patching", flashFrom(r)
+	s.render(w, r, ses, "patch", 200, d)
+}
+
+// patchData is the per-system patching switches and recent jobs, shown on the Overview.
+func (s *Server) patchData(skip map[int64]bool) map[string]any {
 	ts, _ := s.Store.Targets()
 	type row struct {
 		T       *store.Target
@@ -94,6 +101,9 @@ func (s *Server) patchHome(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	var rows []row
 	for _, t := range ts {
+		if skip[t.ID] {
+			continue
+		}
 		rows = append(rows, row{t, specs[t.Kind], patchable[t.Kind]})
 	}
 	runs, _ := s.Store.Runs(15)
@@ -111,7 +121,7 @@ func (s *Server) patchHome(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		json.Unmarshal([]byte(x.Log), &logs)
 		rr = append(rr, runRow{x, sp, logs, x.State == "handed-off"})
 	}
-	s.render(w, r, ses, "patch", 200, map[string]any{"Title": "Patching", "Rows": rows, "Runs": rr, "Flash": flashFrom(r)})
+	return map[string]any{"Rows": rows, "Runs": rr}
 }
 
 func (s *Server) patchEnable(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -124,7 +134,7 @@ func (s *Server) patchEnable(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	on := r.FormValue("on") == "1"
 	s.Store.SetPatchEnabled(id, on)
 	s.Store.Audit(s.actor(ses), "patching-"+map[bool]string{true: "enabled", false: "disabled"}[on], t.Name)
-	redirect(w, r, "/patch")
+	redirect(w, r, "/#patching")
 }
 
 type jobForm struct {
@@ -333,9 +343,9 @@ func (s *Server) patchJobPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		rid, _ := s.Store.CreateRun("manual", "handed-off", string(plan))
 		s.Store.UpdateRun(rid, "handed-off", string(plan), appendLog("", "Armed on "+f.Addr+". Starts at "+starts.Format("15:04")+". The machine runs it by itself."), false)
 		s.Store.Audit(s.actor(ses), "patch-armed", fmt.Sprintf("%s job %s starts %s", t.Name, job.ID, starts.Format(time.RFC3339)))
-		redirect(w, r, "/patch"+flashParam("armed"))
+		redirect(w, r, "/"+flashParam("armed")+"#patching")
 	default:
-		redirect(w, r, "/patch")
+		redirect(w, r, "/#patching")
 	}
 }
 
@@ -480,5 +490,5 @@ func (s *Server) patchCancel(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	}
 	s.Store.UpdateRun(rid, "aborted", run.Plan, appendLog(run.Log, "Cancelled by "+s.actor(ses)+"."), true)
 	s.Store.Audit(s.actor(ses), "patch-cancelled", sp.Target+" job "+sp.JobID)
-	redirect(w, r, "/patch"+flashParam("cancelled"))
+	redirect(w, r, "/"+flashParam("cancelled")+"#patching")
 }
