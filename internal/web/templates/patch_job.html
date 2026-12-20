@@ -6,7 +6,8 @@
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
   <input type="hidden" name="job_id" value="{{.JobID}}">
   <input type="hidden" name="host_key" value="{{.HostKey}}">
-  <label>Address of the machine (SSH) <input name="addr" value="{{.Addr}}" required></label>
+  <input type="hidden" name="key_addr" value="{{.Addr}}">
+  <label>Address of the machine (SSH) <span class="help">The IP or hostname of the machine itself, not a container name.</span><input name="addr" value="{{.Addr}}" required></label>
   {{if .HostKey}}<p class="help">Pinned host key: {{.HostFpr}}</p>{{end}}
   <div class="actions"><button name="action" value="scan" class="secondary" formnovalidate>Scan host key</button></div>
   <label>Start in how many minutes <span class="help">At most {{.MaxHours}} hours ahead (set in Settings).</span><input name="delay" type="number" min="1" value="{{.Delay}}" required></label>
