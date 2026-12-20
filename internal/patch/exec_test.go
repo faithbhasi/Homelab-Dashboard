@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"net"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -67,5 +69,73 @@ func TestRootKeepsAllOutput(t *testing.T) {
 		if err != nil || out != "timer listed\n" {
 			t.Fatalf("round %d: out=%q err=%v", i, out, err)
 		}
+	}
+}
+
+// authServer starts an SSH server with the given auth config and returns its address and host key.
+func authServer(t *testing.T, mod func(*ssh.ServerConfig)) (string, ssh.PublicKey) {
+	_, hp, _ := ed25519.GenerateKey(rand.Reader)
+	hs, _ := ssh.NewSignerFromKey(hp)
+	cfg := &ssh.ServerConfig{}
+	cfg.AddHostKey(hs)
+	mod(cfg)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			nc, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				if c, chans, reqs, err := ssh.NewServerConn(nc, cfg); err == nil {
+					go ssh.DiscardRequests(reqs)
+					go func() {
+						for ch := range chans {
+							ch.Reject(ssh.Prohibited, "no")
+						}
+					}()
+					_ = c
+				}
+			}()
+		}
+	}()
+	return ln.Addr().String(), hs.PublicKey()
+}
+
+func TestDialSSHAnswersKeyboardInteractive(t *testing.T) {
+	addr, hk := authServer(t, func(c *ssh.ServerConfig) {
+		c.KeyboardInteractiveCallback = func(_ ssh.ConnMetadata, ch ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
+			a, err := ch("", "", []string{"Password: "}, []bool{false})
+			if err != nil || len(a) != 1 || a[0] != "pw" {
+				return nil, errors.New("denied")
+			}
+			return nil, nil
+		}
+	})
+	ex, err := DialSSH(context.Background(), addr, hk, Cred{User: "faith", Password: []byte("pw")})
+	if err != nil {
+		t.Fatalf("keyboard-interactive only server: %v", err)
+	}
+	ex.Close()
+}
+
+func TestDialSSHExplainsRefusals(t *testing.T) {
+	addr, hk := authServer(t, func(c *ssh.ServerConfig) {
+		c.PasswordCallback = func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) { return nil, errors.New("no") }
+	})
+	_, err := DialSSH(context.Background(), addr, hk, Cred{User: "faith", Password: []byte("wrong")})
+	if err == nil || !strings.Contains(err.Error(), "refused the login") {
+		t.Fatalf("wrong password: %v", err)
+	}
+	addr, hk = authServer(t, func(c *ssh.ServerConfig) {
+		c.PublicKeyCallback = func(ssh.ConnMetadata, ssh.PublicKey) (*ssh.Permissions, error) { return nil, errors.New("no") }
+	})
+	_, err = DialSSH(context.Background(), addr, hk, Cred{User: "faith", Password: []byte("x")})
+	if err == nil || !strings.Contains(err.Error(), "does not allow password logins") {
+		t.Fatalf("keys-only server: %v", err)
 	}
 }
