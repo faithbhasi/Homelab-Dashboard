@@ -638,3 +638,4 @@ button.rowopen:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 dl.facts{display:grid;grid-template-columns:8rem 1fr;gap:.35rem 1rem;margin:0 0 1rem}
 dl.facts dt{color:var(--mut);font-size:.88rem}dl.facts dd{margin:0}
 .drawact{margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--line)}.drawact form{margin:0}
+.grow{flex:1}

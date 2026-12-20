@@ -148,7 +148,7 @@ func (s *Server) scriptSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Store.Audit(s.actor(ses), "script-save", name+" (#"+strconv.FormatInt(newID, 10)+", "+strconv.Itoa(len(body))+" bytes)")
-	redirect(w, r, "/automation"+flashParam("script-saved"))
+	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-saved"))
 }
 
 func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -168,7 +168,7 @@ func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess)
 	}
 	s.Store.DeleteScript(id)
 	s.Store.Audit(s.actor(ses), "script-delete", sc.Name)
-	redirect(w, r, "/automation"+flashParam("script-deleted"))
+	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-deleted"))
 }
 
 // scriptRun starts a run and returns at once: the run goes on in the background and the page refreshes
@@ -211,5 +211,5 @@ func (s *Server) scriptRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		defer cancel()
 		s.Sched.RunScript(ctx, runID, tg, sc, cred)
 	}()
-	redirect(w, r, "/automation"+flashParam("script-started"))
+	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-started"))
 }

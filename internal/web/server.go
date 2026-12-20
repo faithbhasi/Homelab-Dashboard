@@ -198,7 +198,7 @@ func (s *Server) routes() {
 	s.moved("/status", "/#history")
 	s.moved("/patch", "/#patching")
 	s.moved("/schedules", "/automation")
-	s.moved("/scripts", "/automation")
+	s.moved("/scripts", "/automation?view=scripts")
 	s.moved("/containers", "/systems?k=containers")
 	s.moved("/guests", "/systems?k=vms")
 	s.mux.HandleFunc("POST /alerts", s.protected(s.alertsPost))
@@ -413,6 +413,7 @@ func redirect(w http.ResponseWriter, r *http.Request, to string) {
 }
 
 func flashParam(code string) string { return "?m=" + url.QueryEscape(code) }
+func flashCode(code string) string  { return url.QueryEscape(code) }
 
 var flashes = map[string]string{
 	"scan-started":     "Check started. This page refreshes while it runs.",

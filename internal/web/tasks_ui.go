@@ -115,6 +115,11 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *S
 		}
 	}
 	data := s.scriptData()
+	view := "schedules"
+	if r.URL.Query().Get("view") == "scripts" || strings.HasPrefix(r.URL.Path, "/scripts") {
+		view = "scripts"
+	}
+	data["View"] = view
 	for k, v := range map[string]any{
 		"Title": "Automation", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
 		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "Days": dayNames, "Max": store.MaxTasks, "StoreCred": s.Store.Setting(sched.SettingStoreCred, "0") == "1",

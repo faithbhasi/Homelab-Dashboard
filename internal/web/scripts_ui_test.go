@@ -53,7 +53,7 @@ func TestScriptsRunAndSchedule(t *testing.T) {
 		return c
 	}
 	// a system without patching switched on is not offered
-	if _, body, _ := h.get("/automation"); !strings.Contains(body, "No system can run scripts yet") {
+	if _, body, _ := h.get("/automation?view=scripts"); !strings.Contains(body, "No system can run scripts yet") {
 		t.Fatal("a system that is not set up for patching must not be offered")
 	}
 	h.st.SetPatchEnabled(id, true)
