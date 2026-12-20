@@ -1,4 +1,6 @@
 {{define "content"}}
+<div class="sheet">
+<h2 class="sheethead">Update now: check the commands</h2>
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Busy}}<p class="msg bad">Another job is running. Lighthouse runs one job at a time: wait for it on the <a href="/jobs">Jobs page</a>.</p>{{end}}
 {{if .Skipped}}<details open class="tip"><summary>{{len .Skipped}} not included</summary><ul class="list">{{range .Skipped}}<li><b>{{.What}}</b>: {{.Why}}</li>{{end}}</ul></details>{{end}}
@@ -28,4 +30,5 @@
 <button class="secondary" formaction="/updates/{{.Batch}}/cancel" formnovalidate>Cancel</button></div>
 </form>
 {{end}}
+</div>
 {{end}}

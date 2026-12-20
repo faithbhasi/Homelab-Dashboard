@@ -83,7 +83,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix,
-		"pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "noteTone": noteTone, "noun": noun,
+		"pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun,
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {

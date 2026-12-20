@@ -459,3 +459,18 @@ func TestSystemsDrawerOffersUpdateNowAndPatchingTabLists(t *testing.T) {
 		t.Error("the Patching & updates view must offer Update now")
 	}
 }
+
+func TestUpdateModalOnSystemsPageAndPreviewIsASheet(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
+	_, body, _ := h.get("/systems")
+	for _, want := range []string{`class="modal updmodal"`, "Show the commands", `name="op" value="update"`, "no password or code"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("update modal lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "style=") {
+		t.Error("no inline style")
+	}
+}
