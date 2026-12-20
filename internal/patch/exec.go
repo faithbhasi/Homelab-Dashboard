@@ -94,6 +94,9 @@ func explainAuth(err error, c Cred) error {
 	if len(c.Key) > 0 {
 		return fmt.Errorf("that machine refused the key for user %q. Check the user name and that the matching public key is in that user's authorized_keys (%s)", c.User, m)
 	}
+	if len(c.Password) > 0 {
+		return fmt.Errorf("that machine accepts password logins but refused this password for user %q (Lighthouse sent exactly what you typed, nothing trimmed). Check it by running ssh %s@<the machine> from another computer. If that works, look at the machine's log for the reason: sudo journalctl -u ssh -n 20 (or -u sshd). Common causes are a wrong password, an account that is locked, or PAM or a Match block in sshd_config limiting that user or address (%s)", c.User, c.User, m)
+	}
 	return fmt.Errorf("that machine refused the login for user %q. Check the user name and password; if the password is right, the machine may only allow keys (%s)", c.User, m)
 }
 
