@@ -4,7 +4,7 @@
 <section class="healthbar" aria-label="Health">
   <p class="healthline"><span class="dot {{if .AttnCount}}warn{{else}}ok{{end}}" aria-hidden="true"></span><b>{{if .AttnCount}}{{.AttnCount}} {{noun .AttnCount "thing needs" "things need"}} attention{{else}}Everything is healthy{{end}}</b>
   <span class="help">{{if .Running}}Checking now…{{else}}{{if not .Last.IsZero}}Last checked {{ago .Last}}. {{end}}Next automatic check {{.NextScan.Format "Mon 15:04"}}.{{end}}</span></p>
-  <div class="actions"><a class="btn secondary sm" href="/arrange">Arrange</a><form method="post" action="/scan"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="sm" {{if .Running}}disabled{{end}}>Check now</button></form></div>
+  <div class="actions"><form method="post" action="/scan"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="sm" {{if .Running}}disabled{{end}}>Check now</button></form></div>
 </section>
 <section class="bignums">
   <div class="big"><span>Updates waiting</span><b class="{{if .Pending}}warn{{else}}ok{{end}}">{{.Pending}}</b>{{if .Spark.Pending}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Updates waiting, last 14 nights"><polyline points="{{.Spark.Pending}}"/></svg>{{end}}<small>{{if .Pending}}across {{.PendingSystems}} {{noun .PendingSystems "system" "systems"}}{{else}}nothing to install{{end}}</small></div>
@@ -92,11 +92,11 @@
   {{else}}
   <div class="bar-row">
     <form method="get" action="/" class="search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Filter apps and bookmarks  ( / )" aria-label="Filter apps and bookmarks" id="appfilter" autocomplete="off"><button class="secondary">Find</button></form>
-    <div class="actions">{{if eq .B.View "grid"}}<a class="btn secondary sm" href="/?edit=1">Edit layout</a>{{end}}<button type="button" class="secondary sm" popovertarget="editmenu">Customise…</button></div>
+    <div class="actions"><button type="button" class="secondary sm" popovertarget="editmenu">Customise</button></div>
   </div>
   <div id="editmenu" popover class="modal small"><header><h3>Customise the overview</h3><button type="button" class="icon" popovertarget="editmenu" popovertargetaction="hide" aria-label="Close">×</button></header>
     <nav class="palette"><nav aria-label="Customise">
-    <a href="/apps">Apps</a><a href="/bookmarks">Bookmarks</a><a href="/widgets">Widgets</a><a href="/board">Look, groups and CSS</a><a href="/arrange">Which systems show</a><a href="/board/export">Export layout</a></nav></nav></div>
+    {{if eq .B.View "grid"}}<a href="/?edit=1">Edit layout</a>{{end}}<a href="/apps">Apps</a><a href="/bookmarks">Bookmarks</a><a href="/widgets">Widgets</a><a href="/arrange">Which systems show</a><a href="/board">Look and CSS</a><a href="/board/export">Export layout</a></nav></nav></div>
   {{end}}
   {{if eq .B.View "grid"}}
   {{if .Items}}
@@ -118,7 +118,7 @@
   {{end}}
 </section>
 {{end}}
-{{define "grouptile"}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-name="{{.Name}} {{.Sub}} {{.Group}}" style-hue="">
+{{define "grouptile"}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-name="{{.Name}} {{.Sub}} {{.Group}}">
   <span class="glyph hue{{.Hue}}" aria-hidden="true">{{.Glyph}}</span>
   <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b>{{if .Sub}}<span class="subline">{{.Sub}}</span>{{end}}<span class="sr"> (opens in a new tab)</span></a>
   {{if .State}}<span class="st {{.State}}" title="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}" role="img" aria-label="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}"></span>{{end}}
@@ -139,6 +139,6 @@
   {{else if eq .Type "containers"}}{{if .Missing}}<p class="help">No checked Docker system to show. <a href="/systems">Add one</a> or run a check.</p>{{else}}
     <div class="scroll"><table class="res"><thead><tr><th>Container</th><th>State</th><th>Host</th><th>CPU</th><th>Memory</th></tr></thead><tbody>{{range .Rows}}<tr><td class="name">{{.Name}}</td><td><span class="dot {{.Status}}"></span>{{.Status}}</td><td>{{.Host}}</td><td>{{if .CPU}}{{pct .CPU}}{{else}}-{{end}}</td><td>{{if .Mem}}{{bytes .Mem}}{{else}}-{{end}}</td></tr>{{end}}</tbody></table></div>
     <p class="help">{{if gt .Total (len .Rows)}}Showing {{len .Rows}} of {{.Total}} containers.{{else}}{{.Total}} {{noun .Total "container" "containers"}}.{{end}}</p>{{end}}
-  {{else if eq .Type "history"}}{{if .Hist}}<ul class="hist-strip">{{range .Hist}}<li><span class="hn">{{.Name}}</span><span class="days" role="img" aria-label="Last {{len .Days}} days, oldest first">{{range .Days}}<i class="d {{.Class}}" title="{{.Title}}"></i>{{end}}</span><span class="pill {{.Class}}">{{.Latest}}</span></li>{{end}}</ul><p class="help">Last 7 nightly checks, oldest on the left. <a href="/history">Full history</a></p>{{else}}<p class="help">No systems to show yet.</p>{{end}}
+  {{else if eq .Type "history"}}{{if .Hist}}<ul class="hist-strip">{{range .Hist}}<li><span class="hn">{{.Name}}</span><span class="days" role="img" aria-label="Last {{len .Days}} days, oldest first">{{range .Days}}<i class="d {{.Class}}" title="{{.Title}}"></i>{{end}}</span><span class="pill {{.Class}}">{{.Latest}}</span></li>{{end}}</ul><p class="help">Last 7 nightly checks, oldest on the left. <a href="/#history">Full history</a></p>{{else}}<p class="help">No systems to show yet.</p>{{end}}
   {{else if eq .Type "note"}}<p class="note">{{index .Opt "text"}}</p>{{end}}
 </article>{{end}}{{end}}

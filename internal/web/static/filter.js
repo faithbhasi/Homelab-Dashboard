@@ -19,6 +19,11 @@
       groups[g].hidden = q !== '' && !groups[g].querySelector('.app:not([hidden]), .bm:not([hidden])');
     }
   }
+  // Filter selects on the Automation page submit as soon as they change; without script the Apply button shows.
+  var auto = document.querySelectorAll('form[data-autosubmit] select');
+  for (var k = 0; k < auto.length; k++) {
+    auto[k].addEventListener('change', function () { this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit(); });
+  }
   if (f) {
     f.addEventListener('input', apply);
     apply();

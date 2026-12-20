@@ -107,4 +107,3 @@ func (s *Server) liveControls(ctx context.Context) (map[string]*ctrlInfo, []stri
 	}
 	return out, errs
 }
-

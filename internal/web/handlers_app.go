@@ -793,7 +793,14 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		if brand == "" {
 			brand = "Lighthouse"
 		}
+		navMode, navHover := cur.Nav, cur.NavHover
+		if r.FormValue("navset") == "1" {
+			navMode, navHover = r.FormValue("nav"), r.FormValue("navhover") == "1"
+		}
 		switch {
+		case oneOf(navMode, navModes, "") == "":
+			show(400, "", "Pick one of the listed options.")
+			return
 		case oneOf(theme, themes, "") == "" || oneOf(accent, accents, "") == "" || oneOf(dens, densities, "") == "" || oneOf(size, sizes, "") == "" || oneOf(corners, cornerSet, "") == "":
 			show(400, "", "Pick one of the listed options.")
 			return
@@ -807,6 +814,8 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.SetSetting("ui_title", brand)
 		s.Store.SetSetting("ui_size", size)
 		s.Store.SetSetting("ui_corners", corners)
+		s.Store.SetSetting("ui_nav", navMode)
+		s.Store.SetSetting("ui_nav_hover", map[bool]string{true: "1", false: "0"}[navHover])
 		s.Store.Audit(s.actor(ses), "appearance", fmt.Sprintf("%s, %s, %s, %s, %s", theme, accent, dens, size, corners))
 		redirect(w, r, back+flashParam("saved"))
 	case "download":

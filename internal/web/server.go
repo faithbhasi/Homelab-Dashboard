@@ -165,6 +165,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /totp/setup", s.enrolPost)
 	s.mux.HandleFunc("POST /logout", s.protected(s.logout))
 	s.mux.HandleFunc("POST /theme", s.protected(s.themeToggle))
+	s.mux.HandleFunc("POST /nav", s.protected(s.navToggle))
 
 	s.mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
 	s.mux.HandleFunc("POST /scan", s.protected(s.scanAll))
@@ -349,7 +350,8 @@ func (s *Server) clientIP(r *http.Request) string {
 
 type navItem struct{ Path, Label string }
 
-// nav is the short row in the header; menu is everything else, behind the account button.
+// nav is the four sections in the sidebar (the bottom tab bar on a phone). Everything else is reached from
+// inside a section or from the account menu.
 var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/automation", "Automation"}, {"/settings", "Settings"}}
 
 // navHome maps pages that live inside another section to the section's own path, so its tab stays lit.
@@ -357,6 +359,17 @@ var navHome = map[string]string{
 	"/apps": "/", "/widgets": "/", "/board": "/", "/arrange": "/",
 	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation",
 	"/credentials": "/settings", "/alerts": "/settings", "/audit": "/settings",
+	"/patch": "/automation", "/bookmarks": "/",
+}
+
+// navAt is the sidebar section a path belongs to.
+func navAt(path string) string {
+	for p, home := range navHome {
+		if path == p || strings.HasPrefix(path, p+"/") {
+			return home
+		}
+	}
+	return path
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
@@ -371,12 +384,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	data["Version"] = s.Version
 	data["Path"] = r.URL.Path
 	// Pages that belong to a section keep that section lit in the sidebar.
-	data["NavAt"] = r.URL.Path
-	for p, home := range navHome {
-		if r.URL.Path == p || strings.HasPrefix(r.URL.Path, p+"/") {
-			data["NavAt"] = home
-		}
-	}
+	data["NavAt"] = navAt(r.URL.Path)
 	q := r.URL.Query()
 	q.Del("m") // the one-off message is not part of the page to come back to
 	data["Next"] = r.URL.Path
@@ -392,6 +400,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 		data["Initial"] = initial(ses.User.Name)
 		data["ThemeSym"] = themeSym[ap.Theme]
 		data["ThemeNext"] = nextTheme(ap.Theme)
+		data["Badges"] = s.navBadges()
 	}
 	if ses != nil {
 		data["CSRF"] = ses.S.CSRF
