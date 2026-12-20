@@ -17,7 +17,7 @@
 {{if .Nav}}<script src="/static/filter.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
 <div class="shell">
-<aside class="rail" aria-label="Main">
+<aside class="rail" aria-label="Sidebar">
   <a class="brand" href="/" aria-label="{{.Ap.Brand}} overview">{{if and .Board.Logo .Nav}}<img src="/board/img/logo?v={{.Board.Logo}}" alt="" class="logo" height="24">{{else}}<img src="/static/icon.svg" alt="" width="28" height="28">{{end}}<span>{{.Ap.Brand}}</span></a>
   <nav aria-label="Main">
     {{range .Nav}}{{$n := index $.Badges .Path}}<a href="{{.Path}}"{{if or (eq .Path $p) (and (ne .Path "/") (hasPrefix $p (printf "%s/" .Path)))}} aria-current="page"{{end}} data-tip="{{.Label}}">{{template "icon" .Path}}<span>{{.Label}}</span>{{if $n}}<em class="navbadge" aria-label="{{$n}} waiting">{{$n}}</em>{{end}}</a>{{end}}

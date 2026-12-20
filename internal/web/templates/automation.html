@@ -17,11 +17,11 @@
 </div>
 
 {{if eq .View "list"}}
-<form method="get" action="/automation" class="systools" role="search">
+<form method="get" action="/automation" class="systools" role="search" data-autosubmit>
   <input type="search" name="q" value="{{.AQ}}" placeholder="Search" aria-label="Search automation">
   <label>Show <select name="f">{{range .Filters}}<option value="{{.Key}}"{{if eq .Key $.F}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
   <label>Sort <select name="sort">{{range .AutoSorts}}<option value="{{.Key}}"{{if eq .Key $.Sort}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <button class="secondary">Apply</button>{{if or .AQ (ne .F "all")}} <a href="/automation">Clear</a>{{end}}
+  <noscript><button class="secondary">Apply</button></noscript>{{if or .AQ (ne .F "all")}} <a href="/automation">Clear</a>{{end}}
 </form>
 {{if not .ScriptSystems}}{{if or (eq .F "all") (eq .F "scripts")}}<p class="help">No system can run scripts yet. Switch a Linux or Proxmox system on for patching and arm one patch job for it, so Lighthouse has its SSH address and host key. See <a href="/automation?view=updates">Patching &amp; updates</a>.</p>{{end}}{{end}}
 {{if .Items}}
@@ -145,12 +145,12 @@
 
 {{define "updatesview"}}
 <p class="help">Update status for every system. Nothing is installed unless you arm it.</p>
-<form method="get" action="/automation" class="systools" role="search"><input type="hidden" name="view" value="updates">
+<form method="get" action="/automation" class="systools" role="search" data-autosubmit><input type="hidden" name="view" value="updates">
   <input type="search" name="q" value="{{.UQ}}" placeholder="Search systems" aria-label="Search systems">
   <label>Updates <select name="updates"><option value="">All</option>{{range .UpdatesOpts}}<option value="{{.}}"{{if eq . $.UUpdates}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label>Mode <select name="mode"><option value="">All</option>{{range .Modes}}<option value="{{.}}"{{if eq . $.UMode}} selected{{end}}>{{index $.ModeLabels .}}</option>{{end}}</select></label>
   <label>Sort <select name="sort"><option value="attention"{{if eq .USort "attention"}} selected{{end}}>Most pending first</option><option value="name"{{if eq .USort "name"}} selected{{end}}>Name</option><option value="checked"{{if eq .USort "checked"}} selected{{end}}>Last checked</option></select></label>
-  <button class="secondary">Apply</button>{{if or .UQ .UUpdates .UMode}} <a href="/automation?view=updates">Clear</a>{{end}}
+  <noscript><button class="secondary">Apply</button></noscript>{{if or .UQ .UUpdates .UMode}} <a href="/automation?view=updates">Clear</a>{{end}}
 </form>
 {{if .UpdRows}}
 <div class="scroll"><table class="plain autolist"><thead><tr><th>System</th><th>Pending</th><th>Last checked</th><th>Mode</th><th>Next scheduled run</th><th>Last result</th><th></th></tr></thead><tbody>
