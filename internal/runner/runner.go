@@ -29,6 +29,7 @@ type Runner struct {
 
 	mu      sync.Mutex
 	running bool
+	queued  int // baseline scans waiting for the running one to finish
 	Last    time.Time
 
 	liveMu   sync.Mutex
@@ -428,7 +429,34 @@ func (r *Runner) scanIntervals(ctx context.Context, now time.Time) {
 	}
 }
 
-func (r *Runner) Running() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.running }
+func (r *Runner) Running() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.running || r.queued > 0 }
+
+// QueueScanOne scans one system as soon as no other scan is running. It never drops the request:
+// a new system's baseline must be recorded even when another scan is in progress. Running() is true
+// from the moment this returns until the scan has finished.
+func (r *Runner) QueueScanOne(actor string, id int64) {
+	t, err := r.Store.Target(id)
+	if err != nil {
+		return
+	}
+	r.mu.Lock()
+	r.queued++
+	r.mu.Unlock()
+	go func() {
+		for {
+			r.mu.Lock()
+			if !r.running {
+				r.running = true
+				r.queued--
+				r.mu.Unlock()
+				break
+			}
+			r.mu.Unlock()
+			time.Sleep(25 * time.Millisecond)
+		}
+		r.scanClaimed(context.Background(), actor, []*store.Target{t})
+	}()
+}
 
 // safeCheck runs one check and turns a panic inside it into a failed result, so one odd
 // response from one system cannot take the whole dashboard down.

@@ -408,7 +408,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			f.Banner += " Note: " + nt + "."
 		}
 	}
-	go s.Runner.ScanOne(context.Background(), s.actor(ses), id) // records the baseline quietly
+	s.Runner.QueueScanOne(s.actor(ses), id) // records the baseline quietly, even if another scan is running
 	f.Name = t.Name
 	s.renderSystemForm(w, r, ses, f, 200)
 }

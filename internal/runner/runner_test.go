@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -346,5 +347,33 @@ func TestAlertLinksOpenTheExactUpdateDialog(t *testing.T) {
 	r.Store.SetSetting("external_url", "https://lh.example")
 	if got := r.Link(id, "linux", []string{"libc6 1 -> 2"}, false); got != "https://lh.example/updates/start?sel="+strconv.FormatInt(id, 10) {
 		t.Errorf("a host links to its own update: %q", got)
+	}
+}
+
+func TestQueuedScanIsNeverDroppedAndShowsAsRunning(t *testing.T) {
+	r, _, _ := setup(t)
+	id := addTarget(t, r, "h", "k")
+	block := make(chan struct{})
+	var mu sync.Mutex
+	calls := 0
+	r.Check = func(context.Context, string, map[string]string, []byte) checks.Result {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		<-block
+		return checks.Result{Checked: time.Now()}
+	}
+	if !r.StartScanAll("a") {
+		t.Fatal("the first scan must start")
+	}
+	r.QueueScanOne("b", id) // arrives while a scan runs: must wait, not vanish
+	close(block)
+	for i := 0; i < 300 && r.Running(); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if r.Running() || calls != 2 {
+		t.Fatalf("both scans must run to the end: running=%v checks=%d", r.Running(), calls)
 	}
 }
