@@ -84,13 +84,15 @@ func TestPatchFlow(t *testing.T) {
 	}
 	longPW := "a long admin password with spaces 42"
 
-	// short password refused, nothing dialled
-	if code, body, _ := h.post(path, form(url.Values{"action": {"preview"}, "password": {"short"}})); code != 400 || !strings.Contains(body, "25") {
-		t.Fatalf("short admin password: %d", code)
+	// a short password is fine here: it is only held in memory for this job
+	if code, body, _ := h.post(path, form(url.Values{"action": {"preview"}, "password": {"short"}})); code != 200 || strings.Contains(body, "at least 25") {
+		t.Fatalf("short admin password should be accepted: %d", code)
 	}
-	if dialed.User != "" {
-		t.Fatal("must not dial with a refused credential")
+	if dialed.User == "" {
+		t.Fatal("short password should have been used to connect")
 	}
+	h.post(path, form(url.Values{"action": {"forget"}}))
+	dialed = patch.Cred{}
 	// hostile values refused
 	if code, _, _ := h.post(path, form(url.Values{"action": {"preview"}, "password": {longPW}, "compose": {"/x'; reboot; '"}})); code != 400 {
 		t.Fatalf("shell metacharacters in compose folder accepted: %d", code)

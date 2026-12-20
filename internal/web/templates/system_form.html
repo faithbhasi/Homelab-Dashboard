@@ -20,7 +20,7 @@
     {{end}}
   {{end}}
   {{if .Spec.SecretLabel}}
-  <label>{{.Spec.SecretLabel}} <span class="help">{{.Spec.SecretHelp}} At least 25 characters. {{if .HasSecret}}A secret is stored. Leave blank to keep it.{{end}}</span>
+  <label>{{.Spec.SecretLabel}} <span class="help">{{.Spec.SecretHelp}} {{if .HasSecret}}A secret is stored. Leave blank to keep it.{{end}}</span>
     {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>
   {{end}}
   <div class="actions">
