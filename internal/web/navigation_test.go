@@ -31,7 +31,7 @@ func TestNavigationLayout(t *testing.T) {
 	}
 
 	moved := map[string]string{"/alerts": "/settings/alerts", "/credentials": "/settings/credentials", "/audit": "/settings/audit",
-		"/history": "/#history", "/status": "/#history", "/patch": "/#patching", "/schedules": "/automation", "/scripts": "/automation?view=scripts"}
+		"/history": "/#history", "/status": "/#history", "/patch": "/automation?view=updates", "/schedules": "/automation", "/scripts": "/automation?view=scripts"}
 	for from, to := range moved {
 		if c, _, loc := h.get(from); c != 303 || loc != to {
 			t.Errorf("%s: %d %q, want 303 to %q", from, c, loc, to)
@@ -55,8 +55,8 @@ func TestNavigationLayout(t *testing.T) {
 			}
 		}
 	}
-	if _, body, _ := h.get("/systems"); !strings.Contains(body, `class="chipbar"`) || !strings.Contains(body, `popovertarget="d1"`) {
-		t.Error("systems page lacks filter chips or a row drawer")
+	if _, body, _ := h.get("/systems"); !strings.Contains(body, `class="systools"`) || !strings.Contains(body, `popovertarget="d1"`) || !strings.Contains(body, `class="hostgroup"`) {
+		t.Error("systems page lacks the toolbar, host groups or a row drawer")
 	}
 	for from, to := range map[string]string{"/containers": "/systems?k=containers", "/guests": "/systems?k=vms"} {
 		if c, _, loc := h.get(from); c != 303 || loc != to {

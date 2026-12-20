@@ -81,7 +81,7 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	}
 
 	type shot struct{ name, path string }
-	pages := []shot{{"overview", "/"}, {"systems", "/systems"}, {"automation", "/automation"}, {"automation-scripts", "/automation?view=scripts"}, {"settings", "/settings"}, {"settings-appearance", "/settings/appearance"},
+	pages := []shot{{"overview", "/"}, {"systems", "/systems"}, {"automation", "/automation"}, {"automation-updates", "/automation?view=updates"}, {"settings", "/settings"}, {"settings-appearance", "/settings/appearance"},
 		{"settings-alerts", "/settings/alerts"}, {"settings-credentials", "/settings/credentials"}, {"settings-audit", "/settings/audit"}, {"settings-backup", "/settings/backup"},
 		{"board", "/board"}, {"apps", "/apps"}, {"bookmarks", "/bookmarks"}, {"arrange", "/arrange"}, {"form-docker", "/systems/new?kind=docker"}}
 	for _, theme := range []string{"light", "dark"} {

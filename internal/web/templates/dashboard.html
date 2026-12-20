@@ -39,31 +39,9 @@
 </section>
 
 <section id="patching" class="band">
-<div class="bandhead"><h2>Patching</h2><span class="help">{{if .Pending}}{{.Pending}} {{noun .Pending "update" "updates"}} across {{.PendingSystems}} {{noun .PendingSystems "system" "systems"}}. Nothing is installed unless you arm it.{{else}}Nothing to install. Nothing is installed unless you arm it.{{end}}</span><button type="button" class="secondary sm" popovertarget="patchdrawer">Manage patching…</button></div>
+<div class="bandhead"><h2>Updates</h2><span class="help">{{if .Pending}}{{.Pending}} {{noun .Pending "update" "updates"}} waiting on {{.PendingSystems}} {{noun .PendingSystems "system" "systems"}}. Nothing is installed unless you arm it.{{else}}Nothing to install. Nothing is installed unless you arm it.{{end}}</span>
+<span class="actions">{{if .Pending}}<a class="btn sm" href="/automation?view=updates&amp;updates=pending">Update now</a>{{end}}<a class="btn secondary sm" href="/automation?view=updates">Patching &amp; updates</a></span></div>
 </section>
-<div id="patchdrawer" popover class="modal drawer"><header><h3>Patching</h3><button type="button" class="icon" popovertarget="patchdrawer" popovertargetaction="hide" aria-label="Close">×</button></header>
-<div class="pad">
-<table class="plain"><thead><tr><th>System</th><th>Type</th><th>Patching</th><th></th></tr></thead><tbody>
-{{range .Patch.Rows}}<tr><td>{{.T.Name}}</td><td>{{.Spec.Title}}</td>
-<td>{{if .Support}}{{if .T.PatchEnabled}}<span class="pill updates">on</span>{{else}}off{{end}}{{else}}<span class="help">update it from its own screen</span>{{end}}</td>
-<td class="acts">{{if .Support}}<form method="post" action="/patch/{{.T.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-{{if .T.PatchEnabled}}<a class="btn sm" href="/patch/{{.T.ID}}">Arm an update</a> <button name="on" value="0" class="secondary sm">Switch off</button>{{else}}<button name="on" value="1" class="secondary sm">Switch on</button>{{end}}</form>{{end}}</td></tr>{{end}}
-</tbody></table>
-{{if .Patch.Runs}}<h3 class="sub">Recent jobs</h3>
-<div class="cards">
-{{range .Patch.Runs}}<article class="card"><header class="bar-row"><b>{{.P.Target}}</b> <span class="pill {{if eq .R.State "handed-off"}}updates{{else if eq .R.State "done"}}ok{{else}}failed{{end}}">{{.R.State}}</span></header>
-<p class="help">{{.P.Mode}} job {{.P.JobID}} on {{.P.Addr}}{{if not .P.Starts.IsZero}} · starts {{.P.Starts.Format "2006-01-02 15:04"}}{{end}}</p>
-<details><summary>{{len .Logs}} log {{noun (len .Logs) "line" "lines"}}</summary><ul class="list">{{range .Logs}}<li>{{.}}</li>{{end}}</ul></details>
-{{if .Live}}<p><button type="button" class="secondary sm" popovertarget="cancel-{{.R.ID}}">Cancel this job…</button></p>
-<div id="cancel-{{.R.ID}}" popover class="modal small"><header><h3>Cancel {{.P.Target}} job</h3><button type="button" class="icon" popovertarget="cancel-{{.R.ID}}" popovertargetaction="hide" aria-label="Close">×</button></header>
-<form method="post" action="/patch/runs/{{.R.ID}}/cancel" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-<label>Admin user <input name="user" value="root"></label>
-<label>Admin password <input type="password" name="password" autocomplete="off"></label>
-<label>or private key <textarea name="key" rows="4" spellcheck="false"></textarea></label>
-<button class="bad">Cancel the timer</button></form></div>{{end}}
-</article>{{end}}
-</div>{{end}}
-</div></div>
 
 {{if .Stat}}
 <section id="history" class="band">
