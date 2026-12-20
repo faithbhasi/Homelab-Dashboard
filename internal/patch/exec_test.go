@@ -139,3 +139,21 @@ func TestDialSSHExplainsRefusals(t *testing.T) {
 		t.Fatalf("keys-only server: %v", err)
 	}
 }
+
+func TestExecutorKeepsItsOwnPasswordForSudo(t *testing.T) {
+	addr, hk := authServer(t, func(c *ssh.ServerConfig) {
+		c.PasswordCallback = func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) { return nil, nil }
+	})
+	pw := []byte("s3cret pass")
+	ex, err := DialSSH(context.Background(), addr, hk, Cred{User: "faith", Password: pw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range pw { // what the callers do right after dialling
+		pw[i] = 0
+	}
+	if got := string(ex.(*sshExec).cred.Password); got != "s3cret pass" {
+		t.Fatalf("sudo would be given %q instead of the password", got)
+	}
+	ex.Close()
+}
