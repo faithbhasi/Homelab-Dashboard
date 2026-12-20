@@ -94,5 +94,6 @@ func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess)
 		return
 	}
 	s.Store.Audit(s.actor(ses), "container-"+action, t.Name+"/"+ct.Name)
+	s.afterChange(t.ID, "after container "+action)
 	redirect(w, r, "/systems"+flashParam("ctr-"+action))
 }

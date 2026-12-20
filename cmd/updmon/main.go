@@ -131,6 +131,7 @@ func main() {
 	st.FailInterruptedScriptRuns()
 	srv.Sched.Engine.Recover()
 	go rn.Schedule(ctx)
+	go rn.LiveLoop(ctx)
 	srv.Sched.Notify = rn.Alert
 	go srv.Sched.Run(ctx)
 	st.Prune(time.Now())
@@ -155,7 +156,7 @@ func main() {
 			case <-t.C:
 				vault.Reap()
 				st.PurgeSessions()
-				srv.Patch.Reconcile()
+				srv.ReconcileHandoffs()
 				if tick%60 == 0 {
 					st.Prune(time.Now())
 				}

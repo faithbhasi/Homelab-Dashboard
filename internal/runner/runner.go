@@ -30,6 +30,10 @@ type Runner struct {
 	running bool
 	Last    time.Time
 
+	liveMu   sync.Mutex
+	liveBusy bool
+	liveLast time.Time
+
 	// Now and Poll are for tests: the clock, and how often the schedule looks at it.
 	Now  func() time.Time
 	Poll time.Duration

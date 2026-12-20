@@ -166,7 +166,7 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 		sk := map[string]string{"ok": "running", "updates": "running", "failed": "down"}[c.Status]
 		id := strconv.FormatInt(c.T.ID, 10)
 		host := sysRow{Kind: "host", KindLabel: "Host", Name: c.T.Name, Sub: c.Spec.Title, HostID: c.T.ID, Group: c.Group, State: st, StateText: txt, C: &c,
-			Patchable: patchable[c.T.Kind], PatchOn: c.T.PatchEnabled, Pending: c.Pending, Checked: checked, Mode: mode, ModeLabel: modeLabels[mode], Sel: id,
+			Patchable: patchable[c.T.Kind], PatchOn: c.T.PatchEnabled, Pending: c.Pending, Checking: c.Checking, Checked: checked, Mode: mode, ModeLabel: modeLabels[mode], Sel: id,
 			Attn: map[string]int{"failed": 0, "updates": 1, "ok": 3, "unchecked": 4}[c.Status], StateKind: sk, UpdKind: upd, Log: logs[c.T.Name]}
 		if c.R != nil && len(c.R.Resources) > 0 {
 			var cpu float64
@@ -215,7 +215,7 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 			npend := len(items)
 			g.Children = append(g.Children, sysRow{Kind: kind, KindLabel: label, Name: res.Name, Sub: res.Detail, Host: c.T.Name, HostID: c.T.ID, Group: c.Group,
 				State: res.Status, StateText: res.Status, R: res, HasRes: true, Ctl: ci, C: &c, Checked: checked, Mode: mode, ModeLabel: modeLabels[mode],
-				Sel: sel, Attn: attn, StateKind: sk, UpdKind: cupd, Pending: npend, Items: items, Issues: issues})
+				Sel: sel, Attn: attn, StateKind: sk, UpdKind: cupd, Pending: npend, Items: items, Issues: issues, Checking: c.Checking})
 		}
 		used := map[*ctrlInfo]bool{}
 		if c.R != nil {

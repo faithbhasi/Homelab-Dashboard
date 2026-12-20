@@ -100,5 +100,6 @@ func (s *Server) guestAct(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Store.Audit(s.actor(ses), "guest-"+action, label)
+	s.afterChange(t.ID, "after guest "+action)
 	redirect(w, r, "/systems"+flashParam("guest-"+action))
 }

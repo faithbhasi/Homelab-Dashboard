@@ -29,7 +29,6 @@ func TestOverviewFollowsAJobThatFinishes(t *testing.T) {
 	if h.srv.Sched.Engine.After == nil {
 		t.Fatal("the engine has no hook for finished jobs")
 	}
-	rescanWait = 10 * time.Millisecond
 	h.srv.Sched.Engine.After(jobs.Job{Kind: jobs.KindContainer, TargetID: id, Label: "update"})
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -51,7 +50,7 @@ func TestOverviewFollowsAJobThatFinishes(t *testing.T) {
 	}
 }
 
-func TestRescanSkipsJobsThatDoNotChangeUpdates(t *testing.T) {
+func TestRescanSkipsJobsWithNoSystem(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
 	n := 0
@@ -60,9 +59,10 @@ func TestRescanSkipsJobsThatDoNotChangeUpdates(t *testing.T) {
 		return checks.Result{System: kind}
 	}
 	id, _ := h.st.CreateTarget("Docker VM", "docker", map[string]string{"url": "http://10.0.0.1:2375"})
-	h.srv.rescanAfter(jobs.Job{Kind: jobs.KindScript, TargetID: id})
-	h.srv.rescanAfter(jobs.Job{Kind: jobs.KindOS})
-	if n != 0 {
-		t.Errorf("scanned %d times for jobs that change no updates", n)
+	_ = id
+	h.srv.afterJob(jobs.Job{Kind: jobs.KindOS}) // no system: nothing to check
+	time.Sleep(50 * time.Millisecond)
+	if n != 0 || h.srv.rescanPending() {
+		t.Errorf("scanned %d times for a job with no system", n)
 	}
 }

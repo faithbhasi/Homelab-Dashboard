@@ -1,6 +1,6 @@
 # Saved scripts
 
-**Scripts** (account menu) keeps shell scripts and runs them over SSH, on demand or on a timer. This is the most powerful thing Lighthouse can do, so it is off until you use it and asks every time.
+**Scripts** (**Automation**) keeps shell scripts and runs them over SSH, on demand or on a timer. This is the most powerful thing Lighthouse can do, so it is off until you use it and asks every time.
 
 - A script runs **as root**: as the SSH user you type if that is `root`, otherwise through `sudo` (the user needs passwordless sudo, or you type its password as the SSH password).
 - It runs only on Linux and Proxmox systems that are already **switched on for patching and have had one patch job armed**, because that is when Lighthouse saves the system's SSH address and pins its host key. A changed host key stops the run.

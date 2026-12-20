@@ -60,14 +60,14 @@
   <span class="glyph hue{{.Hue}}" aria-hidden="true">{{.Glyph}}</span>
   <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b>{{if .Sub}}<span class="subline">{{.Sub}}</span>{{end}}<span class="sr"> (opens in a new tab)</span></a>
   {{if .State}}<span class="st {{.State}}" title="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}" role="img" aria-label="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}"></span>{{end}}
-  {{if eq .SysState "updates"}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>
+  {{if and (eq .SysState "updates") .Pending}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>
   {{else if eq .SysState "failed"}}<a class="patchlink bad" href="/systems/{{.System}}" title="The check on {{.SysName}} failed">check failed</a>{{end}}
 </div>{{end}}
 {{define "apptile"}}{{with .Tile}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-i="a{{.ID}}" data-x="{{$.P.X}}" data-y="{{$.P.Y}}" data-w="{{$.P.W}}" data-h="{{$.P.H}}" data-name="{{.Name}}">
   <span class="glyph" aria-hidden="true">{{.Glyph}}</span>
   <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b>{{if .Sub}}<span class="subline">{{.Sub}}</span>{{end}}<span class="sr"> (opens in a new tab)</span></a>
   {{if .State}}<span class="st {{.State}}" title="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}" role="img" aria-label="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}"></span>{{end}}
-  {{if eq .SysState "updates"}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>
+  {{if and (eq .SysState "updates") .Pending}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>
   {{else if eq .SysState "failed"}}<a class="patchlink bad" href="/systems/{{.System}}" title="The check on {{.SysName}} failed">check failed</a>{{end}}
 </div>{{end}}{{end}}
 
@@ -92,10 +92,10 @@
   </div></li>{{end}}
 {{range .TaskAttn}}<li><span class="dot warn" aria-hidden="true"></span><div class="at"><b>{{.}}</b></div><div class="actions"><a class="btn secondary sm" href="/automation">Open Automation</a></div></li>{{end}}
 </ul>{{else}}<p class="help"><span class="dot ok" aria-hidden="true"></span> Nothing needs attention.</p>{{end}}{{end}}
-  {{else if eq .Type "pending"}}{{with .Ov}}{{if .PendRows}}<ul class="pendlist">{{range .PendRows}}<li><a href="/systems/{{.ID}}">{{.Name}}</a><span class="hc" tabindex="0" aria-describedby="{{.HC.ID}}"><span class="pill updates">{{.Count}}</span>{{template "hcard" .HC}}</span><span class="help">{{.Mode}}</span></li>{{end}}</ul>
+  {{else if eq .Type "pending"}}{{with .Ov}}{{if .PendRows}}<ul class="pendlist">{{range .PendRows}}<li><a href="/systems/{{.ID}}">{{.Name}}</a><span class="hc" tabindex="0" aria-describedby="{{.HC.ID}}">{{if .Checking}}<span class="pill">Checking…</span>{{else}}<span class="pill updates">{{.Count}}</span>{{end}}{{template "hcard" .HC}}</span><span class="help">{{.Mode}}</span></li>{{end}}</ul>
   <div class="actions"><form method="post" action="/updates/pending" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/"><button class="sm">Update now</button></form><a class="btn secondary sm" href="/automation?view=updates">Patching &amp; updates</a></div>
   {{else}}<p class="help"><span class="dot ok" aria-hidden="true"></span> Nothing to install. <a href="/automation?view=updates">Patching &amp; updates</a></p>{{end}}{{end}}
-  {{else if eq .Type "check"}}{{with .Ov}}<p class="checkline">{{if .Running}}Checking now…{{else}}{{if not .Last.IsZero}}Last checked <b>{{ago .Last}}</b>.{{else}}Not checked yet.{{end}} Next automatic check <b>{{.Next.Format "Mon 15:04"}}</b>.{{end}}</p>
+  {{else if eq .Type "check"}}{{with .Ov}}<p class="checkline">{{if .Running}}Checking now…{{else}}{{if not .Last.IsZero}}Last checked <b>{{ago .Last}}</b>.{{else}}Not checked yet.{{end}} Next automatic check <b>{{.Next.Format "Mon 15:04"}}</b>.{{end}}{{if .Checking}} Checking {{plural .Checking "system" "systems"}} again after a change…{{end}}{{if not .Updated.IsZero}} <span class="help">Updated {{since .Updated}}</span>{{end}}</p>
   <form method="post" action="/scan"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="sm" {{if .Running}}disabled{{end}}>Check now</button></form>{{end}}
   {{else if eq .Type "strip"}}{{if .Dots}}<ul class="dotstrip">{{range .Dots}}<li><a class="hc" href="/systems/{{.ID}}" aria-describedby="{{.HC.ID}}" aria-label="{{.Name}}"><span class="dot {{.Class}}"></span><span class="dn">{{.Name}}</span>{{template "hcard" .HC}}</a></li>{{end}}</ul>{{else}}<p class="help">No systems to show.</p>{{end}}
   {{else if eq .Type "systile"}}{{if .Card}}{{with .Card}}<div class="systile"><p><span class="dot {{if eq .Status "ok"}}ok{{else if eq .Status "updates"}}warn{{else if eq .Status "failed"}}bad{{end}}" aria-hidden="true"></span><a href="/systems/{{.T.ID}}"><b>{{.T.Name}}</b></a></p><p class="help">{{.Spec.Title}}</p>

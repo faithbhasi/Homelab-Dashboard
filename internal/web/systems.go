@@ -53,6 +53,7 @@ type sysRow struct {
 	Issues              []string
 	HState, HUpd, HMode HC // hover cards
 	// this container's own check problems (registry denied, and so on)
+	Checking bool // its system is being checked again after a change
 }
 
 // AuditLine is one recent entry about a system, shown in its drawer.
