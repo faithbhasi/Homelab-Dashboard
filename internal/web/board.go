@@ -279,6 +279,9 @@ func layoutBoard(items []boardItem, saved map[string]Place, cols int) {
 	done := make([]bool, len(items))
 	for i := range items {
 		p, ok := saved[items[i].Key]
+		if mh := minRows(items[i].Kind, items[i].Widget.Type); ok && p.H < mh && p.H >= 1 {
+			p.H = mh // a widget saved shorter than its content needs is made tall enough
+		}
 		if !ok || p.W < 1 || p.H < 1 || p.X < 0 || p.Y < 0 || p.W > cols || p.X+p.W > cols || p.H > 24 || p.Y+p.H > boardMaxRows || !free(p) {
 			continue
 		}

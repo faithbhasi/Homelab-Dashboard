@@ -18,7 +18,7 @@
     <a class="btn secondary" href="/apps">Apps</a><a class="btn secondary" href="/bookmarks">Bookmarks</a><a class="btn secondary" href="/widgets">All widgets</a><a class="btn secondary" href="/board/export">Export JSON</a><a class="btn secondary" href="/board#import">Import…</a><a class="btn secondary" href="/board">Board look</a>
   </div>
   <p class="msg bad editdirty" id="editdirty" hidden>You have moved tiles that are not saved yet. Press <b>Save layout</b> to keep them.</p>
-  <p class="help editnarrow">On a narrow screen the board is one column, so tiles cannot be moved here. Open this page on a wider screen to arrange them. Adding, removing and widget settings still work.</p>
+  <p class="help editnarrow" hidden>On a narrow screen the board is one column, so tiles cannot be moved here. Open this page on a wider screen to arrange them. Adding, removing and widget settings still work.</p>
   <p class="sr" role="status" aria-live="polite" id="editlive"></p>
 </div>
 {{end}}
@@ -74,7 +74,7 @@
   {{else if eq .SysState "failed"}}<a class="patchlink bad" href="/systems/{{.System}}" title="The check on {{.SysName}} failed">check failed</a>{{end}}
 </div>{{end}}{{end}}
 
-{{define "widget"}}{{with .Widget}}<article class="card wg wg-{{.Type}}" data-i="w{{.ID}}" data-x="{{$.P.X}}" data-y="{{$.P.Y}}" data-w="{{$.P.W}}" data-h="{{$.P.H}}" data-name="{{$.Name}}">
+{{define "widget"}}{{with .Widget}}<article class="card wg wg-{{.Type}}" data-i="w{{.ID}}" data-x="{{$.P.X}}" data-y="{{$.P.Y}}" data-w="{{$.P.W}}" data-h="{{$.P.H}}" data-minh="{{.Def.MinH}}" data-name="{{$.Name}}">
   {{if or .Head $.Edit}}<div class="wghead">{{if .Head}}<h2 class="group hc" tabindex="0" aria-describedby="{{.HeadH.ID}}">{{orStr .Title .Def.Label}}{{template "hcard" .HeadH}}</h2>{{else}}<span></span>{{end}}{{if $.Edit}}<button type="button" class="icon wgset" data-nodrag popovertarget="ws-{{.ID}}" aria-label="Settings for {{orStr .Title .Def.Label}}">⚙</button>{{end}}</div>{{end}}
   {{template "wbody" .}}
 </article>{{end}}{{end}}

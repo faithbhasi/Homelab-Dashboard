@@ -17,7 +17,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 - Explicit container updates, live status and a re-check after every change (#47).
 
 ### Fixed
-- **Customise overview**: moves and resizes that were not saved yet are kept when you add, remove or change a widget or lock the layout; tiles below a moved one fall back into the gaps; phones no longer show a drag mode that cannot work; an "unsaved" notice and a leave-page warning.
+- **Customise overview**: widgets cannot be made shorter than their content (the Health summary no longer spills over the row below), the "narrow screen" note only shows on narrow screens; moves and resizes that were not saved yet are kept when you add, remove or change a widget or lock the layout; tiles below a moved one fall back into the gaps; phones no longer show a drag mode that cannot work; an "unsaved" notice and a leave-page warning.
 
 ### Changed
 - Updating moved off the Systems page (#43). The Overview follows checks and patch jobs (#44).
