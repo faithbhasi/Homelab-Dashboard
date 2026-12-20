@@ -1,0 +1,33 @@
+# Changelog
+
+Short summary of what changed. Numbers are pull requests. Newest first.
+
+## 2026-12-20
+
+### Added
+- **Update now from the dashboard**: job engine, one-job-at-a-time, rollback, health checks, maintenance windows, stored logins and Proxmox backup and snapshot guards (#37).
+- **Update sheet** with Now, Arm for a time and Schedule, host-key scan on submit (#39, #45).
+- **Overview as a widget board**: gallery, per-widget settings, presets, lock, export and import (#40). Hover detail cards (#38).
+- Left rail with a pin toggle and one **Customise** popover (#36); icon-rail redesign with merged pages (#30, #33); grouped Systems and Automation pages (#35).
+- Explicit container updates, live status and a re-check after every change (#47).
+
+### Changed
+- Updating moved off the Systems page (#43). The Overview follows checks and patch jobs (#44).
+- Password and passphrase length limits removed for credentials (#29).
+- Clearer arming and login errors: sudo, keyboard-interactive login, refused login (#31, #32, #41, #42). Host key scanned on Connect (#28).
+- Docs: real CSP, the two small scripts, update dialog, where pages moved (#46).
+
+### Fixed
+- Red `main` after the redesign (#34).
+
+## 2026-12-19
+
+### Added
+- **Lighthouse** (renamed from updmon, #7 to #9), modern light and dark UI, daily snapshots (#5, #6).
+- Customisable tiles, refresh interval (#10); app launcher tiles and widgets (#13).
+- Opt-in Docker start, stop and restart (#11, #14); Proxmox VM and LXC power (#15).
+- Scheduled tasks (#18), saved SSH scripts (#20), board settings with drag and drop (#21), Status page (#22).
+- Console-style sidebar (#19), new logo (#25, #26, #27).
+
+### Fixed
+- Alert floods, replay race, scheduler and shutdown bugs (#1 to #4); skipped nightly scan (#12); probe-cache race on `main` (#24); compose joins `lighthouse-net` (#16).
