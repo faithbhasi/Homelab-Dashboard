@@ -182,18 +182,41 @@ func (s *Server) layoutPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 403, "The layout is locked. Unlock it in edit mode first.")
 		return
 	}
-	b := s.board()
-	items := s.layoutItems(b)
 	if r.FormValue("reset") == "1" {
 		s.Store.SetSetting("board_layout", "{}")
 		s.Store.Audit(s.actor(ses), "board-layout-reset", "")
 		redirect(w, r, "/"+flashParam("saved"))
 		return
 	}
+	if code, msg := s.commitLayout(r, s.actor(ses)); msg != "" {
+		s.fail(w, r, ses, code, msg)
+		return
+	}
+	redirect(w, r, "/"+flashParam("saved"))
+}
+
+// savePending keeps moves and resizes that were made in edit mode but not saved yet. board.js adds them
+// to every other form on the edit page as a "layout" field, so adding, removing or changing a widget
+// no longer throws away the drag that came before it. It returns false after answering with an error.
+func (s *Server) savePending(w http.ResponseWriter, r *http.Request, ses *Sess) bool {
+	if r.FormValue("layout") == "" || s.boardLocked() {
+		return true
+	}
+	if code, msg := s.commitLayout(r, s.actor(ses)); msg != "" {
+		s.fail(w, r, ses, code, msg)
+		return false
+	}
+	return true
+}
+
+// commitLayout saves the places in the "layout" JSON (or the plain form fields) of a request. It returns an
+// HTTP status and message when the request cannot be saved.
+func (s *Server) commitLayout(r *http.Request, actor string) (int, string) {
+	b := s.board()
+	items := s.layoutItems(b)
 	places, msg := parseLayoutForm(r, items, b.Cols)
 	if msg != "" {
-		s.fail(w, r, ses, 400, msg)
-		return
+		return 400, msg
 	}
 	// two items on the same cell would hide one, so the later one is placed in the next free spot
 	merged := map[string]Place{}
@@ -213,11 +236,10 @@ func (s *Server) layoutPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	buf, _ := jsonMarshal(final)
 	if err := s.Store.SetSetting("board_layout", buf); err != nil {
-		s.fail(w, r, ses, 500, err.Error())
-		return
+		return 500, err.Error()
 	}
-	s.Store.Audit(s.actor(ses), "board-layout", "")
-	redirect(w, r, "/"+flashParam("saved"))
+	s.Store.Audit(actor, "board-layout", "")
+	return 0, ""
 }
 
 type groupRow struct {

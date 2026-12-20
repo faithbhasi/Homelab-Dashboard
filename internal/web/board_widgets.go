@@ -50,6 +50,9 @@ func (s *Server) sysSet() map[int64]bool {
 }
 
 func (s *Server) widgetAdd(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if !s.savePending(w, r, ses) {
+		return
+	}
 	typ := r.FormValue("type")
 	def, ok := widgetDef(typ)
 	if !ok {
@@ -106,6 +109,9 @@ func (s *Server) findWidget(r *http.Request) (ws []Widget, i int) {
 }
 
 func (s *Server) widgetSettings(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if !s.savePending(w, r, ses) {
+		return
+	}
 	ws, i := s.findWidget(r)
 	if i < 0 {
 		s.fail(w, r, ses, 404, "That widget is gone.")
@@ -158,6 +164,9 @@ func (s *Server) settle(places map[string]Place, first string, b Board) map[stri
 }
 
 func (s *Server) widgetDuplicate(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if !s.savePending(w, r, ses) {
+		return
+	}
 	ws, i := s.findWidget(r)
 	if i < 0 {
 		s.fail(w, r, ses, 404, "That widget is gone.")
@@ -184,6 +193,9 @@ func (s *Server) widgetDuplicate(w http.ResponseWriter, r *http.Request, ses *Se
 }
 
 func (s *Server) widgetRemove(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if !s.savePending(w, r, ses) {
+		return
+	}
 	ws, i := s.findWidget(r)
 	if i < 0 {
 		s.fail(w, r, ses, 404, "That widget is gone.")
@@ -215,6 +227,9 @@ func (s *Server) presetApply(w http.ResponseWriter, r *http.Request, ses *Sess) 
 }
 
 func (s *Server) lockToggle(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if !s.savePending(w, r, ses) {
+		return
+	}
 	v := "1"
 	if s.boardLocked() {
 		v = ""

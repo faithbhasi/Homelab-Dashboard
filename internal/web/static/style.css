@@ -900,3 +900,6 @@ html[data-theme=dev] pre.joblog>:last-child::after{content:"\2588";margin-left:.
 @keyframes devblink{50%{opacity:0}}
 @media(prefers-reduced-motion:reduce){html[data-theme=dev] pre.joblog>:last-child::after{animation:none}}
 html[data-theme=dev] .help,html[data-theme=dev] label .help{text-transform:none;letter-spacing:0;font-size:.8rem}
+.editnarrow{display:none}
+@media(max-width:640px){.editnarrow{display:block}}
+.editdirty[hidden]{display:none}
