@@ -41,7 +41,6 @@ func (s *Server) registerUpdateRoutes() {
 	s.mux.HandleFunc("POST /jobs/{id}/rollback", s.protected(s.jobRollback))
 }
 
-
 // localPath keeps a "go back to" address on this site.
 func localPath(next, def string) string {
 	if strings.HasPrefix(next, "/") && !strings.HasPrefix(next, "//") && !strings.ContainsAny(next, "\r\n\\") {
