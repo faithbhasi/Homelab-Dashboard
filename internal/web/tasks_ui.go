@@ -115,10 +115,28 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *S
 		}
 	}
 	data := s.scriptData()
-	view := "schedules"
-	if r.URL.Query().Get("view") == "scripts" || strings.HasPrefix(r.URL.Path, "/scripts") {
-		view = "scripts"
+	view := "list"
+	switch {
+	case r.URL.Query().Get("view") == "updates":
+		view = "updates"
+	case strings.HasPrefix(r.URL.Path, "/scripts"):
+		data["F"] = "scripts"
 	}
+	if v := r.URL.Query().Get("view"); v == "scripts" || v == "schedules" {
+		data["F"] = v
+	}
+	if view == "updates" {
+		for k, v := range s.updatesData(r) {
+			data[k] = v
+		}
+	}
+	f, _ := data["F"].(string)
+	f = oneOf(firstNonEmpty(r.URL.Query().Get("f"), f), autoKeys(autoFilters), "all")
+	srt := oneOf(r.URL.Query().Get("sort"), autoKeys(autoSorts), "next")
+	aq := strings.TrimSpace(r.URL.Query().Get("q"))
+	sr, _ := data["ScriptRows"].([]scriptRow)
+	data["Items"] = filterAuto(s.autoItems(rows, sr), f, srt, aq)
+	data["F"], data["Sort"], data["AQ"], data["Filters"], data["AutoSorts"] = f, srt, aq, autoFilters, autoSorts
 	data["View"] = view
 	for k, v := range map[string]any{
 		"Title": "Automation", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
@@ -423,4 +441,11 @@ func (s *Server) taskStorage(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	s.Store.ClearTaskCreds()
 	s.Store.Audit(s.actor(ses), "task-storage-off", "stored task tokens erased")
 	redirect(w, r, "/automation"+flashParam("task-storage-off"))
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

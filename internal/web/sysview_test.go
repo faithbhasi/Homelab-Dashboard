@@ -4,6 +4,7 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -50,5 +51,18 @@ func TestContainerUpdatesLandOnTheirOwnRow(t *testing.T) {
 	}
 	if g.Host.Pending != 1 {
 		t.Errorf("the host keeps the roll-up count, got %d", g.Host.Pending)
+	}
+}
+
+func TestAutomationListAndUpdatesViews(t *testing.T) {
+	h := newHarness(t)
+	h.signedIn()
+	for _, p := range []string{"/automation", "/automation?f=failed&sort=name&q=x", "/automation?f=bogus&sort=bogus", "/automation?view=updates", "/automation?view=updates&updates=pending&mode=armed&sort=name"} {
+		if c, body, _ := h.get(p); c != 200 || !strings.Contains(body, `aria-label="Automation views"`) {
+			t.Errorf("%s: %d", p, c)
+		}
+	}
+	if _, body, _ := h.get("/automation?view=updates"); !strings.Contains(body, "Recent patch and update jobs") {
+		t.Error("updates view lacks the recent jobs")
 	}
 }

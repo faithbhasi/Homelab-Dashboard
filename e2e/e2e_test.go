@@ -607,7 +607,7 @@ func TestEndToEnd(t *testing.T) {
 		if p := a.post("/patch/"+id, form("arm", nil)); p.code == 303 {
 			t.Fatal("a second arm worked: the credential was not wiped")
 		}
-		if !strings.Contains(a.get("/").body, "handed-off") {
+		if !strings.Contains(a.get("/automation?view=updates").body, "handed-off") {
 			t.Fatal("handed-off job not listed")
 		}
 	})

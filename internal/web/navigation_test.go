@@ -31,7 +31,7 @@ func TestNavigationLayout(t *testing.T) {
 	}
 
 	moved := map[string]string{"/alerts": "/settings/alerts", "/credentials": "/settings/credentials", "/audit": "/settings/audit",
-		"/history": "/#history", "/status": "/#history", "/patch": "/#patching", "/schedules": "/automation", "/scripts": "/automation?view=scripts"}
+		"/history": "/#history", "/status": "/#history", "/patch": "/automation?view=updates", "/schedules": "/automation", "/scripts": "/automation?view=scripts"}
 	for from, to := range moved {
 		if c, _, loc := h.get(from); c != 303 || loc != to {
 			t.Errorf("%s: %d %q, want 303 to %q", from, c, loc, to)
