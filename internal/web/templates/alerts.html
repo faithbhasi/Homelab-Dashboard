@@ -1,4 +1,5 @@
 {{define "content"}}
+{{template "setnav" .}}
 {{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
 <details class="tip"><summary>About this page</summary>
 <p>Lighthouse sends a message when a <em>new</em> update appears or a check starts failing. It sends nothing while things stay the same. Channels use <a href="https://shoutrrr.nickfedor.com/services/overview/" rel="noreferrer">Shoutrrr</a> URLs: ntfy, Gotify, Telegram, Discord, Pushover, SMTP, Home Assistant and generic webhooks. Stored URLs are encrypted and never shown again.</p></details>

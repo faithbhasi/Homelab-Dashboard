@@ -240,7 +240,7 @@ func TestSystemsAlertsSettings(t *testing.T) {
 	h.post("/logout", url.Values{"csrf": {tok}})
 	h.signIn(sec, 30)
 
-	for _, p := range []string{"/", "/systems", "/alerts", "/history", "/audit", "/settings", "/systems/new?kind=proxmox", "/systems/new?kind=linux", "/systems/new?kind=docker"} {
+	for _, p := range []string{"/", "/systems", "/settings/alerts", "/settings/audit", "/settings", "/systems/new?kind=proxmox", "/systems/new?kind=linux", "/systems/new?kind=docker"} {
 		if code, _, _ := h.get(p); code != 200 {
 			t.Errorf("GET %s: %d", p, code)
 		}
@@ -310,7 +310,7 @@ func TestSystemsAlertsSettings(t *testing.T) {
 	if code, _, _ := h.post("/alerts", url.Values{"csrf": {tok}, "action": {"add"}, "name": {"x"}, "url": {"not a url"}}); code != 400 {
 		t.Fatalf("invalid alert URL accepted: %d", code)
 	}
-	if _, body, _ := h.get("/audit"); !strings.Contains(body, "system-added") {
+	if _, body, _ := h.get("/settings/audit"); !strings.Contains(body, "system-added") {
 		t.Fatalf("audit log missing entries")
 	}
 

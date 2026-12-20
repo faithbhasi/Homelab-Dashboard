@@ -2,7 +2,6 @@ package web
 
 import (
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
@@ -12,10 +11,6 @@ import (
 
 // The Status page: how reliably each system answered its daily check over 30 days, how its nodes, guests
 // and pools have been trending for a week, and what needs attention now. Read-only.
-
-func (s *Server) registerStatusRoutes() {
-	s.mux.HandleFunc("GET /status", s.protected(s.statusPage))
-}
 
 type stripDay struct{ Class, Title string }
 
@@ -59,12 +54,6 @@ func spark(pts []store.Sample, f func(store.Sample) int) (points, now string) {
 		now = fmt.Sprintf("%.0f%%", float64(last)/10)
 	}
 	return strings.TrimSpace(b.String()), now
-}
-
-func (s *Server) statusPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	d := s.statusData(nil)
-	d["Title"] = "Status"
-	s.render(w, r, ses, "status", 200, d)
 }
 
 // statusData is the reliability strip, trends and attention list, shown on the Overview.

@@ -101,7 +101,7 @@ func TestDockerStartStop(t *testing.T) {
 	if c, body := code(url.Values{"code": {auth.TOTP(sec, time.Now().Unix()+30, 6)}}, "start"); c != 502 || !strings.Contains(body, "POST=1") {
 		t.Fatalf("read-only proxy: %d", c)
 	}
-	_, body, _ := h.get("/audit")
+	_, body, _ := h.get("/settings/audit")
 	for _, w := range []string{"container-stop", "container-stop-denied", "container-start-failed"} {
 		if !strings.Contains(body, w) {
 			t.Errorf("audit lacks %s", w)

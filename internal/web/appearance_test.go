@@ -138,7 +138,7 @@ func TestSnapshotDownloadNeedsPasswordAndLeavesNothingBehind(t *testing.T) {
 	if entries, _ := os.ReadDir(filepath.Join(h.srv.DataDir, "backups")); len(entries) != 0 {
 		t.Errorf("backup folder should be empty, has %d", len(entries))
 	}
-	_, audit, _ := h.get("/audit")
+	_, audit, _ := h.get("/settings/audit")
 	if !strings.Contains(audit, "backup-downloaded") || !strings.Contains(audit, "backup-download-failed") {
 		t.Errorf("both the failed and the successful download must be audited")
 	}

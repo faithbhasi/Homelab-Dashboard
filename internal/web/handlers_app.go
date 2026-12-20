@@ -502,7 +502,7 @@ func (s *Server) renderAlerts(w http.ResponseWriter, r *http.Request, ses *Sess,
 		}
 		rows = append(rows, row{c.ID, c.Name, sch})
 	}
-	s.render(w, r, ses, "alerts", status, map[string]any{"Title": "Alerts", "Rows": rows, "OK": ok, "Bad": bad})
+	s.render(w, r, ses, "alerts", status, map[string]any{"Title": "Settings", "Tab": "alerts", "Rows": rows, "OK": ok, "Bad": bad})
 }
 
 func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -559,17 +559,11 @@ func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		s.renderAlerts(w, r, ses, "", "No such channel.", 404)
 	default:
-		redirect(w, r, "/alerts")
+		redirect(w, r, "/settings/alerts")
 	}
 }
 
 // ---- history, audit
-
-func (s *Server) history(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	d := s.historyData(nil)
-	d["Title"] = "History"
-	s.render(w, r, ses, "history", 200, d)
-}
 
 // historyData is the day-by-day table, shown on the Overview.
 func (s *Server) historyData(skip map[int64]bool) map[string]any {
@@ -632,7 +626,7 @@ func (s *Server) historyData(skip map[int64]bool) map[string]any {
 
 func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	rows, _ := s.Store.AuditList(300)
-	s.render(w, r, ses, "audit", 200, map[string]any{"Title": "Audit log", "Rows": rows})
+	s.render(w, r, ses, "audit", 200, map[string]any{"Title": "Settings", "Tab": "audit", "Rows": rows})
 }
 
 // ---- settings
@@ -669,13 +663,38 @@ func (s *Server) about() aboutInfo {
 	return a
 }
 
+// Settings has one page per tab; the sub-navigation links them.
+var settingsTabPath = map[string]string{"general": "", "appearance": "/appearance", "backup": "/backup"}
+
+func settingsTabFor(action string) string {
+	switch action {
+	case "appearance":
+		return "appearance"
+	case "backup", "download":
+		return "backup"
+	}
+	return "general"
+}
+
 func (s *Server) settings(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.render(w, r, ses, "settings", 200, s.settingsData(ses, flashFrom(r), ""))
+	d := s.settingsData(ses, flashFrom(r), "")
+	d["Tab"] = "general"
+	switch strings.TrimPrefix(r.URL.Path, "/settings") {
+	case "/appearance":
+		d["Tab"] = "appearance"
+	case "/backup":
+		d["Tab"] = "backup"
+	}
+	s.render(w, r, ses, "settings", 200, d)
 }
 
 func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	tab := settingsTabFor(r.FormValue("action"))
+	back := "/settings" + settingsTabPath[tab]
 	show := func(status int, ok, bad string) {
-		s.render(w, r, ses, "settings", status, s.settingsData(ses, ok, bad))
+		d := s.settingsData(ses, ok, bad)
+		d["Tab"] = tab
+		s.render(w, r, ses, "settings", status, d)
 	}
 	checkPW := func() bool {
 		return !strings.HasPrefix(ses.User.Name, "oidc:") && auth.Verify(r.FormValue("current"), ses.User.Salt, ses.User.Hash, auth.Params{MemKiB: ses.User.MemKiB, Time: ses.User.Iters})
@@ -713,7 +732,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.SetSetting("weekly_day", day)
 		s.Store.SetSetting("arm_hours", strconv.Itoa(arm))
 		s.Store.Audit(s.actor(ses), "settings", fmt.Sprintf("scan %s, alerts %s, unlock window %dh", t, mode, arm))
-		redirect(w, r, "/settings"+flashParam("settings"))
+		redirect(w, r, back+flashParam("settings"))
 	case "password":
 		np := r.FormValue("new")
 		switch {
@@ -772,7 +791,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.SetSetting("ui_size", size)
 		s.Store.SetSetting("ui_corners", corners)
 		s.Store.Audit(s.actor(ses), "appearance", fmt.Sprintf("%s, %s, %s, %s, %s", theme, accent, dens, size, corners))
-		redirect(w, r, "/settings"+flashParam("saved"))
+		redirect(w, r, back+flashParam("saved"))
 	case "download":
 		// The snapshot holds every setting and the encrypted credentials, so it needs the password,
 		// is rate limited, is written to a private file that is removed straight after, and is audited.
@@ -828,9 +847,9 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		}
 		s.Store.SetUserSecond(ses.User.ID, v)
 		s.Store.Audit(s.actor(ses), "second-check-changed", v)
-		redirect(w, r, "/settings"+flashParam("settings"))
+		redirect(w, r, back+flashParam("settings"))
 	default:
-		redirect(w, r, "/settings")
+		redirect(w, r, back)
 	}
 }
 

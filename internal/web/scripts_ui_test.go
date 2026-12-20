@@ -42,7 +42,7 @@ func TestScriptsRunAndSchedule(t *testing.T) {
 	}
 	const hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dkTrHzmpK"
 	id, _ := h.st.CreateTarget("Docker VM", "linux", map[string]string{"addr": "10.0.0.9", "patch_addr": "10.0.0.9", "patch_host_key": hostKey})
-	tok = h.csrf("/scripts")
+	tok = h.csrf("/automation")
 	send := func(path string, extra url.Values) int {
 		v := url.Values{"csrf": {tok}, "password": {goodPW}, "code": {auth.TOTP(sec, time.Now().Unix(), 6)}}
 		for k, x := range extra {
@@ -53,7 +53,7 @@ func TestScriptsRunAndSchedule(t *testing.T) {
 		return c
 	}
 	// a system without patching switched on is not offered
-	if _, body, _ := h.get("/scripts"); !strings.Contains(body, "No system can run scripts yet") {
+	if _, body, _ := h.get("/automation"); !strings.Contains(body, "No system can run scripts yet") {
 		t.Fatal("a system that is not set up for patching must not be offered")
 	}
 	h.st.SetPatchEnabled(id, true)
@@ -97,7 +97,7 @@ func TestScriptsRunAndSchedule(t *testing.T) {
 	if runs != 1 || len(cmds) != 1 || cmds[0] != "journalctl --vacuum-time=14d" || dialUser != "root@10.0.0.9:22:a long ssh password for root!" {
 		t.Fatalf("run did not happen: runs=%d cmds=%v dial=%q", runs, cmds, dialUser)
 	}
-	_, body, _ := h.get("/audit")
+	_, body, _ := h.get("/settings/audit")
 	if !strings.Contains(body, "script-run") || strings.Contains(body, "a long ssh password") {
 		t.Error("audit missing, or leaks the password")
 	}

@@ -19,7 +19,6 @@ import (
 // of days chosen when arming; a restart of Lighthouse or its expiry pauses them until they are armed again.
 
 func (s *Server) registerTaskRoutes() {
-	s.mux.HandleFunc("GET /schedules", s.protected(s.tasksPage))
 	s.mux.HandleFunc("GET /automation", s.protected(s.tasksPage))
 	s.mux.HandleFunc("POST /schedules", s.protected(s.taskCreate))
 	s.mux.HandleFunc("POST /schedules/storage", s.protected(s.taskStorage))
