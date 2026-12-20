@@ -432,8 +432,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 		data["NavSettings"] = navSettings
 		data["User"] = ses.User.Name
 		data["Initial"] = initial(ses.User.Name)
-		data["ThemeSym"] = themeSym[ap.Theme]
-		data["ThemeNext"] = nextTheme(ap.Theme)
+		data["ThemeSym"] = themeSym[ap.Pick]
+		data["ThemeNext"] = themeName[nextTheme(ap.Pick)]
+		data["ThemeNow"] = themeName[ap.Pick]
 		data["Badges"] = s.navBadges()
 	}
 	if ses != nil {

@@ -64,11 +64,18 @@ var portableSettings = map[string]func(v string) (string, bool){
 		j, _ := json.Marshal(m)
 		return string(j), true
 	},
-	"ui_theme":   func(v string) (string, bool) { return v, oneOf(v, themes, "") != "" },
-	"ui_accent":  func(v string) (string, bool) { return v, oneOf(v, accents, "") != "" },
-	"ui_density": func(v string) (string, bool) { return v, oneOf(v, densities, "") != "" },
-	"ui_size":    func(v string) (string, bool) { return v, oneOf(v, sizes, "") != "" },
-	"ui_corners": func(v string) (string, bool) { return v, oneOf(v, cornerSet, "") != "" },
+	"ui_theme": func(v string) (string, bool) {
+		if v == "auto" { // a file from an older version: Dark, matching the device
+			return "dark", true
+		}
+		return v, oneOf(v, themes, "") != ""
+	},
+	"ui_match":     func(v string) (string, bool) { return v, v == "0" || v == "1" },
+	"ui_devaccent": func(v string) (string, bool) { return v, oneOf(v, devAccents, "") != "" },
+	"ui_accent":    func(v string) (string, bool) { return v, oneOf(v, accents, "") != "" },
+	"ui_density":   func(v string) (string, bool) { return v, oneOf(v, densities, "") != "" },
+	"ui_size":      func(v string) (string, bool) { return v, oneOf(v, sizes, "") != "" },
+	"ui_corners":   func(v string) (string, bool) { return v, oneOf(v, cornerSet, "") != "" },
 }
 
 func (s *Server) layoutExport(w http.ResponseWriter, r *http.Request, ses *Sess) {
