@@ -166,7 +166,23 @@ func guessAddr(t *store.Target) string {
 	if h, _, err := net.SplitHostPort(a); err == nil {
 		a = h
 	}
-	return strings.Trim(a, "[]")
+	a = strings.Trim(a, "[]")
+	// A Docker system's address is its socket proxy, usually a bare container
+	// name such as docker-proxy. That is not a machine you can SSH into.
+	if t.Kind == "docker" && net.ParseIP(a) == nil && !strings.Contains(a, ".") {
+		return ""
+	}
+	return a
+}
+
+// scanErr explains a failed host key scan in plain words.
+func scanErr(addr string, err error) string {
+	msg := err.Error()
+	h := strings.Trim(strings.TrimSuffix(addr, ":22"), "[]")
+	if net.ParseIP(h) == nil && !strings.Contains(h, ".") && h != "" {
+		msg += " Note: \"" + h + "\" is a bare name. If it is a container name (like a Docker socket proxy), it is not a machine you can SSH into. Use the IP address or hostname of the machine itself."
+	}
+	return msg
 }
 
 func (s *Server) loadJobTarget(w http.ResponseWriter, r *http.Request, ses *Sess) *store.Target {
@@ -231,6 +247,9 @@ func (s *Server) patchJobPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	f := s.jobDefaults(t)
 	f.Addr = strings.TrimSpace(r.FormValue("addr"))
 	f.HostKey = strings.TrimSpace(r.FormValue("host_key"))
+	if ka := r.FormValue("key_addr"); f.HostKey != "" && ka != "" && ka != f.Addr {
+		f.HostKey, f.HostFpr = "", "" // the pinned key belongs to another address
+	}
 	f.User = strings.TrimSpace(r.FormValue("user"))
 	f.JobID = strings.TrimSpace(r.FormValue("job_id"))
 	f.Delay, f.Reboot, f.Compose, f.Gap = r.FormValue("delay"), r.FormValue("reboot"), strings.TrimSpace(r.FormValue("compose")), r.FormValue("gap")
@@ -239,17 +258,7 @@ func (s *Server) patchJobPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 
 	switch r.FormValue("action") {
 	case "scan":
-		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-		defer cancel()
-		pk, err := checks.ScanHostKey(ctx, hostPort(f.Addr))
-		if err != nil {
-			bad(err.Error())
-			return
-		}
-		line, fpr := checks.HostKeyLine(pk)
-		f.HostKey, f.HostFpr = line, fpr
-		f.Banner = "Found host key " + fpr + ". Compare it with the fingerprint on the machine (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub) before you go on."
-		s.renderJob(w, r, ses, f, 200)
+		s.scanForJob(w, r, ses, &f, "")
 		return
 	case "forget":
 		s.Vault.Wipe(vkey)
@@ -265,6 +274,11 @@ func (s *Server) patchJobPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	}
 	pk, _, _, _, err := ssh.ParseAuthorizedKey([]byte(f.HostKey))
 	if err != nil {
+		if r.FormValue("action") == "preview" {
+			// No key pinned yet: read it now and let the person confirm it.
+			s.scanForJob(w, r, ses, &f, " Check it, retype the credential, then press Connect and preview again to trust it.")
+			return
+		}
 		bad("Scan the host key first, so the dashboard only ever talks to that exact machine.")
 		return
 	}
@@ -324,6 +338,21 @@ func (s *Server) patchJobPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	default:
 		redirect(w, r, "/patch")
 	}
+}
+
+func (s *Server) scanForJob(w http.ResponseWriter, r *http.Request, ses *Sess, f *jobForm, then string) {
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	pk, err := checks.ScanHostKey(ctx, hostPort(f.Addr))
+	if err != nil {
+		f.Error = scanErr(f.Addr, err)
+		s.renderJob(w, r, ses, *f, 400)
+		return
+	}
+	line, fpr := checks.HostKeyLine(pk)
+	f.HostKey, f.HostFpr = line, fpr
+	f.Banner = "Found host key " + fpr + ". Compare it with the fingerprint on the machine (ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub) before you go on." + then
+	s.renderJob(w, r, ses, *f, 200)
 }
 
 func (s *Server) maxArm() time.Duration {

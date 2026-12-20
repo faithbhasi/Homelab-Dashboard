@@ -169,3 +169,33 @@ func regexpFind(body string) string {
 	j := strings.Index(body[i:], "</p>")
 	return body[i : i+j]
 }
+
+func TestPatchPreviewScansWhenNoKeyAndExplainsContainerNames(t *testing.T) {
+	h := newHarness(t)
+	sec, _ := h.setupAdmin()
+	tok := h.csrf("/")
+	h.post("/logout", url.Values{"csrf": {tok}})
+	h.signIn(sec, 30)
+	dialed := false
+	h.srv.Patch.Dial = func(ctx context.Context, addr string, hk ssh.PublicKey, c patch.Cred) (patch.Executor, error) {
+		dialed = true
+		return nil, nil
+	}
+	id, _ := h.st.CreateTarget("Docker-VM", "docker", map[string]string{"url": "http://docker-proxy:2375"})
+	path := "/patch/" + itoa(id)
+	tok = h.csrf("/patch")
+	h.post(path+"/enable", url.Values{"csrf": {tok}, "on": {"1"}})
+	_, body, _ := h.get(path)
+	if strings.Contains(body, `value="docker-proxy"`) {
+		t.Fatal("a Docker socket proxy name must not be prefilled as the SSH address")
+	}
+	v := url.Values{"csrf": {tok}, "action": {"preview"}, "addr": {"docker-proxy"}, "user": {"root"}, "delay": {"30"},
+		"reboot": {"never"}, "gap": {"30"}, "job_id": {"0123abcd"}, "password": {"a long admin password with spaces 42"}}
+	code, body, _ := h.post(path, v)
+	if code != 400 || !strings.Contains(body, "container name") || strings.Contains(body, "Scan the host key first") {
+		t.Fatalf("expected a clear scan error, got %d", code)
+	}
+	if dialed {
+		t.Fatal("must not dial with the credential before the host key is confirmed")
+	}
+}
