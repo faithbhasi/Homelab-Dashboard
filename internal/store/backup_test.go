@@ -124,3 +124,24 @@ func TestSnapshotsAcrossMidnightAreTwoFiles(t *testing.T) {
 		t.Fatalf("want two different files across midnight, got %+v", got)
 	}
 }
+
+// A background job that started before a system was deleted must not overwrite the new system that took its id.
+func TestUpdateTargetIfSkipsAReplacedSystem(t *testing.T) {
+	s := open(t)
+	id, _ := s.CreateTarget("BadPin", "proxmox", map[string]string{"url": "x"})
+	old, _ := s.Target(id)
+	if ok, err := s.UpdateTargetIf(old, old.Name, map[string]string{"url": "y"}); err != nil || !ok {
+		t.Fatalf("the unchanged system must be updated: %v %v", ok, err)
+	}
+	s.DeleteTarget(id)
+	id2, _ := s.CreateTarget("TrueNAS", "truenas", map[string]string{"host": "h"})
+	if id2 != id {
+		t.Skip("the id was not reused")
+	}
+	if ok, _ := s.UpdateTargetIf(old, old.Name, map[string]string{"url": "z"}); ok {
+		t.Fatal("a replaced system must be left alone")
+	}
+	if cur, _ := s.Target(id2); cur.Name != "TrueNAS" || cur.Config["host"] != "h" {
+		t.Fatalf("the new system was overwritten: %+v", cur)
+	}
+}
