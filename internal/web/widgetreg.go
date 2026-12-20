@@ -28,6 +28,7 @@ var widgetDefs = []wdef{
 	{Key: "systile", Label: "System tile", Desc: "One system, as on the old overview: status, updates and a link. Adding it makes one for each system.", W: 3, H: 2, Multi: true, Sys: true, Prev: "tile", Cat: "Systems"},
 	{Key: "history", Label: "Check history", Desc: "The last 7 nightly checks of every system.", W: 12, H: 3, Prev: "squares", Cat: "Systems"},
 	{Key: "historyfull", Label: "Full history", Desc: "30 days of checks and a week of trends for every system.", W: 12, H: 5, Prev: "squares", Cat: "Systems"},
+	{Key: "syslist", Label: "Systems list", Desc: "Every system, VM, LXC and container in one list: state, host, CPU, RAM, updates and when it was last checked. Rows open in place and groups collapse.", W: 12, H: 6, Prev: "list", Cat: "Systems"},
 	{Key: "containers", Label: "Containers", Desc: "Docker containers with state, CPU and memory.", W: 6, H: 4, Multi: true, Sys: true, Prev: "list", Cat: "Systems"},
 	{Key: "guests", Label: "VMs and LXCs", Desc: "Proxmox virtual machines and containers with state, CPU and memory.", W: 6, H: 4, Multi: true, Sys: true, Prev: "list", Cat: "Systems"},
 	{Key: "gauges", Label: "Resource gauges", Desc: "CPU, memory and storage per host, with a week of trend, average and peak.", W: 6, H: 3, Multi: true, Sys: true, Figs: []string{"cpu", "mem", "disk"}, Prev: "gauge", Cat: "Systems"},
@@ -84,7 +85,7 @@ type preset struct {
 
 var presets = []preset{
 	{"default", "Default", "Health, what needs attention, updates, check history and your apps.", []presetItem{
-		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 7, 4}, {"pending", 7, 2, 5, 2}, {"check", 7, 4, 5, 2}, {"history", 0, 6, 12, 3}, {"apps", 0, 9, 12, 3}}},
+		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 7, 4}, {"pending", 7, 2, 5, 2}, {"check", 7, 4, 5, 2}, {"history", 0, 6, 12, 3}, {"apps", 0, 9, 12, 4}, {"syslist", 0, 13, 12, 6}}},
 	{"compact", "Compact", "The same information in less space.", []presetItem{
 		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 6, 3}, {"pending", 6, 2, 6, 3}, {"strip", 0, 5, 12, 1}, {"apps", 0, 6, 12, 3}}},
 	{"wall", "Monitoring wall", "Gauges, containers, VMs and history for a screen on the wall.", []presetItem{

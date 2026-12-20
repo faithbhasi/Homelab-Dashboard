@@ -55,7 +55,7 @@ func TestNavigationLayout(t *testing.T) {
 			}
 		}
 	}
-	if _, body, _ := h.get("/systems"); !strings.Contains(body, `class="systools"`) || !strings.Contains(body, `popovertarget="d1"`) || !strings.Contains(body, `class="hostgroup"`) {
+	if _, body, _ := h.get("/systems"); !strings.Contains(body, `class="systools"`) || !strings.Contains(body, `class="sysrow`) || !strings.Contains(body, `class="hostgroup"`) {
 		t.Error("systems page lacks the toolbar, host groups or a row drawer")
 	}
 	for from, to := range map[string]string{"/containers": "/systems?k=containers", "/guests": "/systems?k=vms"} {

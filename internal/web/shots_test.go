@@ -72,6 +72,7 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	}
 	h.post("/bookmarks", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Proxmox docs"}, "url_new": {"https://pve.proxmox.com/wiki"}, "group_new": {"Docs"}})
 	h.post("/bookmarks", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Homelab subreddit"}, "url_new": {"https://reddit.com/r/homelab"}, "group_new": {"Docs"}})
+	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"syslist"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"clock"}, "tz_new": {"Europe/London"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"containers"}, "title_new": {"Containers"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"note"}, "title_new": {"Reminder"}, "text_new": {"Renew the TrueNAS cert in March."}})

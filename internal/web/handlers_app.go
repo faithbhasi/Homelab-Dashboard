@@ -169,6 +169,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		items[i].Edit, items[i].Locked = edit, locked
 		if items[i].Kind == "widget" {
 			items[i].Widget.CSRF = ses.S.CSRF
+			if items[i].Widget.Type == "syslist" {
+				items[i].Widget.SL = s.sysListData(r, "sl_", "/", false)
+			}
 			clock = clock || items[i].Widget.Type == "clock"
 			if n, _ := strconv.Atoi(items[i].Widget.Opt["refresh"]); n > 0 && (refresh == 0 || n < refresh) {
 				refresh = n
@@ -190,23 +193,19 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) scanAll(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	if s.Runner.Running() {
+	if !s.Runner.StartScanAll(s.actor(ses)) { // the scan is claimed before this returns, so the redirect shows "running"
 		redirect(w, r, "/"+flashParam("scan-busy"))
 		return
 	}
-	go s.Runner.ScanAll(context.Background(), s.actor(ses))
-	time.Sleep(150 * time.Millisecond) // let it start so the redirect shows "running"
 	redirect(w, r, "/"+flashParam("scan-started"))
 }
 
 func (s *Server) scanOne(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if s.Runner.Running() {
+	if !s.Runner.StartScanOne(s.actor(ses), id) {
 		redirect(w, r, "/"+flashParam("scan-busy"))
 		return
 	}
-	go s.Runner.ScanOne(context.Background(), s.actor(ses), id)
-	time.Sleep(150 * time.Millisecond)
 	redirect(w, r, "/"+flashParam("scan-started"))
 }
 

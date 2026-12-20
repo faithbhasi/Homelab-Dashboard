@@ -293,3 +293,31 @@ func TestPartialResultDoesNotCauseRepeatAlerts(t *testing.T) {
 		t.Fatalf("b was announced again after a flaky scan: %+v", *out)
 	}
 }
+
+// StartScanAll must claim the scan before it returns, so a page read right after the Scan button
+// always sees it running (it used to start a goroutine and sleep 150 ms).
+func TestStartScanClaimsBeforeReturning(t *testing.T) {
+	r, _, _ := setup(t)
+	addTarget(t, r, "h", "k")
+	block := make(chan struct{})
+	r.Check = func(context.Context, string, map[string]string, []byte) checks.Result {
+		<-block
+		return checks.Result{Checked: time.Now()}
+	}
+	if !r.StartScanAll("a") {
+		t.Fatal("the first scan must start")
+	}
+	if !r.Running() {
+		t.Fatal("Running() must be true as soon as StartScanAll returns")
+	}
+	if r.StartScanAll("b") {
+		t.Fatal("a second scan must be refused while one runs")
+	}
+	close(block)
+	for i := 0; i < 200 && r.Running(); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if r.Running() {
+		t.Fatal("the scan must finish")
+	}
+}

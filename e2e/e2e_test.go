@@ -764,14 +764,10 @@ func idOf(a *app, name string) string {
 	a.t.Helper()
 	p := a.get("/systems")
 	body := strings.ReplaceAll(p.body, "\n", "")
-	// the row's button names the drawer that holds the host's Edit link
-	row := regexp.MustCompile(`class="rowopen" popovertarget="(d\d+)">` + regexp.QuoteMeta(name) + `</button>`).FindStringSubmatch(body)
-	if row == nil {
-		a.t.Fatalf("no system named %q", name)
-	}
-	m := regexp.MustCompile(`id="` + row[1] + `".*?href="/systems/(\d+)"`).FindStringSubmatch(body)
+	// the row's name is followed, inside the same row, by its Edit link
+	m := regexp.MustCompile(`<b class="nmt">` + regexp.QuoteMeta(name) + `</b>.*?href="/systems/(\d+)"`).FindStringSubmatch(body)
 	if m == nil {
-		a.t.Fatalf("no edit link for %q", name)
+		a.t.Fatalf("no system named %q", name)
 	}
 	return m[1]
 }
