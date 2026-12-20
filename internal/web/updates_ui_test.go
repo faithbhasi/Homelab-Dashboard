@@ -454,51 +454,20 @@ func TestAppBadgeFollowsItsContainer(t *testing.T) {
 	}
 }
 
-func TestSystemsDrawerOffersUpdateNowAndPatchingTabLists(t *testing.T) {
+func TestSystemsPageHasNoUpdateControlsAndPatchingTabHasThem(t *testing.T) {
 	h := newHarness(t)
 	h.login()
 	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
 	_, body, _ := h.get("/systems")
-	if !strings.Contains(body, `action="/systems/apply"`) || !strings.Contains(body, "Update now") || !strings.Contains(body, "/systems/"+itoa(id)+"/updates") {
-		t.Error("the Systems drawer must offer Update now and its update settings")
-	}
-	_, body, _ = h.get("/automation?view=updates")
-	if !strings.Contains(body, "Update now") {
-		t.Error("the Patching & updates view must offer Update now")
-	}
-}
-
-func TestUpdateModalOnSystemsPageAndPreviewIsASheet(t *testing.T) {
-	h := newHarness(t)
-	h.login()
-	h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
-	_, body, _ := h.get("/systems")
-	for _, want := range []string{`class="modal updmodal"`, "Show the commands", `name="op" value="update"`, "no password or code"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("update modal lacks %q", want)
+	for _, bad := range []string{`action="/systems/apply"`, "Update now", "updmodal", `/mode"`, "Update mode"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("the Systems page must not carry update controls: found %q", bad)
 		}
 	}
-	if strings.Contains(body, "style=") {
-		t.Error("no inline style")
-	}
-}
-
-func TestPreviewPrefillsTheSavedSSHUser(t *testing.T) {
-	h := newHarness(t)
-	h.login()
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode([]map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64))})
-	}))
-	defer proxy.Close()
-	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": proxy.URL, "patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "patch_user": "faith", "mode": "manual"})
-	tok := h.csrf("/systems")
-	_, _, loc := h.post("/systems/"+itoa(id)+"/update", url.Values{"csrf": {tok}, "item": {"c:web"}})
-	if _, page, _ := h.get(loc); !strings.Contains(page, `value="faith"`) || strings.Contains(page, `value="lighthouse"`) {
-		t.Fatal("the SSH user must be prefilled from the system's saved user")
-	}
-	h.st.SetSetting("ssh_user:"+itoa(id), "deploy")
-	_, _, loc = h.post("/systems/"+itoa(id)+"/update", url.Values{"csrf": {tok}, "item": {"c:web"}})
-	if _, page, _ := h.get(loc); !strings.Contains(page, `value="deploy"`) {
-		t.Fatal("the last user used wins")
+	_, body, _ = h.get("/automation?view=updates")
+	for _, want := range []string{`action="/systems/apply"`, "Update now", "Apply to selected", `action="/systems/` + itoa(id) + `/mode"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the Patching & updates view lacks %q", want)
+		}
 	}
 }
