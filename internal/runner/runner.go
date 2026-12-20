@@ -33,6 +33,15 @@ type Runner struct {
 	liveMu   sync.Mutex
 	liveBusy bool
 	liveLast time.Time
+	activeAt time.Time // when a person last used the dashboard (see Touch)
+
+	// LiveWanted lets an alert rule that needs fresh state keep the live poll running while nobody is
+	// looking. Nil means no rule does.
+	LiveWanted func() bool
+	// LiveTick and LiveFixed are for tests: how often the loop looks, a fixed polling interval that
+	// ignores the 15 second minimum. Set them before LiveLoop starts.
+	LiveTick, LiveFixed time.Duration
+	activeFor           time.Duration
 
 	// Now and Poll are for tests: the clock, and how often the schedule looks at it.
 	Now  func() time.Time

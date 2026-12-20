@@ -91,10 +91,50 @@ func (r *Runner) liveOne(ctx context.Context, t *store.Target) {
 	}
 }
 
-// LiveLoop polls live status until ctx ends. The interval is read every tick, so a change in settings
-// applies at once.
+// ActiveWindow is how long after a person last used the dashboard the live poll keeps running.
+const ActiveWindow = 10 * time.Minute
+
+// Touch records that a person is using the dashboard now. It is a lock and a timestamp, so it is free
+// to call on every page request.
+func (r *Runner) Touch() { r.liveMu.Lock(); r.activeAt = time.Now(); r.liveMu.Unlock() }
+
+// SetActiveFor changes how long a person counts as active (for tests). Zero restores ActiveWindow.
+func (r *Runner) SetActiveFor(d time.Duration) { r.liveMu.Lock(); r.activeFor = d; r.liveMu.Unlock() }
+
+// Active reports whether a person used the dashboard within ActiveWindow.
+func (r *Runner) Active() bool {
+	r.liveMu.Lock()
+	defer r.liveMu.Unlock()
+	w := ActiveWindow
+	if r.activeFor > 0 {
+		w = r.activeFor
+	}
+	return !r.activeAt.IsZero() && time.Since(r.activeAt) <= w
+}
+
+// liveWanted is true while the poll is worth its cost: someone looked recently, or an alert rule needs
+// fresh state. With nobody looking and no such rule it costs nothing.
+func (r *Runner) liveWanted() bool {
+	return r.Active() || (r.LiveWanted != nil && r.LiveWanted())
+}
+
+func (r *Runner) liveInterval() time.Duration {
+	if r.LiveFixed > 0 {
+		return r.LiveFixed
+	}
+	return r.LiveEvery()
+}
+
+// LiveLoop polls live status until ctx ends, on the live_every interval, but only while a person has
+// been active in the last ten minutes or an alert rule needs fresh state. The interval is read every
+// tick, so a change in settings applies at once. Pages that show live figures reload on the same
+// interval (one meta refresh tag), so what a poll finds reaches an open page without a manual reload.
 func (r *Runner) LiveLoop(ctx context.Context) {
-	tick := time.NewTicker(5 * time.Second)
+	every := r.LiveTick
+	if every <= 0 {
+		every = 5 * time.Second
+	}
+	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
 		select {
@@ -102,7 +142,7 @@ func (r *Runner) LiveLoop(ctx context.Context) {
 			return
 		case <-tick.C:
 		}
-		if time.Since(r.LiveLast()) >= r.LiveEvery() && !r.Running() {
+		if r.liveWanted() && time.Since(r.LiveLast()) >= r.liveInterval() && !r.Running() {
 			r.LiveAll(ctx)
 		}
 	}
