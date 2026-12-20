@@ -426,14 +426,14 @@ func TestEndToEnd(t *testing.T) {
 
 	ok("first scan is a silent baseline; overview shows everything", func(t *testing.T) {
 		a.scan()
-		p := a.get("/")
+		p := a.get("/systems")
 		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "Docker", "libc6", "25.10.2", "HA Core", "tailscale 1.88.0 -&gt; 1.90.1", "myapp", "tank", "truenas (102)", "tailscale (103)"} {
 			if !strings.Contains(p.body, want) {
-				t.Errorf("overview missing %q", want)
+				t.Errorf("systems page missing %q", want)
 			}
 		}
-		if !strings.Contains(p.body, "<b>7</b>") {
-			t.Errorf("expected 7 updates waiting in the summary:\n%s", tiles(p.body))
+		if o := a.get("/"); !strings.Contains(o.body, `warn">7</b>`) {
+			t.Errorf("expected 7 updates waiting in the summary:\n%s", tiles(o.body))
 		}
 		if n := len(w.hookBodies()); n != 0 {
 			t.Fatalf("no channel yet, nothing should be sent: %d", n)
@@ -749,10 +749,15 @@ func TestEndToEnd(t *testing.T) {
 func idOf(a *app, name string) string {
 	a.t.Helper()
 	p := a.get("/systems")
-	re := regexp.MustCompile(`<td>` + regexp.QuoteMeta(name) + `</td>.*?href="/systems/(\d+)"`)
-	m := re.FindStringSubmatch(strings.ReplaceAll(p.body, "\n", ""))
-	if m == nil {
+	body := strings.ReplaceAll(p.body, "\n", "")
+	// the row's button names the drawer that holds the host's Edit link
+	row := regexp.MustCompile(`class="rowopen" popovertarget="(d\d+)">` + regexp.QuoteMeta(name) + `</button>`).FindStringSubmatch(body)
+	if row == nil {
 		a.t.Fatalf("no system named %q", name)
+	}
+	m := regexp.MustCompile(`id="` + row[1] + `".*?href="/systems/(\d+)"`).FindStringSubmatch(body)
+	if m == nil {
+		a.t.Fatalf("no edit link for %q", name)
 	}
 	return m[1]
 }
@@ -769,7 +774,7 @@ func banner(body string) string {
 }
 
 func tiles(body string) string {
-	i := strings.Index(body, `class="tiles"`)
+	i := strings.Index(body, `class="bignums"`)
 	if i < 0 {
 		return "(no tiles)"
 	}
