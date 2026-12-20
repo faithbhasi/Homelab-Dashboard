@@ -13,7 +13,7 @@ func TestNavigationLayout(t *testing.T) {
 
 	_, body, _ := h.get("/")
 	i := strings.Index(body, `<aside class="rail"`)
-	rail := body[i : i+strings.Index(body[i:], `class="railuser"`)]
+	rail := body[i : i+strings.Index(body[i:], `</aside>`)]
 	for _, want := range []string{">Overview<", ">Systems<", ">Automation<", ">Settings<"} {
 		if !strings.Contains(rail, want) {
 			t.Errorf("rail lacks %s", want)

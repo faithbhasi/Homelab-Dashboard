@@ -547,21 +547,18 @@ html[data-accent=violet]{--acc2:#7c3aed}html[data-accent=teal]{--acc2:#0f766e}ht
 .shell{display:block;padding-left:var(--sw);min-height:100vh}
 .stage{display:flex;flex-direction:column;min-width:0;min-height:100vh}
 .rail{position:fixed;z-index:30;top:0;bottom:0;left:0;width:var(--sw);display:flex;flex-direction:column;gap:.25rem;padding:.75rem .5rem;background:var(--rail);border-right:1px solid var(--line);overflow:hidden;transition:width .16s ease,box-shadow .16s ease}
-.rail:hover,.rail:focus-within{width:13.5rem;box-shadow:0 0 40px rgb(0 0 0/.14)}
 .rail .brand{display:flex;align-items:center;gap:.8rem;height:2.5rem;padding:0 .3rem;margin:0 0 .8rem;font-weight:700;color:var(--fg);text-decoration:none;white-space:nowrap}
 .rail .brand img{flex:none;border-radius:8px}
 .rail nav{display:flex;flex-direction:column;gap:2px;flex:1}
+.rail nav.railend{flex:none}
 .rail nav a{display:flex;align-items:center;gap:.9rem;height:2.5rem;padding:0 .75rem;border-radius:9px;color:var(--mut);text-decoration:none;font-weight:560;font-size:.93rem;white-space:nowrap;position:relative}
 .rail nav a .ic{flex:none}
 .rail nav a span,.rail .brand span,.rail .who-name{opacity:0;transition:opacity .12s}
-.rail:hover nav a span,.rail:hover .brand span,.rail:hover .who-name,.rail:focus-within nav a span,.rail:focus-within .brand span,.rail:focus-within .who-name{opacity:1}
 .rail nav a:hover{background:var(--soft);color:var(--fg)}
 .rail nav a[aria-current]{background:var(--accbg);color:var(--acc);box-shadow:none}
 .rail nav a[aria-current]::before{content:"";position:absolute;left:-.5rem;top:.5rem;bottom:.5rem;width:3px;border-radius:0 3px 3px 0;background:var(--acc)}
-.railuser{border-top:1px solid var(--line);padding-top:.6rem}
-.railuser .menu summary{padding:.15rem}
-.railuser .pop{left:calc(100% + .4rem);bottom:0}
-.topuser{display:none}
+.rail nav.railend{flex:none;border-top:1px solid var(--line);padding-top:.5rem}
+.topuser{display:block}.topuser .menu{flex:none}.topuser .pop{left:auto;right:0;bottom:auto;top:calc(100% + .4rem)}
 .topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:1rem;height:3.5rem;padding:0 var(--px);background:var(--bg);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .topbar h1{flex:1;margin:0;padding:0;border:0;font-size:1.15rem;font-weight:650;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topact{display:flex;align-items:center;gap:.5rem}
@@ -589,9 +586,9 @@ button:not(.secondary):not(.link):not(.icon):not(.bad):not(.find),.btn:not(.seco
 @media(max-width:800px){
   .shell{padding-left:0;padding-bottom:3.8rem}
   .rail{top:auto;right:0;width:100%;height:3.6rem;flex-direction:row;padding:.25rem .5rem;border-right:0;border-top:1px solid var(--line);overflow:visible}
-  .rail:hover,.rail:focus-within{width:100%;box-shadow:none}
-  .rail .brand,.railuser{display:none}
-  .rail nav{flex-direction:row;justify-content:space-around}
+  .rail .brand{display:none}
+  .rail nav,.rail nav.railend{flex-direction:row;justify-content:space-around}
+  .rail nav{flex:3}.rail nav.railend{border-top:0;padding-top:0;flex:1}
   .rail nav a{flex:1;flex-direction:column;justify-content:center;gap:.1rem;height:auto;padding:.2rem;font-size:.68rem}
   .rail nav a span{opacity:1}
   .rail nav a[aria-current]::before{display:none}
@@ -722,16 +719,13 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 @media (min-width:801px){
   html[data-nav=full]{--sw:13.5rem}
   html[data-nav=rail]{--sw:64px}
-  html[data-nav=full] .rail:hover,html[data-nav=full] .rail:focus-within{box-shadow:none}
   html[data-nav=full] .rail nav a span,html[data-nav=full] .rail .brand span,html[data-nav=full] .rail .who-name,html[data-nav=full] .rail .navbtn span{opacity:1}
   /* icons only: names stay for screen readers and show as a tooltip on hover and keyboard focus */
-  html[data-nav=rail]:not([data-navhover]) .rail{overflow:visible}
-  html[data-nav=rail]:not([data-navhover]) .rail:hover,html[data-nav=rail]:not([data-navhover]) .rail:focus-within{width:var(--sw);box-shadow:none}
-  html[data-nav=rail]:not([data-navhover]) .rail nav a span,html[data-nav=rail]:not([data-navhover]) .rail .navbtn span,html[data-nav=rail]:not([data-navhover]) .rail .brand span,html[data-nav=rail]:not([data-navhover]) .rail .who-name{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);opacity:1}
-  html[data-nav=rail]:not([data-navhover]) .rail [data-tip]::after{content:attr(data-tip);position:absolute;left:calc(100% + .6rem);top:50%;transform:translateY(-50%);padding:.3rem .6rem;border-radius:8px;background:var(--fg);color:var(--bg);font-size:.8rem;font-weight:560;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .12s .15s,visibility 0s .15s;z-index:40}
-  html[data-nav=rail]:not([data-navhover]) .rail [data-tip]:hover::after,html[data-nav=rail]:not([data-navhover]) .rail [data-tip]:focus-visible::after{opacity:1;visibility:visible}
+  html[data-nav=rail] .rail{overflow:visible}
+  html[data-nav=rail] .rail nav a span,html[data-nav=rail] .rail .navbtn span,html[data-nav=rail] .rail .brand span,html[data-nav=rail] .rail .who-name{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);opacity:1}
+  html[data-nav=rail] .rail [data-tip]::after{content:attr(data-tip);position:absolute;left:calc(100% + .6rem);top:50%;transform:translateY(-50%);padding:.3rem .6rem;border-radius:8px;background:var(--fg);color:var(--bg);font-size:.8rem;font-weight:560;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .12s .15s,visibility 0s .15s;z-index:40}
+  html[data-nav=rail] .rail [data-tip]:hover::after,html[data-nav=rail] .rail [data-tip]:focus-visible::after{opacity:1;visibility:visible}
   html[data-nav=rail] .rail .navbadge{position:absolute;top:.15rem;right:.15rem;margin:0;min-width:1rem;padding:.15rem .3rem;font-size:.62rem}
-  html[data-nav=rail][data-navhover] .rail:hover .navbadge,html[data-nav=rail][data-navhover] .rail:focus-within .navbadge{position:static;margin-left:auto}
   html[data-nav=rail] .rail .navbtn{padding:0 .75rem}
 }
 @media (max-width:800px){.navtoggle{display:none}.navbadge{position:absolute;top:.1rem;right:calc(50% - 1.5rem);margin:0;min-width:1rem;padding:.15rem .3rem;font-size:.62rem}.rail nav a{position:relative}}
