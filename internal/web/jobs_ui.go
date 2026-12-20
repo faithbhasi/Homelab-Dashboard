@@ -70,6 +70,10 @@ func (s *Server) targetNames() map[int64]string {
 }
 
 func (s *Server) jobsPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if r.PathValue("id") == "" { // the list of jobs is the Jobs view of Automation
+		redirect(w, r, "/automation?view=jobs")
+		return
+	}
 	s.renderJobs(w, r, ses, 0, "", 200)
 }
 
@@ -85,7 +89,7 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 		rows = append(rows, jobListRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)})
 		live = live || j.State.Live()
 	}
-	data := map[string]any{"Title": "Jobs", "Rows": rows, "Flash": flashFrom(r), "Error": errMsg, "Busy": s.Sched.Engine.Current(),
+	data := map[string]any{"Title": "Jobs", "View": "jobs", "Rows": rows, "Flash": flashFrom(r), "Error": errMsg, "Busy": s.Sched.Engine.Current(),
 		"Local": !strings.HasPrefix(ses.User.Name, "oidc:")}
 	if open != 0 {
 		j, err := s.Store.Job(open)
@@ -134,6 +138,10 @@ func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Vault.Wipe(jobVaultKey(j.ID))
+	if n := localPath(r.FormValue("next"), ""); n != "" {
+		redirect(w, r, n+map[bool]string{true: "&", false: "?"}[strings.Contains(n, "?")]+"m="+flashCode("job-cancelled"))
+		return
+	}
 	redirect(w, r, "/jobs/"+strconv.FormatInt(j.ID, 10)+flashParam("job-cancelled"))
 }
 

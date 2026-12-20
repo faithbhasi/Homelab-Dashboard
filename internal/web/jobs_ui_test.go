@@ -46,7 +46,7 @@ func TestJobsPageLiveLogAndCancel(t *testing.T) {
 	// cancelling is a normal action: no password or code, but the CSRF token is needed
 	j.State = jobs.Armed
 	h.st.SaveJob(j)
-	tok := h.csrf("/jobs")
+	tok := h.csrf("/jobs/" + id)
 	if c, _, _ := h.post("/jobs/"+id+"/cancel", url.Values{}); c != 403 {
 		t.Fatalf("cancel without CSRF: %d", c)
 	}
