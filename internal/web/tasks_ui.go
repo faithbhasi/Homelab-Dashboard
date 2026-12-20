@@ -346,10 +346,14 @@ func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 }
 
-// taskRunNow runs a task once, now, after the same password and code check as any manual action.
+// taskRunNow runs a task once, now. It is a normal action: no password or code, but rate limited and audited.
 func (s *Server) taskRunNow(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	t := s.loadTask(w, r, ses)
-	if t == nil || !s.confirm(w, r, ses, "task-run") {
+	if t == nil {
+		return
+	}
+	if code, msg := s.act(r, ses); code != 0 {
+		s.renderAutomation(w, r, ses, msg, code)
 		return
 	}
 	if err := s.Sched.Engine.Run(r.Context(), t.ID, s.actor(ses)); err != nil {

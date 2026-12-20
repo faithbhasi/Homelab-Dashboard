@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 )
@@ -128,7 +129,19 @@ func TestPatchFlow(t *testing.T) {
 	}
 
 	// arm: runs the arm command, wipes the credential, records a handed-off run
-	code, _, loc := h.post(path, form(url.Values{"action": {"arm"}}))
+	u, _ := h.st.UserByName("admin")
+	h.st.SetUserTOTPStep(u.ID, 0)
+	if code, _, _ := h.post(path, form(url.Values{"action": {"arm"}})); code != 401 || len(mustRuns(t, h)) != 0 {
+		t.Fatalf("arming without the Lighthouse password and a code must be refused: %d", code)
+	}
+	if code, _, _ := h.post(path, form(url.Values{"action": {"arm"}, "lh_password": {"wrong wrong wrong wrong"}, "lh_code": {auth.TOTP(sec, time.Now().Unix(), 6)}})); code != 401 {
+		t.Fatalf("wrong Lighthouse password: %d", code)
+	}
+	if !h.srv.Vault.Has(vk) {
+		t.Fatal("a refused arm must keep the held credential so the person can retry")
+	}
+	h.st.SetUserTOTPStep(u.ID, 0)
+	code, _, loc := h.post(path, form(url.Values{"action": {"arm"}, "lh_password": {goodPW}, "lh_code": {auth.TOTP(sec, time.Now().Unix(), 6)}}))
 	if code != 303 || !strings.HasPrefix(loc, "/") {
 		t.Fatalf("arm: %d %q", code, loc)
 	}

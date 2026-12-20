@@ -62,12 +62,9 @@ func TestDockerStartStop(t *testing.T) {
 	if _, body, _ := h.get("/containers"); !strings.Contains(body, "web") || !strings.Contains(body, "Stop") {
 		t.Fatal("container not listed")
 	}
-	// wrong password, then missing code: refused, nothing sent
-	if c, _ := code(url.Values{"password": {"wrong password wrong password"}}, "stop"); c != 401 {
-		t.Fatalf("wrong password: %d", c)
-	}
-	if c, _ := code(url.Values{"code": {"000000"}}, "stop"); c != 401 {
-		t.Fatalf("wrong code: %d", c)
+	// a request without the CSRF token is refused, nothing sent
+	if c, _, _ := h.post(base+"/stop", url.Values{}); c != 403 {
+		t.Fatalf("missing CSRF token: %d", c)
 	}
 	// bad action and bad id
 	if c, _ := code(nil, "kill"); c != 400 {
@@ -91,9 +88,10 @@ func TestDockerStartStop(t *testing.T) {
 	if len(posts) != 1 || posts[0] != "/containers/"+ctrID+"/stop" {
 		t.Fatalf("posts: %v", posts)
 	}
-	// the same code cannot be used twice
-	if c, _ := code(nil, "stop"); c != 401 {
-		t.Fatalf("reused code accepted: %d", c)
+	// start, stop and restart need no password and no code: the signed-in person is enough
+	posts = nil
+	if c, _, _ := h.post(base+"/restart", url.Values{"csrf": {tok}}); c != 303 || len(posts) != 1 {
+		t.Fatalf("restart without a password or code: %d %v", c, posts)
 	}
 	// proxy still read-only: a clear message
 	allow = false
@@ -102,7 +100,7 @@ func TestDockerStartStop(t *testing.T) {
 		t.Fatalf("read-only proxy: %d", c)
 	}
 	_, body, _ := h.get("/audit")
-	for _, w := range []string{"container-stop", "container-stop-denied", "container-start-failed"} {
+	for _, w := range []string{"container-stop", "container-restart", "container-start-failed"} {
 		if !strings.Contains(body, w) {
 			t.Errorf("audit lacks %s", w)
 		}

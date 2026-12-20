@@ -4,9 +4,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
@@ -22,7 +20,7 @@ func (h *harness) login() []byte {
 
 func TestJobsPageLiveLogAndCancel(t *testing.T) {
 	h := newHarness(t)
-	sec := h.login()
+	h.login()
 	tid, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
 	j := &jobs.Job{Name: "Update web", Kind: jobs.KindContainer, TargetID: tid, Action: "update", Subject: "web", Label: "Update web on VM", Trust: jobs.TrustManual,
 		State: jobs.Running, When: jobs.When{Mode: jobs.ModeNow}, Params: map[string]string{"commands": "docker compose pull web"}}
@@ -45,23 +43,20 @@ func TestJobsPageLiveLogAndCancel(t *testing.T) {
 	if c, _, _ := h.get("/jobs/9999"); c != 404 {
 		t.Errorf("missing job: %d", c)
 	}
-	// cancelling an armed job needs the password and a fresh code
+	// cancelling is a normal action: no password or code, but the CSRF token is needed
 	j.State = jobs.Armed
 	h.st.SaveJob(j)
 	tok := h.csrf("/jobs")
-	if c, _, _ := h.post("/jobs/"+id+"/cancel", url.Values{"csrf": {tok}, "password": {"nope nope nope nope"}, "code": {auth.TOTP(sec, time.Now().Unix(), 6)}}); c != 401 {
-		t.Fatalf("wrong password: %d", c)
+	if c, _, _ := h.post("/jobs/"+id+"/cancel", url.Values{}); c != 403 {
+		t.Fatalf("cancel without CSRF: %d", c)
 	}
-	if got, _ := h.st.Job(j.ID); got.State != jobs.Armed {
-		t.Fatal("cancelled without a valid password")
-	}
-	if c, _, _ := h.post("/jobs/"+id+"/cancel", url.Values{"csrf": {tok}, "password": {goodPW}, "code": {auth.TOTP(sec, time.Now().Unix(), 6)}}); c != 303 {
+	if c, _, _ := h.post("/jobs/"+id+"/cancel", url.Values{"csrf": {tok}}); c != 303 {
 		t.Fatalf("cancel: %d", c)
 	}
 	if got, _ := h.st.Job(j.ID); got.State != jobs.Cancelled {
 		t.Fatalf("state %s", got.State)
 	}
-	if _, a, _ := h.get("/audit"); !strings.Contains(a, "job-cancelled") || !strings.Contains(a, "job-cancel-denied") {
+	if _, a, _ := h.get("/audit"); !strings.Contains(a, "job-cancelled") {
 		t.Fatal("audit")
 	}
 }

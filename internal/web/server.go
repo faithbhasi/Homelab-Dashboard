@@ -46,6 +46,7 @@ type Server struct {
 	mux       *http.ServeMux
 	byIP      *auth.Limiter
 	byUser    *auth.Limiter
+	acts      *auth.Limiter // counts normal actions, which need no password
 	setupMu   sync.Mutex
 	secondMu  sync.Mutex // serialises spending of second-check codes
 	setupCode string
@@ -68,6 +69,8 @@ type Pusher interface {
 type OIDCLogin interface {
 	Enabled() bool
 	StartURL(w http.ResponseWriter, r *http.Request) (string, error)
+	StartReauth(w http.ResponseWriter, r *http.Request) (string, error)
+	Reauth(r *http.Request) bool
 	Finish(w http.ResponseWriter, r *http.Request) (subject string, err error)
 }
 
@@ -75,6 +78,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	s := &Server{Store: st, Box: box, Runner: rn, Vault: v, Version: version, Sched: sched.New(st, box, v),
 		byIP:   auth.NewLimiter(8, 15*time.Minute, 15*time.Minute),
 		byUser: auth.NewLimiter(10, 15*time.Minute, 5*time.Minute),
+		acts:   auth.NewLimiter(120, time.Minute, time.Minute),
 		mux:    http.NewServeMux(), pages: map[string]*template.Template{}}
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
@@ -161,6 +165,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /login/push", s.pushStart)
 	s.mux.HandleFunc("GET /login/oidc", s.oidcStart)
 	s.mux.HandleFunc("GET /login/oidc/callback", s.oidcCallback)
+	s.mux.HandleFunc("GET /reauth", s.protected(s.reauthPage))
+	s.mux.HandleFunc("POST /reauth", s.protected(s.reauthStart))
 	s.mux.HandleFunc("GET /totp/setup", s.enrolForm)
 	s.mux.HandleFunc("POST /totp/setup", s.enrolPost)
 	s.mux.HandleFunc("POST /logout", s.protected(s.logout))

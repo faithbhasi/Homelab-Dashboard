@@ -335,6 +335,12 @@ func (s *Server) patchJobPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		f.Banner = "Connected. Nothing is armed yet. Read the script below, then arm it."
 		s.renderJob(w, r, ses, f, 200)
 	case "arm":
+		if code, msg := s.stepUp(r, ses, "patch-arm"); code != 0 {
+			f.Held, f.Preview, f.Fires = true, job.Script(), time.Now().Add(job.Delay)
+			f.Error = msg
+			s.renderJob(w, r, ses, f, code)
+			return
+		}
 		_, err := s.withExec(r.Context(), vkey, f.Addr, pk, func(ex patch.Executor) ([]string, error) { return nil, patch.Arm(r.Context(), ex, job) })
 		s.Vault.Wipe(vkey) // gone whatever happened
 		if err != nil {

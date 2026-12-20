@@ -121,7 +121,7 @@ func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 400, "This job runs from a timer on the machine itself. Cancel it from the Patching card on the Overview, which removes the timer.")
 		return
 	}
-	if code, msg := s.stepUp(r, ses, "job-cancel"); code != 0 {
+	if code, msg := s.act(r, ses); code != 0 {
 		s.renderJobs(w, r, ses, id, msg, code)
 		return
 	}

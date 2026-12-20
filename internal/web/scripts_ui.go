@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
@@ -98,29 +97,8 @@ func (e errString) Error() string { return string(e) }
 
 // confirmScripts is the password and authenticator check, answering on the Scripts page.
 func (s *Server) confirmScripts(w http.ResponseWriter, r *http.Request, ses *Sess, what string) bool {
-	if strings.HasPrefix(ses.User.Name, "oidc:") {
-		s.renderScripts(w, r, ses, "Scripts need a local account with a password and an authenticator app. Single sign-on accounts cannot confirm them.", 403)
-		return false
-	}
-	ip, key := s.clientIP(r), "ctl:"+ses.User.Name
-	if err := s.byUser.Allow(key); err != nil {
-		s.renderScripts(w, r, ses, err.Error(), 429)
-		return false
-	}
-	if err := s.byIP.Allow(ip); err != nil {
-		s.renderScripts(w, r, ses, err.Error(), 429)
-		return false
-	}
-	pw, code := r.FormValue("password"), strings.TrimSpace(r.FormValue("code"))
-	ok := auth.Verify(pw, ses.User.Salt, ses.User.Hash, auth.Params{MemKiB: ses.User.MemKiB, Time: ses.User.Iters})
-	if ok {
-		_, ok = s.checkSecond(ses.User.ID, code)
-	}
-	if !ok {
-		s.byUser.Fail(key)
-		s.byIP.Fail(ip)
-		s.Store.Audit(s.actor(ses), what+"-denied", "wrong password or code")
-		s.renderScripts(w, r, ses, "The password or the authenticator code is not right (a code works once). Nothing was changed.", 401)
+	if code, msg := s.stepUp(r, ses, what); code != 0 {
+		s.renderScripts(w, r, ses, msg, code)
 		return false
 	}
 	return true
@@ -200,8 +178,9 @@ func (s *Server) scriptRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderScripts(w, r, ses, cerr.Error()+" Nothing was run.", 400)
 		return
 	}
-	if !s.confirmScripts(w, r, ses, "script-run") {
+	if code, msg := s.act(r, ses); code != 0 {
 		zeroCred(&cred)
+		s.renderScripts(w, r, ses, msg, code)
 		return
 	}
 	runID, err := s.Store.BeginScriptRun(sc.ID, tg.ID, tg.Name, s.actor(ses))
