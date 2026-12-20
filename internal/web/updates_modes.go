@@ -45,67 +45,37 @@ func hiddenSel(r *http.Request) [][2]string {
 	return h
 }
 
-// ---- mode
+// ---- the Notify only lock
 
-func (s *Server) modeChange(w http.ResponseWriter, r *http.Request, ses *Sess) {
+// lockChange locks a system to Notify only, or unlocks it. Locking takes back what was allowed (it erases
+// the stored login and pauses schedules); unlocking only makes updates possible again, and each update
+// still needs its own login, so neither needs more than the session.
+func (s *Server) lockChange(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	t, err := s.Store.Target(id)
 	if err != nil {
 		s.fail(w, r, ses, 404, "No such system.")
 		return
 	}
-	s.changeModes(w, r, ses, []*store.Target{t}, jobs.Trust(r.FormValue("mode")), "/systems/"+itoa(id)+"/mode", nil)
-}
-
-// changeModes shows what a mode allows, then saves it for every system in ts.
-func (s *Server) changeModes(w http.ResponseWriter, r *http.Request, ses *Sess, ts []*store.Target, to jobs.Trust, action string, hidden [][2]string) {
-	next := localPath(r.FormValue("next"), "/systems")
-	if !to.Valid() {
-		s.fail(w, r, ses, 400, "That is not a mode Lighthouse knows. The modes are Notify only, Manual, Armed and Scheduled.")
+	next := localPath(r.FormValue("next"), "/systems/"+itoa(id)+"/updates")
+	if code, msg := s.act(r, ses); code != 0 {
+		s.renderUpdateSettings(w, r, ses, t, msg, code, nil)
 		return
 	}
-	var change []*store.Target
-	var names []string
-	for _, t := range ts {
-		if t.Mode() != to {
-			change = append(change, t)
-			names = append(names, t.Name+" ("+t.Mode().Label()+" to "+to.Label()+")")
-		}
+	from, to := t.Mode(), jobs.TrustManual
+	if r.FormValue("on") == "1" {
+		to = jobs.TrustNotify
 	}
-	if len(change) == 0 {
-		redirect(w, r, next)
-		return
-	}
-	c := confirmPage{Title: "Switch to " + to.Label() + "?", Action: action, Next: next, Lines: to.Allows(), Targets: names, StepUp: to.NeedsStepUp(), Button: "Switch to " + to.Label(),
-		Hidden: append([][2]string{{"mode", string(to)}}, hidden...)}
-	for _, t := range change {
-		if to.AtLeast(jobs.TrustArmed) && s.storedUser(t.ID) == "" {
-			c.Warning = "No SSH login is stored yet for " + t.Name + ". Store one on its update settings, otherwise its updates cannot run in this mode."
-		}
-	}
-	if r.FormValue("confirm") != "1" {
-		s.renderConfirm(w, r, ses, c, "", 200)
-		return
-	}
-	var code int
-	var msg string
-	if to.NeedsStepUp() {
-		code, msg = s.stepUp(r, ses, "mode-"+string(to))
-	} else {
-		code, msg = s.act(r, ses)
-	}
-	if code != 0 {
-		s.renderConfirm(w, r, ses, c, msg, code)
-		return
-	}
-	for _, t := range change {
-		from := t.Mode()
+	if from != to && (to == jobs.TrustNotify || from == jobs.TrustNotify) {
 		if err := s.Store.SetMode(t.ID, to); err != nil {
 			s.fail(w, r, ses, 500, err.Error())
 			return
 		}
+		if to == jobs.TrustNotify {
+			from = jobs.TrustScheduled // locking takes back everything: the stored login and the schedules
+		}
 		s.stepDown(t, from, to)
-		s.Store.Audit(s.actor(ses), "mode-change", fmt.Sprintf("%s: %s to %s", t.Name, from.Label(), to.Label()))
+		s.Store.Audit(s.actor(ses), "notify-only", fmt.Sprintf("%s: %s", t.Name, map[bool]string{true: "locked", false: "unlocked"}[to == jobs.TrustNotify]))
 		s.syncWindow(r, t, s.actor(ses))
 	}
 	redirect(w, r, next+flashSep(next)+"m=mode-saved")
@@ -216,16 +186,6 @@ func (s *Server) applySelected(w http.ResponseWriter, r *http.Request, ses *Sess
 	switch r.FormValue("op") {
 	case "update":
 		s.startPreview(w, r, ses, sel)
-	case "mode":
-		var ts []*store.Target
-		seen := map[int64]bool{}
-		for _, it := range sel {
-			if t, err := s.Store.Target(it.TID); err == nil && !seen[t.ID] {
-				seen[t.ID] = true
-				ts = append(ts, t)
-			}
-		}
-		s.changeModes(w, r, ses, ts, jobs.Trust(r.FormValue("mode")), "/systems/apply", append([][2]string{{"op", "mode"}}, hiddenSel(r)...))
 	case "policy":
 		var items []policyItem
 		for _, it := range sel {
@@ -239,17 +199,11 @@ func (s *Server) applySelected(w http.ResponseWriter, r *http.Request, ses *Sess
 		}
 		s.changePolicies(w, r, ses, items, r.FormValue("policy"), "/systems/apply", append([][2]string{{"op", "policy"}}, hiddenSel(r)...))
 	default:
-		s.fail(w, r, ses, 400, "Choose what to apply: Update now, Set mode or Set container policy.")
+		s.fail(w, r, ses, 400, "Choose what to apply: Update now or Set container policy.")
 	}
 }
 
 // ---- update settings of one system
-
-type modeOption struct {
-	Value, Label string
-	Allows       []string
-	Current      bool
-}
 
 type updCtr struct {
 	Name, Image, State, Class, Policy string
@@ -269,10 +223,6 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, ses *Ses
 }
 
 func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, ses *Sess, t *store.Target, errMsg string, status int, over map[string]string) {
-	var opts []modeOption
-	for _, m := range []jobs.Trust{jobs.TrustNotify, jobs.TrustManual, jobs.TrustArmed, jobs.TrustScheduled} {
-		opts = append(opts, modeOption{Value: string(m), Label: m.Label(), Allows: m.Allows(), Current: t.Mode() == m})
-	}
 	acc := map[string]string{"addr": t.Config["patch_addr"], "user": t.Config["patch_user"], "host_key": t.Config["patch_host_key"], "pve_guest": t.Config["pve_guest"], "helper": t.Config["helper"]}
 	for k, v := range over {
 		acc[k] = v
@@ -314,10 +264,10 @@ func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, se
 		}
 	}
 	user := acc["user"]
-	data := map[string]any{"Title": "Updates for " + t.Name, "T": t, "Info": s.updateInfo(t), "Modes": opts, "Acc": acc, "Fpr": fpr, "Stored": s.storedUser(t.ID),
+	data := map[string]any{"Title": "Updates for " + t.Name, "T": t, "Info": s.updateInfo(t), "Acc": acc, "Fpr": fpr, "Stored": s.storedUser(t.ID),
 		"Ctrs": ctrs, "CtrErr": cerr, "Error": errMsg, "Flash": flashFrom(r), "SSO": strings.HasPrefix(ses.User.Name, "oidc:"),
 		"Sudoers": updater.Sudoers(user), "AuthKey": updater.AuthorizedKeyExample(user), "Helper": updater.HelperScript(), "IsDocker": t.Kind == "docker",
-		"MFA": s.Store.Setting(SettingMFAUpdateNow, "0") == "1"}
+		"MFA": s.mfaUpdateNow()}
 	win := sched.WindowOf(t)
 	data["SnapToken"] = false
 	if g := s.Sched.GuestOf(t); g != nil {
@@ -408,12 +358,16 @@ func (s *Server) loginStore(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 		s.Store.SetCred(sched.SSHCredKey(t.ID), "")
+		s.stepDown(t, t.Mode(), jobs.TrustManual)
+		if t.Mode().AtLeast(jobs.TrustArmed) {
+			s.Store.SetMode(t.ID, jobs.TrustManual)
+		}
 		s.Store.Audit(s.actor(ses), "ssh-login-removed", t.Name)
 		redirect(w, r, "/systems/"+itoa(t.ID)+"/updates"+flashParam("login-removed"))
 		return
 	}
-	if !t.Mode().AtLeast(jobs.TrustArmed) {
-		s.renderUpdateSettings(w, r, ses, t, "A login is stored only for a system in Armed or Scheduled mode. Switch the mode first.", 400, nil)
+	if t.NotifyOnly() {
+		s.renderUpdateSettings(w, r, ses, t, "This system is locked to Notify only, so no login is stored. Unlock it first.", 400, nil)
 		return
 	}
 	cred, err := sshCredFrom(r, "")
@@ -433,6 +387,10 @@ func (s *Server) loginStore(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderUpdateSettings(w, r, ses, t, err.Error(), 500, nil)
 		return
 	}
+	if !t.Mode().AtLeast(jobs.TrustArmed) {
+		s.Store.SetMode(t.ID, jobs.TrustArmed) // a stored login is what Armed means; nobody has to pick it
+	}
+	s.Store.SetSetting(SettingMFAUpdateNow, "1") // while a login is stored, Update now asks for the password and a code too
 	s.Store.Audit(s.actor(ses), "ssh-login-stored", t.Name+": user "+cred.User+" (encrypted)")
 	redirect(w, r, "/systems/"+itoa(t.ID)+"/updates"+flashParam("login-stored"))
 }

@@ -1,16 +1,15 @@
 {{define "content"}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
-<p class="help"><a href="/systems">Systems</a> · {{.T.Name}} · currently <b>{{.Info.ModeLabel}}</b>{{if .Info.Pending}} · {{.Info.Pending}} pending{{end}}</p>
+<p class="help"><a href="/systems">Systems</a> · {{.T.Name}}{{if .Info.Pending}} · {{.Info.Pending}} pending{{end}}{{if .Info.Locked}} · <b>locked to Notify only</b>{{end}}</p>
 <details class="tip"><summary>How this works</summary>
-<p><b>Everything is off by default.</b> A system starts in Notify only: Lighthouse watches and tells you. Update now, stored logins and schedules each need a higher mode, and every change of mode shows exactly what it allows before you save it. Going to Armed or Scheduled needs your password and a fresh authenticator code, because it lets Lighthouse act without being asked each time. Going down never does.</p>
+<p>Pressing an update badge or button opens one dialog. Update now needs only that you are signed in and a login typed for it. Arming an update for a time, scheduling, remembering a login and setting a container to Auto each let Lighthouse act by itself, so they ask for your password and a fresh authenticator code. This page holds the settings behind that dialog: the machine's address and host key, a stored login, a maintenance window, container policies and a lock.</p>
 </details>
 
-<h2>Mode</h2>
-<form method="post" action="/systems/{{.T.ID}}/mode" class="card"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/systems/{{.T.ID}}/updates">
-{{range .Modes}}<label class="choice"><input type="radio" name="mode" value="{{.Value}}"{{if .Current}} checked{{end}}> <b>{{.Label}}</b>{{if .Current}} <span class="pill ok">current</span>{{end}}
-<span class="help">{{index .Allows 0}}</span></label>{{end}}
-<div class="actions"><button>Review the change</button></div></form>
+<h2>Notify only</h2>
+<form method="post" action="/systems/{{.T.ID}}/lock" class="card"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/systems/{{.T.ID}}/updates">
+<label class="choice"><input type="checkbox" name="on" value="1"{{if .Info.Locked}} checked{{end}}> <b>Lock this system to Notify only</b> <span class="help">Lighthouse watches it and tells you about updates, and refuses to update it, whatever else is set. Locking also erases a stored login and pauses its schedules.</span></label>
+<div class="actions"><button>Save</button></div></form>
 
 <h2>SSH access</h2>
 <p class="help">Lighthouse connects only to this address and this exact host key. Use the IP address of the machine itself, not a container name.</p>
@@ -23,11 +22,10 @@
 <label class="choice"><input type="checkbox" name="helper" value="1"{{if .Acc.helper}} checked{{end}}> I installed the helper on this machine (step 3 below). OS updates then need no root shell.</label>
 <div class="actions"><button name="action" value="scan" class="secondary">Scan host key</button>{{if .Acc.host_key}} <button name="action" value="save">Pin this key and save</button>{{end}}</div></form>
 
-{{if .Info.CanUpdate}}
 <h2>Stored login</h2>
 {{if .Stored}}<p>An encrypted login for user <b>{{.Stored}}</b> is stored. It is sealed with the master key and never shown again.</p>
 <form method="post" action="/systems/{{.T.ID}}/login" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="remove" class="bad">Erase it</button></form>{{end}}
-{{if or (eq .Info.Mode "armed") (eq .Info.Mode "scheduled")}}
+{{if not .Info.Locked}}
 <form method="post" action="/systems/{{.T.ID}}/login" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="store">
 <p class="help">{{if .Stored}}Replacing it{{else}}Storing it{{end}} lets Lighthouse sign in without you typing it, so it needs your password and a code. Use the dedicated user below, never root.</p>
 <label>SSH user <input name="ssh_user" value="{{.Acc.user}}" required></label>
@@ -38,8 +36,7 @@
 {{else}}<label>Your Lighthouse password <input type="password" name="lh_password" required autocomplete="current-password"></label>
 <label>Authenticator code <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{end}}
 <div class="actions"><button>{{if .Stored}}Replace{{else}}Store{{end}} the login, encrypted</button></div></form>
-{{else}}<p class="help">In Manual mode the login is typed for each update and never stored. Switch to Armed to store one.</p>{{end}}
-{{end}}
+{{else}}<p class="help">Locked to Notify only: no login is stored or used.</p>{{end}}
 
 {{if .IsDocker}}
 <h2>Containers</h2>
@@ -56,7 +53,7 @@
 {{end}}
 
 <h2>Maintenance window</h2>
-{{if eq .T.Mode "scheduled"}}
+{{if not .Info.Locked}}
 <form method="post" action="/systems/{{.T.ID}}/window" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <label class="check"><input type="checkbox" name="on" value="1"{{if .Win.On}} checked{{end}}> Update this system by itself during a window</label>
 <fieldset class="seg"><legend>When</legend><div>
@@ -87,7 +84,7 @@
 {{if not .SSO}}<label>Your password <input type="password" name="lh_password" autocomplete="current-password"></label>
 <label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>{{end}}
 <div class="actions"><button>Store the token, encrypted</button></div></form>{{end}}
-{{else}}<p class="help">A maintenance window needs the Scheduled mode, which needs your password and a code to switch on. Pick Scheduled above first.</p>{{end}}
+{{else}}<p class="help">Locked to Notify only: no window can run.</p>{{end}}
 
 <h2>Least-privilege setup on the machine</h2>
 <p class="help">Create a dedicated user that can run only what Lighthouse shows you before each update. Never use root for Update now.</p>

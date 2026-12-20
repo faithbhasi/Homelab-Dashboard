@@ -101,8 +101,12 @@ func (s *Server) windowSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		redirect(w, r, "/systems/"+itoa(t.ID)+"/updates"+flashParam("window-saved"))
 		return
 	}
-	if t.Mode() != jobs.TrustScheduled {
-		s.renderUpdateSettings(w, r, ses, t, "A maintenance window needs the Scheduled mode. Switch the mode first.", 400, nil)
+	if t.NotifyOnly() {
+		s.renderUpdateSettings(w, r, ses, t, "This system is locked to Notify only, so no window can run. Unlock it first.", 400, nil)
+		return
+	}
+	if s.storedUser(t.ID) == "" {
+		s.renderUpdateSettings(w, r, ses, t, "A window runs by itself, so it needs a stored login. Store one above first.", 400, nil)
 		return
 	}
 	if err := win.Validate(time.Now()); err != nil {
@@ -117,6 +121,9 @@ func (s *Server) windowSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if err := s.Store.UpdateTarget(t.ID, t.Name, cfg); err != nil {
 		s.renderUpdateSettings(w, r, ses, t, err.Error(), 500, nil)
 		return
+	}
+	if !t.Mode().AtLeast(jobs.TrustScheduled) {
+		s.Store.SetMode(t.ID, jobs.TrustScheduled) // saving a window is the opt-in; the step-up above covered it
 	}
 	s.syncWindow(r, t, s.actor(ses))
 	what := "once at " + win.At.Format("2006-01-02 15:04")

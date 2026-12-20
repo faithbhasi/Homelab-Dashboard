@@ -130,8 +130,13 @@ func TestArmForATimeNeedsPasswordAndCodeAndHoldsTheLogin(t *testing.T) {
 		t.Fatal("nothing may be armed without them")
 	}
 	good := e.h.stepVals(sec, e.tok, 30, form)
-	if c, _, to := e.h.post(loc+"/run", good); c != 303 || !strings.HasPrefix(to, "/automation") {
+	c, _, to := e.h.post(loc+"/run", good)
+	if c != 303 || !strings.HasPrefix(to, "/updates/") {
 		t.Fatalf("arm: %d %q", c, to)
+	}
+	// the same dialog confirms it in words
+	if _, page, _ := e.h.get(to); !strings.Contains(page, "Armed for ") || !strings.Contains(page, " (in ") {
+		t.Errorf("the dialog must say when it is armed: %s", page[strings.Index(page, "updbody"):][:1500])
 	}
 	js, _ := e.h.st.ActiveJobs()
 	if len(js) != 1 || js[0].State != jobs.Armed || js[0].When.Mode != jobs.ModeAt || js[0].Next.IsZero() {
@@ -151,13 +156,41 @@ func TestArmForATimeNeedsPasswordAndCodeAndHoldsTheLogin(t *testing.T) {
 	}
 }
 
-func TestScheduleNeedsScheduledModeAndAutoPolicy(t *testing.T) {
-	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+// A schedule runs by itself, so it needs a stored login: typed and remembered now (with the password and a
+// code), or stored earlier. Nobody has to switch a mode first.
+func TestScheduleNeedsAStoredLoginAndSetsItUpItself(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "helper": "1"})
 	sec := e.sec
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
-	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "start": {"03:30"}, "late": {"10"}, "ssh_user_" + itoa(e.id): {"faith"}, "ssh_password_" + itoa(e.id): {"pw"}}
-	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "Scheduled mode") {
-		t.Fatalf("a Manual system cannot be scheduled: %d", c)
+	tid := itoa(e.id)
+	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "start": {"03:30"}, "late": {"10"}, "ssh_user_" + tid: {"faith"}, "ssh_password_" + tid: {"pw"}}
+	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "stored login") {
+		t.Fatalf("a schedule with no stored login and nothing remembered: %d", c)
+	}
+	win.Set("remember", "1")
+	form := e.h.stepVals(sec, e.tok, 30, win)
+	form.Set("password", "wrong")
+	if c, _, _ := e.h.post(loc+"/run", form); c != 401 {
+		t.Fatalf("remembering a login needs the password and a code: %d", c)
+	}
+	if e.h.st.Cred(sched.SSHCredKey(e.id)) != "" {
+		t.Fatal("nothing may be stored without them")
+	}
+	if c, _, to := e.h.post(loc+"/run", e.h.stepVals(sec, e.tok, 30, win)); c != 303 || !strings.HasPrefix(to, "/updates/") {
+		t.Fatalf("schedule: %d %q", c, to)
+	}
+	if e.h.st.Cred(sched.SSHCredKey(e.id)) == "" {
+		t.Fatal("the login must be stored, encrypted")
+	}
+	if tg, _ := e.h.st.Target(e.id); tg.Mode() != jobs.TrustScheduled {
+		t.Fatalf("scheduling sets the system up for it: %s", tg.Mode())
+	}
+	if e.h.st.Setting(SettingMFAUpdateNow, "0") != "1" {
+		t.Error("while a login is stored, Update now must ask for the password and a code too")
+	}
+	_, page, _ := e.h.get(strings.TrimSuffix(loc, "/run"))
+	if !strings.Contains(page, "Every Mon at 03:30") {
+		t.Errorf("the dialog must say how often it runs: %.500s", page)
 	}
 }
 
@@ -217,7 +250,7 @@ func TestSheetHidesPasswordFieldsWithHasAndAppBadgeOpensIt(t *testing.T) {
 		}
 	}
 	_, css, _ := e.h.get("/static/style.css")
-	if !strings.Contains(css, ".sheet:has(input[name=when][value=now]:checked)") {
+	if !strings.Contains(css, ".updlg:has(input[name=when][value=now]:checked)") {
 		t.Error("the CSS must show the password and code fields only for Arm and Schedule")
 	}
 	// the app tile badge link opens the sheet for just that container
@@ -228,19 +261,26 @@ func TestSheetHidesPasswordFieldsWithHasAndAppBadgeOpensIt(t *testing.T) {
 	}
 }
 
-func TestScheduleFromTheSheetArmsARecurringJobWithTheStoredLogin(t *testing.T) {
+func TestScheduleFromTheDialogArmsARecurringJobWithTheStoredLogin(t *testing.T) {
 	e := newWhenEnv(t, "scheduled", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
 	srv := e.h.srv
 	srv.Store.SetCred(sched.SSHCredKey(e.id), srv.Box.Seal(sched.EncodeCred(patch.Cred{User: "lh", Password: []byte("pw")}), store.CredAAD(sched.SSHCredKey(e.id))))
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
 	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "day_thu": {"1"}, "start": {"03:30"}, "late": {"10"}}
-	// Manual policy is refused: only Auto containers run by themselves
-	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "Auto") {
-		t.Fatalf("a Manual container cannot be scheduled: %d", c)
+	// Never cannot be scheduled
+	srv.Store.SetContainerPolicy(e.id, "web", jobs.PolicyNever)
+	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "Never") {
+		t.Fatalf("a Never container cannot be scheduled: %d", c)
 	}
-	srv.Store.SetContainerPolicy(e.id, "web", jobs.PolicyAuto)
-	if c, _, to := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win)); c != 303 || !strings.HasPrefix(to, "/automation") {
-		t.Fatalf("schedule: %d %q", c, to)
+	// Manual is set to Auto by scheduling it: that is the opt-in, and the step-up covered it
+	srv.Store.SetContainerPolicy(e.id, "web", jobs.PolicyManual)
+	c, bd, to := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win))
+	if c != 303 || !strings.HasPrefix(to, "/updates/") {
+		i := strings.Index(bd, `role="alert"`)
+		t.Fatalf("schedule: %d %q %.300s", c, to, bd[max(i, 0):])
+	}
+	if p := srv.Store.ContainerPolicy(e.id, "web", "nginx:1.27"); p != jobs.PolicyAuto {
+		t.Errorf("scheduling must set the container to Auto, got %s", p)
 	}
 	js, _ := e.h.st.ActiveJobs()
 	if len(js) != 1 || !js[0].When.Recurring() || js[0].Trust != jobs.TrustScheduled || js[0].State != jobs.Armed || js[0].Next.IsZero() {

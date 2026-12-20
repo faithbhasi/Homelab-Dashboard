@@ -7,18 +7,19 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
-// Mode is how far Lighthouse may go on this system: notify, manual, armed or scheduled. It is stored in
-// the system's settings. A system that nobody gave a mode is Manual when patching was switched on
-// before modes existed, and Notify otherwise: read-only is the default.
+// Mode is how far Lighthouse may go on this system. A system is Manual unless a person locked it to
+// Notify only: updates need a login typed for each one. Armed and Scheduled are set by Lighthouse
+// itself when a person chooses to remember a login or to schedule updates (each needs the password
+// and a fresh code); they are not a choice the person has to make first.
 func (t *Target) Mode() jobs.Trust {
 	if m := jobs.Trust(t.Config["mode"]); m.Valid() {
 		return m
 	}
-	if t.PatchEnabled {
-		return jobs.TrustManual
-	}
-	return jobs.TrustNotify
+	return jobs.TrustManual
 }
+
+// NotifyOnly is the per-system lock: the system is watched and alerted about, and never updated.
+func (t *Target) NotifyOnly() bool { return t.Mode() == jobs.TrustNotify }
 
 // SetMode saves a mode. It also keeps the older patching switch in step, so everything that checks it
 // agrees: any mode above Notify turns patching on.

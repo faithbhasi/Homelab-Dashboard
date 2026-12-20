@@ -365,6 +365,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 		s.Store.Audit(s.actor(ses), "system-added", f.Name+" ("+kind+")")
+		go s.captureSSH(id) // remember where to connect for updates, from addresses already known
 	} else {
 		id = existing.ID
 		if err = s.Store.UpdateTarget(id, f.Name, f.Values); err != nil {

@@ -71,6 +71,10 @@ func (o osUpdate) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) error 
 	if err != nil {
 		return err
 	}
+	if !p.Helper && !o.s.Vault.Has(JobKey(j.ID)) {
+		// without the helper the login is a root shell: it may be used only when a person typed it for this job
+		return fmt.Errorf("the stored login of %s may run operating system updates only through the helper script, which is not switched on for it. Install the helper (update settings) or type the login for this update", tg.Name)
+	}
 	ex, err := o.s.dial(ctx, j, tg)
 	if err != nil {
 		return err

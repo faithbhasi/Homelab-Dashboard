@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"net/http"
 	"strconv"
 	"strings"
@@ -46,7 +47,7 @@ func (s *Server) actUpdateNow(r *http.Request, ses *Sess) (int, string) {
 	if code, msg := s.act(r, ses); code != 0 {
 		return code, msg
 	}
-	if s.Store.Setting(SettingMFAUpdateNow, "0") == "1" {
+	if s.mfaUpdateNow() {
 		return s.stepUp(r, ses, "update-now")
 	}
 	return 0, ""
@@ -104,4 +105,20 @@ func (s *Server) stepUpSSO(ses *Sess, what string) (int, string) {
 		return http.StatusForbidden, "Arming and scheduling need a local account with a password and an authenticator app."
 	}
 	return http.StatusForbidden, "Arming and scheduling need a fresh confirmation. Open Confirm with your identity provider (/reauth), sign in again there, then repeat this action. A local account with a password and authenticator app works too."
+}
+
+// mfaUpdateNow is true when Update now also asks for the password and a code: the person turned it on,
+// or a login is stored (a stored login lets Lighthouse act by itself, so a session alone must not be
+// enough to use it).
+func (s *Server) mfaUpdateNow() bool {
+	if s.Store.Setting(SettingMFAUpdateNow, "0") == "1" {
+		return true
+	}
+	ts, _ := s.Store.Targets()
+	for _, t := range ts {
+		if s.Store.Cred(sched.SSHCredKey(t.ID)) != "" {
+			return true
+		}
+	}
+	return false
 }

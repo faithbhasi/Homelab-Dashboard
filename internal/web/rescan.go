@@ -73,6 +73,7 @@ var (
 
 func (s *Server) installRescan() {
 	s.Sched.Engine.After = s.afterJob
+	s.Sched.Engine.Explain = sched.Plain // a failure is stored on the job in plain words and shown everywhere
 	// the typed login is wiped as the outcome is decided, before the job can be read as finished
 	s.Sched.Engine.Before = func(j *jobs.Job) { s.Vault.Wipe(sched.JobKey(j.ID)) }
 }
