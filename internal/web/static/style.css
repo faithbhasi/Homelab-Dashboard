@@ -689,3 +689,25 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 :root{--w:84rem}
 .systable td:nth-child(4),.systable td:nth-child(5),.systable td:nth-child(6){white-space:nowrap}
 .systable .name .help{display:block;max-width:26rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Systems: toolbar, host groups, compact rows */
+.systools{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:end;margin:0 0 1rem}
+.systools label{display:flex;flex-direction:column;gap:.2rem;font-size:.8rem;color:var(--mut)}
+.systools label.chk{flex-direction:row;align-items:center;gap:.35rem;align-self:center}
+.systools select,.systools input[type=search]{min-width:7rem}
+.selbar{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:end;position:sticky;top:.5rem;z-index:2;padding:.6rem .8rem;margin:0 0 .75rem;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.hostgroup{border:1px solid var(--line);border-radius:14px;background:var(--card);margin:0 0 .75rem;overflow:hidden}
+.hostgroup>summary{cursor:pointer;padding:.15rem .75rem;list-style:none}
+.hostgroup>summary::-webkit-details-marker{display:none}
+.hostgroup>summary .sysln{font-weight:600}
+.hostgroup .systable{margin:0}
+.sysln{padding-left:.75rem;padding-right:.75rem;display:grid;grid-template-columns:minmax(10rem,2.2fr) 9rem 8rem 4rem 9rem 7rem 6rem;gap:.6rem;align-items:center;padding:.55rem .75rem}
+.sysln>.num{font-variant-numeric:tabular-nums;color:var(--mut);font-size:.85rem}
+.sysln .kind{color:var(--mut);font-size:.85rem}
+.hostgroup .sysln.container .nm,.hostgroup .sysln.vm .nm,.hostgroup .sysln.lxc .nm{padding-left:1.2rem}.hostgroup .sysln.container,.hostgroup .sysln.vm,.hostgroup .sysln.lxc{border-top:1px solid var(--line)}
+.sysln input[type=checkbox]{margin:0}
+.systable td{padding:0 .75rem}
+.sysbody.compact .sysln{padding:.2rem .75rem;font-size:.88rem}
+.pill.bad{background:color-mix(in srgb,var(--bad,#c0392b) 18%,transparent);color:var(--bad,#c0392b)}
+@media (max-width:720px){.sysln{grid-template-columns:1fr auto}.sysln>.num,.sysln>.kind{display:none}}
+.sysln .nm{display:flex;align-items:center;gap:.4rem}.hostgroup>summary{padding:0}.hostgroup>.help.pad{margin:.4rem .75rem}

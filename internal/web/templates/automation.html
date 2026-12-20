@@ -8,25 +8,37 @@
 <p>A Proxmox token or script SSH login is <b>held in memory only</b> for the days you choose. If it expires, or Lighthouse restarts, that task pauses until you arm it again, unless you keep logins encrypted. A task more than 10 minutes late is skipped, not run at a surprising time. Failures go to your alert channels. Script output (last 64 KB) is kept for the last 20 runs, and a run stops after 10 minutes.</p>
 </details>
 
-<div class="sysbar">
-  <nav class="chipbar" aria-label="Automation views"><a href="/automation?view=schedules"{{if eq .View "schedules"}} aria-current="true"{{end}}>Schedules <small>{{len .Rows}}</small></a><a href="/automation?view=scripts"{{if eq .View "scripts"}} aria-current="true"{{end}}>Scripts <small>{{len .ScriptRows}}</small></a></nav>
+
+<div class="sysbar autobar">
+  <nav class="chipbar" aria-label="Automation views"><a href="/automation"{{if eq .View "list"}} aria-current="true"{{end}}>Scripts &amp; schedules</a><a href="/automation?view=updates"{{if eq .View "updates"}} aria-current="true"{{end}}>Patching &amp; updates</a></nav>
   <span class="grow"></span>
   <button type="button" class="secondary" popovertarget="storage">Credentials: {{if .StoreCred}}encrypted{{else}}memory only{{end}}</button>
-  {{if eq .View "schedules"}}<button type="button" popovertarget="new-task">New schedule</button>{{else}}<button type="button" popovertarget="new-script">New script</button>{{end}}
+  <button type="button" class="secondary" popovertarget="new-script">New script</button>
+  <button type="button" popovertarget="new-task">New schedule</button>
 </div>
 
-{{if eq .View "schedules"}}
+{{if eq .View "list"}}
+<form method="get" action="/automation" class="systools" role="search">
+  <input type="search" name="q" value="{{.AQ}}" placeholder="Search" aria-label="Search automation">
+  <label>Show <select name="f">{{range .Filters}}<option value="{{.Key}}"{{if eq .Key $.F}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <label>Sort <select name="sort">{{range .AutoSorts}}<option value="{{.Key}}"{{if eq .Key $.Sort}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <button class="secondary">Apply</button>{{if or .AQ (ne .F "all")}} <a href="/automation">Clear</a>{{end}}
+</form>
+{{if not .ScriptSystems}}{{if or (eq .F "all") (eq .F "scripts")}}<p class="help">No system can run scripts yet. Switch a Linux or Proxmox system on for patching and arm one patch job for it, so Lighthouse has its SSH address and host key. See <a href="/automation?view=updates">Patching &amp; updates</a>.</p>{{end}}{{end}}
+{{if .Items}}
+<div class="scroll"><table class="plain autolist"><thead><tr><th>Name</th><th>Type</th><th>State</th><th>Next run</th><th>Last run</th><th></th></tr></thead><tbody>
+{{range .Items}}<tr class="sysrow"><td class="name"><button type="button" class="rowopen" popovertarget="{{if eq .Kind "script"}}sdet-{{else}}run-{{end}}{{.ID}}">{{.Name}}</button><br><span class="help">{{.Detail}}{{if .Target}} · {{.Target}}{{end}}</span>{{if eq .Armed "not-armed"}}<br><span class="help"><b>Not armed</b>: the credential is not held</span>{{end}}</td>
+<td>{{if eq .Kind "script"}}Script{{else}}Schedule{{end}}</td>
+<td><span class="pill {{if eq .State "ok"}}ok{{else if eq .State "failed"}}bad{{else if eq .State "running"}}updates{{end}}">{{.State}}</span></td>
+<td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
+<td>{{if .Last.IsZero}}<span class="help">never</span>{{else}}{{ago .Last}}{{end}}</td>
+<td class="acts"><button type="button" class="sm" popovertarget="{{if eq .Kind "script"}}srun-{{else}}run-{{end}}{{.ID}}">{{if and (eq .Kind "script") (not $.ScriptSystems)}}Open{{else}}Run now…{{end}}</button></td></tr>{{end}}
+</tbody></table></div>
+{{else}}<p class="help">{{if or .Rows .ScriptRows}}Nothing matches. <a href="/automation">Show everything</a>.{{else}}Nothing yet. Use <b>New schedule</b> to run a restart, power action or script by itself, or <b>New script</b> to save shell commands you run often.{{end}}</p>{{end}}
+{{else}}
+{{template "updatesview" .}}
+{{end}}
 {{if .Rows}}
-<table class="plain"><thead><tr><th>Task</th><th>When</th><th>Last run</th><th></th></tr></thead><tbody>
-{{range .Rows}}{{$id := .T.ID}}<tr><td><b>{{.T.Name}}</b><br><span class="help">{{.T.Label}}</span>{{if or (eq .T.Kind "guest") (eq .T.Kind "script")}}<br><span class="help">{{if .Armed}}Armed in memory until {{.Until.Format "2 Jan 15:04"}}{{else if .Stored}}Token stored encrypted: survives restarts{{else}}<b>Not armed</b>: the credential is not held{{end}}</span>{{end}}</td>
-<td>{{.DaysText}} at {{.T.At}}<br><span class="help">{{if .T.Enabled}}Next {{.T.Next.Format "Mon 2 Jan 15:04"}}{{else}}Paused{{end}}</span></td>
-<td>{{if .T.Last.IsZero}}<span class="help">not yet</span>{{else}}<span class="pill {{if .T.LastOK}}ok{{else}}updates{{end}}">{{if .T.LastOK}}ok{{else}}failed{{end}}</span> <span class="help">{{.T.Last.Format "2 Jan 15:04"}}</span><br><span class="help">{{.T.LastMsg}}</span>{{end}}</td>
-<td class="acts">
-<button type="button" class="secondary sm" popovertarget="run-{{$id}}">Run{{if or (eq .T.Kind "guest") (eq .T.Kind "script")}} or arm{{end}}…</button>
-{{if .T.Enabled}}<form method="post" action="/schedules/{{$id}}/pause"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Pause</button></form>{{else}}<form method="post" action="/schedules/{{$id}}/resume"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Resume</button></form>{{end}}
-<button type="button" class="secondary sm" popovertarget="rm-{{$id}}">Remove</button>
-</td></tr>{{end}}
-</tbody></table>
 {{range .Rows}}{{$id := .T.ID}}
 <div id="run-{{$id}}" popover class="modal"><header><h3>{{.T.Name}}</h3><button type="button" class="icon" popovertarget="run-{{$id}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/schedules/{{$id}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -46,21 +58,15 @@
 <label>Hold it for (days, 1 to 30) <input name="valid_days" value="7" inputmode="numeric"></label>
 <div class="actions"><button>Run now</button><button formaction="/schedules/{{$id}}/arm" class="secondary">Arm with this login</button></div>
 {{else}}<div class="actions"><button>Run now</button></div>{{end}}
-</form></div>
+</form>
+<div class="actions pad">{{if .T.Enabled}}<form method="post" action="/schedules/{{$id}}/pause"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Pause</button></form>{{else}}<form method="post" action="/schedules/{{$id}}/resume"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Resume</button></form>{{end}}
+<button type="button" class="secondary sm" popovertarget="rm-{{$id}}">Remove…</button></div></div>
 <div id="rm-{{$id}}" popover class="modal small"><header><h3>Remove {{.T.Name}}?</h3><button type="button" class="icon" popovertarget="rm-{{$id}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <p class="help">It stops running and any held credential is wiped.</p>
 <form method="post" action="/schedules/{{$id}}/delete" class="actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bad">Remove</button><button type="button" class="secondary" popovertarget="rm-{{$id}}" popovertargetaction="hide">Keep it</button></form></div>
 {{end}}
-{{else}}<p class="help">No schedules yet. Use <b>New schedule</b> to run a restart, power action or script by itself.</p>{{end}}
-
-{{else}}
-{{if not .ScriptSystems}}<p class="help">No system can run scripts yet. Switch a Linux or Proxmox system on for patching and arm one patch job for it, so Lighthouse has its SSH address and host key. See <a href="/#patching">Patching on the Overview</a>.</p>{{end}}
+{{end}}
 {{if .ScriptRows}}
-<div class="scroll"><table class="plain"><thead><tr><th>Script</th><th>Last run</th><th></th></tr></thead><tbody>
-{{range .ScriptRows}}{{$sid := .S.ID}}<tr class="sysrow"><td class="name"><button type="button" class="rowopen" popovertarget="sdet-{{$sid}}">{{.S.Name}}</button><br><span class="help">{{len .S.Body}} bytes</span></td>
-<td>{{if .Runs}}{{with index .Runs 0}}<span class="pill {{if eq .State "ok"}}ok{{else if eq .State "running"}}updates{{else}}failed{{end}}">{{.State}}</span> <span class="help">{{.Started.Format "2 Jan 15:04"}} on {{.Target}}</span>{{end}}{{else}}<span class="help">never</span>{{end}}</td>
-<td class="acts">{{if $.ScriptSystems}}<button type="button" class="sm" popovertarget="srun-{{$sid}}">Run…</button>{{end}}<button type="button" class="secondary sm" popovertarget="sedit-{{$sid}}">Edit…</button><button type="button" class="secondary sm" popovertarget="srm-{{$sid}}">Remove</button></td></tr>{{end}}
-</tbody></table></div>
 {{range .ScriptRows}}{{$sid := .S.ID}}
 <div id="sdet-{{$sid}}" popover class="modal drawer"><header><h3>{{.S.Name}}</h3><button type="button" class="icon" popovertarget="sdet-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <div class="pad"><h3 class="sub">Commands</h3><pre class="script">{{.S.Body}}</pre>
@@ -88,8 +94,8 @@
 <p class="help">Its schedules are removed with it.</p>
 <form method="post" action="/scripts/{{$sid}}/delete" class="actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bad">Remove</button><button type="button" class="secondary" popovertarget="srm-{{$sid}}" popovertargetaction="hide">Keep it</button></form></div>
 {{end}}
-{{else}}<p class="help">No scripts yet. Use <b>New script</b> to save shell commands you run often.</p>{{end}}
 {{end}}
+
 
 <div id="new-task" popover class="modal"><header><h3>New schedule</h3><button type="button" class="icon" popovertarget="new-task" popovertargetaction="hide" aria-label="Close">×</button></header>
 {{if .Groups}}
@@ -134,4 +140,50 @@
 <label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
 <label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
 <button>Keep logins encrypted</button></form>{{end}}</div>
+{{end}}
+
+{{define "updatesview"}}
+<p class="help">Update status for every system. Nothing is installed unless you arm it.</p>
+<form method="get" action="/automation" class="systools" role="search"><input type="hidden" name="view" value="updates">
+  <input type="search" name="q" value="{{.UQ}}" placeholder="Search systems" aria-label="Search systems">
+  <label>Updates <select name="updates"><option value="">All</option>{{range .UpdatesOpts}}<option value="{{.}}"{{if eq . $.UUpdates}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Mode <select name="mode"><option value="">All</option>{{range .Modes}}<option value="{{.}}"{{if eq . $.UMode}} selected{{end}}>{{index $.ModeLabels .}}</option>{{end}}</select></label>
+  <label>Sort <select name="sort"><option value="attention"{{if eq .USort "attention"}} selected{{end}}>Most pending first</option><option value="name"{{if eq .USort "name"}} selected{{end}}>Name</option><option value="checked"{{if eq .USort "checked"}} selected{{end}}>Last checked</option></select></label>
+  <button class="secondary">Apply</button>{{if or .UQ .UUpdates .UMode}} <a href="/automation?view=updates">Clear</a>{{end}}
+</form>
+{{if .UpdRows}}
+<div class="scroll"><table class="plain autolist"><thead><tr><th>System</th><th>Pending</th><th>Last checked</th><th>Mode</th><th>Next scheduled run</th><th>Last result</th><th></th></tr></thead><tbody>
+{{range .UpdRows}}<tr><td class="name"><b>{{.System}}</b><br><span class="help">{{.Kind}}</span></td>
+<td>{{if eq .Status "failed"}}<span class="pill bad">check failed</span>{{else if .Pending}}<span class="pill updates">{{.Pending}}</span>{{else if eq .Status "ok"}}<span class="pill ok">current</span>{{else}}<span class="help">not checked</span>{{end}}</td>
+<td>{{if .Checked.IsZero}}<span class="help">-</span>{{else}}{{ago .Checked}}{{end}}</td>
+<td>{{.ModeLabel}}</td>
+<td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
+<td>{{if .Last}}{{.Last}}{{else}}<span class="help">-</span>{{end}}</td>
+<td class="acts">{{if .Support}}<form method="post" action="/patch/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{if .PatchOn}}<a class="btn sm" href="/patch/{{.ID}}">Arm an update</a> <button name="on" value="0" class="secondary sm">Switch off</button>{{else}}<button name="on" value="1" class="secondary sm">Switch on patching</button>{{end}}</form>{{else}}<span class="help">update it from its own screen</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{else}}<p class="help">No system matches. <a href="/automation?view=updates">Show everything</a>.</p>{{end}}
+
+{{if .ArmedJobs}}<h3 class="sub">Armed, waiting to start</h3>
+<div class="cards">{{range .ArmedJobs}}<article class="card"><header class="bar-row"><b>{{.Target}}</b> <span class="pill updates">armed</span></header>
+<p class="help">{{.Mode}} job {{.JobID}} on {{.Addr}}{{if not .Starts.IsZero}} · starts {{.Starts.Format "2006-01-02 15:04"}}{{end}}</p>
+<p><button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel this job…</button></p>
+<div id="cancel-{{.ID}}" popover class="modal small"><header><h3>Cancel {{.Target}} job</h3><button type="button" class="icon" popovertarget="cancel-{{.ID}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/patch/runs/{{.ID}}/cancel" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Admin user <input name="user" value="root"></label>
+<label>Admin password <input type="password" name="password" autocomplete="off"></label>
+<label>or private key <textarea name="key" rows="4" spellcheck="false"></textarea></label>
+<button class="bad">Cancel the timer</button></form></div></article>{{end}}</div>{{end}}
+
+<h3 class="sub">Recent patch and update jobs</h3>
+{{if .Jobs}}
+<div class="scroll"><table class="plain autolist"><thead><tr><th>System</th><th>State</th><th>Started</th><th>Duration</th><th></th></tr></thead><tbody>
+{{range .Jobs}}<tr class="sysrow"><td class="name"><button type="button" class="rowopen" popovertarget="job-{{.ID}}">{{.Target}}</button><br><span class="help">{{.Mode}} job</span></td>
+<td><span class="pill {{if eq .State "handed-off"}}updates{{else if eq .State "done"}}ok{{else}}bad{{end}}">{{.State}}</span></td>
+<td>{{if .Starts.IsZero}}<span class="help">-</span>{{else}}{{.Starts.Format "2 Jan 15:04"}}{{end}}</td>
+<td>{{if .Duration}}{{.Duration}}{{else}}<span class="help">-</span>{{end}}</td>
+<td class="acts"><button type="button" class="secondary sm" popovertarget="job-{{.ID}}">Log</button></td></tr>{{end}}
+</tbody></table></div>
+{{range .Jobs}}<div id="job-{{.ID}}" popover class="modal drawer"><header><h3>{{.Target}} <span class="help">{{.State}}</span></h3><button type="button" class="icon" popovertarget="job-{{.ID}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<div class="pad"><p class="help">{{.Mode}} job {{.JobID}} on {{.Addr}}</p>{{if .Logs}}<ul class="list">{{range .Logs}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="help">No log lines.</p>{{end}}</div></div>{{end}}
+{{else}}<p class="help">No patch jobs yet.</p>{{end}}
 {{end}}

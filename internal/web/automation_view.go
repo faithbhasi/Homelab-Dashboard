@@ -1,0 +1,207 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+)
+
+// The Automation page's default view is one list of schedules and scripts. Its filter and sort are
+// query parameters, so every view is a link and nothing needs a script.
+
+type autoItem struct {
+	Kind   string // schedule or script
+	ID     int64
+	Name   string
+	Detail string
+	Target string
+	Next   time.Time
+	Last   time.Time
+	State  string // running, failed, ok, paused, never
+	Armed  string // "", armed, not-armed
+}
+
+var (
+	autoFilters = []struct{ Key, Label string }{{"all", "All"}, {"scripts", "Scripts"}, {"schedules", "Schedules"}, {"running", "Running"}, {"failed", "Failed"}}
+	autoSorts   = []struct{ Key, Label string }{{"next", "Next run"}, {"last", "Last run"}, {"name", "Name"}}
+)
+
+func autoKeys(l []struct{ Key, Label string }) []string {
+	var out []string
+	for _, x := range l {
+		out = append(out, x.Key)
+	}
+	return out
+}
+
+func (s *Server) autoItems(rows []taskRow, scripts []scriptRow) []autoItem {
+	var out []autoItem
+	for _, r := range rows {
+		it := autoItem{Kind: "schedule", ID: r.T.ID, Name: r.T.Name, Detail: r.T.Label + " · " + r.DaysText + " at " + r.T.At, Target: r.System, Last: r.T.Last}
+		if r.T.Enabled {
+			it.Next = r.T.Next
+		}
+		switch {
+		case !r.T.Enabled:
+			it.State = "paused"
+		case r.T.Last.IsZero():
+			it.State = "never"
+		case r.T.LastOK:
+			it.State = "ok"
+		default:
+			it.State = "failed"
+		}
+		if r.T.Kind == "guest" || r.T.Kind == "script" {
+			it.Armed = "not-armed"
+			if r.Armed || r.Stored {
+				it.Armed = "armed"
+			}
+		}
+		out = append(out, it)
+	}
+	for _, r := range scripts {
+		it := autoItem{Kind: "script", ID: r.S.ID, Name: r.S.Name, Detail: plural(len(r.S.Body), "byte", "bytes") + " of shell", State: "never"}
+		if len(r.Runs) > 0 {
+			x := r.Runs[0]
+			it.Last, it.Target = x.Started, x.Target
+			switch x.State {
+			case "ok":
+				it.State = "ok"
+			case "running":
+				it.State = "running"
+			default:
+				it.State = "failed"
+			}
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+func filterAuto(items []autoItem, f, sortBy, q string) []autoItem {
+	var out []autoItem
+	for _, it := range items {
+		switch {
+		case f == "scripts" && it.Kind != "script", f == "schedules" && it.Kind != "schedule",
+			f == "running" && it.State != "running", f == "failed" && it.State != "failed":
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(it.Name+" "+it.Detail+" "+it.Target), strings.ToLower(q)) {
+			continue
+		}
+		out = append(out, it)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		switch sortBy {
+		case "name":
+			return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+		case "last":
+			return a.Last.After(b.Last)
+		}
+		if a.Next.IsZero() != b.Next.IsZero() {
+			return !a.Next.IsZero()
+		}
+		return a.Next.Before(b.Next)
+	})
+	return out
+}
+
+type updRow struct {
+	ID        int64
+	System    string
+	Kind      string
+	Pending   int
+	Status    string
+	Checked   time.Time
+	Mode      string
+	ModeLabel string
+	Next      time.Time
+	Last      string
+	Support   bool
+	PatchOn   bool
+	Items     []string
+}
+
+type jobRow struct {
+	ID       int64
+	Target   string
+	State    string
+	Mode     string
+	Starts   time.Time
+	Duration time.Duration
+	Logs     []string
+	Live     bool
+	Addr     string
+	JobID    string
+}
+
+// updatesData is the "Patching & updates" view: every system's update status, then the recent jobs.
+func (s *Server) updatesData(r *http.Request) map[string]any {
+	q := r.URL.Query()
+	fq, fu, fm, fs := strings.TrimSpace(lastValue(q, "q")), oneOf(lastValue(q, "updates"), sysUpdates, ""), oneOf(lastValue(q, "mode"), sysModes, ""), oneOf(lastValue(q, "sort"), []string{"attention", "name", "checked"}, "attention")
+	cs, _ := s.cards()
+	tasks, _ := s.Store.Tasks()
+	next := map[int64]time.Time{}
+	for _, t := range tasks {
+		if t.Enabled && !t.Next.IsZero() && (next[t.TargetID].IsZero() || t.Next.Before(next[t.TargetID])) {
+			next[t.TargetID] = t.Next
+		}
+	}
+	runs, _ := s.Store.Runs(30)
+	var jobs []jobRow
+	last := map[string]string{}
+	for _, x := range runs {
+		var sp storedPlan
+		json.Unmarshal([]byte(x.Plan), &sp)
+		var logs []string
+		json.Unmarshal([]byte(x.Log), &logs)
+		j := jobRow{ID: x.ID, Target: sp.Target, State: x.State, Mode: sp.Mode, Starts: sp.Starts, Logs: logs, Live: x.State == "handed-off", Addr: sp.Addr, JobID: sp.JobID}
+		if !x.Finished.IsZero() {
+			j.Duration = x.Finished.Sub(x.Started).Round(time.Second)
+		}
+		jobs = append(jobs, j)
+		if _, ok := last[sp.Target]; !ok {
+			last[sp.Target] = x.State
+		}
+	}
+	var rows []updRow
+	for _, c := range cs {
+		mode := s.modeOf(c.T)
+		u := updRow{ID: c.T.ID, System: c.T.Name, Kind: c.Spec.Title, Pending: c.Pending, Status: c.Status, Mode: mode, ModeLabel: modeLabels[mode],
+			Next: next[c.T.ID], Last: last[c.T.Name], Support: patchable[c.T.Kind], PatchOn: c.T.PatchEnabled}
+		if c.R != nil {
+			u.Checked = c.R.Checked
+			u.Items = c.R.Pending
+		}
+		upd := map[string]string{"ok": "current", "updates": "pending", "failed": "failed"}[c.Status]
+		if (fu != "" && fu != upd) || (fm != "" && fm != mode) ||
+			(fq != "" && !strings.Contains(strings.ToLower(c.T.Name), strings.ToLower(fq))) {
+			continue
+		}
+		rows = append(rows, u)
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		switch fs {
+		case "name":
+			return strings.ToLower(a.System) < strings.ToLower(b.System)
+		case "checked":
+			return a.Checked.After(b.Checked)
+		}
+		return a.Pending > b.Pending
+	})
+	var armed []jobRow
+	for _, j := range jobs {
+		if j.Live {
+			armed = append(armed, j)
+		}
+	}
+	if len(jobs) > 15 {
+		jobs = jobs[:15]
+	}
+	return map[string]any{"UpdRows": rows, "Jobs": jobs, "ArmedJobs": armed, "UQ": fq, "UUpdates": fu, "UMode": fm, "USort": fs,
+		"UpdatesOpts": sysUpdates, "Modes": sysModes, "ModeLabels": modeLabels}
+}

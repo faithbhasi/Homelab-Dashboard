@@ -35,7 +35,7 @@
   <label>Authenticator code <span class="help">Six digits, or a backup code. A code works once.</span> <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>
   <div class="actions"><button name="action" value="arm">Arm it and let go</button> <button name="action" value="forget" class="secondary" formnovalidate>Wipe the credential and stop</button></div>
   {{else}}
-  <div class="actions"><button name="action" value="preview">Connect and preview</button> <a href="/#patching">Back</a></div>
+  <div class="actions"><button name="action" value="preview">Connect and preview</button> <a href="/automation?view=updates">Back</a></div>
   {{end}}
 </form>
 {{end}}

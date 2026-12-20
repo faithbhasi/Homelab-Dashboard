@@ -203,7 +203,7 @@ func (s *Server) routes() {
 	s.moved("/audit", "/settings/audit")
 	s.moved("/history", "/#history")
 	s.moved("/status", "/#history")
-	s.moved("/patch", "/#patching")
+	s.moved("/patch", "/automation?view=updates")
 	s.moved("/schedules", "/automation")
 	s.moved("/scripts", "/automation?view=scripts")
 	s.moved("/containers", "/systems?k=containers")

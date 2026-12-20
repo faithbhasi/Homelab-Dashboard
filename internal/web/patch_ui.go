@@ -141,7 +141,7 @@ func (s *Server) patchEnable(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	on := r.FormValue("on") == "1"
 	s.Store.SetPatchEnabled(id, on)
 	s.Store.Audit(s.actor(ses), "patching-"+map[bool]string{true: "enabled", false: "disabled"}[on], t.Name)
-	redirect(w, r, "/#patching")
+	redirect(w, r, "/automation?view=updates")
 }
 
 type jobForm struct {
@@ -362,9 +362,9 @@ func (s *Server) patchJobPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			}
 		}
 		s.Store.Audit(s.actor(ses), "patch-armed", fmt.Sprintf("%s job %s starts %s", t.Name, job.ID, starts.Format(time.RFC3339)))
-		redirect(w, r, "/"+flashParam("armed")+"#patching")
+		redirect(w, r, "/automation?view=updates&"+strings.TrimPrefix(flashParam("armed"), "?"))
 	default:
-		redirect(w, r, "/#patching")
+		redirect(w, r, "/automation?view=updates")
 	}
 }
 
@@ -510,5 +510,5 @@ func (s *Server) patchCancel(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	s.Store.SaveJob(run)
 	s.Store.AddLog(run.ID, "info", "Cancelled by "+s.actor(ses)+". The timer was removed from the machine.")
 	s.Store.Audit(s.actor(ses), "patch-cancelled", sp.Target+" job "+sp.JobID)
-	redirect(w, r, "/"+flashParam("cancelled")+"#patching")
+	redirect(w, r, "/automation?view=updates&"+strings.TrimPrefix(flashParam("cancelled"), "?"))
 }
