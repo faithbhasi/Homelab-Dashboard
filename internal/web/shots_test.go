@@ -68,8 +68,10 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 		if i < 4 {
 			sys = strconv.Itoa(i + 1)
 		}
-		h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {a[0]}, "url_new": {a[1]}, "icon_new": {a[2]}, "sys_new": {sys}, "check_new": {"1"}, "group_new": {map[bool]string{true: "Infrastructure", false: "Apps"}[i < 3]}})
+		h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {a[0]}, "url_new": {a[1]}, "icon_new": {a[2]}, "sub_new": {map[bool]string{true: "Infrastructure", false: ""}[i < 3]}, "sys_new": {sys}, "check_new": {"1"}, "group_new": {map[bool]string{true: "Infrastructure", false: "Apps"}[i < 3]}})
 	}
+	h.post("/bookmarks", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Proxmox docs"}, "url_new": {"https://pve.proxmox.com/wiki"}, "group_new": {"Docs"}})
+	h.post("/bookmarks", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Homelab subreddit"}, "url_new": {"https://reddit.com/r/homelab"}, "group_new": {"Docs"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"clock"}, "tz_new": {"Europe/London"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"containers"}, "title_new": {"Containers"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"note"}, "title_new": {"Reminder"}, "text_new": {"Renew the TrueNAS cert in March."}})
@@ -79,8 +81,9 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	}
 
 	type shot struct{ name, path string }
-	pages := []shot{{"overview", "/"}, {"arrange", "/arrange"}, {"apps", "/apps"}, {"widgets", "/widgets"}, {"systems", "/systems"}, {"alerts", "/alerts"}, {"automation", "/automation"}, {"guests", "/guests"}, {"credentials", "/credentials"},
-		{"history", "/history"}, {"audit", "/audit"}, {"settings", "/settings"}, {"form-docker", "/systems/new?kind=docker"}, {"form-linux", "/systems/new?kind=linux"}}
+	pages := []shot{{"overview", "/"}, {"systems", "/systems"}, {"automation", "/automation"}, {"automation-scripts", "/automation?view=scripts"}, {"settings", "/settings"}, {"settings-appearance", "/settings/appearance"},
+		{"settings-alerts", "/settings/alerts"}, {"settings-credentials", "/settings/credentials"}, {"settings-audit", "/settings/audit"}, {"settings-backup", "/settings/backup"},
+		{"board", "/board"}, {"apps", "/apps"}, {"bookmarks", "/bookmarks"}, {"arrange", "/arrange"}, {"form-docker", "/systems/new?kind=docker"}}
 	for _, theme := range []string{"light", "dark"} {
 		h.st.SetSetting("ui_theme", theme)
 		for _, p := range pages {

@@ -667,3 +667,14 @@ dl.facts dt{color:var(--mut);font-size:.88rem}dl.facts dd{margin:0}
 .bm a{text-decoration:none}.bm a:hover{text-decoration:underline}
 .inl-form{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:1rem}.inl-form input{margin:0;width:auto}
 @media(max-width:640px){.agrid.c3,.agrid.c4,.agrid.c5,.agrid.c6,.agrid.c7,.agrid.c8{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.agrid .app{flex-direction:row;justify-content:flex-start;min-height:0;text-align:left;transform:none}
+.agrid .app .st{position:static;width:.65rem;height:.65rem}
+.agrid .app .patchlink{position:relative;left:auto;right:auto;bottom:auto;white-space:nowrap}
+.topact button.find{background:var(--card);color:var(--mut);border:1px solid var(--line);box-shadow:none}
+.topact button.find:hover{border-color:var(--acc);box-shadow:none}
+button.rowopen{background:none!important;box-shadow:none!important;color:var(--fg)!important;padding:0!important;border-radius:0!important;font:inherit;font-weight:600;text-align:left}
+.bandhead .help{flex:1 1 14rem}
+.topact button.find{background:var(--card)!important;color:var(--mut)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+:root{--w:84rem}
+.systable td:nth-child(4),.systable td:nth-child(5),.systable td:nth-child(6){white-space:nowrap}
+.systable .name .help{display:block;max-width:26rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

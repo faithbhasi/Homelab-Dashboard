@@ -12,47 +12,9 @@
   <div class="big"><span>Systems watched</span><b>{{len .Cards}}</b><small>{{len .Healthy}} healthy</small></div>
 </section>
 {{end}}{{end}}
-<section class="launcher" aria-label="Apps and widgets">
-  {{if .Edit}}
-  <div class="editbar card" id="editbar">
-    <noscript><p class="msg bad">Dragging needs JavaScript, which is off in this browser. <a href="/board/layout">Set positions with a form</a> instead.</p></noscript>
-    <p class="help">Drag a tile to move it and pull its corner to resize. With the keyboard, focus a tile, then use the arrow keys to move it and Shift with the arrows to resize. Nothing is saved until you press Save.</p>
-    <form method="post" action="/board/layout" id="layoutform" class="actions">
-      <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="layout" id="layoutdata" value="">
-      <button>Save layout</button><button name="reset" value="1" class="secondary" formnovalidate>Reset to automatic</button>
-      <a class="btn secondary" href="/">Cancel</a><a class="btn secondary" href="/apps">Add or edit apps</a><a class="btn secondary" href="/widgets">Add or edit widgets</a><a class="btn secondary" href="/board">Board settings</a>
-    </form>
-    <p class="sr" role="status" aria-live="polite" id="editlive"></p>
-  </div>
-  {{else}}
-  <div class="bar-row">
-    <form method="get" action="/" class="search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Filter apps and bookmarks  ( / )" aria-label="Filter apps and bookmarks" id="appfilter" autocomplete="off"><button class="secondary">Find</button></form>
-    <div class="actions">{{if eq .B.View "grid"}}<a class="btn secondary sm" href="/?edit=1">Edit layout</a>{{end}}<button type="button" class="secondary sm" popovertarget="editmenu">Customise…</button></div>
-  </div>
-  <div id="editmenu" popover class="modal small"><header><h3>Customise the overview</h3><button type="button" class="icon" popovertarget="editmenu" popovertargetaction="hide" aria-label="Close">×</button></header>
-    <nav class="palette"><nav aria-label="Customise">
-    <a href="/apps">Apps</a><a href="/bookmarks">Bookmarks</a><a href="/widgets">Widgets</a><a href="/board">Look, groups and CSS</a><a href="/arrange">Which systems show</a><a href="/board/export">Export layout</a></nav></nav></div>
-  {{end}}
-  {{if eq .B.View "grid"}}
-  {{if .Items}}
-  <div class="boardwrap"><div class="board{{if .Q}} flow{{end}}{{if .Edit}} editing{{end}}" id="board" data-cols="{{.BoardCols}}">
-  {{range .Items}}{{if eq .Kind "app"}}{{template "apptile" .}}{{else}}{{template "widget" .}}{{end}}{{end}}
-  </div></div>
-  {{else if .Q}}<p class="help">No app matches “{{.Q}}”.</p>
-  {{else if not .AppCount}}<div class="card empty"><h2>No apps yet</h2><p class="help">Add the apps you open often, such as Plex or Immich. Each becomes a tile that opens in a new tab.</p><p><a class="btn" href="/apps">Add your first app</a></p></div>{{end}}
-  {{else}}
-  {{if .WidgetItems}}<div class="wgrow">{{range .WidgetItems}}{{template "widget" .}}{{end}}</div>{{end}}
-  {{range .AppGroups}}<section class="agroup" data-group>
-    <h2 class="group">{{if .Name}}{{.Name}}{{else}}Apps{{end}}</h2>
-    <div class="agrid{{if .Cols}} c{{.Cols}}{{end}} z{{.Size}}">{{range .Tiles}}{{template "grouptile" .}}{{end}}</div>
-  </section>{{end}}
-  {{if .BookmarkGroups}}<section class="agroup bms" data-group><h2 class="group">Bookmarks</h2>
-    <div class="bmgrid">{{range .BookmarkGroups}}<div class="card bm" data-group><h3>{{.Name}}</h3><ul>{{range .Links}}<li data-name="{{.Name}} {{.Group}}"><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Name}}<span class="sr"> (opens in a new tab)</span></a></li>{{end}}</ul></div>{{end}}</div></section>{{end}}
-  {{if and .Q (not .AppGroups) (not .BookmarkGroups)}}<p class="help">Nothing matches “{{.Q}}”.</p>
-  {{else if and (not .Q) (not .AppCount) (not .BookmarkGroups)}}<div class="card empty"><h2>No apps yet</h2><p class="help">Add the apps you open often, such as Plex or Immich. Each becomes a tile under its group heading.</p><p><a class="btn" href="/apps">Add your first app</a> <a class="btn secondary" href="/bookmarks">Add bookmarks</a></p></div>{{end}}
-  {{end}}
-</section>
+{{if .Edit}}{{template "launcher" .}}{{end}}
 {{if not .Cards}}
+{{template "launcher" .}}
 <div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p><p><a class="btn" href="/systems">Add your first system</a></p></div>
 {{else}}
 {{if .Hidden}}<p class="help">{{.Hidden}} {{noun .Hidden "system is" "systems are"}} hidden from this page. <a href="/arrange">Arrange</a> to show {{if eq .Hidden 1}}it{{else}}them{{end}}.</p>{{end}}
@@ -133,9 +95,51 @@
 </div></div>
 {{end}}
 {{end}}
+{{if not .Edit}}{{template "launcher" .}}{{end}}
 {{end}}
 {{end}}
 
+{{define "launcher"}}<section class="launcher" aria-label="Apps and widgets">
+  {{if .Edit}}
+  <div class="editbar card" id="editbar">
+    <noscript><p class="msg bad">Dragging needs JavaScript, which is off in this browser. <a href="/board/layout">Set positions with a form</a> instead.</p></noscript>
+    <p class="help">Drag a tile to move it and pull its corner to resize. With the keyboard, focus a tile, then use the arrow keys to move it and Shift with the arrows to resize. Nothing is saved until you press Save.</p>
+    <form method="post" action="/board/layout" id="layoutform" class="actions">
+      <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="layout" id="layoutdata" value="">
+      <button>Save layout</button><button name="reset" value="1" class="secondary" formnovalidate>Reset to automatic</button>
+      <a class="btn secondary" href="/">Cancel</a><a class="btn secondary" href="/apps">Add or edit apps</a><a class="btn secondary" href="/widgets">Add or edit widgets</a><a class="btn secondary" href="/board">Board settings</a>
+    </form>
+    <p class="sr" role="status" aria-live="polite" id="editlive"></p>
+  </div>
+  {{else}}
+  <div class="bar-row">
+    <form method="get" action="/" class="search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Filter apps and bookmarks  ( / )" aria-label="Filter apps and bookmarks" id="appfilter" autocomplete="off"><button class="secondary">Find</button></form>
+    <div class="actions">{{if eq .B.View "grid"}}<a class="btn secondary sm" href="/?edit=1">Edit layout</a>{{end}}<button type="button" class="secondary sm" popovertarget="editmenu">Customise…</button></div>
+  </div>
+  <div id="editmenu" popover class="modal small"><header><h3>Customise the overview</h3><button type="button" class="icon" popovertarget="editmenu" popovertargetaction="hide" aria-label="Close">×</button></header>
+    <nav class="palette"><nav aria-label="Customise">
+    <a href="/apps">Apps</a><a href="/bookmarks">Bookmarks</a><a href="/widgets">Widgets</a><a href="/board">Look, groups and CSS</a><a href="/arrange">Which systems show</a><a href="/board/export">Export layout</a></nav></nav></div>
+  {{end}}
+  {{if eq .B.View "grid"}}
+  {{if .Items}}
+  <div class="boardwrap"><div class="board{{if .Q}} flow{{end}}{{if .Edit}} editing{{end}}" id="board" data-cols="{{.BoardCols}}">
+  {{range .Items}}{{if eq .Kind "app"}}{{template "apptile" .}}{{else}}{{template "widget" .}}{{end}}{{end}}
+  </div></div>
+  {{else if .Q}}<p class="help">No app matches “{{.Q}}”.</p>
+  {{else if not .AppCount}}<div class="card empty"><h2>No apps yet</h2><p class="help">Add the apps you open often, such as Plex or Immich. Each becomes a tile that opens in a new tab.</p><p><a class="btn" href="/apps">Add your first app</a></p></div>{{end}}
+  {{else}}
+  {{if .WidgetItems}}<div class="wgrow">{{range .WidgetItems}}{{template "widget" .}}{{end}}</div>{{end}}
+  {{range .AppGroups}}<section class="agroup" data-group>
+    <h2 class="group">{{if .Name}}{{.Name}}{{else}}Apps{{end}}</h2>
+    <div class="agrid{{if .Cols}} c{{.Cols}}{{end}} z{{.Size}}">{{range .Tiles}}{{template "grouptile" .}}{{end}}</div>
+  </section>{{end}}
+  {{if .BookmarkGroups}}<section class="agroup bms" data-group><h2 class="group">Bookmarks</h2>
+    <div class="bmgrid">{{range .BookmarkGroups}}<div class="card bm" data-group><h3>{{.Name}}</h3><ul>{{range .Links}}<li data-name="{{.Name}} {{.Group}}"><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Name}}<span class="sr"> (opens in a new tab)</span></a></li>{{end}}</ul></div>{{end}}</div></section>{{end}}
+  {{if and .Q (not .AppGroups) (not .BookmarkGroups)}}<p class="help">Nothing matches “{{.Q}}”.</p>
+  {{else if and (not .Q) (not .AppCount) (not .BookmarkGroups)}}<div class="card empty"><h2>No apps yet</h2><p class="help">Add the apps you open often, such as Plex or Immich. Each becomes a tile under its group heading.</p><p><a class="btn" href="/apps">Add your first app</a> <a class="btn secondary" href="/bookmarks">Add bookmarks</a></p></div>{{end}}
+  {{end}}
+</section>
+{{end}}
 {{define "grouptile"}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-name="{{.Name}} {{.Sub}} {{.Group}}" style-hue="">
   <span class="glyph hue{{.Hue}}" aria-hidden="true">{{.Glyph}}</span>
   <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b>{{if .Sub}}<span class="subline">{{.Sub}}</span>{{end}}<span class="sr"> (opens in a new tab)</span></a>
