@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-theme="{{.Ap.Theme}}" data-devaccent="{{.Ap.DevAccent}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-nav="{{.Ap.Nav}}">
+<html lang="en" data-theme="{{.Ap.Theme}}" data-devaccent="{{.Ap.DevAccent}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-nav="{{.Ap.Nav}}" data-clock="{{.Ap.Clock}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,6 +15,7 @@
 <body class="{{if eq .Path "/"}}wide{{end}}{{if not .Nav}} bare{{end}}">
 {{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/filter.js" defer></script>{{end}}
+{{if .Nav}}<script src="/static/clockpick.js" defer></script>{{end}}
 {{if .Stream}}<script src="/static/livelog.js" defer></script>{{end}}
 {{if .Live}}<script src="/static/livepage.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
@@ -109,3 +110,4 @@
 <a href="/automation?view=scripts"{{if eq .View "scripts"}} aria-current="page"{{end}}>Scripts &amp; patching</a>
 <a href="/automation?view=jobs"{{if eq .View "jobs"}} aria-current="page"{{end}}>Jobs</a>
 </nav>{{end}}
+{{define "tpick"}}<span class="tpick" data-kind="{{.Kind}}" data-label="{{.Label}}" data-tz="{{.TZ}}">{{if eq .Kind "datetime"}}<input type="date" name="{{.Name}}_date" value="{{.Date}}" min="{{.Min}}" aria-label="{{.Label}}, date"{{if .Required}} required{{end}}>{{end}}<input type="time" name="{{if eq .Kind "datetime"}}{{.Name}}_time{{else}}{{.Name}}{{end}}" value="{{.Time}}" aria-label="{{.Label}}, time"{{if .Required}} required{{end}}> <span class="tz help">{{.TZ}}</span></span>{{end}}

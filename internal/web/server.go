@@ -86,7 +86,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	s.installRescan()
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "since": fmtSince, "uptime": fmtUptime,
-		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix,
+		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix, "timePick": timePick, "dateTimePick": dateTimePick,
 		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun,
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")

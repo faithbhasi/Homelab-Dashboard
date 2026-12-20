@@ -54,11 +54,11 @@
 <fieldset class="whenbox">
 <label class="check"><input type="radio" name="when" value="now"{{if eq .When "now"}} checked{{end}}> Update now <span class="help">starts in about a minute, with a live log here</span></label>
 <label class="check"><input type="radio" name="when" value="at"{{if eq .When "at"}} checked{{end}}> At a set time</label>
-<div class="whenat"><label>Date and time <input type="datetime-local" name="at" value="{{.At}}"></label>
+<div class="whenat"><label>Date and time {{template "tpick" (dateTimePick "at" .At "Date and time")}}</label>
 <p class="help">A typed login waits in memory until then (at most the hours set in Settings). With Remember this login ticked there is no limit.</p></div>
 <label class="check"><input type="radio" name="when" value="window"{{if eq .When "window"}} checked{{end}}> Schedule</label>
 <div class="whenwin"><fieldset class="seg"><legend>Days</legend><div>{{range .Days}}<label class="check"><input type="checkbox" name="day_{{.Name}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}</div></fieldset>
-<label>Start <input name="start" value="{{.Start}}" size="6" pattern="([01][0-9]|2[0-3]):[0-5][0-9]"></label>
+<label>Start {{template "tpick" (timePick "start" .Start "Start time")}}</label>
 <label>Skip if it cannot start within <input name="late" value="{{.Late}}" size="4" inputmode="numeric"> minutes</label>
 <p class="help">A schedule runs by itself, so it uses a stored login (tick Remember this login). Containers on the Manual policy are set to Auto; Never ones cannot be scheduled.</p></div>
 </fieldset>

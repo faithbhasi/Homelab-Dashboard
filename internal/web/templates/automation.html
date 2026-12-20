@@ -151,7 +151,7 @@
 {{range .Groups}}{{if .Err}}<p class="msg bad" role="alert">{{.System}}: {{.Err}}</p>{{end}}{{end}}
 <label>Action <select name="action"><option value="restart">Restart (containers)</option><option value="start">Start</option><option value="stop">Stop (containers)</option><option value="shutdown">Shut down (VMs, LXCs)</option><option value="reboot">Reboot (VMs, LXCs)</option><option value="run">Run (scripts)</option></select></label>
 <fieldset><legend>Days</legend>{{range $i, $d := .Days}}<label class="inline"><input type="checkbox" name="day" value="{{$i}}" {{if or (eq $i 0) (eq $i 6)}}checked{{end}}> {{$d}}</label> {{end}}</fieldset>
-<label>Time <input name="at" value="03:00" required pattern="[0-2][0-9]:[0-5][0-9]" placeholder="03:00"></label>
+<label>Time {{template "tpick" (timePick "at" "03:00" "Time")}}</label>
 <details class="tip"><summary>Credentials for VMs, LXCs and scripts</summary>
 <p>Containers need nothing here. For a VM or LXC, type the Proxmox token it will use (role PVEVMUser, see docs/proxmox-control.md). For a script, type the SSH login instead (it runs as root on the system).</p></details>
 <label>Proxmox token ID <input name="token_id" autocomplete="off"></label>

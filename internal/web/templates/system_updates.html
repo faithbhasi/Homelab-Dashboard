@@ -59,9 +59,9 @@
 <fieldset class="seg"><legend>When</legend><div>
 <label class="check"><input type="radio" name="when" value="weekly"{{if not .Win.Once}} checked{{end}}> Every week on</label>
 {{range .Days}}<label class="check"><input type="checkbox" name="day_{{.Name}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}
-<label>at <input name="start" value="{{.Win.Start}}" placeholder="03:00" size="6" pattern="([01][0-9]|2[0-3]):[0-5][0-9]"></label>
+<label>at {{template "tpick" (timePick "start" .Win.Start "Start time")}}</label>
 <label class="check"><input type="radio" name="when" value="once"{{if .Win.Once}} checked{{end}}> Once, at</label>
-<label><input type="datetime-local" name="at" value="{{.WinAt}}"></label></div></fieldset>
+<label>{{template "tpick" (dateTimePick "at" .WinAt "Date and time")}}</label></div></fieldset>
 <label>Skip the run if it cannot start within <input name="late" value="{{.Win.Late}}" size="4" inputmode="numeric"> minutes of the start <span class="help">A run that is later than this (for example Lighthouse was off) is skipped, not fired at a surprising moment. 1 to 180.</span></label>
 <fieldset><legend>What it updates</legend>
 <label class="check"><input type="checkbox" name="os" value="1"{{if .Win.OS}} checked{{end}}> Operating system packages</label>
