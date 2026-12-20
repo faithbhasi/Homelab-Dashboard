@@ -154,69 +154,29 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	sortCards(cs)
-	var pending, failing, withUpdates, hidden int
-	var last time.Time
-	var shown []card
-	for _, c := range cs {
-		if c.Hidden {
-			hidden++
-		} else {
-			shown = append(shown, c)
-		}
-		pending += c.Pending
-		switch c.Status {
-		case "failed":
-			failing++
-		case "updates":
-			withUpdates++
-		}
-		if c.R != nil && c.R.Checked.After(last) {
-			last = c.R.Checked
-		}
-	}
 	running := s.Runner.Running()
-	q := r.URL.Query().Get("q")
-	clock := false
-	for _, w := range s.loadWidgets() {
-		clock = clock || w.Type == "clock"
-	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	b := s.board()
-	edit := r.URL.Query().Get("edit") == "1" && q == "" && b.View == "grid"
-	var stat, histT, patchD, extra map[string]any
-	if !edit && q == "" && len(cs) > 0 {
-		skip := map[int64]bool{}
-		for _, c := range cs {
-			if c.Hidden {
-				skip[c.T.ID] = true
+	edit := r.URL.Query().Get("edit") == "1" && q == ""
+	locked := s.boardLocked()
+	items := s.boardItemsFor(cs, q, b)
+	refresh, clock := 0, false
+	for i := range items {
+		items[i].Edit, items[i].Locked = edit, locked
+		if items[i].Kind == "widget" {
+			items[i].Widget.CSRF = ses.S.CSRF
+			clock = clock || items[i].Widget.Type == "clock"
+			if n, _ := strconv.Atoi(items[i].Widget.Opt["refresh"]); n > 0 && (refresh == 0 || n < refresh) {
+				refresh = n
 			}
 		}
-		stat, histT, patchD = s.statusData(skip), s.historyData(skip), s.patchData(skip)
-		extra = s.overviewExtras(cs, skip)
 	}
-	data := map[string]any{"B": b, "Items": s.boardItemsFor(cs, q, b), "BoardCols": b.Cols, "Edit": edit, "Q": q, "AppCount": len(s.loadApps()),
-		"Title": "Overview", "Cards": cs, "Groups": groupCards(shown), "Hidden": hidden, "Cols": oneOf(s.Store.Setting("ov_cols", "auto"), overviewCol, "auto"), "ShowSummary": s.Store.Setting("ov_summary", "1") != "0", "ScanTime": s.Store.Setting("scan_time", "00:00"), "Pending": pending, "Failing": failing, "WithUpdates": withUpdates,
-		"Last": last, "Running": running, "Flash": flashFrom(r), "NextScan": runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00")),
-		"Stat": stat, "HistT": histT, "Patch": patchD, "Refresh": running && !edit, "RefreshSlow": clock && !running && q == "" && !edit,
+	data := map[string]any{"B": b, "Items": items, "BoardCols": b.Cols, "Edit": edit, "Locked": locked, "Q": q,
+		"Title": "Overview", "Flash": flashFrom(r), "Refresh": running && !edit,
+		"RefreshSlow": clock && !running && refresh == 0 && !edit, "RefreshN": map[bool]int{true: 0, false: refresh}[edit],
 	}
-	for k, v := range extra {
-		data[k] = v
-	}
-	if b.View == "groups" {
-		data["AppGroups"] = s.appTiles(cs, q)
-		data["BookmarkGroups"] = s.bookmarkGroups(q)
-		data["AppCount"] = len(s.loadApps()) + len(s.loadBookmarks())
-		var wi []boardItem
-		if q == "" {
-			wv, _ := s.widgetViews(cs)
-			for _, v := range wv {
-				name := v.Title
-				if name == "" {
-					name = v.Type
-				}
-				wi = append(wi, boardItem{Key: "w" + strconv.Itoa(v.ID), Kind: "widget", Name: name, Widget: v})
-			}
-		}
-		data["WidgetItems"] = wi
+	if edit {
+		data["Defs"], data["Presets"], data["SysOpts"], data["SizeSet"] = widgetDefs, presets, s.sysOptions(), sizeSet
 	}
 	s.render(w, r, ses, "dashboard", 200, data)
 }

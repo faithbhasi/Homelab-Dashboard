@@ -763,3 +763,44 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 @media (prefers-reduced-motion:reduce){.hcard,.hc:hover>.hcard,.hc:focus-within>.hcard{transition:none}}
 .strip i.hc,.hist-strip i.hc{display:block}.hostgroup{overflow:visible}
 .strip i.hc .hcard{font-style:normal}
+
+/* ---- Overview widget board: every block is a widget in one grid ---- */
+.wghead{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:0 0 .5rem}
+.wghead h2.group{margin:0;font-size:.95rem}
+.board.editing .wgset{pointer-events:auto;position:relative;z-index:6}
+.wgset{background:var(--soft)!important;color:var(--fg)!important;border:1px solid var(--line);border-radius:8px;padding:.1rem .45rem;box-shadow:none}
+.board.editing .wg h2.hc .hcard{display:none}
+.board.locked.editing>*{cursor:default;outline-style:solid;outline-color:var(--line)}
+.board>.wg .inw{margin:0;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.6rem;height:100%}
+.board>.wg .inw .big{padding:.6rem .9rem;position:relative;overflow:visible}
+.board>.wg .inw .big b{font-size:1.9rem}
+.board>.wg-health,.board>.wg-strip,.board>.wg-search{overflow:visible}
+.board>.wg .attn,.board>.wg .pendlist{overflow:auto;min-height:0}
+.pendlist{list-style:none;margin:0 0 .6rem;padding:0;display:grid;gap:.35rem}
+.pendlist li{display:flex;align-items:center;gap:.6rem}.pendlist li .help{margin-left:auto}
+.dotstrip{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.35rem .9rem;align-items:center}
+.dotstrip a{display:inline-flex;align-items:center;gap:.35rem;text-decoration:none;color:var(--fg);font-size:.85rem}
+.dotstrip .dot.none{background:var(--mut)}
+.systile p{margin:.1rem 0}
+.checkline{margin:0 0 .6rem}
+.gauges{display:grid;gap:.8rem;overflow:auto;min-height:0}
+.gauge .gh{margin:0 0 .25rem}
+.meterrow{display:grid;grid-template-columns:5.5rem minmax(4rem,1fr) 3rem 5rem;gap:.5rem;align-items:center;font-size:.82rem;width:100%}
+.meterrow meter{width:100%;height:.7rem}
+.meterrow .mv{font-variant-numeric:tabular-nums}
+.meterrow .spark{width:100%;height:1.2rem}
+.wg-apps{overflow:hidden}.wg .agroups{overflow:auto;flex:1;min-height:0}
+.wg .agroup{margin:0 0 .8rem}.wg .agroup h3.group{margin:0 0 .4rem;font-size:.85rem;color:var(--mut)}
+.wg .md h3,.wg .md h4,.wg .md h5{margin:.2rem 0}.wg .md p,.wg .md ul{margin:.2rem 0}
+.wg.wg-search form{display:flex;gap:.5rem;margin:0}.wg.wg-search input{margin:0}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.8rem}
+.gitem{display:flex;flex-direction:column;gap:.3rem;padding:.8rem}.gitem h4{margin:0}.gitem p{margin:0;flex:1}.gitem form{margin:0}
+.prev{height:4rem;border-radius:8px;background:var(--soft);display:grid;gap:4px;padding:.5rem;align-content:center}
+.prev i{display:block;height:.5rem;border-radius:3px;background:var(--line)}
+.prev.nums{grid-template-columns:repeat(3,1fr)}.prev.nums i{height:2rem}
+.prev.dots,.prev.squares{grid-template-columns:repeat(8,1fr)}.prev.dots i{height:.7rem;border-radius:50%;background:var(--ok)}.prev.squares i{height:1.2rem}
+.prev.tiles{grid-template-columns:repeat(4,1fr)}.prev.tiles i{height:1.4rem;border-radius:6px}
+.prev.tile i:first-child{height:2rem}.prev.gauge i{background:var(--acc);opacity:.6}.prev.clock i:first-child{height:1.6rem;width:60%;margin:auto}
+.editbar .actions{flex-wrap:wrap;gap:.5rem;align-items:center}.editbar form{margin:0}
+/* hidden hover cards must never widen the page */
+.stage{overflow-x:clip}
