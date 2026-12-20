@@ -92,3 +92,8 @@
 <a href="/settings/audit"{{if eq .Tab "audit"}} aria-current="page"{{end}}>Audit</a>
 <a href="/settings/backup"{{if eq .Tab "backup"}} aria-current="page"{{end}}>Backup</a>
 </nav>{{end}}
+
+{{define "autotabs"}}<nav class="subtabs" aria-label="Automation">
+<a href="/jobs"{{if hasPrefix .Path "/jobs"}} aria-current="page"{{end}}>Jobs</a>
+<a href="/automation"{{if or (eq .Path "/automation") (hasPrefix .Path "/schedules") (hasPrefix .Path "/scripts")}} aria-current="page"{{end}}>Schedules and scripts</a>
+</nav>{{end}}

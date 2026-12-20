@@ -342,9 +342,6 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 }
 
-func itoa(n int64) string {
-	return strings.TrimSpace(strings.Repeat(" ", 0) + func() string { return fmtInt(n) }())
-}
 func fmtInt(n int64) string {
 	if n == 0 {
 		return "0"

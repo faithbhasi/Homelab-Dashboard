@@ -4,10 +4,13 @@ import (
 	"errors"
 	"strconv"
 	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
-// Task is one scheduled action: "restart this container every Sunday at 03:00".
-// Kind is "docker" (Subject is the container name) or "guest" (Node, CType and Subject = VMID).
+// Task is one scheduled action: "restart this container every Sunday at 03:00". It is a view of a
+// recurring job (see jobs.go): the same row, in the shape the Schedules page and the scheduler use.
+// Kind is "docker" (Subject is the container name), "guest" (Node, CType and Subject = VMID) or "script".
 type Task struct {
 	ID, TargetID               int64
 	Name, Kind, Node, CType    string
@@ -24,116 +27,116 @@ const taskCols = `id,name,kind,target_id,node,ctype,subject,label,action,days,at
 
 type rowScanner interface{ Scan(...any) error }
 
-func scanTask(sc rowScanner) (*Task, error) {
-	var t Task
-	var en, ok int
-	var next, last, created int64
-	if err := sc.Scan(&t.ID, &t.Name, &t.Kind, &t.TargetID, &t.Node, &t.CType, &t.Subject, &t.Label, &t.Action, &t.Days, &t.At, &en, &next, &last, &ok, &t.LastMsg, &created); err != nil {
-		return nil, err
+// taskKinds are the kinds of job that show up as scheduled tasks.
+var taskKinds = []jobs.Kind{jobs.KindDocker, jobs.KindGuest, jobs.KindScript}
+
+func jobToTask(j *jobs.Job) *Task {
+	return &Task{ID: j.ID, TargetID: j.TargetID, Name: j.Name, Kind: string(j.Kind), Node: j.Node, CType: j.CType, Subject: j.Subject, Label: j.Label,
+		Action: j.Action, At: j.When.Start, Days: j.When.Days, Enabled: !j.Paused && j.State == jobs.Armed, Next: j.Next, Last: j.LastRun, LastOK: j.LastOK,
+		LastMsg: j.LastMsg, Created: j.Created}
+}
+
+func isTask(j *jobs.Job) bool {
+	if j.When.Mode != jobs.ModeWindow {
+		return false
 	}
-	t.Enabled, t.LastOK = en == 1, ok == 1
-	if next > 0 {
-		t.Next = time.Unix(next, 0)
+	for _, k := range taskKinds {
+		if j.Kind == k {
+			return true
+		}
 	}
-	if last > 0 {
-		t.Last = time.Unix(last, 0)
-	}
-	t.Created = time.Unix(created, 0)
-	return &t, nil
+	return false
 }
 
 func (s *Store) Tasks() ([]*Task, error) {
-	rows, err := s.db.Query(`SELECT ` + taskCols + ` FROM tasks ORDER BY id`)
+	js, err := s.JobsByKind(taskKinds...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []*Task
-	for rows.Next() {
-		t, err := scanTask(rows)
-		if err != nil {
-			return nil, err
+	for _, j := range js {
+		if isTask(j) && j.State != jobs.Cancelled {
+			out = append(out, jobToTask(j))
 		}
-		out = append(out, t)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Store) Task(id int64) (*Task, error) {
-	return scanTask(s.db.QueryRow(`SELECT `+taskCols+` FROM tasks WHERE id=?`, id))
+	j, err := s.Job(id)
+	if err != nil {
+		return nil, err
+	}
+	if !isTask(j) {
+		return nil, errors.New("not a scheduled task")
+	}
+	return jobToTask(j), nil
 }
 
 // MaxTasks keeps the list readable and the scheduler tick cheap.
 const MaxTasks = 50
 
 func (s *Store) CreateTask(t *Task) (int64, error) {
-	var n int
-	s.db.QueryRow(`SELECT COUNT(*) FROM tasks`).Scan(&n)
-	if n >= MaxTasks {
+	ts, _ := s.Tasks()
+	if len(ts) >= MaxTasks {
 		return 0, errors.New("that is the most scheduled tasks Lighthouse keeps (50). Remove one first")
 	}
-	r, err := s.db.Exec(`INSERT INTO tasks(name,kind,target_id,node,ctype,subject,label,action,days,at,enabled,next_run,created) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?)`,
-		t.Name, t.Kind, t.TargetID, t.Node, t.CType, t.Subject, t.Label, t.Action, t.Days, t.At, ts(t.Next), ts(time.Now()))
-	if err != nil {
+	j := taskToJob(t)
+	j.ID, j.Paused, j.Created, j.Next = 0, false, time.Now(), t.Next
+	j.Actor = "schedule"
+	if err := j.Validate(); err != nil {
 		return 0, err
 	}
-	return r.LastInsertId()
+	if err := s.SaveJob(j); err != nil {
+		return 0, err
+	}
+	return j.ID, nil
 }
 
 func (s *Store) SetTaskEnabled(id int64, on bool, next time.Time) error {
-	v := 0
-	if on {
-		v = 1
+	j, err := s.Job(id)
+	if err != nil {
+		return err
 	}
-	_, err := s.db.Exec(`UPDATE tasks SET enabled=?, next_run=? WHERE id=?`, v, ts(next), id)
-	return err
+	j.Paused = !on
+	j.State = jobs.Armed
+	j.Next = next
+	if !on {
+		j.Next = time.Time{}
+	}
+	return s.SaveJob(j)
 }
 
-// RecordTaskRun stores the outcome of one run and the next time it is due.
-func (s *Store) RecordTaskRun(id int64, when time.Time, ok bool, msg string, next time.Time) error {
-	v := 0
-	if ok {
-		v = 1
-	}
-	if len(msg) > 300 {
-		msg = msg[:300]
-	}
-	_, err := s.db.Exec(`UPDATE tasks SET last_run=?, last_ok=?, last_msg=?, next_run=? WHERE id=?`, ts(when), v, msg, ts(next), id)
-	return err
-}
+func (s *Store) DeleteTask(id int64) error { return s.DeleteJob(id) }
 
-func (s *Store) DeleteTask(id int64) error {
-	_, err := s.db.Exec(`DELETE FROM tasks WHERE id=?`, id)
-	return err
-}
-
-// DeleteTasksFor removes the tasks of a system that is being deleted.
+// DeleteTasksFor removes the jobs of a system that is being deleted.
 func (s *Store) DeleteTasksFor(targetID int64) {
-	s.db.Exec(`DELETE FROM tasks WHERE target_id=?`, targetID)
+	s.db.Exec(`DELETE FROM job_log WHERE job_id IN (SELECT id FROM jobs WHERE target_id=?)`, targetID)
+	s.db.Exec(`DELETE FROM jobs WHERE target_id=?`, targetID)
 }
 
 // TaskCredAAD binds a stored task credential to its task.
-func TaskCredAAD(id int64) string { return "task-cred:" + itoa(id) }
+func TaskCredAAD(id int64) string { return JobCredAAD(id) }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 // SetTaskCred keeps a sealed Proxmox credential for a task (empty clears it). It is only used when the
-// user has switched on "store the credential encrypted" on the Schedules page.
+// user has switched on "store the credential encrypted" on the Automation page.
 func (s *Store) SetTaskCred(id int64, sealed string) error {
-	_, err := s.db.Exec(`UPDATE tasks SET cred_sealed=? WHERE id=?`, sealed, id)
+	_, err := s.db.Exec(`UPDATE jobs SET cred_sealed=? WHERE id=?`, sealed, id)
 	return err
 }
 
 func (s *Store) TaskCred(id int64) string {
 	var v string
-	s.db.QueryRow(`SELECT cred_sealed FROM tasks WHERE id=?`, id).Scan(&v)
+	s.db.QueryRow(`SELECT cred_sealed FROM jobs WHERE id=?`, id).Scan(&v)
 	return v
 }
 
-// TaskHasCred reports which tasks have a stored credential.
+// TasksWithCred reports which tasks have a stored credential.
 func (s *Store) TasksWithCred() map[int64]bool {
 	out := map[int64]bool{}
-	rows, err := s.db.Query(`SELECT id FROM tasks WHERE cred_sealed<>''`)
+	rows, err := s.db.Query(`SELECT id FROM jobs WHERE cred_sealed<>''`)
 	if err != nil {
 		return out
 	}
@@ -148,6 +151,6 @@ func (s *Store) TasksWithCred() map[int64]bool {
 
 // ClearTaskCreds erases every stored task credential.
 func (s *Store) ClearTaskCreds() error {
-	_, err := s.db.Exec(`UPDATE tasks SET cred_sealed=''`)
+	_, err := s.db.Exec(`UPDATE jobs SET cred_sealed=''`)
 	return err
 }

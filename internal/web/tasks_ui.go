@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
@@ -157,29 +156,11 @@ func (s *Server) tasksPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 // confirm checks the signed-in person's password and a fresh authenticator code. On failure it has
 // already answered the request.
 func (s *Server) confirm(w http.ResponseWriter, r *http.Request, ses *Sess, what string) bool {
-	if strings.HasPrefix(ses.User.Name, "oidc:") {
-		s.renderAutomation(w, r, ses, "Scheduling needs a local account with a password and an authenticator app. Single sign-on accounts cannot confirm it.", 403)
-		return false
-	}
-	ip, key := s.clientIP(r), "ctl:"+ses.User.Name
-	if err := s.byUser.Allow(key); err != nil {
-		s.renderAutomation(w, r, ses, err.Error(), 429)
-		return false
-	}
-	if err := s.byIP.Allow(ip); err != nil {
-		s.renderAutomation(w, r, ses, err.Error(), 429)
-		return false
-	}
-	pw, code := r.FormValue("password"), strings.TrimSpace(r.FormValue("code"))
-	ok := auth.Verify(pw, ses.User.Salt, ses.User.Hash, auth.Params{MemKiB: ses.User.MemKiB, Time: ses.User.Iters})
-	if ok {
-		_, ok = s.checkSecond(ses.User.ID, code)
-	}
-	if !ok {
-		s.byUser.Fail(key)
-		s.byIP.Fail(ip)
-		s.Store.Audit(s.actor(ses), what+"-denied", "wrong password or code")
-		s.renderAutomation(w, r, ses, "The password or the authenticator code is not right (a code works once). Nothing was changed.", 401)
+	if code, msg := s.stepUp(r, ses, what); code != 0 {
+		if code == http.StatusForbidden {
+			msg = "Scheduling needs a local account with a password and an authenticator app. Single sign-on accounts cannot confirm it."
+		}
+		s.renderAutomation(w, r, ses, msg, code)
 		return false
 	}
 	return true
@@ -387,19 +368,31 @@ func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 }
 
-// taskRunNow runs a task once, now, after the same password and code check as any manual action.
+// taskRunNow runs a task once, now. It is a normal action: no password or code, but rate limited and audited.
 func (s *Server) taskRunNow(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	t := s.loadTask(w, r, ses)
-	if t == nil || !s.confirm(w, r, ses, "task-run") {
+	if t == nil {
 		return
 	}
-	msg, err := s.Sched.Execute(r.Context(), t)
-	if err != nil {
-		s.Store.Audit(s.actor(ses), "task-run-failed", t.Label+": "+err.Error())
-		s.renderAutomation(w, r, ses, "Could not run it: "+err.Error(), 502)
+	if code, msg := s.act(r, ses); code != 0 {
+		s.renderAutomation(w, r, ses, msg, code)
 		return
 	}
-	s.Store.Audit(s.actor(ses), "task-run", t.Label+": "+msg)
+	if err := s.Sched.Engine.Run(r.Context(), t.ID, s.actor(ses)); err != nil {
+		s.renderAutomation(w, r, ses, "Could not run it: "+err.Error(), 409)
+		return
+	}
+	j, err := s.Store.Job(t.ID)
+	if err != nil || !j.LastOK {
+		msg := "the job was not found"
+		if err == nil {
+			msg = j.LastMsg
+		}
+		s.Store.Audit(s.actor(ses), "task-run-failed", t.Label+": "+msg)
+		s.renderAutomation(w, r, ses, "Could not run it: "+msg, 502)
+		return
+	}
+	s.Store.Audit(s.actor(ses), "task-run", t.Label+": "+j.LastMsg)
 	redirect(w, r, "/automation"+flashParam("task-ran"))
 }
 

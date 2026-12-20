@@ -1,11 +1,12 @@
 package web
 
 import (
-	"encoding/json"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
+
+	jobspkg "github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
 // The Automation page's default view is one list of schedules and scripts. Its filter and sort are
@@ -136,6 +137,9 @@ type jobRow struct {
 	Live     bool
 	Addr     string
 	JobID    string
+	Machine  bool // an OS hand-off job: cancelling it removes the timer on the machine
+	Next     time.Time
+	Result   string
 }
 
 // updatesData is the "Patching & updates" view: every system's update status, then the recent jobs.
@@ -150,21 +154,36 @@ func (s *Server) updatesData(r *http.Request) map[string]any {
 			next[t.TargetID] = t.Next
 		}
 	}
-	runs, _ := s.Store.Runs(30)
+	names := s.targetNames()
 	var jobs []jobRow
 	last := map[string]string{}
-	for _, x := range runs {
-		var sp storedPlan
-		json.Unmarshal([]byte(x.Plan), &sp)
+	list, _ := s.Store.Jobs(80)
+	for _, x := range list {
+		if x.Kind != jobspkg.KindOS && x.Kind != jobspkg.KindContainer {
+			continue
+		}
+		sp := planOf(x)
+		state := string(x.State)
+		machine := x.Kind == jobspkg.KindOS && x.P("job_id") != "" && x.When.Mode != jobspkg.ModeWindow
+		if machine {
+			state = runState(x)
+		}
 		var logs []string
-		json.Unmarshal([]byte(x.Log), &logs)
-		j := jobRow{ID: x.ID, Target: sp.Target, State: x.State, Mode: sp.Mode, Starts: sp.Starts, Logs: logs, Live: x.State == "handed-off", Addr: sp.Addr, JobID: sp.JobID}
-		if !x.Finished.IsZero() {
-			j.Duration = x.Finished.Sub(x.Started).Round(time.Second)
+		ls, _ := s.Store.JobLog(x.ID, 0)
+		if len(ls) > 40 {
+			ls = ls[len(ls)-40:]
+		}
+		for _, l := range ls {
+			logs = append(logs, l.Line)
+		}
+		j := jobRow{ID: x.ID, Target: names[x.TargetID], State: state, Mode: x.Label, Starts: x.Next, Logs: logs, Live: x.State == jobspkg.Armed || x.State == jobspkg.Running,
+			Addr: sp.Addr, JobID: sp.JobID, Machine: machine, Next: x.Next, Result: x.LastMsg}
+		if !x.Finished.IsZero() && !x.LastRun.IsZero() {
+			j.Duration = x.Finished.Sub(x.LastRun).Round(time.Second)
 		}
 		jobs = append(jobs, j)
-		if _, ok := last[sp.Target]; !ok {
-			last[sp.Target] = x.State
+		if _, ok := last[j.Target]; !ok {
+			last[j.Target] = state
 		}
 	}
 	var rows []updRow

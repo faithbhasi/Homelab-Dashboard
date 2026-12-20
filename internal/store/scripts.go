@@ -79,7 +79,7 @@ func (s *Store) SaveScript(id int64, name, body string) (int64, error) {
 
 // DeleteScript removes a script, its run history and any scheduled task that runs it.
 func (s *Store) DeleteScript(id int64) error {
-	for _, q := range []string{`DELETE FROM script_runs WHERE script_id=?`, `DELETE FROM tasks WHERE kind='script' AND subject=CAST(? AS TEXT)`, `DELETE FROM scripts WHERE id=?`} {
+	for _, q := range []string{`DELETE FROM script_runs WHERE script_id=?`, `DELETE FROM job_log WHERE job_id IN (SELECT id FROM jobs WHERE kind='script' AND subject=CAST(? AS TEXT))`, `DELETE FROM jobs WHERE kind='script' AND subject=CAST(? AS TEXT)`, `DELETE FROM scripts WHERE id=?`} {
 		if _, err := s.db.Exec(q, id); err != nil {
 			return err
 		}

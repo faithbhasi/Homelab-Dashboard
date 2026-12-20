@@ -30,6 +30,9 @@
   <h2>Exactly what will run on the machine</h2>
   <p class="help">Starts about {{.Fires.Format "15:04"}}. Runs as root from a one-shot systemd timer. Its log is on the machine at <code>/var/log/updmon-{{.JobID}}.log</code>.</p>
   <pre class="script">{{.Preview}}</pre>
+  <p class="help">Arming lets the machine act later without being asked, so confirm it is you.</p>
+  <label>Your Lighthouse password <input type="password" name="lh_password" autocomplete="current-password"></label>
+  <label>Authenticator code <span class="help">Six digits, or a backup code. A code works once.</span> <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>
   <div class="actions"><button name="action" value="arm">Arm it and let go</button> <button name="action" value="forget" class="secondary" formnovalidate>Wipe the credential and stop</button></div>
   {{else}}
   <div class="actions"><button name="action" value="preview">Connect and preview</button> <a href="/automation?view=updates">Back</a></div>

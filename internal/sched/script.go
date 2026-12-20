@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
@@ -33,6 +34,9 @@ func EncodeCred(c patch.Cred) []byte {
 	b, _ := json.Marshal(credBlob{c.User, c.Password, c.Key, c.Passphrase})
 	return b
 }
+
+// DecodeCred reads a login serialised by EncodeCred.
+func DecodeCred(b []byte) (patch.Cred, error) { return decodeCred(b) }
 
 func decodeCred(b []byte) (patch.Cred, error) {
 	var x credBlob
@@ -98,7 +102,7 @@ func (s *Scheduler) runScript(ctx context.Context, tg *store.Target, sc *store.S
 
 // script is the scheduled path: the login comes from memory, or from the encrypted copy when the user
 // switched storage on.
-func (s *Scheduler) script(ctx context.Context, t *store.Task, tg *store.Target) (string, error) {
+func (s *Scheduler) script(ctx context.Context, t *jobs.Job, tg *store.Target) (string, error) {
 	if tg.Kind == "docker" {
 		return "", fmt.Errorf("scripts run on systems set up for patching")
 	}

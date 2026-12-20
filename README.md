@@ -13,7 +13,7 @@ No agent runs on anything you monitor. It uses read-only API tokens and SSH.
 | Debian or Ubuntu VM or LXC | `apt list --upgradable` over SSH, reboot-required, disk, memory | Dedicated SSH key, no passphrase |
 | Docker containers | Read-only socket proxy and registry digest or tag checks | None (network access to the proxy). Optional start and stop: [docs/docker-control.md](docs/docker-control.md) |
 
-Optional, off by default: restart containers, start, stop or reboot VMs and LXCs, and run these on a schedule ([docker-control.md](docs/docker-control.md), [proxmox-control.md](docs/proxmox-control.md), [schedules.md](docs/schedules.md), [scripts.md](docs/scripts.md)).
+Optional, off by default: update systems and containers from the dashboard ([docs/updates.md](docs/updates.md): Notify only, Manual, Armed or Scheduled per system), restart containers, start, stop or reboot VMs and LXCs, and run these on a schedule ([docker-control.md](docs/docker-control.md), [proxmox-control.md](docs/proxmox-control.md), [schedules.md](docs/schedules.md), [scripts.md](docs/scripts.md)).
 
 The **Status** page (account menu) shows 30 days of check results per system, 7-day CPU, memory and disk trends for Proxmox and TrueNAS nodes, guests and pools (sampled about every 15 minutes, kept 7 days), and what needs attention now.
 
@@ -49,7 +49,7 @@ For a trusted certificate, run it behind your reverse proxy with `UPDMON_TLS=off
 
 - Stored credentials are encrypted with AES-256-GCM using a key file in `/data` that is never in the database. Back up `master.key` separately.
 - Every stored secret needs at least 25 characters (spaces allowed), and the monitoring credentials are read-only.
-- Nothing powerful is stored. Admin credentials for patching are typed per job, held in memory for minutes, used once and wiped. See [docs/patching.md](docs/patching.md).
+- Nothing powerful is stored unless you opt in. Admin credentials for patching are typed per job, held in memory for minutes, used once and wiped. Armed and Scheduled modes store a dedicated, low-privilege SSH login encrypted, and need your password and an authenticator code to switch on. See [docs/patching.md](docs/patching.md).
 - Sign-in is a password plus a second check: an authenticator app, or an approval tap on your phone through Home Assistant (off until you test it). Optional OIDC single sign-on.
 - Strict Content-Security-Policy, no JavaScript, no external assets, CSRF tokens, rate limits, hashed session tokens, an audit log of every change.
 

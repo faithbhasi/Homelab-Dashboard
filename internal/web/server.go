@@ -46,6 +46,7 @@ type Server struct {
 	mux       *http.ServeMux
 	byIP      *auth.Limiter
 	byUser    *auth.Limiter
+	acts      *auth.Limiter // counts normal actions, which need no password
 	setupMu   sync.Mutex
 	secondMu  sync.Mutex // serialises spending of second-check codes
 	setupCode string
@@ -68,6 +69,8 @@ type Pusher interface {
 type OIDCLogin interface {
 	Enabled() bool
 	StartURL(w http.ResponseWriter, r *http.Request) (string, error)
+	StartReauth(w http.ResponseWriter, r *http.Request) (string, error)
+	Reauth(r *http.Request) bool
 	Finish(w http.ResponseWriter, r *http.Request) (subject string, err error)
 }
 
@@ -75,6 +78,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	s := &Server{Store: st, Box: box, Runner: rn, Vault: v, Version: version, Sched: sched.New(st, box, v),
 		byIP:   auth.NewLimiter(8, 15*time.Minute, 15*time.Minute),
 		byUser: auth.NewLimiter(10, 15*time.Minute, 5*time.Minute),
+		acts:   auth.NewLimiter(120, time.Minute, time.Minute),
 		mux:    http.NewServeMux(), pages: map[string]*template.Template{}}
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
@@ -97,6 +101,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 		s.pages[name] = t
 	}
 	s.routes()
+	s.installRegistryAuth()
 	return s, nil
 }
 
@@ -161,6 +166,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /login/push", s.pushStart)
 	s.mux.HandleFunc("GET /login/oidc", s.oidcStart)
 	s.mux.HandleFunc("GET /login/oidc/callback", s.oidcCallback)
+	s.mux.HandleFunc("GET /reauth", s.protected(s.reauthPage))
+	s.mux.HandleFunc("POST /reauth", s.protected(s.reauthStart))
 	s.mux.HandleFunc("GET /totp/setup", s.enrolForm)
 	s.mux.HandleFunc("POST /totp/setup", s.enrolPost)
 	s.mux.HandleFunc("POST /logout", s.protected(s.logout))
@@ -212,6 +219,7 @@ func (s *Server) routes() {
 	s.registerGuestRoutes()
 	s.registerTaskRoutes()
 	s.registerScriptRoutes()
+	s.registerJobRoutes()
 }
 
 // moved redirects a GET on an old address to its new home, keeping the one-off message.
@@ -357,7 +365,7 @@ var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/automation", 
 // navHome maps pages that live inside another section to the section's own path, so its tab stays lit.
 var navHome = map[string]string{
 	"/apps": "/", "/widgets": "/", "/board": "/", "/arrange": "/",
-	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation",
+	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation", "/jobs": "/automation",
 	"/credentials": "/settings", "/alerts": "/settings", "/audit": "/settings",
 	"/patch": "/automation", "/bookmarks": "/",
 }
@@ -454,6 +462,14 @@ var flashes = map[string]string{
 	"task-deleted":     "Removed.",
 	"task-ran":         "Ran it once. See the result on the task.",
 	"cancelled":        "Cancelled. The timer was removed from the machine.",
+	"job-cancelled":    "Job cancelled. Nothing was changed on the system.",
+	"job-rolled-back":  "Rolled back. The previous image is running again.",
+	"mode-saved":       "Mode saved. The change is in the audit log.",
+	"policy-saved":     "Container policy saved. The change is in the audit log.",
+	"access-saved":     "Saved. Lighthouse will only connect to that address and that host key.",
+	"login-stored":     "Stored encrypted with the master key. It is used for updates on this system in Armed and Scheduled mode.",
+	"window-saved":     "Saved. The maintenance window and its guardrails are in effect.",
+	"login-removed":    "The stored login was erased.",
 }
 
 func flashFrom(r *http.Request) string { return flashes[r.URL.Query().Get("m")] }

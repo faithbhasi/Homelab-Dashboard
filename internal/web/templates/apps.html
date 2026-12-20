@@ -17,6 +17,7 @@
       <label>Icon <input name="icon_{{$p}}" value="{{$a.Icon}}" maxlength="4" size="4" placeholder="🎬"></label>
       <label>Group <input name="group_{{$p}}" value="{{$a.Group}}" maxlength="40" placeholder="Media"></label>
       <label>System <select name="sys_{{$p}}"><option value="0">None</option>{{range $sys}}<option value="{{.ID}}" {{if eq .ID $a.System}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+      <label>Container <span class="help">Optional. Container name or image on that Docker system: the Update badge then shows only when this one has an update.</span><input name="ctr_{{$p}}" value="{{$a.Container}}" maxlength="80"></label>
       <label class="check"><input type="checkbox" name="check_{{$p}}" value="1" {{if $a.Check}}checked{{end}}> Show status dot</label>
       <button name="act" value="delete:{{$a.ID}}" class="secondary" aria-label="Remove {{$a.Name}}">Remove</button>
     </li>
@@ -30,6 +31,7 @@
       <label>Icon <input name="icon_new" maxlength="4" size="4" placeholder="🎬"></label>
       <label>Group <input name="group_new" maxlength="40" placeholder="Media"></label>
       <label>System <select name="sys_new"><option value="0">None</option>{{range $sys}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
+      <label>Container <input name="ctr_new" maxlength="80" placeholder="optional name or image"></label>
       <label class="check"><input type="checkbox" name="check_new" value="1" checked> Show status dot</label>
   </li></ol>
   <div class="actions"><button name="act" value="done">Save and view overview</button><button name="act" value="save" class="secondary">Save</button><a href="/">Cancel</a></div>

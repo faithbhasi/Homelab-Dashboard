@@ -26,6 +26,7 @@ type dockerContainer struct {
 	ImageID string
 	State   string
 	Status  string
+	Labels  map[string]string
 }
 
 func getJSON(ctx context.Context, c *http.Client, url string, out any) error {

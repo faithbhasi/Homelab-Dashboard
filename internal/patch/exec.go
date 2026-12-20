@@ -97,7 +97,39 @@ func explainAuth(err error, c Cred) error {
 	return fmt.Errorf("that machine refused the login for user %q. Check the user name and password; if the password is right, the machine may only allow keys (%s)", c.User, m)
 }
 
+// ArgvRunner is an Executor that can run one program with arguments, without a shell in between.
+// That is what a sudoers allowlist needs: it names programs and arguments, not "sh -c".
+type ArgvRunner interface {
+	Exec(ctx context.Context, sudo bool, argv ...string) (string, error)
+}
+
+// ShellLine quotes an argument list into one command line.
+func ShellLine(argv []string) string {
+	q := make([]string, len(argv))
+	for i, a := range argv {
+		q[i] = shQuote(a)
+	}
+	return strings.Join(q, " ")
+}
+
+// Run runs a program with arguments on the target, through sudo when sudo is true. An executor that
+// is not an ArgvRunner (a test double) gets the same command line through Root.
+func Run(ctx context.Context, ex Executor, sudo bool, argv ...string) (string, error) {
+	if r, ok := ex.(ArgvRunner); ok {
+		return r.Exec(ctx, sudo, argv...)
+	}
+	return ex.Root(ctx, ShellLine(argv))
+}
+
 func (e *sshExec) Root(ctx context.Context, cmd string) (string, error) {
+	return e.run(ctx, true, "sh -c "+shQuote(cmd))
+}
+
+func (e *sshExec) Exec(ctx context.Context, sudo bool, argv ...string) (string, error) {
+	return e.run(ctx, sudo, ShellLine(argv))
+}
+
+func (e *sshExec) run(ctx context.Context, sudo bool, full string) (string, error) {
 	s, err := e.cl.NewSession()
 	if err != nil {
 		return "", err
@@ -105,14 +137,13 @@ func (e *sshExec) Root(ctx context.Context, cmd string) (string, error) {
 	defer s.Close()
 	var out lockedBuf
 	s.Stdout, s.Stderr = &out, &out
-	full := "sh -c " + shQuote(cmd)
 	switch {
-	case e.cred.User == "root":
+	case !sudo || e.cred.User == "root":
 	case len(e.cred.Password) > 0:
-		full = "sudo -S -p '' " + full
+		full = "sudo -S -p '' -- " + full
 		s.Stdin = bytes.NewReader(append(append([]byte{}, e.cred.Password...), '\n'))
 	default:
-		full = "sudo -n " + full
+		full = "sudo -n -- " + full
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Run(full) }()

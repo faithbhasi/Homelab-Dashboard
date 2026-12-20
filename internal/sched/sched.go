@@ -1,13 +1,13 @@
-// Package sched runs the scheduled tasks: a container restart, a guest reboot, at a chosen time of day
-// on chosen days. A task can only do what its system's opt-in already allows, and only the few actions
-// listed below. A Proxmox power task also needs a credential that is held in memory only.
+// Package sched wires the job engine (internal/jobs) to the systems it acts on. It holds the executors
+// for each kind of job (container power, guest power, scripts, container and OS updates) and the loop
+// that ticks the engine. A job can only do what its system's opt-in already allows. A Proxmox power
+// job also needs a credential that is held in memory only, unless the user chose encrypted storage.
 package sched
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
@@ -34,9 +35,11 @@ const SettingStoreCred = "task_cred_store"
 
 // MaxLate is how far past its time a task may still run. After a longer outage the run is skipped
 // instead of firing at a surprising moment.
-const MaxLate = 10 * time.Minute
+const MaxLate = jobs.DefaultLength
 
 type Scheduler struct {
+	// Engine runs the jobs one at a time.
+	Engine *jobs.Engine
 	Store  *store.Store
 	Box    *secrets.Box
 	Vault  *secrets.Vault
@@ -49,105 +52,111 @@ type Scheduler struct {
 }
 
 func New(st *store.Store, box *secrets.Box, v *secrets.Vault) *Scheduler {
-	return &Scheduler{Store: st, Box: box, Vault: v, Now: time.Now,
+	s := &Scheduler{Store: st, Box: box, Vault: v, Now: time.Now,
 		DockerClient: func() *http.Client { return checks.HTTPClient(nil, 60*time.Second) },
 		PVEClient:    func(cfg map[string]string) *http.Client { return checks.HTTPClient(runner.TLSFor(cfg), 60*time.Second) },
 		Dial:         patch.DialSSH}
+	s.Engine = jobs.NewEngine(st)
+	s.Engine.Now = func() time.Time { return s.Now() }
+	s.Engine.Notify = func(ctx context.Context, title, body string) error {
+		if s.Notify != nil {
+			return s.Notify(ctx, title, body)
+		}
+		return nil
+	}
+	s.Engine.Register(jobs.KindDocker, power{s})
+	s.Engine.Register(jobs.KindGuest, power{s})
+	s.Engine.Register(jobs.KindScript, power{s})
+	s.Engine.Register(jobs.KindContainer, container{s})
+	s.Engine.Register(jobs.KindOS, osUpdate{s})
+	return s
 }
 
 // VaultKey is where a task's Proxmox credential is held.
 func VaultKey(id int64) string { return "task:" + strconv.FormatInt(id, 10) }
 
 // NextDue is the first moment after now that falls on one of the days (bit 0 = Sunday) at hh:mm local time.
-func NextDue(now time.Time, days int, hhmm string) time.Time {
-	var h, m int
-	if _, err := fmt.Sscanf(hhmm, "%d:%d", &h, &m); err != nil || h < 0 || h > 23 || m < 0 || m > 59 {
-		h, m = 0, 0
-	}
-	if days&0x7f == 0 {
-		return time.Time{}
-	}
-	for i := 0; i <= 7; i++ {
-		d := now.AddDate(0, 0, i)
-		c := time.Date(d.Year(), d.Month(), d.Day(), h, m, 0, 0, now.Location())
-		if days&(1<<uint(c.Weekday())) != 0 && c.After(now) {
-			return c
-		}
-	}
-	return time.Time{}
-}
+func NextDue(now time.Time, days int, hhmm string) time.Time { return jobs.NextDue(now, days, hhmm) }
 
 // Run ticks every 20 seconds until ctx ends.
 func (s *Scheduler) Run(ctx context.Context) {
 	t := time.NewTicker(20 * time.Second)
 	defer t.Stop()
+	s.SyncAll(ctx)
+	last := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 			s.Tick(ctx)
+			if time.Since(last) > 30*time.Minute { // container policies and the containers themselves change
+				s.SyncAll(ctx)
+				last = time.Now()
+			}
 		}
 	}
 }
 
-// Tick runs every enabled task that is due.
-func (s *Scheduler) Tick(ctx context.Context) {
-	now := s.Now()
-	tasks, err := s.Store.Tasks()
+// SyncAll makes the window jobs of every Scheduled system match their windows.
+func (s *Scheduler) SyncAll(ctx context.Context) {
+	ts, err := s.Store.Targets()
 	if err != nil {
-		log.Printf("tasks: %v", err)
 		return
 	}
-	for _, t := range tasks {
-		if !t.Enabled || t.Next.IsZero() || t.Next.After(now) {
-			continue
-		}
-		next := NextDue(now, t.Days, t.At)
-		if now.Sub(t.Next) > MaxLate {
-			s.Store.RecordTaskRun(t.ID, now, false, "skipped: Lighthouse was not running at "+t.Next.Format("15:04")+" and it is too late to run now", next)
-			s.Store.Audit("schedule:"+t.Name, "task-skipped", t.Label)
-			continue
-		}
-		msg, err := s.Execute(ctx, t)
-		ok := err == nil
-		if err != nil {
-			msg = err.Error()
-			s.Store.Audit("schedule:"+t.Name, "task-failed", t.Label+": "+msg)
-			if s.Notify != nil {
-				s.Notify(ctx, "Lighthouse: scheduled task failed", t.Name+" ("+t.Label+"): "+msg)
+	for _, t := range ts {
+		if t.Mode() == jobs.TrustScheduled || WindowOf(t).On {
+			if err := s.SyncWindow(ctx, t, "schedule"); err != nil {
+				s.Store.Audit("schedule", "window-sync-failed", t.Name+": "+err.Error())
 			}
-		} else {
-			s.Store.Audit("schedule:"+t.Name, "task-"+t.Action, t.Label+": "+msg)
 		}
-		s.Store.RecordTaskRun(t.ID, now, ok, msg, next)
 	}
 }
 
-// Execute does one task now and says what happened.
-func (s *Scheduler) Execute(ctx context.Context, t *store.Task) (string, error) {
+// Tick starts every armed job that is due (see jobs.Engine.Tick).
+func (s *Scheduler) Tick(ctx context.Context) { s.Engine.Tick(ctx) }
+
+// power runs the power and script kinds of job.
+type power struct{ s *Scheduler }
+
+func (power) Precheck(context.Context, *jobs.Job, *jobs.Log) error { return nil }
+func (power) Verify(context.Context, *jobs.Job, *jobs.Log) error   { return nil }
+func (power) Rollback(context.Context, *jobs.Job, *jobs.Log) error { return jobs.ErrNoRollback }
+
+func (p power) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
+	msg, err := p.s.execute(ctx, j)
+	if err != nil {
+		return err
+	}
+	j.Set("result", msg)
+	l.Printf("%s", msg)
+	return nil
+}
+
+// execute does one power or script job now and says what happened.
+func (s *Scheduler) execute(ctx context.Context, j *jobs.Job) (string, error) {
 	limit := 2 * time.Minute
-	if t.Kind == "script" {
+	if j.Kind == jobs.KindScript {
 		limit = ScriptTimeout + time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	tg, err := s.Store.Target(t.TargetID)
+	tg, err := s.Store.Target(j.TargetID)
 	if err != nil {
 		return "", fmt.Errorf("the system is gone")
 	}
-	switch t.Kind {
-	case "docker":
-		return s.docker(ctx, t, tg)
-	case "guest":
-		return s.guest(ctx, t, tg)
-	case "script":
-		return s.script(ctx, t, tg)
+	switch j.Kind {
+	case jobs.KindDocker:
+		return s.docker(ctx, j, tg)
+	case jobs.KindGuest:
+		return s.guest(ctx, j, tg)
+	case jobs.KindScript:
+		return s.script(ctx, j, tg)
 	}
-	return "", fmt.Errorf("unknown task kind")
+	return "", fmt.Errorf("unknown job kind")
 }
 
-func (s *Scheduler) docker(ctx context.Context, t *store.Task, tg *store.Target) (string, error) {
+func (s *Scheduler) docker(ctx context.Context, t *jobs.Job, tg *store.Target) (string, error) {
 	if tg.Kind != "docker" || tg.Config["control"] != "1" {
 		return "", fmt.Errorf("start, restart and stop is switched off for %s", tg.Name)
 	}
@@ -183,7 +192,7 @@ func (s *Scheduler) docker(ctx context.Context, t *store.Task, tg *store.Target)
 	return "done", nil
 }
 
-func (s *Scheduler) guest(ctx context.Context, t *store.Task, tg *store.Target) (string, error) {
+func (s *Scheduler) guest(ctx context.Context, t *jobs.Job, tg *store.Target) (string, error) {
 	if tg.Kind != "proxmox" || tg.Config["control"] != "1" {
 		return "", fmt.Errorf("power actions are switched off for %s", tg.Name)
 	}

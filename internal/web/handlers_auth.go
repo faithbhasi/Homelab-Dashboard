@@ -413,7 +413,12 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, nil, "login", 429, map[string]any{"Title": "Sign in", "Error": err.Error()})
 		return
 	}
+	reauth := s.OIDC.Reauth(r)
 	sub, err := s.OIDC.Finish(w, r)
+	if reauth {
+		s.reauthDone(w, r, sub, err)
+		return
+	}
 	if err != nil {
 		s.byIP.Fail(ip)
 		s.Store.Audit("system", "sso-failed", err.Error())

@@ -65,6 +65,8 @@
 <div id="d{{.N}}" popover class="modal drawer"><header><h3>{{.Name}} <span class="help">{{.KindLabel}}{{if and .Host (ne .Kind "host")}} on {{.Host}}{{end}}</span></h3><button type="button" class="icon" popovertarget="d{{.N}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <div class="pad">
 <p class="statusline"><span class="dot {{.State}}"></span><b>{{.StateText}}</b>{{if .Sub}} <span class="help">{{.Sub}}</span>{{end}}</p>
+{{if $p.ApplyOn}}<form method="post" action="/systems/apply" class="actions"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="next" value="{{$p.Next}}"><input type="hidden" name="op" value="update"><input type="hidden" name="sel" value="{{.Sel}}">
+<button{{if not .Pending}} class="secondary"{{end}}>Update now{{if .Pending}} ({{.Pending}}){{end}}</button>{{if eq .Kind "host"}} <a class="btn secondary sm" href="/systems/{{.HostID}}/updates">Update settings</a>{{end}}<span class="help">Shows the exact commands first. Nothing runs until you confirm.</span></form>{{end}}
 {{if eq .Kind "host"}}{{with .C}}
   {{if .R}}
     {{if not .R.OK}}<p class="msg bad">{{.R.Err}}</p>{{end}}
@@ -107,12 +109,9 @@
 {{if .Items}}<h3 class="sub">Update available</h3><ul class="list">{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Issues}}<h3 class="sub">Update check problem</h3>{{range .Issues}}<p class="msg warn">{{.}}</p>{{end}}{{end}}
 <h3 class="sub">Actions</h3>
-{{if not $p.Local}}<p class="msg bad">You signed in with single sign-on, which cannot confirm an action.</p>
-{{else if .Ctl}}
+{{if .Ctl}}
 <form method="post" autocomplete="off" action="{{if .Ctl.Docker}}/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/{{if .Ctl.Running}}restart{{else}}start{{end}}{{else}}{{.Ctl.Base}}/{{if .Ctl.Running}}shutdown{{else}}start{{end}}{{end}}">
 <input type="hidden" name="csrf" value="{{$p.CSRF}}">
-<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
-<label>Authenticator code <span class="help">Six digits, or a backup code. A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
 {{if not .Ctl.Docker}}<label>Proxmox token ID <span class="help">user@realm!tokenname, with VM.PowerMgmt on this guest.</span> <input name="token_id" required autocomplete="off"></label>
 <label>Proxmox token secret <input type="password" name="token_secret" required autocomplete="off"></label>{{end}}
 <div class="actions">

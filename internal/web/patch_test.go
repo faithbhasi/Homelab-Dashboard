@@ -11,8 +11,9 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
 type recExec struct {
@@ -33,8 +34,8 @@ func (r recExec) Root(_ context.Context, cmd string) (string, error) {
 }
 func (recExec) Close() error { return nil }
 
-func mustRuns(t *testing.T, h *harness) []*store.Run {
-	runs, err := h.st.Runs(10)
+func mustRuns(t *testing.T, h *harness) []*jobs.Job {
+	runs, err := h.st.JobsByKind(jobs.KindOS)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,19 @@ func TestPatchFlow(t *testing.T) {
 	}
 
 	// arm: runs the arm command, wipes the credential, records a handed-off run
-	code, _, loc := h.post(path, form(url.Values{"action": {"arm"}}))
+	u, _ := h.st.UserByName("admin")
+	h.st.SetUserTOTPStep(u.ID, 0)
+	if code, _, _ := h.post(path, form(url.Values{"action": {"arm"}})); code != 401 || len(mustRuns(t, h)) != 0 {
+		t.Fatalf("arming without the Lighthouse password and a code must be refused: %d", code)
+	}
+	if code, _, _ := h.post(path, form(url.Values{"action": {"arm"}, "lh_password": {"wrong wrong wrong wrong"}, "lh_code": {auth.TOTP(sec, time.Now().Unix(), 6)}})); code != 401 {
+		t.Fatalf("wrong Lighthouse password: %d", code)
+	}
+	if !h.srv.Vault.Has(vk) {
+		t.Fatal("a refused arm must keep the held credential so the person can retry")
+	}
+	h.st.SetUserTOTPStep(u.ID, 0)
+	code, _, loc := h.post(path, form(url.Values{"action": {"arm"}, "lh_password": {goodPW}, "lh_code": {auth.TOTP(sec, time.Now().Unix(), 6)}}))
 	if code != 303 || !strings.HasPrefix(loc, "/") {
 		t.Fatalf("arm: %d %q", code, loc)
 	}
@@ -145,16 +158,24 @@ func TestPatchFlow(t *testing.T) {
 		t.Fatal("credential must be wiped after arming")
 	}
 	runs := mustRuns(t, h)
-	if len(runs) != 1 || runs[0].State != "handed-off" || !strings.Contains(runs[0].Plan, "0123abcd") {
+	if len(runs) != 1 || runs[0].State != jobs.Armed || runs[0].P("job_id") != "0123abcd" || runs[0].Kind != jobs.KindOS {
 		t.Fatalf("runs: %+v", runs)
 	}
 	// the password is not in the database anywhere
-	if strings.Contains(runs[0].Plan+runs[0].Log, longPW) {
-		t.Fatal("password leaked into the run record")
+	lines, _ := h.st.JobLog(runs[0].ID, 0)
+	all := runs[0].Label + runs[0].LastMsg
+	for k, v := range runs[0].Params {
+		all += k + v
+	}
+	for _, l := range lines {
+		all += l.Line
+	}
+	if strings.Contains(all, longPW) {
+		t.Fatal("password leaked into the job record")
 	}
 	// reconcile closes it only after its time has passed
 	h.srv.Patch.Reconcile()
-	if r := mustRuns(t, h)[0]; r.State != "handed-off" {
+	if r := mustRuns(t, h)[0]; r.State != jobs.Armed {
 		t.Fatalf("closed too early: %s", r.State)
 	}
 	_ = time.Now

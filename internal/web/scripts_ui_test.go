@@ -73,8 +73,8 @@ func TestScriptsRunAndSchedule(t *testing.T) {
 	}
 	sp := "/scripts/" + itoa(scs[0].ID)
 	run := url.Values{"system": {itoa(id)}, "ssh_user": {"root"}, "ssh_password": {"a long ssh password for root!"}}
-	if c := send(sp+"/run", url.Values{"system": {itoa(id)}, "ssh_user": {"root"}, "password": {"wrong password wrong password"}, "ssh_password": {"x"}}); c != 401 || len(cmds) != 0 {
-		t.Fatalf("run with a wrong password: %d %v", c, cmds)
+	if c, _, _ := h.post(sp+"/run", url.Values{"system": {itoa(id)}, "ssh_user": {"root"}, "ssh_password": {"x"}}); c != 403 {
+		t.Fatalf("run without the CSRF token: %d", c)
 	}
 	if c := send(sp+"/run", url.Values{"system": {itoa(id)}, "ssh_user": {"root; rm"}, "ssh_password": {"x"}}); c != 400 {
 		t.Fatalf("bad user: %d", c)
