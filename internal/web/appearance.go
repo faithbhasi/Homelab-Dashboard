@@ -10,27 +10,32 @@ import (
 // Appearance is the look of the interface. It is stored as settings and applied by the server as
 // attributes on <html>, because the content security policy allows no script and no inline style.
 type Appearance struct {
-	Theme    string // auto | light | dark
-	Accent   string
-	Density  string // cozy | compact
-	Brand    string // the name shown in the header and the tab title
-	Size     string // normal | large (text size)
-	Corners  string // round | square
-	Nav      string // full (icons and names) | rail (icons only)
-	NavHover bool   // in rail mode, expand while hovered or focused
+	Theme     string // what <html data-theme> gets: dark | light | dev, or auto while "Match my device" is on
+	Pick      string // the theme chosen by hand: dark | light | dev (kept while Match is on)
+	Match     bool   // "Match my device": dark or light follows the device; Dev is never picked for you
+	DevAccent string // green | amber, the neon accent of the Dev theme
+	Accent    string
+	Density   string // cozy | compact
+	Brand     string // the name shown in the header and the tab title
+	Size      string // normal | large (text size)
+	Corners   string // round | square
+	Nav       string // full (icons and names) | rail (icons only)
+	NavHover  bool   // in rail mode, expand while hovered or focused
 }
 
 var (
-	themes    = []string{"auto", "light", "dark"}
-	densities = []string{"cozy", "compact"}
-	sizes     = []string{"normal", "large"}
-	cornerSet = []string{"round", "square"}
-	navModes  = []string{"full", "rail"}
+	themes     = []string{"dark", "light", "dev"}
+	devAccents = []string{"green", "amber"}
+	densities  = []string{"cozy", "compact"}
+	sizes      = []string{"normal", "large"}
+	cornerSet  = []string{"round", "square"}
+	navModes   = []string{"full", "rail"}
 	// Accent names map to colours in style.css. Keep them in step.
-	accents  = []string{"blue", "violet", "teal", "green", "orange", "pink"}
-	brandRe  = regexp.MustCompile(`^[A-Za-z0-9 ._()&'-]{1,30}$`)
-	groupRe  = regexp.MustCompile(`^[A-Za-z0-9 ._()&'-]{0,24}$`)
-	themeSym = map[string]string{"auto": "◐", "light": "☀", "dark": "☾"}
+	accents   = []string{"blue", "violet", "teal", "green", "orange", "pink"}
+	brandRe   = regexp.MustCompile(`^[A-Za-z0-9 ._()&'-]{1,30}$`)
+	groupRe   = regexp.MustCompile(`^[A-Za-z0-9 ._()&'-]{0,24}$`)
+	themeSym  = map[string]string{"light": "☀", "dark": "☾", "dev": ">_"}
+	themeName = map[string]string{"light": "Light", "dark": "Dark", "dev": "Dev / Metrics"}
 )
 
 func oneOf(v string, list []string, def string) string {
@@ -43,8 +48,9 @@ func oneOf(v string, list []string, def string) string {
 }
 
 func (s *Server) appearance() Appearance {
+	pick, match := s.themeSettings()
 	a := Appearance{
-		Theme:    oneOf(s.Store.Setting("ui_theme", "auto"), themes, "auto"),
+		Pick: pick, Match: match, Theme: pick, DevAccent: oneOf(s.Store.Setting("ui_devaccent", "green"), devAccents, "green"),
 		Accent:   oneOf(s.Store.Setting("ui_accent", "blue"), accents, "blue"),
 		Density:  oneOf(s.Store.Setting("ui_density", "cozy"), densities, "cozy"),
 		Brand:    s.Store.Setting("ui_title", "Lighthouse"),
@@ -53,20 +59,35 @@ func (s *Server) appearance() Appearance {
 		Nav:      oneOf(s.Store.Setting("ui_nav", "full"), navModes, "full"),
 		NavHover: s.Store.Setting("ui_nav_hover", "0") == "1",
 	}
+	if match {
+		a.Theme = "auto"
+	}
 	if !brandRe.MatchString(a.Brand) {
 		a.Brand = "Lighthouse"
 	}
 	return a
 }
 
-// nextTheme cycles auto, light, dark.
+// themeSettings reads the theme. Older versions stored "auto" (or nothing) in ui_theme; that is migrated
+// once to "Match my device" (ui_match=1) with Dark as the hand-picked theme underneath.
+func (s *Server) themeSettings() (pick string, match bool) {
+	raw := s.Store.Setting("ui_theme", "auto")
+	if oneOf(raw, themes, "") == "" {
+		raw = "dark"
+		s.Store.SetSetting("ui_theme", raw)
+		s.Store.SetSetting("ui_match", "1")
+	}
+	return raw, s.Store.Setting("ui_match", "0") == "1"
+}
+
+// nextTheme cycles dark, light, dev.
 func nextTheme(cur string) string {
 	for i, t := range themes {
 		if t == cur {
 			return themes[(i+1)%len(themes)]
 		}
 	}
-	return "light"
+	return "dark"
 }
 
 // safeNext turns the page a form came from into a local path with its query. Anything that is not a
@@ -88,10 +109,10 @@ func safeNext(p string) string {
 	return u.RequestURI()
 }
 
-// themeToggle is the header button: one click moves auto, light, dark round.
+// themeToggle is the header button: one click moves dark, light, dev round.
 func (s *Server) themeToggle(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	cur := s.appearance().Theme
-	s.Store.SetSetting("ui_theme", nextTheme(cur))
+	s.Store.SetSetting("ui_theme", nextTheme(s.appearance().Pick))
+	s.Store.SetSetting("ui_match", "0") // choosing by hand turns "Match my device" off
 	redirect(w, r, safeNext(strings.TrimSpace(r.FormValue("next"))))
 }
 

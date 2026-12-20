@@ -1,9 +1,9 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-theme="{{.Ap.Theme}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-nav="{{.Ap.Nav}}">
+<html lang="en" data-theme="{{.Ap.Theme}}" data-devaccent="{{.Ap.DevAccent}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-nav="{{.Ap.Nav}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "dark"}}dark{{else}}light dark{{end}}">
+<meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "auto"}}light dark{{else}}dark{{end}}">
 {{if .Meta}}<meta http-equiv="refresh" content="{{.Meta}}">{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
 <title>{{.Title}} · {{if .Board.TabTitle}}{{.Board.TabTitle}}{{else}}{{.Ap.Brand}}{{end}}</title>
@@ -30,7 +30,7 @@
   <div class="topact">
     {{if eq .Path "/"}}{{if .Edit}}<a class="btn sm" href="/">Done</a>{{else}}<button type="button" class="secondary sm" popovertarget="editmenu">Customise</button>{{end}}{{end}}
     <button type="button" class="find" popovertarget="jump" aria-label="Search and go to"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search or jump to</span></button>
-    <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.Ap.Theme}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.Ap.Theme}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
+    <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.ThemeNow}}{{if .Ap.Match}} (matching your device){{end}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.ThemeNow}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
     <div class="topuser">{{template "usermenu" .}}</div>
   </div>
 </header>

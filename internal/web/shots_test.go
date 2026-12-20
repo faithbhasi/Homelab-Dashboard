@@ -90,8 +90,9 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	if _, _, loc := h.get("/updates/start?sel=1"); strings.HasPrefix(loc, "/updates/") {
 		pages = append(pages, shot{"update-dialog", loc})
 	}
-	for _, theme := range []string{"light", "dark"} {
+	for _, theme := range []string{"light", "dark", "dev"} {
 		h.st.SetSetting("ui_theme", theme)
+		h.st.SetSetting("ui_match", "0")
 		for _, p := range pages {
 			_, body, _ := h.get(p.path)
 			body = strings.ReplaceAll(strings.ReplaceAll(body, `"/static/`, `"./static/`), `"/board.css"`, `"./board.css"`)

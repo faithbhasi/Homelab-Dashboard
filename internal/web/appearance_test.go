@@ -22,7 +22,7 @@ func TestThemeToggleCyclesAndNeverRedirectsOffSite(t *testing.T) {
 	if code, _, _ := h.post("/theme", url.Values{"next": {"/"}}); code != 403 {
 		t.Fatalf("the toggle must need the CSRF token, got %d", code)
 	}
-	want := []string{"light", "dark", "auto"}
+	want := []string{"light", "dev", "dark"} // starts on Match my device (Dark underneath)
 	for i, w := range want {
 		code, _, loc := h.post("/theme", url.Values{"csrf": {tok}, "next": {"/settings"}})
 		if code != 303 || loc != "/settings" {
@@ -201,5 +201,66 @@ func TestTextSizeAndCornersAreSavedValidatedAndOptional(t *testing.T) {
 		if code, _, _ := h.post("/settings", v); code != 400 {
 			t.Errorf("%v accepted: %d", bad, code)
 		}
+	}
+}
+
+func TestThemesMigrateFromAutoAndMatchMyDevice(t *testing.T) {
+	h := newHarness(t)
+	tok := h.signedIn()
+	h.st.SetSetting("ui_theme", "auto") // what older versions stored
+	if _, body, _ := h.get("/settings"); !strings.Contains(body, `data-theme="auto"`) {
+		t.Fatal("an old auto setting must become Match my device")
+	}
+	if h.st.Setting("ui_theme", "") != "dark" || h.st.Setting("ui_match", "") != "1" {
+		t.Fatalf("migration wrote %q / %q", h.st.Setting("ui_theme", ""), h.st.Setting("ui_match", ""))
+	}
+	post := func(v url.Values) int {
+		v.Set("csrf", tok)
+		v.Set("action", "appearance")
+		v.Set("accent", "blue")
+		v.Set("density", "cozy")
+		c, _, _ := h.post("/settings", v)
+		return c
+	}
+	if c := post(url.Values{"theme": {"dev"}, "devaccent": {"amber"}}); c != 303 {
+		t.Fatalf("saving dev: %d", c)
+	}
+	_, body, _ := h.get("/settings/appearance")
+	for _, w := range []string{`data-theme="dev"`, `data-devaccent="amber"`} {
+		if !strings.Contains(body, w) {
+			t.Errorf("missing %s", w)
+		}
+	}
+	if c := post(url.Values{"theme": {"dev"}, "match": {"1"}}); c != 303 {
+		t.Fatal(c)
+	}
+	if _, body, _ := h.get("/settings"); !strings.Contains(body, `data-theme="auto"`) {
+		t.Error("Match my device must give data-theme=auto")
+	}
+	if c := post(url.Values{"theme": {"neon"}}); c != 400 {
+		t.Errorf("unknown theme: %d", c)
+	}
+	if c := post(url.Values{"theme": {"dark"}, "devaccent": {"red"}}); c != 400 {
+		t.Errorf("unknown dev accent: %d", c)
+	}
+}
+
+func TestThemeTokensLiveInOnePlace(t *testing.T) {
+	b, err := os.ReadFile("static/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(b)
+	for _, want := range []string{"html[data-theme=dark]{--bg:#0b1220", "--card:#111a2b", "--line:#1e2a40", "html[data-theme=dev]{--bg:#0a0f0d", "#39ff88", "JetBrains Mono"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("style.css lacks %s", want)
+		}
+	}
+	i := strings.Index(css, "THEME TOKENS")
+	if i < 0 {
+		t.Fatal("no token block")
+	}
+	if strings.Contains(css[:i], "data-theme=dark") || strings.Contains(css[:i], "prefers-color-scheme:dark") {
+		t.Error("theme colours must be defined only in the token block")
 	}
 }
