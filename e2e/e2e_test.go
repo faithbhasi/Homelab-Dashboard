@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"html"
@@ -19,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -452,6 +454,77 @@ func TestEndToEnd(t *testing.T) {
 		if n := len(w.hookBodies()); n != 0 {
 			t.Fatalf("no channel yet, nothing should be sent: %d", n)
 		}
+	})
+
+	ok("customise the overview: move, resize, add, remove, reload", func(t *testing.T) {
+		tileRe := regexp.MustCompile(`data-i="(w\d+)" data-x="(\d+)" data-y="(\d+)" data-w="(\d+)" data-h="(\d+)"`)
+		places := func() map[string][4]int {
+			out := map[string][4]int{}
+			for _, m := range tileRe.FindAllStringSubmatch(a.get("/?edit=1").body, -1) {
+				var q [4]int
+				for i := range q {
+					q[i], _ = strconv.Atoi(m[i+2])
+				}
+				out[m[1]] = q
+			}
+			return out
+		}
+		before := places()
+		if len(before) < 2 {
+			t.Fatalf("edit mode shows %d tiles", len(before))
+		}
+		keys := make([]string, 0, len(before))
+		for k := range before {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		tok := a.csrf("/?edit=1")
+		// board.js sends this: every tile's place as JSON, with one moved to the bottom and one resized
+		want := map[string][4]int{}
+		for k, v := range before {
+			want[k] = v
+		}
+		want[keys[0]] = [4]int{0, 50, 4, 2}
+		want[keys[1]] = [4]int{6, 40, 3, 3}
+		lay := map[string]map[string]int{}
+		for k, v := range want {
+			lay[k] = map[string]int{"X": v[0], "Y": v[1], "W": v[2], "H": v[3]}
+		}
+		raw, _ := json.Marshal(lay)
+		if p := a.post("/board/layout", url.Values{"csrf": {tok}, "layout": {string(raw)}}); p.code != 303 {
+			t.Fatalf("save layout: %d", p.code)
+		}
+		got := places()
+		for _, k := range keys[:2] {
+			if got[k] != want[k] {
+				t.Errorf("after reload %s is %v, want %v", k, got[k], want[k])
+			}
+		}
+		// a note widget is added, with a move that was not saved yet riding along, then removed again
+		pending := map[string]map[string]int{}
+		for k, v := range lay {
+			pending[k] = v
+		}
+		pending[keys[0]] = map[string]int{"X": 1, "Y": 60, "W": 4, "H": 2}
+		raw, _ = json.Marshal(pending)
+		a.post("/board/add", url.Values{"csrf": {tok}, "type": {"note"}, "layout": {string(raw)}})
+		got = places()
+		if got[keys[0]] != [4]int{1, 60, 4, 2} {
+			t.Errorf("the unsaved move was lost when a widget was added: %v", got[keys[0]])
+		}
+		if len(got) != len(before)+1 {
+			t.Fatalf("add: %d tiles, want %d", len(got), len(before)+1)
+		}
+		for k := range got {
+			if _, old := before[k]; !old {
+				a.post("/board/widget/"+strings.TrimPrefix(k, "w")+"/remove", url.Values{"csrf": {tok}})
+			}
+		}
+		if got = places(); len(got) != len(before) || got[keys[1]] != want[keys[1]] {
+			t.Errorf("after remove: %d tiles (want %d), %s at %v", len(got), len(before), keys[1], got[keys[1]])
+		}
+		// put the board back the way it was found
+		a.post("/board/layout", url.Values{"csrf": {tok}, "reset": {"1"}})
 	})
 
 	var chanTok string

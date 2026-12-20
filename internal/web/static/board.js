@@ -8,7 +8,10 @@
   var data = document.getElementById("layoutdata");
   var live = document.getElementById("editlive");
   if (!board || !form || !data) return;
-  var locked = board.getAttribute("data-locked") === "1";
+  // Under 640px the board is one flowing column (see board.css), so grid positions mean nothing there.
+  var narrow = window.matchMedia && window.matchMedia("(max-width:640px)").matches;
+  var locked = board.getAttribute("data-locked") === "1" || narrow;
+  var dirty = false;
   var cols = parseInt(board.getAttribute("data-cols"), 10) || 12;
   var MAXROWS = 200, MAXH = 24;
   var items = [];
@@ -18,6 +21,13 @@
     if (!key) continue;
     items.push({ el: el, key: key, name: el.getAttribute("data-name") || key,
       x: +el.getAttribute("data-x"), y: +el.getAttribute("data-y"), w: +el.getAttribute("data-w"), h: +el.getAttribute("data-h") });
+  }
+  var flag = document.getElementById("editdirty");
+  function markDirty() { dirty = true; if (flag) flag.hidden = false; }
+  function layoutJSON() {
+    var out = {};
+    items.forEach(function (i) { out[i.key] = { X: i.x, Y: i.y, W: i.w, H: i.h }; });
+    return JSON.stringify(out);
   }
   function say(t) { if (live) live.textContent = t; }
   function paint(it) {
@@ -39,6 +49,16 @@
         }
       }
       fixed.push(o);
+    });
+    // then let everything the moved tile did not cover fall back up into the gaps it left
+    rest.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    var placed = [moved];
+    rest.forEach(function (o) {
+      while (o.y > 0) {
+        o.y--;
+        if (placed.some(function (f) { return hit(f, o); })) { o.y++; break; }
+      }
+      placed.push(o);
     });
   }
   function clamp(it) {
@@ -81,7 +101,8 @@
     if (commit) {
       it.x = drag.to.x; it.y = drag.to.y; it.w = drag.to.w; it.h = drag.to.h;
       apply(it);
-      say(it.name + " is at column " + (it.x + 1) + ", row " + (it.y + 1) + ", " + it.w + " by " + it.h + ".");
+      markDirty();
+      say(it.name + " is at column " + (it.x + 1) + ", row " + (it.y + 1) + ", " + it.w + " by " + it.h + ". Not saved yet.");
     }
     drag = null;
   }
@@ -134,15 +155,26 @@
       e.preventDefault();
       if (e.shiftKey) { it.w += dx; it.h += dy; } else { it.x += dx; it.y += dy; }
       apply(it);
-      say(it.name + " is at column " + (it.x + 1) + ", row " + (it.y + 1) + ", " + it.w + " by " + it.h + ".");
+      markDirty();
+      say(it.name + " is at column " + (it.x + 1) + ", row " + (it.y + 1) + ", " + it.w + " by " + it.h + ". Not saved yet.");
     });
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") end(false); });
   form.addEventListener("submit", function (e) {
-    var out = {};
-    items.forEach(function (i) { out[i.key] = { X: i.x, Y: i.y, W: i.w, H: i.h }; });
     var reset = e.submitter && e.submitter.name === "reset";
-    data.value = reset ? "" : JSON.stringify(out);
+    data.value = reset ? "" : layoutJSON();
+    dirty = false;
   });
-
+  // Every other form on the page (add, remove, widget settings, lock) carries the unsaved moves with it,
+  // so the page reload that follows does not throw them away.
+  document.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (f === form || !f.matches || !f.matches('form[method="post"]') || f.getAttribute("action") === "/board/preset") return;
+    if (!dirty || locked) return;
+    var h = f.querySelector('input[name="layout"]');
+    if (!h) { h = document.createElement("input"); h.type = "hidden"; h.name = "layout"; f.appendChild(h); }
+    h.value = layoutJSON();
+    dirty = false;
+  }, true);
+  window.addEventListener("beforeunload", function (e) { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 })();

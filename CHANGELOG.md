@@ -16,6 +16,9 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 - Left rail with a pin toggle and one **Customise** popover (#36); icon-rail redesign with merged pages (#30, #33); grouped Systems and Automation pages (#35).
 - Explicit container updates, live status and a re-check after every change (#47).
 
+### Fixed
+- **Customise overview**: moves and resizes that were not saved yet are kept when you add, remove or change a widget or lock the layout; tiles below a moved one fall back into the gaps; phones no longer show a drag mode that cannot work; an "unsaved" notice and a leave-page warning.
+
 ### Changed
 - Updating moved off the Systems page (#43). The Overview follows checks and patch jobs (#44).
 - Password and passphrase length limits removed for credentials (#29).

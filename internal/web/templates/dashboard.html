@@ -17,6 +17,8 @@
     <form method="post" action="/board/lock" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/?edit=1"><button class="secondary" aria-pressed="{{if .Locked}}true{{else}}false{{end}}">{{if .Locked}}Unlock layout{{else}}Lock layout{{end}}</button></form>
     <a class="btn secondary" href="/apps">Apps</a><a class="btn secondary" href="/bookmarks">Bookmarks</a><a class="btn secondary" href="/widgets">All widgets</a><a class="btn secondary" href="/board/export">Export JSON</a><a class="btn secondary" href="/board#import">Import…</a><a class="btn secondary" href="/board">Board look</a>
   </div>
+  <p class="msg bad editdirty" id="editdirty" hidden>You have moved tiles that are not saved yet. Press <b>Save layout</b> to keep them.</p>
+  <p class="help editnarrow">On a narrow screen the board is one column, so tiles cannot be moved here. Open this page on a wider screen to arrange them. Adding, removing and widget settings still work.</p>
   <p class="sr" role="status" aria-live="polite" id="editlive"></p>
 </div>
 {{end}}
