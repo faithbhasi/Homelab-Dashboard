@@ -793,3 +793,5 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .prev.tiles{grid-template-columns:repeat(4,1fr)}.prev.tiles i{height:1.4rem;border-radius:6px}
 .prev.tile i:first-child{height:2rem}.prev.gauge i{background:var(--acc);opacity:.6}.prev.clock i:first-child{height:1.6rem;width:60%;margin:auto}
 .editbar .actions{flex-wrap:wrap;gap:.5rem;align-items:center}.editbar form{margin:0}
+/* hidden hover cards must never widen the page */
+.stage{overflow-x:clip}

@@ -31,9 +31,9 @@ var widgetDefs = []wdef{
 	{Key: "containers", Label: "Containers", Desc: "Docker containers with state, CPU and memory.", W: 6, H: 4, Multi: true, Sys: true, Prev: "list", Cat: "Systems"},
 	{Key: "guests", Label: "VMs and LXCs", Desc: "Proxmox virtual machines and containers with state, CPU and memory.", W: 6, H: 4, Multi: true, Sys: true, Prev: "list", Cat: "Systems"},
 	{Key: "gauges", Label: "Resource gauges", Desc: "CPU, memory and storage per host, with a week of trend, average and peak.", W: 6, H: 3, Multi: true, Sys: true, Figs: []string{"cpu", "mem", "disk"}, Prev: "gauge", Cat: "Systems"},
-	{Key: "apps", Label: "Apps", Desc: "Your apps in groups, with icon, subtitle and a status dot.", W: 12, H: 4, Prev: "tiles", Cat: "Launcher"},
+	{Key: "apps", Label: "Apps", Desc: "Your apps in groups, with icon, subtitle and a status dot.", W: 12, H: 3, Prev: "tiles", Cat: "Launcher"},
 	{Key: "bookmarks", Label: "Bookmarks", Desc: "Your link lists, grouped.", W: 6, H: 3, Prev: "list", Cat: "Launcher"},
-	{Key: "search", Label: "Search box", Desc: "Filters your apps and bookmarks by name.", W: 6, H: 1, Prev: "bar", Cat: "Launcher"},
+	{Key: "search", Label: "Search box", Desc: "Filters your apps and bookmarks by name.", W: 6, H: 2, Prev: "bar", Cat: "Launcher"},
 	{Key: "clock", Label: "Clock and date", Desc: "The time and date, in the time zone you choose.", W: 3, H: 2, Multi: true, Prev: "clock", Cat: "Extras"},
 	{Key: "weather", Label: "Weather", Desc: "Temperature and outlook for a place you set.", W: 3, H: 2, Multi: true, Prev: "clock", Cat: "Extras"},
 	{Key: "note", Label: "Note", Desc: "A short plain-text note.", W: 3, H: 2, Multi: true, Prev: "text", Cat: "Extras"},
@@ -84,13 +84,13 @@ type preset struct {
 
 var presets = []preset{
 	{"default", "Default", "Health, what needs attention, updates, check history and your apps.", []presetItem{
-		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 7, 4}, {"pending", 7, 2, 5, 2}, {"check", 7, 4, 5, 2}, {"history", 0, 6, 12, 3}, {"apps", 0, 9, 12, 4}}},
+		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 7, 4}, {"pending", 7, 2, 5, 2}, {"check", 7, 4, 5, 2}, {"history", 0, 6, 12, 3}, {"apps", 0, 9, 12, 3}}},
 	{"compact", "Compact", "The same information in less space.", []presetItem{
 		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 6, 3}, {"pending", 6, 2, 6, 3}, {"strip", 0, 5, 12, 1}, {"apps", 0, 6, 12, 3}}},
 	{"wall", "Monitoring wall", "Gauges, containers, VMs and history for a screen on the wall.", []presetItem{
 		{"strip", 0, 0, 12, 1}, {"gauges", 0, 1, 6, 4}, {"containers", 6, 1, 6, 4}, {"guests", 0, 5, 6, 4}, {"attention", 6, 5, 6, 4}, {"history", 0, 9, 12, 3}}},
 	{"apps", "Apps first", "Search and your apps on top, health below.", []presetItem{
-		{"search", 0, 0, 12, 1}, {"apps", 0, 1, 12, 5}, {"health", 0, 6, 12, 2}, {"attention", 0, 8, 12, 3}}},
+		{"search", 0, 0, 12, 2}, {"apps", 0, 2, 12, 4}, {"health", 0, 6, 12, 2}, {"attention", 0, 8, 12, 3}}},
 }
 
 func presetFor(key string) (preset, bool) {
@@ -147,9 +147,9 @@ func (s *Server) migrateBoard() {
 			s.Store.SetSetting("board_apptiles", "0")
 		}
 		y := def.Items[len(def.Items)-1].Y
-		items = append(items, presetItem{"search", 0, y, 12, 1}, presetItem{"apps", 0, y + 1, 12, 4})
+		items = append(items, presetItem{"search", 0, y, 12, 2}, presetItem{"apps", 0, y + 2, 12, 3})
 		y += 5
-		items = append(items, presetItem{"bookmarks", 0, y, 12, 3})
+		items = append(items, presetItem{"bookmarks", 0, y, 12, 2})
 	}
 	top := 0
 	for _, it := range items {
@@ -201,7 +201,7 @@ func mdLite(src string) []mdBlock {
 		case strings.HasPrefix(t, "# "), strings.HasPrefix(t, "## "), strings.HasPrefix(t, "### "):
 			list = nil
 			n := strings.IndexByte(t, ' ')
-			out = append(out, mdBlock{Kind: "h" + strconv.Itoa(n+1), Items: [][]mdSpan{mdInline(t[n+1:])}})
+			out = append(out, mdBlock{Kind: "h" + strconv.Itoa(n), Items: [][]mdSpan{mdInline(t[n+1:])}})
 		default:
 			list = nil
 			out = append(out, mdBlock{Kind: "p", Items: [][]mdSpan{mdInline(t)}})

@@ -6,10 +6,8 @@
 <form method="post" action="/board" enctype="multipart/form-data" class="board-form">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <section class="card">
-    <h2 class="group">Overview style</h2>
-    <fieldset class="seg"><div>
-      <label class="check"><input type="radio" name="view" value="groups" {{if eq .B.View "groups"}}checked{{end}}> Grouped: apps under named headings, like Homer</label>
-      <label class="check"><input type="radio" name="view" value="grid" {{if eq .B.View "grid"}}checked{{end}}> Free grid: drag and resize every tile</label></div></fieldset>
+    <h2 class="group">Overview</h2>
+    <p class="help">The overview is one grid of widgets. Use <a href="/?edit=1">Edit layout</a> to add, move, resize and set up widgets. Apps show in the Apps widget, grouped under the headings below.</p>
     {{if .GroupList}}<h3 class="sub">Groups</h3>
     <p class="help">For the grouped style: how many columns each group has and how big its tiles are. Name a group on the <a href="/apps">Apps</a> page.</p>
     <table class="plain"><thead><tr><th>Group</th><th>Columns</th><th>Tile size</th></tr></thead><tbody>

@@ -81,14 +81,14 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	}
 
 	type shot struct{ name, path string }
-	pages := []shot{{"overview", "/"}, {"systems", "/systems"}, {"automation", "/automation"}, {"automation-updates", "/automation?view=updates"}, {"settings", "/settings"}, {"settings-appearance", "/settings/appearance"},
+	pages := []shot{{"overview", "/"}, {"overview-edit", "/?edit=1"}, {"systems", "/systems"}, {"automation", "/automation"}, {"automation-updates", "/automation?view=updates"}, {"settings", "/settings"}, {"settings-appearance", "/settings/appearance"},
 		{"settings-alerts", "/settings/alerts"}, {"settings-credentials", "/settings/credentials"}, {"settings-audit", "/settings/audit"}, {"settings-backup", "/settings/backup"},
 		{"board", "/board"}, {"apps", "/apps"}, {"bookmarks", "/bookmarks"}, {"arrange", "/arrange"}, {"form-docker", "/systems/new?kind=docker"}}
 	for _, theme := range []string{"light", "dark"} {
 		h.st.SetSetting("ui_theme", theme)
 		for _, p := range pages {
 			_, body, _ := h.get(p.path)
-			body = strings.ReplaceAll(body, `"/static/`, `"./static/`)
+			body = strings.ReplaceAll(strings.ReplaceAll(body, `"/static/`, `"./static/`), `"/board.css"`, `"./board.css"`)
 			os.MkdirAll(dir, 0o755)
 			if err := os.WriteFile(filepath.Join(dir, p.name+"-"+theme+".html"), []byte(body), 0o644); err != nil {
 				t.Fatal(err)
@@ -100,7 +100,9 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	_, body, _ := anon.get("/setup")
 	os.WriteFile(filepath.Join(dir, "setup-light.html"), []byte(strings.ReplaceAll(body, `"/static/`, `"./static/`)), 0o644)
 	os.MkdirAll(filepath.Join(dir, "static"), 0o755)
-	for _, f := range []string{"style.css", "icon.svg"} {
+	_, bcss, _ := h.get("/board.css")
+	os.WriteFile(filepath.Join(dir, "board.css"), []byte(bcss), 0o644)
+	for _, f := range []string{"style.css", "icon.svg", "board.js"} {
 		b, _ := os.ReadFile(filepath.Join("static", f))
 		os.WriteFile(filepath.Join(dir, "static", f), b, 0o644)
 	}
