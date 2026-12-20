@@ -50,7 +50,7 @@
   <label>Alerts
     <select name="alert_mode"><option value="daily" {{if eq .AlertMode "daily"}}selected{{end}}>Daily, only when something is new</option><option value="weekly" {{if eq .AlertMode "weekly"}}selected{{end}}>One weekly summary</option></select></label>
   <label>Weekly summary day <select name="weekly_day">{{range .Days}}<option {{if eq . $.WeeklyDay}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <label>Live status every, seconds <span class="help">State, CPU, memory and uptime. Cheap: no registry lookups. 15 to 3600.</span><input type="number" name="live_secs" min="15" max="3600" value="{{.LiveSecs}}"></label>
+  <label>Live status every, seconds <span class="help">State, CPU, memory and uptime. Cheap: no registry lookups. 15 to 3600.</span><input type="number" name="live_every" min="15" max="3600" value="{{.LiveSecs}}"></label>
   <label>Longest time ahead for arming, hours <span class="help">How far in the future you can arm an update or a job. 1 to 72.</span><input type="number" name="arm_hours" min="1" max="72" value="{{.ArmHours}}"></label>
   <label>Default time to hold a typed login, days <span class="help">How long an armed task keeps its login in memory. 1 to 30.</span><input type="number" name="hold_days" min="1" max="30" value="{{.HoldDays}}"></label>
   <label>Sign out after, hours <span class="help">How long a sign-in lasts. 1 to 168. Applies to your next sign-in.</span><input type="number" name="session_hours" min="1" max="168" value="{{.SessionHours}}"></label>

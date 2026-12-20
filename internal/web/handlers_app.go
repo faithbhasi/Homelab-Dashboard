@@ -622,7 +622,7 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"OK": ok, "Bad": bad, "Days": []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
 		"SSO":    strings.HasPrefix(ses.User.Name, "oidc:"),
 		"Themes": themes, "Accents": accents, "Densities": densities, "Sizes": sizes, "CornerSet": cornerSet, "AccentNow": s.appearance().Accent,
-		"LiveSecs": s.Store.Setting("live_secs", "60"), "HoldDays": s.Store.Setting("hold_days", "7"), "SessionHours": s.Store.Setting("session_hours", "12"),
+		"LiveSecs": s.Store.Setting("live_every", "60"), "HoldDays": s.Store.Setting("hold_days", "7"), "SessionHours": s.Store.Setting("session_hours", "12"),
 		"ExternalURL": s.Store.Setting("external_url", ""), "StoreLogins": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
 		"About": s.about(), "MFAUpdateNow": s.Store.Setting(SettingMFAUpdateNow, "0") == "1", "Registries": s.registryRows(),
 	}
@@ -699,7 +699,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			show(400, "", "Unlock window must be between 1 and 72 hours.")
 			return
 		}
-		live, hold, sess := formInt(r, "live_secs", 60), formInt(r, "hold_days", 7), formInt(r, "session_hours", 12)
+		live, hold, sess := formInt(r, "live_every", 60), formInt(r, "hold_days", 7), formInt(r, "session_hours", 12)
 		ext := strings.TrimRight(strings.TrimSpace(r.FormValue("external_url")), "/")
 		switch {
 		case live < 15 || live > 3600:
@@ -715,7 +715,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			show(400, "", "The external URL must start with http:// or https:// and have no path, for example https://lighthouse.example.net.")
 			return
 		}
-		s.Store.SetSetting("live_secs", strconv.Itoa(live))
+		s.Store.SetSetting("live_every", strconv.Itoa(live))
 		s.Store.SetSetting("hold_days", strconv.Itoa(hold))
 		s.Store.SetSetting("session_hours", strconv.Itoa(sess))
 		s.Store.SetSetting("external_url", ext)

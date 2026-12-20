@@ -91,18 +91,18 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 	tok := h.signedIn()
 	base := func() url.Values {
 		return url.Values{"csrf": {tok}, "action": {"general"}, "scan_time": {"03:00"}, "alert_mode": {"daily"}, "weekly_day": {"Monday"}, "arm_hours": {"24"}, "refresh": {"daily"},
-			"live_secs": {"30"}, "hold_days": {"3"}, "session_hours": {"8"}, "external_url": {"https://lighthouse.example.net/"}}
+			"live_every": {"30"}, "hold_days": {"3"}, "session_hours": {"8"}, "external_url": {"https://lighthouse.example.net/"}}
 	}
 	if c, _, _ := h.post("/settings", base()); c != 303 {
 		t.Fatalf("save: %d", c)
 	}
 	_, body, _ := h.get("/settings")
-	for _, want := range []string{`name="live_secs" min="15" max="3600" value="30"`, `value="3"`, `value="8"`, `value="https://lighthouse.example.net"`, "Keep stored logins encrypted", "Also require my password"} {
+	for _, want := range []string{`name="live_every" min="15" max="3600" value="30"`, `value="3"`, `value="8"`, `value="https://lighthouse.example.net"`, "Keep stored logins encrypted", "Also require my password"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("General lacks %s", want)
 		}
 	}
-	for k, v := range map[string]string{"live_secs": "5", "hold_days": "99", "session_hours": "0", "external_url": "https://x.example/path"} {
+	for k, v := range map[string]string{"live_every": "5", "hold_days": "99", "session_hours": "0", "external_url": "https://x.example/path"} {
 		f := base()
 		f.Set(k, v)
 		if c, _, _ := h.post("/settings", f); c != 400 {
