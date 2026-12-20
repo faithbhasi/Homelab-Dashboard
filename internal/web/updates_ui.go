@@ -90,6 +90,7 @@ func parseSel(v string) (selItem, bool) {
 func (s *Server) selections(r *http.Request) []selItem {
 	var out []selItem
 	seen := map[string]bool{}
+	r.ParseForm()
 	for _, v := range r.Form["sel"] {
 		if it, ok := parseSel(strings.TrimSpace(v)); ok && !seen[it.Raw] {
 			seen[it.Raw] = true
