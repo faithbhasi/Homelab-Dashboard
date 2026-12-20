@@ -724,3 +724,22 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
   html[data-nav=rail] .rail .navbtn{padding:0 .75rem}
 }
 @media (max-width:800px){.navtoggle{display:none}.navbadge{position:absolute;top:.1rem;right:calc(50% - 1.5rem);margin:0;min-width:1rem;padding:.15rem .3rem;font-size:.62rem}.rail nav a{position:relative}}
+
+/* ---- Hover cards: one shared component. Opens on hover and keyboard focus (a tap focuses on touch). ---- */
+.hc{position:relative;display:inline-flex;align-items:center;gap:.35rem;border-radius:6px;cursor:default}
+.hc:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.hcard{position:absolute;z-index:50;left:0;bottom:calc(100% + .45rem);width:max-content;max-width:min(22rem,80vw);display:flex;flex-direction:column;gap:.25rem;padding:.65rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);box-shadow:var(--lift,0 8px 24px rgb(0 0 0/.18));font-size:.82rem;font-weight:400;line-height:1.35;text-align:left;white-space:normal;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s,visibility 0s .12s}
+.hc:hover>.hcard,.hc:focus-within>.hcard{opacity:1;visibility:visible;transition:opacity .12s .15s,visibility 0s .15s}
+.hcard b{font-size:.86rem}
+.hcard .hrow{display:grid;grid-template-columns:7rem 1fr;gap:.5rem}
+.hcard .hrow i{font-style:normal;color:var(--mut)}
+.hcard .hrow span{overflow-wrap:anywhere}
+.hcard ul{margin:.1rem 0;padding-left:1.1rem}
+.hcard small{color:var(--mut)}
+@supports (anchor-name:--a) and (position-area:top){
+  .hc{anchor-scope:--hc;anchor-name:--hc}
+  .hcard{position:fixed;position-anchor:--hc;position-area:top span-right;inset:auto;margin:.4rem;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline}
+}
+@media (prefers-reduced-motion:reduce){.hcard,.hc:hover>.hcard,.hc:focus-within>.hcard{transition:none}}
+.strip i.hc,.hist-strip i.hc{display:block}.hostgroup{overflow:visible}
+.strip i.hc .hcard{font-style:normal}

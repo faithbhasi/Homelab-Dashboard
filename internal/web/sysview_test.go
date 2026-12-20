@@ -4,6 +4,7 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -64,5 +65,42 @@ func TestAutomationListAndUpdatesViews(t *testing.T) {
 	}
 	if _, body, _ := h.get("/automation?view=updates"); !strings.Contains(body, "Recent patch and update jobs") {
 		t.Error("updates view lacks the recent jobs")
+	}
+}
+
+func TestHoverCardMarkup(t *testing.T) {
+	h := newHarness(t)
+	h.signedIn()
+	c := card{T: &store.Target{ID: 1, Name: "Docker-VM", Kind: "docker"}, Status: "failed", Spec: specs["docker"],
+		R: &store.ResultRow{Err: "ssh: connection refused", Pending: []string{"a", "b", "c", "d", "e", "f", "g"}}}
+	g := h.srv.buildSystems([]card{c}, nil)[0]
+	hc := g.Host.HState
+	if hc.Title != "Last check failed" || len(hc.Rows) < 3 {
+		t.Fatalf("failed-check card: %+v", hc)
+	}
+	var why string
+	for _, r := range hc.Rows {
+		if r.K == "Why" {
+			why = r.V
+		}
+	}
+	if why != "ssh: connection refused" {
+		t.Errorf("the reason is missing: %+v", hc.Rows)
+	}
+	up := hcd("x", "7 updates").withItems(c.R.Pending)
+	if len(up.Items) != 5 || up.More != 2 {
+		t.Errorf("first five and +2 more, got %d and %d", len(up.Items), up.More)
+	}
+	_, body, _ := h.get("/systems")
+	for _, bad := range []string{` style=`, `<script>`, `onmouseover=`} {
+		if strings.Contains(body, bad) {
+			t.Errorf("page contains %q", bad)
+		}
+	}
+	// every aria-describedby points at a tooltip that exists
+	for _, m := range regexp.MustCompile(`aria-describedby="([^"]+)"`).FindAllStringSubmatch(body, -1) {
+		if !strings.Contains(body, `role="tooltip" id="`+m[1]+`"`) {
+			t.Errorf("describedby %s has no tooltip", m[1])
+		}
 	}
 }

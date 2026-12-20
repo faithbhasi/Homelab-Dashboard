@@ -55,11 +55,11 @@
 {{define "sysline"}}{{$p := .P}}{{with .R}}<div class="sysln {{.Kind}}">
 <span class="nm">{{if $p.ApplyOn}}<input type="checkbox" name="sel" value="{{.Sel}}" form="selform" aria-label="Select {{.Name}}"> {{end}}<button type="button" class="rowopen" popovertarget="d{{.N}}">{{.Name}}</button></span>
 <span class="kind">{{.KindLabel}}{{if and .Group (eq .Kind "host")}} · {{.Group}}{{end}}</span>
-<span class="st"><span class="dot {{.State}}"></span>{{.StateText}}</span>
+<span class="st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span>
 <span class="num">{{if eq .Kind "host"}}{{if .C.HasCPU}}{{pct .C.AvgCPU}}{{end}}{{else if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}</span>
 <span class="num">{{if .R.MemMax}}{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}{{end}}</span>
-<span class="upd">{{if .Pending}}<span class="pill updates">{{if eq .Kind "host"}}{{.Pending}}{{else}}update{{end}}</span>{{end}}{{if and (eq .UpdKind "failed") (ne .Kind "host")}}<span class="pill bad" title="Could not check for an update">check failed</span>{{end}}</span>
-<span class="mode">{{if $p.ModesOn}}{{if eq .Kind "host"}}<span class="pill">{{.ModeLabel}}</span>{{end}}{{end}}</span>
+<span class="upd">{{if .Pending}}<span class="hc" tabindex="0" aria-describedby="{{.HUpd.ID}}"><span class="pill updates">{{if eq .Kind "host"}}{{.Pending}}{{else}}update{{end}}</span>{{template "hcard" .HUpd}}</span>{{end}}{{if and (eq .UpdKind "failed") (ne .Kind "host")}}<span class="hc" tabindex="0" aria-describedby="{{.HUpd.ID}}"><span class="pill bad">check failed</span>{{template "hcard" .HUpd}}</span>{{end}}</span>
+<span class="mode">{{if $p.ModesOn}}{{if eq .Kind "host"}}<span class="hc" tabindex="0" aria-describedby="{{.HMode.ID}}"><span class="pill">{{.ModeLabel}}</span>{{template "hcard" .HMode}}</span>{{end}}{{end}}</span>
 </div>{{end}}{{end}}
 {{define "sysdrawer"}}{{with .R}}{{$p := $.P}}
 <div id="d{{.N}}" popover class="modal drawer"><header><h3>{{.Name}} <span class="help">{{.KindLabel}}{{if and .Host (ne .Kind "host")}} on {{.Host}}{{end}}</span></h3><button type="button" class="icon" popovertarget="d{{.N}}" popovertargetaction="hide" aria-label="Close">×</button></header>
