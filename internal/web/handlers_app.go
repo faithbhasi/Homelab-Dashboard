@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,6 +23,7 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/notify"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
@@ -625,6 +627,8 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"OK": ok, "Bad": bad, "Days": []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
 		"SSO":    strings.HasPrefix(ses.User.Name, "oidc:"),
 		"Themes": themes, "Accents": accents, "Densities": densities, "Sizes": sizes, "CornerSet": cornerSet, "AccentNow": s.appearance().Accent,
+		"LiveSecs": s.Store.Setting("live_every", "60"), "HoldDays": s.Store.Setting("hold_days", "7"), "SessionHours": s.Store.Setting("session_hours", "12"),
+		"ExternalURL": s.Store.Setting("external_url", ""), "StoreLogins": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
 		"About": s.about(), "MFAUpdateNow": s.Store.Setting(SettingMFAUpdateNow, "0") == "1", "Registries": s.registryRows(),
 	}
 	d["EveryOn"], d["EveryN"], d["EveryUnit"] = splitEvery(s.Store.Setting("scan_every", "0"))
@@ -700,6 +704,26 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			show(400, "", "Unlock window must be between 1 and 72 hours.")
 			return
 		}
+		live, hold, sess := formInt(r, "live_every", 60), formInt(r, "hold_days", 7), formInt(r, "session_hours", 12)
+		ext := strings.TrimRight(strings.TrimSpace(r.FormValue("external_url")), "/")
+		switch {
+		case live < 15 || live > 3600:
+			show(400, "", "Live status must be between 15 and 3600 seconds.")
+			return
+		case hold < 1 || hold > 30:
+			show(400, "", "Hold time must be between 1 and 30 days.")
+			return
+		case sess < 1 || sess > 168:
+			show(400, "", "Sign-out time must be between 1 and 168 hours.")
+			return
+		case !validExternalURL(ext):
+			show(400, "", "The external URL must start with http:// or https:// and have no path, for example https://lighthouse.example.net.")
+			return
+		}
+		s.Store.SetSetting("live_every", strconv.Itoa(live))
+		s.Store.SetSetting("hold_days", strconv.Itoa(hold))
+		s.Store.SetSetting("session_hours", strconv.Itoa(sess))
+		s.Store.SetSetting("external_url", ext)
 		every := "0"
 		if r.FormValue("refresh") == "every" {
 			m, err := parseEvery(r.FormValue("every_n"), r.FormValue("every_unit"))
@@ -912,4 +936,35 @@ func (s *Server) pushTest(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	default:
 		s.render(w, r, ses, "push_wait", 200, map[string]any{"Title": "Approve the test prompt", "Number": s.Push.Number(ch), "RefreshTo": "/settings/pushtest"})
 	}
+}
+
+// formInt reads a whole number from a form, or def when the field is absent. Junk gives -1 so validation fails.
+func formInt(r *http.Request, name string, def int) int {
+	v := strings.TrimSpace(r.FormValue(name))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return -1
+	}
+	return n
+}
+
+// validExternalURL accepts an empty value or an http(s) origin with no path, query or login.
+func validExternalURL(v string) bool {
+	if v == "" {
+		return true
+	}
+	u, err := url.Parse(v)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && u.Path == "" && u.RawQuery == "" && u.User == nil && u.Fragment == ""
+}
+
+// holdDays is the default time an armed task keeps its typed login in memory.
+func (s *Server) holdDays() int {
+	n, err := strconv.Atoi(s.Store.Setting("hold_days", "7"))
+	if err != nil || n < 1 || n > 30 {
+		return 7
+	}
+	return n
 }

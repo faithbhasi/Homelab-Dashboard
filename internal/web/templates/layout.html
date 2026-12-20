@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-theme="{{.Ap.Theme}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-nav="{{.Ap.Nav}}"{{if .Ap.NavHover}} data-navhover="1"{{end}}>
+<html lang="en" data-theme="{{.Ap.Theme}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-nav="{{.Ap.Nav}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,10 +19,10 @@
 <aside class="rail" aria-label="Sidebar">
   <a class="brand" href="/" aria-label="{{.Ap.Brand}} overview">{{if and .Board.Logo .Nav}}<img src="/board/img/logo?v={{.Board.Logo}}" alt="" class="logo" height="24">{{else}}<img src="/static/icon.svg" alt="" width="28" height="28">{{end}}<span>{{.Ap.Brand}}</span></a>
   <nav aria-label="Main">
-    {{range .Nav}}{{$n := index $.Badges .Path}}<a href="{{.Path}}"{{if or (eq .Path $p) (and (ne .Path "/") (hasPrefix $p (printf "%s/" .Path)))}} aria-current="page"{{end}} data-tip="{{.Label}}">{{template "icon" .Path}}<span>{{.Label}}</span>{{if $n}}<em class="navbadge" aria-label="{{$n}} waiting">{{$n}}</em>{{end}}</a>{{end}}
+    {{range $it := .Nav}}<a href="{{$it.Path}}"{{if or (eq $it.Path $p) (and (ne $it.Path "/") (hasPrefix $p (printf "%s/" $it.Path)))}} aria-current="page"{{end}} data-tip="{{$it.Label}}">{{template "icon" $it.Path}}<span>{{$it.Label}}</span>{{if index $.Badges $it.Path}}<em class="navbadge" aria-label="{{index $.Badges $it.Path}} waiting">{{index $.Badges $it.Path}}</em>{{end}}</a>{{end}}
   </nav>
   <form class="navtoggle" method="post" action="/nav"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="navbtn" data-tip="{{if eq .Ap.Nav "full"}}Icons only{{else}}Icons and names{{end}}" aria-label="{{if eq .Ap.Nav "full"}}Collapse the menu to icons only{{else}}Expand the menu to show names{{end}}"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>{{if eq .Ap.Nav "full"}}Collapse{{else}}Expand{{end}}</span></button></form>
-  <div class="railuser">{{template "usermenu" .}}</div>
+  <nav class="railend" aria-label="Settings"><a href="{{$.NavSettings.Path}}"{{if or (eq $.NavSettings.Path $p) (and (ne $.NavSettings.Path "/") (hasPrefix $p (printf "%s/" $.NavSettings.Path)))}} aria-current="page"{{end}} data-tip="{{$.NavSettings.Label}}">{{template "icon" $.NavSettings.Path}}<span>{{$.NavSettings.Label}}</span>{{if index $.Badges $.NavSettings.Path}}<em class="navbadge" aria-label="{{index $.Badges $.NavSettings.Path}} waiting">{{index $.Badges $.NavSettings.Path}}</em>{{end}}</a></nav>
 </aside>
 <div class="stage">
 <header class="topbar">
@@ -86,11 +86,11 @@
 
 {{define "setnav"}}<nav class="setnav" aria-label="Settings">
 <a href="/settings"{{if eq .Tab "general"}} aria-current="page"{{end}}>General</a>
-<a href="/settings/appearance"{{if eq .Tab "appearance"}} aria-current="page"{{end}}>Appearance</a>
 <a href="/settings/alerts"{{if eq .Tab "alerts"}} aria-current="page"{{end}}>Alerts</a>
 <a href="/settings/credentials"{{if eq .Tab "credentials"}} aria-current="page"{{end}}>Credentials</a>
 <a href="/settings/audit"{{if eq .Tab "audit"}} aria-current="page"{{end}}>Audit</a>
 <a href="/settings/backup"{{if eq .Tab "backup"}} aria-current="page"{{end}}>Backup</a>
+<a href="/settings/appearance"{{if eq .Tab "appearance"}} aria-current="page"{{end}}>Appearance</a>
 </nav>{{end}}
 
 {{define "hcard"}}<span role="tooltip" id="{{.ID}}" class="hcard"><b>{{.Title}}</b>{{range .Rows}}<span class="hrow"><i>{{.K}}</i><span>{{.V}}</span></span>{{end}}{{if .Items}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{if .More}}<small>+{{.More}} more</small>{{end}}{{end}}{{if .Foot}}<small>{{.Foot}}</small>{{end}}</span>{{end}}

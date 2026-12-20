@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -298,7 +299,7 @@ func (s *Server) newSession(w http.ResponseWriter, userID int64, stage string, t
 // promote swaps a half-way session for a full one under a new token (no session fixation).
 func (s *Server) promote(w http.ResponseWriter, old *Sess) error {
 	token, id := auth.NewToken()
-	ttl := 12 * time.Hour
+	ttl := s.sessionTTL()
 	if err := s.Store.PromoteSession(old.S.ID, id, time.Now().Add(ttl)); err != nil {
 		return err
 	}
@@ -361,9 +362,11 @@ func (s *Server) clientIP(r *http.Request) string {
 
 type navItem struct{ Path, Label string }
 
-// nav is the four sections in the sidebar (the bottom tab bar on a phone). Everything else is reached from
-// inside a section or from the account menu.
-var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/automation", "Automation"}, {"/settings", "Settings"}}
+// nav is the three sections at the top of the sidebar; Settings sits at the bottom (navSettings). On a phone all four
+// are the bottom tab bar. Everything else is reached from inside a section.
+var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/automation", "Automation"}}
+
+var navSettings = navItem{"/settings", "Settings"}
 
 // navHome maps pages that live inside another section to the section's own path, so its tab stays lit.
 var navHome = map[string]string{
@@ -408,6 +411,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	data["Board"] = s.board()
 	if ses != nil && ses.S.Stage == "full" {
 		data["Nav"] = nav
+		data["NavSettings"] = navSettings
 		data["User"] = ses.User.Name
 		data["Initial"] = initial(ses.User.Name)
 		data["ThemeSym"] = themeSym[ap.Theme]
@@ -485,6 +489,15 @@ func initial(name string) string {
 		return strings.ToUpper(string(r))
 	}
 	return "?"
+}
+
+// sessionTTL is how long a sign-in lasts, from Settings > General (1 to 168 hours, default 12).
+func (s *Server) sessionTTL() time.Duration {
+	h, err := strconv.Atoi(s.Store.Setting("session_hours", "12"))
+	if err != nil || h < 1 || h > 168 {
+		h = 12
+	}
+	return time.Duration(h) * time.Hour
 }
 
 // refreshPages are the pages that show a running check or job, or what one is about to change. They

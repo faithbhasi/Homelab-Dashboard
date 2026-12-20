@@ -36,9 +36,9 @@ func TestNavToggleIsSavedOnTheServer(t *testing.T) {
 func TestNavAppearanceSettingAndBadges(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
-	h.post("/settings", url.Values{"csrf": {tok}, "action": {"appearance"}, "theme": {"auto"}, "accent": {"blue"}, "density": {"cozy"}, "navset": {"1"}, "nav": {"rail"}, "navhover": {"1"}})
+	h.post("/settings", url.Values{"csrf": {tok}, "action": {"appearance"}, "theme": {"auto"}, "accent": {"blue"}, "density": {"cozy"}, "navset": {"1"}, "nav": {"rail"}})
 	_, body, _ := h.get("/settings/appearance")
-	if !strings.Contains(body, `data-nav="rail"`) || !strings.Contains(body, `data-navhover="1"`) {
+	if !strings.Contains(body, `data-nav="rail"`) {
 		t.Error("the appearance form did not save the menu choice")
 	}
 	if c, _, _ := h.post("/settings", url.Values{"csrf": {tok}, "action": {"appearance"}, "theme": {"auto"}, "accent": {"blue"}, "density": {"cozy"}, "navset": {"1"}, "nav": {"sideways"}}); c != 400 {
@@ -64,7 +64,7 @@ func TestRailHighlightFollowsTheSection(t *testing.T) {
 			continue // a path with no page: the section lookup above is what counts
 		}
 		rail := body[strings.Index(body, `<nav aria-label="Main">`):]
-		rail = rail[:strings.Index(rail, "</nav>")]
+		rail = rail[:strings.Index(rail, "</aside>")]
 		if !strings.Contains(rail, `<a href="`+want+`" aria-current="page"`) || strings.Count(rail, `aria-current="page"`) != 1 {
 			t.Errorf("%s should light only %s in the rail", path, want)
 		}
