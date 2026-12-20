@@ -116,6 +116,8 @@ func (s *Server) hoverFor(row *sysRow, c *card, res *checks.Resource, issues, it
 			digest = "a newer image is available"
 		case len(issues) > 0:
 			digest = "could not check: " + issues[0]
+		case row.UpdKind == "local":
+			digest = "built locally, not checked"
 		case row.UpdKind == "":
 			digest = ""
 		}

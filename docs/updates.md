@@ -29,6 +29,8 @@ Ticking *remember this login* also needs your password and a code. Only the firs
 
 Two things refresh separately: the **update check** (registry digests and package lists, on the interval and nightly time in Settings, and after changes) and the live figures on tiles (CPU, memory, storage, uptime), refreshed per system on the Arrange page.
 
+Live status is polled in the background every `live_every` seconds (15 to 3600, default 60), but only while someone has used the dashboard in the last 10 minutes or an alert rule needs fresh state, so an idle Lighthouse does nothing. Overview and Systems reload on the same interval (one meta refresh tag), so a container that stops shows as exited without a manual reload.
+
 ## Update now
 
 - **Systems**: an **Update now** button per system, VM, LXC and container, and **Update all pending** on Overview. You can also tick several rows and use **Apply to selected**.

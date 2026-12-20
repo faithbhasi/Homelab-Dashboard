@@ -239,9 +239,17 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 						issues = append(issues, strings.TrimPrefix(nt, pre))
 					}
 				}
+				local := false
+				for _, nt := range c.R.Notes {
+					if strings.HasPrefix(nt, pre) && strings.Contains(nt, checks.BuiltLocallyMark) {
+						local = true
+					}
+				}
 				switch {
 				case len(items) > 0:
 					cupd, attn = "pending", 1
+				case len(issues) == 0 && local:
+					cupd = "local"
 				case len(issues) > 0:
 					cupd, attn = "failed", 1
 				case c.Status != "unchecked":

@@ -267,3 +267,10 @@ func (s *Server) kickLive(maxAge time.Duration) {
 	}
 	go s.Runner.LiveAll(context.Background())
 }
+
+// livePages are the pages that draw live figures (state, CPU, memory). They reload on the live-status
+// interval, through the one meta refresh tag every page shares (see setRefresh).
+var livePages = map[string]bool{"dashboard": true, "systems": true}
+
+// liveRefreshSecs is the live-status interval in whole seconds.
+func (s *Server) liveRefreshSecs() int { return int(s.Runner.LiveEvery() / time.Second) }

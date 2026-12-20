@@ -336,6 +336,7 @@ func (s *Server) protectedMax(limit int64, h func(http.ResponseWriter, *http.Req
 				return
 			}
 		}
+		s.Runner.Touch() // a person is here: the live poll keeps running for the next ten minutes
 		h(w, r, ses)
 	}
 }
@@ -525,6 +526,9 @@ func (s *Server) setRefresh(page string, data map[string]any) {
 	}
 	if n, _ := data["RefreshN"].(int); n > 0 {
 		use(n)
+	}
+	if edit, _ := data["Edit"].(bool); !edit && livePages[page] {
+		use(s.liveRefreshSecs()) // a page with live figures picks up each poll without a reload by hand
 	}
 	if best > 0 {
 		data["Meta"] = best
