@@ -923,7 +923,7 @@ button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(-
 .tpmonth{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.3rem}
 .tpgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
 .tpdow{font-size:.7rem;color:var(--mut);padding:.15rem 0}
-.tppop button.tpday{padding:.35rem 0;border:1px solid transparent;border-radius:8px;background:transparent;color:inherit;font:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
+.tppop button.tpday{padding:.35rem 0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--fg);font-weight:500;font:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
 .tppop button.tpday:hover:not(:disabled){background:var(--line)}
 .tppop button.tpday.today{border-color:var(--acc)}
 .tppop button.tpday.sel{background:var(--acc);color:var(--accfg)}

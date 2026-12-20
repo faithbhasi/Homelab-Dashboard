@@ -69,7 +69,7 @@
         var first = (view.getDay() + 6) % 7, n = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
         for (var i = 0; i < first; i++) grid.append(el('span'));
         for (var d = 1; d <= n; d++) {
-          var day = new Date(view.getFullYear(), view.getMonth(), d), b = el('button', 'tpday', String(d));
+          var day = new Date(view.getFullYear(), view.getMonth(), d), b = el('button', 'tpday secondary', String(d));
           b.type = 'button'; b.dataset.d = iso(day);
           b.disabled = day < min;
           if (+day === +today) b.classList.add('today');
