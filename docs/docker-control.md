@@ -1,6 +1,6 @@
 # Docker start, restart and stop
 
-Off by default. Lighthouse normally reads Docker through a read-only socket proxy and cannot change anything. This optional feature adds **Start** and **Stop** buttons on the **Containers** page (account menu). Turning a container on or off needs write access, so it is a real trade-off. Read this page before you enable it.
+Off by default. Lighthouse normally reads Docker through a read-only socket proxy and cannot change anything. This optional feature adds **Start** and **Stop** buttons on the **Containers** category of **Systems**. Turning a container on or off needs write access, so it is a real trade-off. Read this page before you enable it.
 
 ## What you must change
 
