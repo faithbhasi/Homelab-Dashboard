@@ -212,7 +212,7 @@ func (a *app) scan() {
 	a.t.Helper()
 	tok := a.csrf("/")
 	idle := func(what string) {
-		a.waitFor(what, 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
+		a.waitFor(what, 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking for updates") })
 	}
 	// A new system's own baseline scan may still be running (or start between the wait and the click). The click is then
 	// answered "busy" and checks nothing, so wait for that scan and ask again until our full scan was really started.
@@ -645,7 +645,7 @@ func TestEndToEnd(t *testing.T) {
 		if p.code != 303 {
 			t.Fatalf("double scan: %d", p.code)
 		}
-		a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking now") })
+		a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking for updates") })
 	})
 
 	ok("history and audit record what happened", func(t *testing.T) {

@@ -19,6 +19,7 @@ func (s *Server) registerJobRoutes() {
 	s.mux.HandleFunc("GET /jobs/{id}", s.protected(s.jobsPage))
 	s.mux.HandleFunc("POST /jobs/{id}/cancel", s.protected(s.jobCancel))
 	s.registerStreamRoute()
+	s.registerLiveRoute()
 	s.registerUpdateRoutes()
 }
 

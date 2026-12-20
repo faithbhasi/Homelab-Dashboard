@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -430,4 +431,15 @@ func taskToJob(t *Task) *jobs.Job {
 		j.Next = time.Time{}
 	}
 	return j
+}
+
+// ChangeStamp is a short text that changes whenever something a page shows may have changed: a check result or a
+// live reading came in, a job moved, a system was added or removed. The live pages compare it to know when to
+// fetch themselves again. It is a few cheap aggregate queries, so it can be asked about every second.
+func (s *Store) ChangeStamp() string {
+	var a, b, c, d, e, f, g int64
+	s.db.QueryRow(`SELECT COALESCE(MAX(checked),0), COALESCE(MAX(live_checked),0), COUNT(*) FROM results`).Scan(&a, &b, &c)
+	s.db.QueryRow(`SELECT COALESCE(MAX(updated),0), COUNT(*), COALESCE(MAX(id),0) FROM jobs`).Scan(&d, &e, &f)
+	s.db.QueryRow(`SELECT COUNT(*) + COALESCE(MAX(id),0) FROM targets`).Scan(&g)
+	return fmt.Sprintf("%d.%d.%d.%d.%d.%d.%d", a, b, c, d, e, f, g)
 }
