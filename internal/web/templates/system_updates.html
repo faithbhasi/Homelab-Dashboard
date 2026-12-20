@@ -31,9 +31,9 @@
 <form method="post" action="/systems/{{.T.ID}}/login" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="store">
 <p class="help">{{if .Stored}}Replacing it{{else}}Storing it{{end}} lets Lighthouse sign in without you typing it, so it needs your password and a code. Use the dedicated user below, never root.</p>
 <label>SSH user <input name="ssh_user" value="{{.Acc.user}}" required></label>
-<label>SSH password <input type="password" name="ssh_password"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" spellcheck="false"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase"></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>
 {{if .SSO}}<p class="msg bad">Single sign-on account: <a href="/reauth">confirm with your identity provider</a> first, then press Store within five minutes.</p>
 {{else}}<label>Your Lighthouse password <input type="password" name="lh_password" required autocomplete="current-password"></label>
 <label>Authenticator code <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{end}}

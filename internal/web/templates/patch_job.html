@@ -21,9 +21,9 @@
   <h2>Admin credential for this job</h2>
   <p class="help">Typed now, kept in memory for 10 minutes at most, wiped as soon as the job is armed. Not saved anywhere. Any length works, since it is never stored. A non-root user needs sudo (passwordless for a key).</p>
   <label>User <input name="user" value="{{.User}}" required></label>
-  <label>Password <input type="password" name="password" autocomplete="off"></label>
+  <label>Password <input type="password" name="password" autocomplete="new-password"></label>
   <label>or private key <textarea name="key" rows="5" spellcheck="false"></textarea></label>
-  <label>Key passphrase, if it has one <input type="password" name="passphrase" autocomplete="off"></label>
+  <label>Key passphrase, if it has one <input type="password" name="passphrase" autocomplete="new-password"></label>
   {{if .Held}}
   <p class="msg ok">Credential held in memory. Nothing is armed.</p>
   {{range .Warnings}}<p class="msg bad">{{.}}</p>{{end}}

@@ -40,9 +40,9 @@
 {{if $.CanRollback}}<form method="post" action="/jobs/{{.J.ID}}/rollback" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <h3>Roll back</h3><p class="help">Puts the previous image ({{.J.P "prev_image"}}) back under its tag and recreates the container. It runs <code>docker tag</code> and <code>docker compose up -d --force-recreate</code>.</p>
 {{if $.NeedLogin}}<label>SSH user <input name="ssh_user" value="lighthouse" required></label>
-<label>SSH password <input type="password" name="ssh_password"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" spellcheck="false"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase"></label>{{end}}
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>{{end}}
 <button class="secondary">Roll back to the previous image</button></form>{{end}}
 {{if $.CanRun}}<p class="help">This job was previewed but not started. <a href="/updates/{{.J.Batch}}">Open its preview</a>.</p>{{end}}
 {{end}}{{end}}

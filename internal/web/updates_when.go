@@ -199,6 +199,10 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			show(400, tg.Name+": "+err.Error(), nil)
 			return
 		}
+		typed := fmt.Sprintf("You typed user %q and a password of %d characters (a browser may have filled it in for you: check it is the SSH password, not your Lighthouse one).", cred.User, len(cred.Password))
+		if len(cred.Password) == 0 {
+			typed = fmt.Sprintf("You gave user %q and a private key.", cred.User)
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		ex, err := s.Sched.Dial(ctx, addr, hk, cred)
 		secrets.Zero(cred.Password)
@@ -206,7 +210,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		secrets.Zero(cred.Passphrase)
 		if err != nil {
 			cancel()
-			show(502, "Could not sign in to "+tg.Name+": "+err.Error()+". Nothing was started.", nil)
+			show(502, "Could not sign in to "+tg.Name+": "+err.Error()+" "+typed+" Nothing was started.", nil)
 			return
 		}
 		for _, j := range byTarget[tid] {
