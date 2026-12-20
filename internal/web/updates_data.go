@@ -83,7 +83,7 @@ type updateRow struct {
 
 // updatesView is the data behind the Patching and updates view: update status of every system, recent
 // update jobs and the jobs that are armed and waiting.
-func (s *Server) updatesView() (rows []updateRow, recent []jobRow, armed []jobRow) {
+func (s *Server) updatesView() (rows []updateRow, recent []jobListRow, armed []jobListRow) {
 	ts, _ := s.Store.Targets()
 	rs, _ := s.Store.Results()
 	names := map[int64]string{}
@@ -101,7 +101,7 @@ func (s *Server) updatesView() (rows []updateRow, recent []jobRow, armed []jobRo
 		if j.Kind != jobs.KindOS && j.Kind != jobs.KindContainer {
 			continue
 		}
-		r := jobRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)}
+		r := jobListRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)}
 		if j.State == jobs.Armed && !j.Paused {
 			armed = append(armed, r)
 		}

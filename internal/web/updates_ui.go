@@ -41,8 +41,6 @@ func (s *Server) registerUpdateRoutes() {
 	s.mux.HandleFunc("POST /jobs/{id}/rollback", s.protected(s.jobRollback))
 }
 
-// applyEnabled is true now that POST /systems/apply exists.
-const applyEnabled = true
 
 // localPath keeps a "go back to" address on this site.
 func localPath(next, def string) string {

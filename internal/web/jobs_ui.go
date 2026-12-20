@@ -21,7 +21,7 @@ func (s *Server) registerJobRoutes() {
 	s.registerUpdateRoutes()
 }
 
-type jobRow struct {
+type jobListRow struct {
 	J      *jobs.Job
 	System string
 	Pill   string
@@ -79,10 +79,10 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 	}
 	names := s.targetNames()
 	list, _ := s.Store.Jobs(60)
-	var rows []jobRow
+	var rows []jobListRow
 	live := false
 	for _, j := range list {
-		rows = append(rows, jobRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)})
+		rows = append(rows, jobListRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)})
 		live = live || j.State.Live()
 	}
 	data := map[string]any{"Title": "Jobs", "Rows": rows, "Flash": flashFrom(r), "Error": errMsg, "Busy": s.Sched.Engine.Current(),
@@ -98,7 +98,7 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 		for _, l := range ls {
 			lines = append(lines, logRow{l.TS.Format("15:04:05"), l.Level, l.Line})
 		}
-		data["Job"] = jobRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)}
+		data["Job"] = jobListRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)}
 		data["Log"] = lines
 		data["Commands"] = j.P("commands")
 		data["CanCancel"] = (j.State == jobs.Armed || j.State == jobs.Preview) && j.P("handoff") != "1"

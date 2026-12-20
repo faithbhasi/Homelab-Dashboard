@@ -18,6 +18,7 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
 // stepVals are the fields a step-up needs: the password and a fresh authenticator code.
@@ -430,5 +431,31 @@ func TestMaintenanceWindowNeedsStepUpAndArmsJobs(t *testing.T) {
 	}
 	if _, page, _ := h.get("/systems/" + itoa(id) + "/updates"); !strings.Contains(page, "Maintenance window") {
 		t.Error("the update settings page must show the window")
+	}
+}
+
+func TestAppBadgeFollowsItsContainer(t *testing.T) {
+	r := &store.ResultRow{Pending: []string{"nginx: new digest", "ghcr.io/x/immich: new tag"}}
+	for ctr, want := range map[string]int{"nginx": 1, "immich": 1, "grafana": 0, "": 0} {
+		if got := appPending(ctr, r); got != want {
+			t.Errorf("%q: %d want %d", ctr, got, want)
+		}
+	}
+	if appPending("nginx", nil) != 0 {
+		t.Error("no result, no badge")
+	}
+}
+
+func TestSystemsDrawerOffersUpdateNowAndPatchingTabLists(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
+	_, body, _ := h.get("/systems")
+	if !strings.Contains(body, `action="/systems/apply"`) || !strings.Contains(body, "Update now") || !strings.Contains(body, "/systems/"+itoa(id)+"/updates") {
+		t.Error("the Systems drawer must offer Update now and its update settings")
+	}
+	_, body, _ = h.get("/automation?view=updates")
+	if !strings.Contains(body, "Update now") {
+		t.Error("the Patching & updates view must offer Update now")
 	}
 }

@@ -159,20 +159,21 @@
 <td>{{.ModeLabel}}</td>
 <td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
 <td>{{if .Last}}{{.Last}}{{else}}<span class="help">-</span>{{end}}</td>
-<td class="acts">{{if .Support}}<form method="post" action="/patch/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{if .PatchOn}}<a class="btn sm" href="/patch/{{.ID}}">Arm an update</a> <button name="on" value="0" class="secondary sm">Switch off</button>{{else}}<button name="on" value="1" class="secondary sm">Switch on patching</button>{{end}}</form>{{else}}<span class="help">update it from its own screen</span>{{end}}</td></tr>{{end}}
+<td class="acts"><form method="post" action="/systems/apply" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=updates"><input type="hidden" name="op" value="update"><input type="hidden" name="sel" value="{{.ID}}"><button class="sm">Update now</button></form> {{if .Support}}<form method="post" action="/patch/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{if .PatchOn}}<a class="btn sm" href="/patch/{{.ID}}">Arm an update</a> <button name="on" value="0" class="secondary sm">Switch off</button>{{else}}<button name="on" value="1" class="secondary sm">Switch on patching</button>{{end}}</form>{{else}}<span class="help">update it from its own screen</span>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{else}}<p class="help">No system matches. <a href="/automation?view=updates">Show everything</a>.</p>{{end}}
 
 {{if .ArmedJobs}}<h3 class="sub">Armed, waiting to start</h3>
 <div class="cards">{{range .ArmedJobs}}<article class="card"><header class="bar-row"><b>{{.Target}}</b> <span class="pill updates">armed</span></header>
 <p class="help">{{.Mode}} job {{.JobID}} on {{.Addr}}{{if not .Starts.IsZero}} · starts {{.Starts.Format "2006-01-02 15:04"}}{{end}}</p>
-<p><button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel this job…</button></p>
-<div id="cancel-{{.ID}}" popover class="modal small"><header><h3>Cancel {{.Target}} job</h3><button type="button" class="icon" popovertarget="cancel-{{.ID}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+{{if .Machine}}<p><button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel this job…</button></p>{{else}}<p class="help">Next run {{if .Next.IsZero}}-{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}{{if .Result}} · last result: {{.Result}}{{end}}</p>
+<form method="post" action="/jobs/{{.ID}}/cancel"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=updates"><button class="secondary sm">Cancel</button></form>{{end}}
+{{if .Machine}}<div id="cancel-{{.ID}}" popover class="modal small"><header><h3>Cancel {{.Target}} job</h3><button type="button" class="icon" popovertarget="cancel-{{.ID}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/patch/runs/{{.ID}}/cancel" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Admin user <input name="user" value="root"></label>
 <label>Admin password <input type="password" name="password" autocomplete="off"></label>
 <label>or private key <textarea name="key" rows="4" spellcheck="false"></textarea></label>
-<button class="bad">Cancel the timer</button></form></div></article>{{end}}</div>{{end}}
+<button class="bad">Cancel the timer</button></form></div>{{end}}</article>{{end}}</div>{{end}}
 
 <h3 class="sub">Recent patch and update jobs</h3>
 {{if .Jobs}}
