@@ -1,0 +1,249 @@
+package web
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/json"
+	"html"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/patch"
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
+)
+
+// hostKeyServer is an SSH server that only offers its host key, so the host-key scan has something to read.
+func hostKeyServer(t *testing.T) string {
+	_, hp, _ := ed25519.GenerateKey(rand.Reader)
+	hs, _ := ssh.NewSignerFromKey(hp)
+	cfg := &ssh.ServerConfig{NoClientAuth: false, PasswordCallback: func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) { return nil, nil }}
+	cfg.AddHostKey(hs)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			nc, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				if _, chans, reqs, err := ssh.NewServerConn(nc, cfg); err == nil {
+					go ssh.DiscardRequests(reqs)
+					go func() {
+						for ch := range chans {
+							ch.Reject(ssh.Prohibited, "no")
+						}
+					}()
+				}
+			}()
+		}
+	}()
+	return ln.Addr().String()
+}
+
+type whenEnv struct {
+	h     *harness
+	sec   []byte
+	tok   string
+	id    int64
+	mu    sync.Mutex
+	cmds  []string
+	reply func(cmd string) string
+}
+
+func newWhenEnv(t *testing.T, mode string, cfg map[string]string) *whenEnv {
+	h := newHarness(t)
+	e := &whenEnv{h: h, sec: h.login()}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode([]map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64))})
+	}))
+	t.Cleanup(proxy.Close)
+	c := map[string]string{"url": proxy.URL, "mode": mode}
+	for k, v := range cfg {
+		c[k] = v
+	}
+	e.id, _ = h.st.CreateTarget("VM", "docker", c)
+	h.srv.Sched.Dial = func(ctx context.Context, addr string, hk ssh.PublicKey, c patch.Cred) (patch.Executor, error) {
+		return whenExec{e}, nil
+	}
+	e.tok = h.csrf("/systems")
+	return e
+}
+
+type whenExec struct{ e *whenEnv }
+
+func (x whenExec) Root(ctx context.Context, cmd string) (string, error) {
+	x.e.mu.Lock()
+	defer x.e.mu.Unlock()
+	x.e.cmds = append(x.e.cmds, cmd)
+	switch {
+	case strings.Contains(cmd, "systemd-run"):
+		return "ok\n", nil
+	case strings.Contains(cmd, "docker info"):
+		return "false\n", nil
+	case strings.Contains(cmd, "'df'"):
+		return "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100000000 5000000 95000000 5% /\n", nil
+	}
+	if x.e.reply != nil {
+		return x.e.reply(cmd), nil
+	}
+	return "", nil
+}
+func (whenExec) Close() error { return nil }
+
+func (e *whenEnv) preview(t *testing.T, extra url.Values) string {
+	v := url.Values{"csrf": {e.tok}}
+	for k, x := range extra {
+		v[k] = x
+	}
+	c, _, loc := e.h.post("/systems/"+itoa(e.id)+"/update", v)
+	if c != 303 {
+		t.Fatalf("preview: %d", c)
+	}
+	return loc
+}
+
+func TestArmForATimeNeedsPasswordAndCodeAndHoldsTheLogin(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	sec := e.sec
+	loc := e.preview(t, url.Values{"item": {"c:web"}})
+	at := time.Now().Add(3 * time.Hour).Format("2006-01-02T15:04")
+	form := url.Values{"csrf": {e.tok}, "when": {"at"}, "at": {at}, "ssh_user_" + itoa(e.id): {"faith"}, "ssh_password_" + itoa(e.id): {"pw"}}
+	if c, _, _ := e.h.post(loc+"/run", form); c != 401 {
+		t.Fatalf("arming for a time needs the password and a code: %d", c)
+	}
+	if js, _ := e.h.st.ActiveJobs(); len(js) != 0 {
+		t.Fatal("nothing may be armed without them")
+	}
+	good := e.h.stepVals(sec, e.tok, 30, form)
+	if c, _, to := e.h.post(loc+"/run", good); c != 303 || !strings.HasPrefix(to, "/automation") {
+		t.Fatalf("arm: %d %q", c, to)
+	}
+	js, _ := e.h.st.ActiveJobs()
+	if len(js) != 1 || js[0].State != jobs.Armed || js[0].When.Mode != jobs.ModeAt || js[0].Next.IsZero() {
+		t.Fatalf("jobs: %+v", js)
+	}
+	if !e.h.srv.Vault.Has("job:" + itoa(js[0].ID)) {
+		t.Error("the typed login is held in memory until the run")
+	}
+	if len(e.cmds) > 0 && strings.Contains(strings.Join(e.cmds, "|"), "'pull'") {
+		t.Error("arming must not run the update")
+	}
+	// a time in the past is refused
+	loc = e.preview(t, url.Values{"item": {"c:web"}})
+	past := e.h.stepVals(sec, e.tok, 30, url.Values{"when": {"at"}, "at": {"2020-01-01T10:00"}, "ssh_user_" + itoa(e.id): {"faith"}, "ssh_password_" + itoa(e.id): {"pw"}})
+	if c, _, _ := e.h.post(loc+"/run", past); c != 400 {
+		t.Fatalf("past time: %d", c)
+	}
+}
+
+func TestScheduleNeedsScheduledModeAndAutoPolicy(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	sec := e.sec
+	loc := e.preview(t, url.Values{"item": {"c:web"}})
+	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "start": {"03:30"}, "late": {"10"}, "ssh_user_" + itoa(e.id): {"faith"}, "ssh_password_" + itoa(e.id): {"pw"}}
+	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "Scheduled mode") {
+		t.Fatalf("a Manual system cannot be scheduled: %d", c)
+	}
+}
+
+func TestHostKeyIsScannedShownAndPinnedWithoutRetypingTheLogin(t *testing.T) {
+	addr := hostKeyServer(t)
+	e := newWhenEnv(t, "manual", nil)
+	loc := e.preview(t, url.Values{"item": {"c:web"}})
+	tid := itoa(e.id)
+	first := url.Values{"csrf": {e.tok}, "addr_" + tid: {addr}, "ssh_user_" + tid: {"faith"}, "ssh_password_" + tid: {"pw"}}
+	c, body, _ := e.h.post(loc+"/run", first)
+	if c != 200 || !strings.Contains(body, "SHA256:") || !strings.Contains(body, "pin this key") {
+		t.Fatalf("the fingerprint must be shown for approval: %d", c)
+	}
+	if tg, _ := e.h.st.Target(e.id); tg.Config["patch_host_key"] != "" {
+		t.Fatal("a key must not be pinned before it is approved")
+	}
+	// the second press posts only the approval: the login is still held
+	fpr := body[strings.Index(body, "SHA256:"):]
+	fpr = html.UnescapeString(fpr[:strings.IndexAny(fpr, "<\"")]) // the page escapes + as &#43;; a browser decodes it
+	second := url.Values{"csrf": {e.tok}, "addr_" + tid: {addr}, "trust_" + tid: {fpr}}
+	if c, b, _ := e.h.post(loc+"/run", second); c != 303 {
+		t.Fatalf("second press: %d (scan again: %v)", c, strings.Contains(b, "New host key"))
+	}
+	if tg, _ := e.h.st.Target(e.id); tg.Config["patch_host_key"] == "" || tg.Config["patch_addr"] != addr {
+		t.Fatal("the approved key must be pinned")
+	}
+	if _, a, _ := e.h.get("/settings/audit"); !strings.Contains(a, "access-saved") {
+		t.Fatal("audit")
+	}
+}
+
+func TestPreflightWarningsNeedAConfirmBox(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	tid := itoa(e.id)
+	loc := e.preview(t, url.Values{"reboot": {"if-needed"}})
+	form := url.Values{"csrf": {e.tok}, "ssh_user_" + tid: {"faith"}, "ssh_password_" + tid: {"pw"}}
+	c, body, _ := e.h.post(loc+"/run", form)
+	if c != 200 || !strings.Contains(body, "live-restore") || !strings.Contains(body, `name="confirm_warn"`) {
+		t.Fatalf("warnings must be shown with a confirm box: %d", c)
+	}
+	if js, _ := e.h.st.JobsInBatch(strings.TrimPrefix(loc, "/updates/")); len(js) == 0 || js[0].State != jobs.Preview {
+		t.Fatal("nothing may start before the warnings are confirmed")
+	}
+	// the login is held, so only the confirmation is posted
+	if c, _, _ := e.h.post(loc+"/run", url.Values{"csrf": {e.tok}, "confirm_warn": {"1"}}); c != 303 {
+		t.Fatalf("confirmed: %d", c)
+	}
+}
+
+func TestSheetHidesPasswordFieldsWithHasAndAppBadgeOpensIt(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	loc := e.preview(t, url.Values{"item": {"c:web"}})
+	_, page, _ := e.h.get(loc)
+	for _, want := range []string{`name="when" value="now"`, `name="when" value="at"`, `name="when" value="window"`, `class="mfa"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("sheet lacks %s", want)
+		}
+	}
+	_, css, _ := e.h.get("/static/style.css")
+	if !strings.Contains(css, ".sheet:has(input[name=when][value=now]:checked)") {
+		t.Error("the CSS must show the password and code fields only for Arm and Schedule")
+	}
+	// the app tile badge link opens the sheet for just that container
+	c, _, to := e.h.get("/updates/start?sel=" + url.QueryEscape(itoa(e.id)+":c:web"))
+	_ = c
+	if !strings.HasPrefix(to, "/updates/") {
+		t.Fatalf("badge link should open the sheet, got %q", to)
+	}
+}
+
+func TestScheduleFromTheSheetArmsARecurringJobWithTheStoredLogin(t *testing.T) {
+	e := newWhenEnv(t, "scheduled", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	srv := e.h.srv
+	srv.Store.SetCred(sched.SSHCredKey(e.id), srv.Box.Seal(sched.EncodeCred(patch.Cred{User: "lh", Password: []byte("pw")}), store.CredAAD(sched.SSHCredKey(e.id))))
+	loc := e.preview(t, url.Values{"item": {"c:web"}})
+	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "day_thu": {"1"}, "start": {"03:30"}, "late": {"10"}}
+	// Manual policy is refused: only Auto containers run by themselves
+	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "Auto") {
+		t.Fatalf("a Manual container cannot be scheduled: %d", c)
+	}
+	srv.Store.SetContainerPolicy(e.id, "web", jobs.PolicyAuto)
+	if c, _, to := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win)); c != 303 || !strings.HasPrefix(to, "/automation") {
+		t.Fatalf("schedule: %d %q", c, to)
+	}
+	js, _ := e.h.st.ActiveJobs()
+	if len(js) != 1 || !js[0].When.Recurring() || js[0].Trust != jobs.TrustScheduled || js[0].State != jobs.Armed || js[0].Next.IsZero() {
+		t.Fatalf("jobs: %+v", js)
+	}
+}
