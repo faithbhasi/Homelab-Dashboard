@@ -101,6 +101,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 		s.pages[name] = t
 	}
 	s.routes()
+	s.installRegistryAuth()
 	return s, nil
 }
 

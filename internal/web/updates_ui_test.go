@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
@@ -300,5 +301,53 @@ func TestUpdateNowPreviewThenRunOverSSH(t *testing.T) {
 	}
 	if c, _, _ := h.post(loc+"/run", url.Values{"csrf": {tok}, "ssh_user_" + itoa(id): {"lighthouse"}, "ssh_password_" + itoa(id): {"pw"}}); c != 401 {
 		t.Fatalf("with the MFA toggle on, a run without proof must be refused: %d", c)
+	}
+}
+
+func TestRegistryLoginStoredEncryptedAndUsed(t *testing.T) {
+	h := newHarness(t)
+	sec := h.login()
+	tok := h.csrf("/settings")
+	add := url.Values{"action": {"registryadd"}, "host": {"https://GHCR.io/"}, "reg_user": {"faith"}, "reg_secret": {"ghp_supersecret"}}
+	a := url.Values{"csrf": {tok}}
+	for k, v := range add {
+		a[k] = v
+	}
+	if c, _, _ := h.post("/settings", a); c != 401 {
+		t.Fatalf("storing a registry login needs the password and a code: %d", c)
+	}
+	if _, _, ok := h.srv.registryLogin("ghcr.io"); ok {
+		t.Fatal("stored without step-up")
+	}
+	if c, _, _ := h.post("/settings", h.stepVals(sec, tok, 30, add)); c != 303 {
+		t.Fatal("store failed")
+	}
+	u, p, ok := h.srv.registryLogin("ghcr.io")
+	if !ok || u != "faith" || p != "ghp_supersecret" {
+		t.Fatalf("login %q %q %v", u, p, ok)
+	}
+	if raw := h.st.Cred(registryKey("ghcr.io")); raw == "" || strings.Contains(raw, "ghp_supersecret") {
+		t.Fatal("the token must be stored sealed")
+	}
+	_, page, _ := h.get("/settings")
+	if !strings.Contains(page, "ghcr.io") || strings.Contains(page, "ghp_supersecret") {
+		t.Fatal("the page lists the registry but never the token")
+	}
+	if u, _, ok := checks.RegistryAuth("ghcr.io"); !ok || u != "faith" {
+		t.Fatal("the checks must use the stored login")
+	}
+	if _, _, ok := checks.RegistryAuth("docker.io"); ok {
+		t.Fatal("a login is only for its own registry")
+	}
+	// removing needs no password
+	if c, _, _ := h.post("/settings", url.Values{"csrf": {tok}, "action": {"registrydel"}, "host": {"ghcr.io"}}); c != 303 {
+		t.Fatal("remove failed")
+	}
+	if _, _, ok := h.srv.registryLogin("ghcr.io"); ok {
+		t.Fatal("still stored")
+	}
+	_, au, _ := h.get("/settings/audit")
+	if !strings.Contains(au, "registry-login-stored") || !strings.Contains(au, "registry-login-removed") || strings.Contains(au, "ghp_supersecret") {
+		t.Fatal("audit")
 	}
 }

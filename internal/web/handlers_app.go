@@ -659,7 +659,7 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"OK": ok, "Bad": bad, "Days": []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
 		"SSO":    strings.HasPrefix(ses.User.Name, "oidc:"),
 		"Themes": themes, "Accents": accents, "Densities": densities, "Sizes": sizes, "CornerSet": cornerSet, "AccentNow": s.appearance().Accent,
-		"About": s.about(), "MFAUpdateNow": s.Store.Setting(SettingMFAUpdateNow, "0") == "1",
+		"About": s.about(), "MFAUpdateNow": s.Store.Setting(SettingMFAUpdateNow, "0") == "1", "Registries": s.registryRows(),
 	}
 	d["EveryOn"], d["EveryN"], d["EveryUnit"] = splitEvery(s.Store.Setting("scan_every", "0"))
 	return d
@@ -769,6 +769,32 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		}
 		s.Store.SetSetting(SettingMFAUpdateNow, v)
 		s.Store.Audit(s.actor(ses), "update-now-mfa", "required: "+v)
+		redirect(w, r, back+flashParam("settings"))
+	case "registryadd":
+		if code, msg := s.stepUp(r, ses, "registry-store"); code != 0 {
+			show(code, "", msg)
+			return
+		}
+		host, user, tok := normaliseRegistry(r.FormValue("host")), strings.TrimSpace(r.FormValue("reg_user")), r.FormValue("reg_secret")
+		if !registryHostRe.MatchString(host) || user == "" || tok == "" {
+			show(400, "", "Enter the registry (for example ghcr.io or docker.io), the user name, and the access token.")
+			return
+		}
+		sealed := s.Box.Seal([]byte(user+"\x00"+tok), store.CredAAD(registryKey(host)))
+		if s.Store.SetCred(registryKey(host), sealed) != nil {
+			show(500, "", "The login could not be stored.")
+			return
+		}
+		s.Store.Audit(s.actor(ses), "registry-login-stored", host+" as "+user)
+		redirect(w, r, back+flashParam("settings"))
+	case "registrydel":
+		if code, msg := s.act(r, ses); code != 0 {
+			show(code, "", msg)
+			return
+		}
+		host := normaliseRegistry(r.FormValue("host"))
+		s.Store.SetCred(registryKey(host), "")
+		s.Store.Audit(s.actor(ses), "registry-login-removed", host)
 		redirect(w, r, back+flashParam("settings"))
 	case "password":
 		np := r.FormValue("new")
