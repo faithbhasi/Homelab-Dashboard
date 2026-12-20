@@ -447,7 +447,7 @@ func TestEndToEnd(t *testing.T) {
 			}
 		}
 		if o := a.get("/"); !strings.Contains(o.body, `warn">7</b>`) {
-			t.Errorf("expected 7 updates waiting in the summary:\n%s", tiles(o.body))
+			t.Errorf("expected 7 updates waiting in the summary:\n%s\n--- overview text:\n%s\n--- systems text:\n%s", tiles(o.body), plainText(o.body, 1500), plainText(p.body, 1500))
 		}
 		if n := len(w.hookBodies()); n != 0 {
 			t.Fatalf("no channel yet, nothing should be sent: %d", n)
@@ -810,4 +810,11 @@ func firstLine(pem string, n int) string {
 		return l[n]
 	}
 	return ""
+}
+
+// plainText is a page without its tags, cut to n bytes, for failure messages.
+func plainText(body string, n int) string {
+	t := regexp.MustCompile(`(?s)<(script|style)[^>]*>.*?</(script|style)>|<[^>]+>`).ReplaceAllString(body, " ")
+	t = strings.Join(strings.Fields(html.UnescapeString(t)), " ")
+	return t[:min(len(t), n)]
 }
