@@ -1,0 +1,75 @@
+package store
+
+import (
+	"encoding/json"
+	"strconv"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+)
+
+// Mode is how far Lighthouse may go on this system: notify, manual, armed or scheduled. It is stored in
+// the system's settings. A system that nobody gave a mode is Manual when patching was switched on
+// before modes existed, and Notify otherwise: read-only is the default.
+func (t *Target) Mode() jobs.Trust {
+	if m := jobs.Trust(t.Config["mode"]); m.Valid() {
+		return m
+	}
+	if t.PatchEnabled {
+		return jobs.TrustManual
+	}
+	return jobs.TrustNotify
+}
+
+// SetMode saves a mode. It also keeps the older patching switch in step, so everything that checks it
+// agrees: any mode above Notify turns patching on.
+func (s *Store) SetMode(id int64, m jobs.Trust) error {
+	t, err := s.Target(id)
+	if err != nil {
+		return err
+	}
+	cfg := map[string]string{}
+	for k, v := range t.Config {
+		cfg[k] = v
+	}
+	cfg["mode"] = string(m)
+	if err := s.UpdateTarget(id, t.Name, cfg); err != nil {
+		return err
+	}
+	return s.SetPatchEnabled(id, m != jobs.TrustNotify)
+}
+
+const settingPolicies = "container_policy"
+
+func policyKey(tid int64, name string) string { return strconv.FormatInt(tid, 10) + ":" + name }
+
+func (s *Store) policies() map[string]string {
+	m := map[string]string{}
+	json.Unmarshal([]byte(s.Setting(settingPolicies, "{}")), &m)
+	return m
+}
+
+// ContainerPolicy is the policy a person chose for a container, or the default for its kind:
+// databases and DNS servers are Never, everything else is Manual.
+func (s *Store) ContainerPolicy(tid int64, name, image string) jobs.Policy {
+	if p := jobs.Policy(s.policies()[policyKey(tid, name)]); p.Valid() {
+		return p
+	}
+	return jobs.DefaultPolicy(jobs.Classify(image, name))
+}
+
+// ExplicitPolicy reports whether a person chose the policy (rather than the default applying).
+func (s *Store) ExplicitPolicy(tid int64, name string) bool {
+	return jobs.Policy(s.policies()[policyKey(tid, name)]).Valid()
+}
+
+// SetContainerPolicy saves a policy. An empty policy goes back to the default.
+func (s *Store) SetContainerPolicy(tid int64, name string, p jobs.Policy) error {
+	m := s.policies()
+	if p == "" {
+		delete(m, policyKey(tid, name))
+	} else if p.Valid() {
+		m[policyKey(tid, name)] = string(p)
+	}
+	b, _ := json.Marshal(m)
+	return s.SetSetting(settingPolicies, string(b))
+}

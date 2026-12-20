@@ -404,3 +404,44 @@ func Order(js []*Job) {
 		return js[a].Name < js[b].Name
 	})
 }
+
+// Allows says, in plain words, what a mode permits. It is shown before a mode is saved.
+func (t Trust) Allows() []string {
+	switch t {
+	case TrustManual:
+		return []string{
+			"You press Update now. Lighthouse first shows the exact commands, then runs them once.",
+			"You type the SSH login for each update. It is kept in memory for that job only and never stored.",
+			"Nothing runs by itself, and nothing runs without you pressing a button.",
+		}
+	case TrustArmed:
+		return []string{
+			"Everything in Manual, but the SSH login is stored encrypted, so Update now does not ask for it each time.",
+			"You can arm a one-off update for a later time. The machine or Lighthouse then runs it without you.",
+			"Use a dedicated user with a sudoers allowlist, not root. See the setup shown on this page.",
+			"Nothing recurs. Every update still starts from a button or from a job you armed.",
+		}
+	case TrustScheduled:
+		return []string{
+			"Everything in Armed, plus maintenance windows you set: updates run on their own, in the window, for containers whose policy is Auto.",
+			"Containers set to Manual or Never are never touched by a window. Databases and DNS default to Never.",
+			"One job runs at a time, databases last. The first failure stops the run and sends an alert. A run more than the window late is skipped.",
+		}
+	}
+	return []string{"Lighthouse only watches. It checks for updates and tells you about them.", "It changes nothing on this system: no commands, no logins, no jobs."}
+}
+
+// NeedsStepUp is true for the modes that let Lighthouse act without being asked each time. Switching
+// to them needs the password and a fresh authenticator code.
+func (t Trust) NeedsStepUp() bool { return t == TrustArmed || t == TrustScheduled }
+
+// Allows says what a container policy permits.
+func (p Policy) Allows() string {
+	switch p {
+	case PolicyAuto:
+		return "Auto: Update all pending and maintenance windows may update this container without you pressing anything for it."
+	case PolicyNever:
+		return "Never: Lighthouse will not update this container, not even from Update now, until you change the policy. It still reports pending updates."
+	}
+	return "Manual: it is updated only when you press Update now on it."
+}
