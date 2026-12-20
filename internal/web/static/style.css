@@ -736,6 +736,15 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 }
 @media (max-width:800px){.navtoggle{display:none}.navbadge{position:absolute;top:.1rem;right:calc(50% - 1.5rem);margin:0;min-width:1rem;padding:.15rem .3rem;font-size:.62rem}.rail nav a{position:relative}}
 
+.sheet{max-width:46rem;margin:1rem auto;padding:1.25rem 1.5rem;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:0 24px 60px -24px rgb(0 0 0/.35)}
+.sheet .sheethead{margin-top:0}
+.updmodal{width:min(34rem,calc(100vw - 2rem))}
+.updmodal h4{margin:.5rem 0 .25rem}
+
+.sheet .whenat,.sheet .whenwin{margin:0 0 .5rem 1.6rem}
+.sheet:has(input[name=when][value=now]:checked) .whenat,.sheet:has(input[name=when][value=now]:checked) .whenwin,.sheet:has(input[name=when][value=at]:checked) .whenwin,.sheet:has(input[name=when][value=window]:checked) .whenat{display:none}
+.sheet:has(input[name=when][value=now]:checked):not(:has(.mfa.always)) .mfa{display:none}
+.sheet:has(input[name=when][value=now]:checked) .mfa.always{display:block}
 /* ---- Hover cards: one shared component. Opens on hover and keyboard focus (a tap focuses on touch). ---- */
 .hc{position:relative;display:inline-flex;align-items:center;gap:.35rem;border-radius:6px;cursor:default}
 .hc:focus-visible{outline:2px solid var(--acc);outline-offset:2px}

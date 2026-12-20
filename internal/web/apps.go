@@ -182,9 +182,9 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 				// a Docker system's pending count belongs to its containers: only the linked container shows it
 				t.Pending = appPending(a.Container, c.R)
 			}
-			t.PatchURL = "/automation?view=updates"
-			if c.T.PatchEnabled {
-				t.PatchURL = "/patch/" + strconv.FormatInt(c.T.ID, 10)
+			t.PatchURL = "/updates/start?sel=" + strconv.FormatInt(c.T.ID, 10)
+			if c.T.Kind == "docker" && a.Container != "" {
+				t.PatchURL += "%3Ac%3A" + url.QueryEscape(a.Container)
 			}
 		}
 		i, ok := idx[a.Group]

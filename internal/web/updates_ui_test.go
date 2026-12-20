@@ -217,7 +217,7 @@ func TestUpdateNowPreviewThenRunOverSSH(t *testing.T) {
 	h := newHarness(t)
 	h.login()
 	var mu sync.Mutex
-	var cmds, dialed []string
+	var cmds, dialed, gotPW []string
 	ctrs := []map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64)),
 		{"Id": "fedcba9876543210fedcba9876543210", "Names": []string{"/loose"}, "Image": "alpine", "ImageID": "sha256:c", "State": "running", "Status": "Up", "Labels": map[string]string{}}}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -233,6 +233,7 @@ func TestUpdateNowPreviewThenRunOverSSH(t *testing.T) {
 	h.srv.Sched.Dial = func(ctx context.Context, addr string, hk ssh.PublicKey, c patch.Cred) (patch.Executor, error) {
 		mu.Lock()
 		dialed = append(dialed, c.User+"@"+addr)
+		gotPW = append(gotPW, string(c.Password))
 		mu.Unlock()
 		return fakeUpdExec{&mu, &cmds, &ctrs}, nil
 	}
@@ -262,7 +263,7 @@ func TestUpdateNowPreviewThenRunOverSSH(t *testing.T) {
 		t.Fatalf("run without a login: %d", c)
 	}
 	// no password or code is needed for Update now
-	c, _, _ = h.post(hdr+"/run", url.Values{"csrf": {tok}, "ssh_user_" + itoa(id): {"lighthouse"}, "ssh_password_" + itoa(id): {"pw"}})
+	c, _, _ = h.post(hdr+"/run", url.Values{"csrf": {tok}, "ssh_user_" + itoa(id): {"lighthouse"}, "ssh_password_" + itoa(id): {" p@ss w0rd/\\\"'%+&;é "}})
 	if c != 303 {
 		t.Fatalf("run: %d", c)
 	}
@@ -285,6 +286,13 @@ func TestUpdateNowPreviewThenRunOverSSH(t *testing.T) {
 	if nc != 2 || len(nd) == 0 || !strings.HasPrefix(nd[0], "lighthouse@10.0.0.7") {
 		t.Fatalf("cmds %d dialed %v", nc, nd)
 	}
+	mu.Lock()
+	for _, pw := range gotPW {
+		if pw != " p@ss w0rd/\\\"'%+&;é " {
+			t.Errorf("the typed password must reach SSH exactly as typed, got %q", pw)
+		}
+	}
+	mu.Unlock()
 	if h.srv.Vault.Has(sched.JobKey(j.ID)) {
 		t.Error("the typed login must be wiped after the run")
 	}
@@ -457,5 +465,20 @@ func TestSystemsDrawerOffersUpdateNowAndPatchingTabLists(t *testing.T) {
 	_, body, _ = h.get("/automation?view=updates")
 	if !strings.Contains(body, "Update now") {
 		t.Error("the Patching & updates view must offer Update now")
+	}
+}
+
+func TestUpdateModalOnSystemsPageAndPreviewIsASheet(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
+	_, body, _ := h.get("/systems")
+	for _, want := range []string{`class="modal updmodal"`, "Show the commands", `name="op" value="update"`, "no password or code"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("update modal lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "style=") {
+		t.Error("no inline style")
 	}
 }

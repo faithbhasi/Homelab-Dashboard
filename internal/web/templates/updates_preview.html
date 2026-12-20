@@ -1,4 +1,6 @@
 {{define "content"}}
+<div class="sheet">
+<h2 class="sheethead">Update now: check the commands</h2>
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Busy}}<p class="msg bad">Another job is running. Lighthouse runs one job at a time: wait for it on the <a href="/jobs">Jobs page</a>.</p>{{end}}
 {{if .Skipped}}<details open class="tip"><summary>{{len .Skipped}} not included</summary><ul class="list">{{range .Skipped}}<li><b>{{.What}}</b>: {{.Why}}</li>{{end}}</ul></details>{{end}}
@@ -7,12 +9,20 @@
 <p>Nothing has been run yet. These are the exact commands, one job after another, databases last. The first failure stops the rest. Read them, then press <b>Run now</b>.</p>
 <form method="post" action="/updates/{{.Batch}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}">
 {{range .Rows}}<article class="card"><header class="bar-row"><b>{{.J.Name}}</b> <span class="help">{{.System}}</span></header>
-<pre class="script">{{.Commands}}</pre>
+{{if .Items}}<p class="help">Pending:</p><ul class="list">{{range .Items}}<li>{{.}}</li>{{end}}{{if .More}}<li class="help">and {{.More}} more</li>{{end}}</ul>{{end}}
+<details><summary>What will run</summary><pre class="script">{{.Commands}}</pre></details>
 {{if .Policy}}<p class="help">{{.Policy}}</p>{{end}}
 <p class="help">Before it starts: a disk check{{if eq (print .J.Kind) "container"}}. Afterwards: a health check, and the previous image is kept so you can roll back with one click{{end}}.</p></article>{{end}}
+{{range .Scan}}<article class="card"><b>New host key for {{.Name}} ({{.Addr}})</b>
+<p class="help">Lighthouse reached the machine and read its SSH host key. Compare this fingerprint with <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on the machine. Your login is kept in memory; you do not need to type it again.</p>
+<p><code>{{.Fingerprint}}</code></p>
+<input type="hidden" name="addr_{{.TID}}" value="{{.Addr}}">
+<label class="check"><input type="checkbox" name="trust_{{.TID}}" value="{{.Fingerprint}}" required> This is the right machine: pin this key</label></article>{{end}}
+{{if .Warns}}<article class="card"><b>Preflight warnings</b><ul class="list">{{range .Warns}}<li>{{.}}</li>{{end}}</ul>
+<label class="check"><input type="checkbox" name="confirm_warn" value="1" required> I understand and want to go on</label></article>{{end}}
 <h2>Logins</h2>
 {{range .Needs}}<article class="card"><b>{{.Name}}</b> <span class="pill updates">{{.Mode}}</span>
-{{if .NoAddr}}<p class="msg bad">No SSH address and host key is saved for this system. <a href="/systems/{{.TID}}/updates">Set it in its update settings</a> first.</p>{{end}}
+{{if .NoAddr}}<label>Machine address <span class="help">The IP address of the machine itself. Its host key is scanned and shown to you for approval; no need to set it up first.</span><input name="addr_{{.TID}}" value="{{.Addr}}" placeholder="192.168.1.20" required></label>{{else}}<p class="help">Machine {{.Addr}}, host key pinned.</p>{{end}}
 {{if .Manual}}<p class="help">Type the SSH login for this update. It is kept in memory for this job only and wiped afterwards. Use a dedicated user with the sudoers allowlist shown on the system's update settings, not root.</p>
 <label>SSH user <input name="ssh_user_{{.TID}}" value="lighthouse" required autocomplete="off"></label>
 <label>SSH password <input type="password" name="ssh_password_{{.TID}}" autocomplete="off"></label>
@@ -20,12 +30,27 @@
 <label>Key passphrase <input type="password" name="ssh_passphrase_{{.TID}}" autocomplete="off"></label>
 {{else if .Stored}}<p class="help">Uses the stored encrypted login for user <b>{{.Stored}}</b>.</p>
 {{else}}<p class="msg bad">No stored login. <a href="/systems/{{.TID}}/updates">Store one</a>.</p>{{end}}</article>{{end}}
-{{if .MFA}}<h2>Confirm</h2><p class="help">You turned on <i>Also require MFA for Update now</i>.</p>
-{{if .SSO}}<p class="msg bad">Single sign-on account: <a href="/reauth">confirm with your identity provider</a> first, then press Run now.</p>
-{{else}}<label>Your Lighthouse password <input type="password" name="lh_password" required autocomplete="current-password"></label>
-<label>Authenticator code <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{end}}{{end}}
-<div class="actions"><button{{if .Busy}} disabled{{end}}>Run now</button>
+<h2>When</h2>
+<fieldset class="whenbox">
+<label class="check"><input type="radio" name="when" value="now"{{if eq .When "now"}} checked{{end}}> Update now <span class="help">about a minute from now, with a live log</span></label>
+<label class="check"><input type="radio" name="when" value="at"{{if eq .When "at"}} checked{{end}}> Arm for a time</label>
+<div class="whenat"><label>Date and time <input type="datetime-local" name="at" value="{{.At}}"></label>
+<p class="help">A typed login is held in memory until then (at most the unlock window in Settings). In Armed mode the stored encrypted login is used.</p></div>
+<label class="check"><input type="radio" name="when" value="window"{{if eq .When "window"}} checked{{end}}> Schedule</label>
+<div class="whenwin"><fieldset class="seg"><legend>Days</legend><div>{{range .Days}}<label class="check"><input type="checkbox" name="day_{{.Name}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}</div></fieldset>
+<label>Start <input name="start" value="{{.Start}}" size="6" pattern="([01][0-9]|2[0-3]):[0-5][0-9]"></label>
+<label>Skip if it cannot start within <input name="late" value="{{.Late}}" size="4" inputmode="numeric"> minutes</label>
+<p class="help">Needs the system in Scheduled mode and Auto policy for containers. Uses the stored encrypted login, which stays on disk, encrypted, until you erase it or leave Scheduled mode.</p></div>
+</fieldset>
+<div class="mfa{{if .MFA}} always{{end}}">
+{{if .MFA}}<p class="help">You turned on <i>Also require MFA for Update now</i>.</p>{{end}}
+<p class="help">Arming and scheduling let Lighthouse act without being asked, so they need your password and a fresh code.</p>
+{{if .SSO}}<p class="msg bad">Single sign-on account: <a href="/reauth">confirm with your identity provider</a> first, then press the button.</p>
+{{else}}<label>Your Lighthouse password <input type="password" name="lh_password" autocomplete="current-password"></label>
+<label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>{{end}}</div>
+<div class="actions"><button{{if .Busy}} disabled{{end}}>Confirm</button>
 <button class="secondary" formaction="/updates/{{.Batch}}/cancel" formnovalidate>Cancel</button></div>
 </form>
 {{end}}
+</div>
 {{end}}

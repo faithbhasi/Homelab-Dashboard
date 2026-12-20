@@ -128,7 +128,7 @@ func TestDialSSHExplainsRefusals(t *testing.T) {
 		c.PasswordCallback = func(ssh.ConnMetadata, []byte) (*ssh.Permissions, error) { return nil, errors.New("no") }
 	})
 	_, err := DialSSH(context.Background(), addr, hk, Cred{User: "faith", Password: []byte("wrong")})
-	if err == nil || !strings.Contains(err.Error(), "refused the login") {
+	if err == nil || !strings.Contains(err.Error(), "refused this password") {
 		t.Fatalf("wrong password: %v", err)
 	}
 	addr, hk = authServer(t, func(c *ssh.ServerConfig) {
