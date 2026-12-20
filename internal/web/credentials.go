@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
@@ -124,8 +123,8 @@ func (s *Server) rotatePost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		secret = strings.TrimSpace(secret) // a pasted token often carries a trailing newline
 	}
 	bad := func(m string) { s.renderRotate(w, r, ses, t, m, 400) }
-	if err := auth.CheckLength(secret); err != nil {
-		bad(sp.SecretLabel + ": " + err.Error())
+	if secret == "" {
+		bad(sp.SecretLabel + " is required.")
 		return
 	}
 	plain := []byte(secret)

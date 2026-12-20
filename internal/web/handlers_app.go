@@ -350,10 +350,6 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	if secret != "" {
-		if err := auth.CheckLength(secret); err != nil {
-			bad(spec.SecretLabel + ": " + err.Error())
-			return
-		}
 		if spec.Kind == "linux" {
 			if _, err := ssh.ParsePrivateKey([]byte(secret)); err != nil {
 				if strings.Contains(err.Error(), "passphrase") {
