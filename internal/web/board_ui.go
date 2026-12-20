@@ -15,6 +15,8 @@ func (s *Server) registerBoardRoutes() {
 	s.mux.HandleFunc("POST /board/layout", s.protected(s.layoutPost))
 	s.mux.HandleFunc("GET /board/img/{kind}", s.protected(s.serveImage))
 	s.mux.HandleFunc("GET /board.css", s.protected(s.boardCSS))
+	s.mux.HandleFunc("GET /board/export", s.protected(s.layoutExport))
+	s.mux.HandleFunc("POST /board/import", s.protectedMax(1<<20, s.layoutImport))
 }
 
 func (s *Server) boardForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -25,7 +27,7 @@ func (s *Server) renderBoard(w http.ResponseWriter, r *http.Request, ses *Sess, 
 	b := s.board()
 	s.render(w, r, ses, "board", status, map[string]any{"Title": "Board settings", "B": b,
 		"Brand": s.appearance().Brand, "Attaches": bgAttaches, "Sizes": bgSizes, "Repeats": bgRepeats,
-		"PrimaryVal": orStr(b.Primary, "#2563eb"), "SecondaryVal": orStr(b.Secondary, "#7c3aed"),
+		"GroupList": s.groupList(), "PrimaryVal": orStr(b.Primary, "#2563eb"), "SecondaryVal": orStr(b.Secondary, "#7c3aed"),
 		"Flash": flashFrom(r), "Err": errMsg})
 }
 
@@ -127,7 +129,25 @@ func (s *Server) boardPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			s.removeImage(kind)
 		}
 	}
+	view := oneOf(r.FormValue("view"), []string{"groups", "grid"}, "groups")
+	css := strings.ReplaceAll(r.FormValue("css"), "\r\n", "\n")
+	if len(css) > maxCSS {
+		bad(fmt.Sprintf("The custom CSS is limited to %d KB.", maxCSS>>10))
+		return
+	}
+	gcfg := map[string]groupCfg{}
+	for i := 0; i < 60; i++ {
+		n := clipRunes(r.FormValue("gname_"+strconv.Itoa(i)), 40)
+		if n == "" {
+			continue
+		}
+		gcfg[n] = groupCfg{Cols: atoiIn(r.FormValue("gcols_"+strconv.Itoa(i)), 0, 8, 0), Size: oneOf(r.FormValue("gsize_"+strconv.Itoa(i)), groupSizes, "m")}
+	}
 	st := s.Store
+	gj, _ := jsonMarshal(gcfg)
+	st.SetSetting("board_view", view)
+	st.SetSetting("board_css", css)
+	st.SetSetting("board_groups", gj)
 	st.SetSetting("ui_title", title)
 	st.SetSetting("board_tab", tab)
 	st.SetSetting("board_cols", strconv.Itoa(cols))
@@ -193,4 +213,48 @@ func (s *Server) layoutPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	s.Store.Audit(s.actor(ses), "board-layout", "")
 	redirect(w, r, "/"+flashParam("saved"))
+}
+
+type groupRow struct {
+	I    int
+	Name string
+	Cols int
+	Size string
+}
+
+// groupList is every group name in use, with its saved layout, for the board settings form.
+func (s *Server) groupList() []groupRow {
+	cfg := s.groupCfgs()
+	seen := map[string]bool{}
+	var out []groupRow
+	for _, a := range s.loadApps() {
+		g := a.Group
+		if g == "" {
+			g = "Apps"
+		}
+		if seen[g] {
+			continue
+		}
+		seen[g] = true
+		c := cfg[g]
+		out = append(out, groupRow{I: len(out), Name: g, Cols: c.Cols, Size: orStr(c.Size, "m")})
+	}
+	return out
+}
+
+// readUpload2 is readUpload for a file that is not an image.
+func readUpload2(r *http.Request, field string, max int64) ([]byte, error) {
+	f, _, err := r.FormFile(field)
+	if err != nil {
+		return nil, nil
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("the file is larger than %d KB", max>>10)
+	}
+	return b, nil
 }

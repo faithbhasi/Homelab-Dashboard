@@ -17,7 +17,7 @@ func TestStatusPage(t *testing.T) {
 		h.st.AddSamples(id, now.Add(time.Duration(-(3-i))*time.Hour), []checks.Resource{{Name: "pve1", Type: "node", CPUPct: cpu, MemUsed: 5, MemMax: 10}})
 	}
 	h.st.AddHistory(now.Format("2006-01-02"), id, checks.Result{})
-	c, body, _ := h.get("/status")
+	c, body, _ := h.get("/")
 	if c != 200 {
 		t.Fatalf("status: %d", c)
 	}

@@ -47,7 +47,7 @@ func (s *Server) renderCreds(w http.ResponseWriter, r *http.Request, ses *Sess, 
 			mark(&rows[i])
 		}
 	}
-	s.render(w, r, ses, "credentials", status, map[string]any{"Title": "Credentials", "Rows": rows, "Flash": flashFrom(r), "Days": int(rotateAfter.Hours() / 24)})
+	s.render(w, r, ses, "credentials", status, map[string]any{"Title": "Settings", "Tab": "credentials", "Rows": rows, "Flash": flashFrom(r), "Days": int(rotateAfter.Hours() / 24)})
 }
 
 func (s *Server) credTarget(w http.ResponseWriter, r *http.Request, ses *Sess) *store.Target {
@@ -142,5 +142,5 @@ func (s *Server) rotatePost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	s.Vault.Wipe("target:" + strconv.FormatInt(t.ID, 10))
 	s.Store.Audit(s.actor(ses), "credential-rotated", t.Name)
-	redirect(w, r, "/credentials"+flashParam("rotated"))
+	redirect(w, r, "/settings/credentials"+flashParam("rotated"))
 }

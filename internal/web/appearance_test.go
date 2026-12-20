@@ -73,7 +73,7 @@ func TestAppearanceSettingsAreValidatedAndEscaped(t *testing.T) {
 	h.st.SetSetting("ui_title", `"><script>alert(1)</script>`)
 	h.st.SetSetting("ui_accent", `x" onload="y`)
 	_, body, _ = h.get("/")
-	if strings.Contains(body, "<script") || strings.Contains(body, "onload") || !strings.Contains(body, `data-accent="blue"`) {
+	if strings.Count(body, "<script") != strings.Count(body, `<script src="/static/`) || strings.Contains(body, "<script>") || strings.Contains(body, "onload") || !strings.Contains(body, `data-accent="blue"`) {
 		t.Errorf("a tampered setting reached the page:\n%.600s", body)
 	}
 }
@@ -92,8 +92,8 @@ func TestGroupsHeadingsAndValidation(t *testing.T) {
 	if c := add("Bad", "<img src=x>"); c != 400 {
 		t.Fatalf("a group with markup must be refused, got %d", c)
 	}
-	_, body, _ := h.get("/")
-	if !strings.Contains(body, `<h2 class="group">Rack</h2>`) {
+	_, body, _ := h.get("/systems")
+	if !strings.Contains(body, `<tr class="group"><th colspan="7">Rack</th></tr>`) {
 		t.Errorf("group heading missing")
 	}
 	if strings.Index(body, "Loose") > strings.Index(body, `class="group"`) {
@@ -138,7 +138,7 @@ func TestSnapshotDownloadNeedsPasswordAndLeavesNothingBehind(t *testing.T) {
 	if entries, _ := os.ReadDir(filepath.Join(h.srv.DataDir, "backups")); len(entries) != 0 {
 		t.Errorf("backup folder should be empty, has %d", len(entries))
 	}
-	_, audit, _ := h.get("/audit")
+	_, audit, _ := h.get("/settings/audit")
 	if !strings.Contains(audit, "backup-downloaded") || !strings.Contains(audit, "backup-download-failed") {
 		t.Errorf("both the failed and the successful download must be audited")
 	}

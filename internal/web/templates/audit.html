@@ -1,4 +1,5 @@
 {{define "content"}}
+{{template "setnav" .}}
 <p class="lead">Every sign-in, setting change and action. Newest first.</p>
 <div class="scroll"><table class="plain"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead><tbody>
 {{range .Rows}}<tr><td class="mono">{{.TS.Format "2006-01-02 15:04:05"}}</td><td>{{.Actor}}</td><td><code>{{.Action}}</code></td><td>{{.Detail}}</td></tr>{{end}}

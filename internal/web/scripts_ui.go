@@ -19,7 +19,6 @@ import (
 // login lives in memory only and is wiped as soon as the run has signed in.
 
 func (s *Server) registerScriptRoutes() {
-	s.mux.HandleFunc("GET /scripts", s.protected(s.scriptsPage))
 	s.mux.HandleFunc("POST /scripts", s.protected(s.scriptSave))
 	s.mux.HandleFunc("POST /scripts/{id}/edit", s.protected(s.scriptSave))
 	s.mux.HandleFunc("POST /scripts/{id}/delete", s.protected(s.scriptDelete))
@@ -64,10 +63,6 @@ func (s *Server) scriptData() map[string]any {
 		rows = append(rows, scriptRow{sc, runs})
 	}
 	return map[string]any{"ScriptRows": rows, "ScriptSystems": s.scriptSystems(), "Refresh": running, "MaxKB": store.MaxScriptBytes >> 10}
-}
-
-func (s *Server) scriptsPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.renderScripts(w, r, ses, "", 200)
 }
 
 func sshCredFromForm(r *http.Request) (patch.Cred, error) {
@@ -153,7 +148,7 @@ func (s *Server) scriptSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Store.Audit(s.actor(ses), "script-save", name+" (#"+strconv.FormatInt(newID, 10)+", "+strconv.Itoa(len(body))+" bytes)")
-	redirect(w, r, "/automation"+flashParam("script-saved"))
+	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-saved"))
 }
 
 func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -173,7 +168,7 @@ func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess)
 	}
 	s.Store.DeleteScript(id)
 	s.Store.Audit(s.actor(ses), "script-delete", sc.Name)
-	redirect(w, r, "/automation"+flashParam("script-deleted"))
+	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-deleted"))
 }
 
 // scriptRun starts a run and returns at once: the run goes on in the background and the page refreshes
@@ -216,5 +211,5 @@ func (s *Server) scriptRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		defer cancel()
 		s.Sched.RunScript(ctx, runID, tg, sc, cred)
 	}()
-	redirect(w, r, "/automation"+flashParam("script-started"))
+	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-started"))
 }

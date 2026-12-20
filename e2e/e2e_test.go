@@ -442,7 +442,7 @@ func TestEndToEnd(t *testing.T) {
 
 	var chanTok string
 	ok("alert channel: add, test message arrives", func(t *testing.T) {
-		chanTok = a.csrf("/alerts")
+		chanTok = a.csrf("/settings/alerts")
 		hookURL := "generic+http://" + strings.TrimPrefix(w.hook.URL, "http://") + "/hook?template=json"
 		p := a.post("/alerts", url.Values{"csrf": {chanTok}, "action": {"add"}, "name": {"Webhook"}, "url": {hookURL}})
 		if p.code != 200 || !strings.Contains(p.body, "test message was sent") {
@@ -451,7 +451,7 @@ func TestEndToEnd(t *testing.T) {
 		if len(w.hookBodies()) != 1 || !strings.Contains(w.hookBodies()[0], "this channel works") {
 			t.Fatalf("test message not received: %q", w.hookBodies())
 		}
-		if strings.Contains(a.get("/alerts").body, "127.0.0.1") {
+		if strings.Contains(a.get("/settings/alerts").body, "127.0.0.1") {
 			t.Fatal("a stored channel URL was shown again")
 		}
 	})
@@ -517,7 +517,7 @@ func TestEndToEnd(t *testing.T) {
 	})
 
 	ok("credentials: test, bad rotation refused, good rotation works", func(t *testing.T) {
-		p := a.get("/credentials")
+		p := a.get("/settings/credentials")
 		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "no credential needed", "last changed"} {
 			if !strings.Contains(p.body, want) {
 				t.Errorf("credentials page missing %q", want)
@@ -528,7 +528,7 @@ func TestEndToEnd(t *testing.T) {
 				t.Fatal("a stored secret was displayed")
 			}
 		}
-		tok := a.csrf("/credentials")
+		tok := a.csrf("/settings/credentials")
 		id := idOf(a, "Home Assistant")
 		if r := a.post("/credentials/"+id+"/test", url.Values{"csrf": {tok}}); !strings.Contains(r.body, "Works.") {
 			t.Fatalf("test now: %s", banner(r.body))
@@ -552,7 +552,7 @@ func TestEndToEnd(t *testing.T) {
 	var armedCmd string
 	ok("patching: off by default, preview shows the script, arm hands off, credential is wiped", func(t *testing.T) {
 		id := idOf(a, "Docker VM OS")
-		tok := a.csrf("/patch")
+		tok := a.csrf("/")
 		if p := a.get("/patch/" + id); p.code != 403 {
 			t.Fatalf("patching must be off by default: %d", p.code)
 		}
@@ -607,7 +607,7 @@ func TestEndToEnd(t *testing.T) {
 		if p := a.post("/patch/"+id, form("arm", nil)); p.code == 303 {
 			t.Fatal("a second arm worked: the credential was not wiped")
 		}
-		if !strings.Contains(a.get("/patch").body, "handed-off") {
+		if !strings.Contains(a.get("/").body, "handed-off") {
 			t.Fatal("handed-off job not listed")
 		}
 	})
@@ -623,10 +623,10 @@ func TestEndToEnd(t *testing.T) {
 	})
 
 	ok("history and audit record what happened", func(t *testing.T) {
-		if p := a.get("/history"); p.code != 200 || !strings.Contains(p.body, "waiting") {
+		if p := a.get("/"); p.code != 200 || !strings.Contains(p.body, "waiting") {
 			t.Fatalf("history: %d", p.code)
 		}
-		p := a.get("/audit")
+		p := a.get("/settings/audit")
 		for _, want := range []string{"setup", "login", "system-added", "scan", "credential-rotated", "patch-armed"} {
 			if !strings.Contains(p.body, want) {
 				t.Errorf("audit missing %q", want)
@@ -653,7 +653,7 @@ func TestEndToEnd(t *testing.T) {
 		if p := a.get("/systems"); !strings.Contains(p.body, "Proxmox") || !strings.Contains(p.body, "Docker VM OS") {
 			t.Fatal("systems lost across a restart")
 		}
-		tok := a.csrf("/credentials")
+		tok := a.csrf("/settings/credentials")
 		if r := a.post("/credentials/"+idOf(a, "Proxmox")+"/test", url.Values{"csrf": {tok}}); !strings.Contains(r.body, "Works.") {
 			t.Fatalf("stored credential unreadable after restart: %s", banner(r.body))
 		}
@@ -683,7 +683,7 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("backup code should still sign in: %d %q", p.code, p.loc)
 		}
 		// stored credentials cannot be read: the page says so instead of crashing
-		ctok := a.csrf("/credentials")
+		ctok := a.csrf("/settings/credentials")
 		if r := a.post("/credentials/"+idOf(a, "Proxmox")+"/test", url.Values{"csrf": {ctok}}); !strings.Contains(r.body, "cannot be read") {
 			t.Fatalf("expected a clear message: %s", banner(r.body))
 		}
@@ -698,7 +698,7 @@ func TestEndToEnd(t *testing.T) {
 		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {backupCodes[3]}}); p.loc != "/" {
 			t.Fatalf("original key should restore everything: %d %q", p.code, p.loc)
 		}
-		ctok = a.csrf("/credentials")
+		ctok = a.csrf("/settings/credentials")
 		if r := a.post("/credentials/"+idOf(a, "Proxmox")+"/test", url.Values{"csrf": {ctok}}); !strings.Contains(r.body, "Works.") {
 			t.Fatalf("credentials should decrypt again: %s", banner(r.body))
 		}

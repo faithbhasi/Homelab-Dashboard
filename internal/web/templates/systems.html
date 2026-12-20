@@ -1,11 +1,6 @@
 {{define "content"}}
-{{template "systabs" .}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
-{{if .Cards}}
-<table class="plain"><thead><tr><th>Name</th><th>Type</th><th>Status</th><th></th></tr></thead><tbody>
-{{range .Cards}}<tr><td>{{.T.Name}}</td><td>{{.Spec.Title}}</td><td><span class="pill {{.Status}}">{{if eq .Status "ok"}}up to date{{else if eq .Status "updates"}}updates{{else if eq .Status "failed"}}check failed{{else}}not checked{{end}}</span></td><td><a class="btn secondary sm" href="/systems/{{.T.ID}}">Edit</a></td></tr>{{end}}
-</tbody></table>
-{{end}}
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Host}}
 <h2>Add a host</h2>
 <p class="help">What does the host run?</p>
@@ -14,12 +9,93 @@
 </div>
 <p><a href="/systems">Back</a></p>
 {{else}}
-<h2>Add a system</h2>
-<div class="grid">
+{{range .CtlErrs}}<p class="msg bad" role="alert">{{.}}</p>{{end}}
+<div class="sysbar">
+  <nav class="chipbar" aria-label="Filter">{{range .Chips}}<a href="/systems?k={{.Key}}{{if $.Q}}&amp;q={{$.Q}}{{end}}"{{if .On}} aria-current="true"{{end}}>{{.Label}} <small>{{.N}}</small></a>{{end}}</nav>
+  <form method="get" action="/systems" class="search" role="search"><input type="hidden" name="k" value="{{.K}}"><input type="search" name="q" value="{{.Q}}" placeholder="Search systems" aria-label="Search systems"><button class="secondary">Find</button></form>
+  <button type="button" popovertarget="addsys">Add system</button>
+</div>
+{{if .Rows}}
+<div class="scroll"><table class="plain systable"><thead><tr><th>Name</th><th>Type</th><th>Runs on</th><th>State</th><th>CPU</th><th>Memory</th><th>Updates</th></tr></thead><tbody>
+{{range .Rows}}{{if .GroupHead}}<tr class="group"><th colspan="7">{{.Group}}</th></tr>{{end}}
+<tr class="sysrow">
+<td class="name"><button type="button" class="rowopen" popovertarget="d{{.N}}">{{.Name}}</button>{{if .Sub}}<br><span class="help" title="{{.Sub}}">{{.Sub}}</span>{{end}}</td>
+<td>{{.KindLabel}}</td>
+<td>{{if .Host}}{{.Host}}{{else}}<span class="help">-</span>{{end}}</td>
+<td><span class="dot {{.State}}"></span>{{.StateText}}</td>
+<td>{{if eq .Kind "host"}}{{if .C.HasCPU}}{{pct .C.AvgCPU}}{{else}}<span class="help">-</span>{{end}}{{else if .R.CPUPct}}{{pct .R.CPUPct}}{{else}}<span class="help">-</span>{{end}}</td>
+<td>{{if .HasRes}}{{if .R.MemMax}}{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}{{else if .R.MemUsed}}{{bytes .R.MemUsed}}{{else}}<span class="help">-</span>{{end}}{{else}}<span class="help">-</span>{{end}}</td>
+<td>{{if eq .Kind "host"}}{{if .C.Pending}}<span class="pill updates">{{.C.Pending}}</span>{{else}}<span class="help">-</span>{{end}}{{else}}<span class="help">-</span>{{end}}</td>
+</tr>{{end}}
+</tbody></table></div>
+{{range .Rows}}{{template "sysdrawer" (pair . $)}}{{end}}
+{{else if .Total}}<p class="help">Nothing matches. <a href="/systems">Show everything</a>.</p>
+{{else}}<div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p></div>{{end}}
+
+<div id="addsys" popover class="modal"><header><h3>Add a system</h3><button type="button" class="icon" popovertarget="addsys" popovertargetaction="hide" aria-label="Close">×</button></header>
+<div class="grid pad">
   <a class="card choice" href="/systems?add=host"><i class="badge" aria-hidden="true">H</i><b>Host</b><span>A physical machine or hypervisor: Proxmox VE, TrueNAS, Home Assistant or a Linux box.</span></a>
   <a class="card choice" href="/systems/new?kind=linux"><i class="badge" aria-hidden="true">V</i><b>VM</b><span>A virtual machine. Checks packages, disk and memory over SSH.</span></a>
   <a class="card choice" href="/systems/new?kind=linux"><i class="badge" aria-hidden="true">L</i><b>LXC</b><span>A Proxmox container. Checks packages, disk and memory over SSH.</span></a>
   <a class="card choice" href="/systems/new?kind=docker"><i class="badge" aria-hidden="true">C</i><b>Container</b><span>Docker containers, their CPU and memory, and whether a newer image is out.</span></a>
+</div></div>
+{{end}}
+{{end}}
+{{define "sysdrawer"}}{{with .R}}{{$p := $.P}}
+<div id="d{{.N}}" popover class="modal drawer"><header><h3>{{.Name}} <span class="help">{{.KindLabel}}{{if and .Host (ne .Kind "host")}} on {{.Host}}{{end}}</span></h3><button type="button" class="icon" popovertarget="d{{.N}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<div class="pad">
+<p class="statusline"><span class="dot {{.State}}"></span><b>{{.StateText}}</b>{{if .Sub}} <span class="help">{{.Sub}}</span>{{end}}</p>
+{{if eq .Kind "host"}}{{with .C}}
+  {{if .R}}
+    {{if not .R.OK}}<p class="msg bad">{{.R.Err}}</p>{{end}}
+    <dl class="facts">
+      {{if .R.Installed}}<dt>Installed</dt><dd>{{.R.Installed}}</dd>{{end}}
+      {{if .R.Available}}<dt>Available</dt><dd><b>{{.R.Available}}</b></dd>{{end}}
+      <dt>Last checked</dt><dd>{{ago .R.Checked}}</dd>
+      <dt>Refreshes</dt><dd>{{.Every}}</dd>
+      {{if .Group}}<dt>Group</dt><dd>{{.Group}}</dd>{{end}}
+      {{if .R.Resources}}<dt>Running</dt><dd>{{.Up}} up{{if .Down}}, {{.Down}} down{{end}}{{if .HasCPU}} · CPU {{pct .AvgCPU}}{{end}}</dd>{{end}}
+    </dl>
+    {{if .R.Pending}}<h3 class="sub">{{len .R.Pending}} pending</h3><ul class="list">{{range .R.Pending}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if .R.Notes}}<ul class="notes">{{range .R.Notes}}<li class="{{noteTone .}}">{{.}}</li>{{end}}</ul>{{end}}
+    {{$c := .}}
+    {{if .R.Resources}}<h3 class="sub">Resources</h3><div class="scroll"><table class="res"><thead><tr><th>Name</th><th>State</th>{{if $c.HasCPU}}<th>CPU</th>{{end}}{{if $c.HasMem}}<th>Memory</th>{{end}}{{if $c.HasDisk}}<th>Storage</th>{{end}}</tr></thead><tbody>
+    {{range .R.Resources}}<tr><td class="name">{{.Name}}<br><span class="help">{{.Type}}</span></td><td><span class="dot {{.Status}}"></span>{{.Status}}</td>
+    {{if $c.HasCPU}}<td>{{if .CPUPct}}{{pct .CPUPct}}{{else}}-{{end}}</td>{{end}}
+    {{if $c.HasMem}}<td>{{if .MemMax}}{{bytes .MemUsed}} / {{bytes .MemMax}}{{else}}-{{end}}</td>{{end}}
+    {{if $c.HasDisk}}<td>{{if .DiskMax}}{{bytes .DiskUsed}} / {{bytes .DiskMax}}{{else}}-{{end}}</td>{{end}}</tr>{{end}}
+    </tbody></table></div>{{end}}
+  {{else}}<p class="help">Not checked yet.</p>{{end}}
+{{end}}
+<div class="actions drawact">
+  <form method="post" action="/scan/{{.HostID}}"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><button class="sm">Check now</button></form>
+  {{if .Patchable}}{{if .PatchOn}}<a class="btn secondary sm" href="/patch/{{.HostID}}">Arm an update</a>{{else}}<form method="post" action="/patch/{{.HostID}}/enable"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="on" value="1"><button class="secondary sm">Switch on patching</button></form>{{end}}{{end}}
+  <a class="btn secondary sm" href="/systems/{{.HostID}}">Edit</a>
 </div>
+{{else}}
+<dl class="facts">
+  <dt>Runs on</dt><dd><a href="/systems?q={{.Host}}">{{.Host}}</a></dd>
+  {{if .R.CPUPct}}<dt>CPU</dt><dd>{{pct .R.CPUPct}}</dd>{{end}}
+  {{if .R.MemMax}}<dt>Memory</dt><dd>{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}</dd>{{end}}
+  {{if .R.DiskMax}}<dt>Storage</dt><dd>{{bytes .R.DiskUsed}} / {{bytes .R.DiskMax}}</dd>{{end}}
+  {{if .R.Uptime}}<dt>Up for</dt><dd>{{uptime .R.Uptime}}</dd>{{end}}
+</dl>
+<h3 class="sub">Actions</h3>
+{{if not $p.Local}}<p class="msg bad">You signed in with single sign-on, which cannot confirm an action.</p>
+{{else if .Ctl}}
+<form method="post" autocomplete="off" action="{{if .Ctl.Docker}}/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/{{if .Ctl.Running}}restart{{else}}start{{end}}{{else}}{{.Ctl.Base}}/{{if .Ctl.Running}}shutdown{{else}}start{{end}}{{end}}">
+<input type="hidden" name="csrf" value="{{$p.CSRF}}">
+<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
+<label>Authenticator code <span class="help">Six digits, or a backup code. A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+{{if not .Ctl.Docker}}<label>Proxmox token ID <span class="help">user@realm!tokenname, with VM.PowerMgmt on this guest.</span> <input name="token_id" required autocomplete="off"></label>
+<label>Proxmox token secret <input type="password" name="token_secret" required autocomplete="off"></label>{{end}}
+<div class="actions">
+{{if .Ctl.Docker}}{{if .Ctl.Running}}<button>Restart {{.Name}}</button><button class="bad" formaction="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/stop">Stop {{.Name}}</button>{{else}}<button>Start {{.Name}}</button>{{end}}
+{{else}}{{if .Ctl.Running}}<button>Shut down {{.Name}}</button><button class="secondary" formaction="{{.Ctl.Base}}/reboot">Reboot {{.Name}}</button><button class="bad" formaction="{{.Ctl.Base}}/stop">Force stop {{.Name}}</button>{{else}}<button>Start {{.Name}}</button>{{end}}{{end}}
+</div>
+{{if not .Ctl.Docker}}<p class="help">Shut down and reboot ask the guest to do it cleanly. Force stop cuts the power and can lose unsaved data.</p>{{end}}
+</form>
+{{else}}<p class="help">Control is off for this system. Tick <i>{{if eq .Kind "container"}}Allow start and stop{{else}}Allow power actions{{end}}</i> in its <a href="/systems/{{.HostID}}">settings</a> to start, stop or restart it here. Each action then asks for your password and a fresh authenticator code.</p>{{end}}
 {{end}}
-{{end}}
+</div></div>
+{{end}}{{end}}

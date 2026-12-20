@@ -21,6 +21,7 @@ type App struct {
 	ID     int    `json:"id"`
 	Name   string `json:"name"`
 	URL    string `json:"url"`
+	Sub    string `json:"sub,omitempty"` // a short line under the name
 	Icon   string `json:"icon,omitempty"`
 	Group  string `json:"group,omitempty"`
 	System int64  `json:"system,omitempty"` // a monitored system this app runs on or is, 0 for none
@@ -136,6 +137,8 @@ type appTile struct {
 
 type appGroup struct {
 	Name  string
+	Cols  int    // 0 lets the browser decide
+	Size  string // s, m or l
 	Tiles []appTile
 }
 
@@ -155,9 +158,10 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 	up := probeAll(urls)
 	q = strings.ToLower(strings.TrimSpace(q))
 	idx := map[string]int{}
+	gcfg := s.groupCfgs()
 	var out []appGroup
 	for _, a := range apps {
-		if q != "" && !strings.Contains(strings.ToLower(a.Name+" "+a.Group), q) {
+		if q != "" && !strings.Contains(strings.ToLower(a.Name+" "+a.Sub+" "+a.Group), q) {
 			continue
 		}
 		t := appTile{App: a, Glyph: a.Icon, Hue: hue(a.Name)}
@@ -181,7 +185,8 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		if !ok {
 			i = len(out)
 			idx[a.Group] = i
-			out = append(out, appGroup{Name: a.Group})
+			gc := gcfg[orStr(a.Group, "Apps")]
+			out = append(out, appGroup{Name: a.Group, Cols: gc.Cols, Size: orStr(gc.Size, "m")})
 		}
 		out[i].Tiles = append(out[i].Tiles, t)
 	}
@@ -225,6 +230,7 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	read := func(p string, a App) (App, string) {
 		a.Name = clipRunes(r.FormValue("name_"+p), 40)
 		a.Icon = clipRunes(r.FormValue("icon_"+p), 4)
+		a.Sub = clipRunes(r.FormValue("sub_"+p), 60)
 		a.Group = clipRunes(r.FormValue("group_"+p), 40)
 		a.Check = r.FormValue("check_"+p) == "1"
 		a.System, _ = strconv.ParseInt(r.FormValue("sys_"+p), 10, 64)

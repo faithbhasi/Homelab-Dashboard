@@ -1,0 +1,211 @@
+package web
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Export and import of the whole overview: apps, bookmarks, widgets, positions, group layout, colours,
+// custom CSS and appearance, as one JSON file. Import checks every value the way the forms do and
+// changes nothing unless all of it is good. Uploaded images and credentials are never exported.
+
+const layoutVersion = 1
+
+type layoutFile struct {
+	Format    int               `json:"lighthouse_layout"`
+	Exported  string            `json:"exported"`
+	Apps      []App             `json:"apps"`
+	Bookmarks []Bookmark        `json:"bookmarks"`
+	Widgets   []Widget          `json:"widgets"`
+	Settings  map[string]string `json:"settings"`
+}
+
+// portableSettings are the settings a layout file may carry, each with the check its value must pass.
+var portableSettings = map[string]func(v string) (string, bool){
+	"board_tab":        func(v string) (string, bool) { return v, v == "" || brandRe.MatchString(v) },
+	"ui_title":         func(v string) (string, bool) { return v, brandRe.MatchString(v) },
+	"board_cols":       func(v string) (string, bool) { return v, atoiIn(v, boardMinCols, boardMaxCols, 0) != 0 },
+	"board_mcols":      func(v string) (string, bool) { return v, atoiIn(v, 1, boardMobileMax, 0) != 0 },
+	"board_radius":     func(v string) (string, bool) { return v, v == "" || atoiIn(v, 0, 32, -1) >= 0 },
+	"board_opacity":    func(v string) (string, bool) { return v, atoiIn(v, boardMinOpacity, 100, 0) != 0 },
+	"board_primary":    func(v string) (string, bool) { return strings.ToLower(v), v == "" || hexRe.MatchString(v) },
+	"board_secondary":  func(v string) (string, bool) { return strings.ToLower(v), v == "" || hexRe.MatchString(v) },
+	"board_bg_attach":  func(v string) (string, bool) { return v, oneOf(v, bgAttaches, "") != "" },
+	"board_bg_size":    func(v string) (string, bool) { return v, oneOf(v, bgSizes, "") != "" },
+	"board_bg_repeat":  func(v string) (string, bool) { return v, oneOf(v, bgRepeats, "") != "" },
+	"board_status_off": func(v string) (string, bool) { return v, v == "" || v == "1" },
+	"board_view":       func(v string) (string, bool) { return v, v == "groups" || v == "grid" },
+	"board_css":        func(v string) (string, bool) { return v, len(v) <= maxCSS },
+	"board_groups": func(v string) (string, bool) {
+		m := map[string]groupCfg{}
+		if json.Unmarshal([]byte(v), &m) != nil || len(m) > 60 {
+			return "", false
+		}
+		for k, g := range m {
+			if len([]rune(k)) > 40 || g.Cols < 0 || g.Cols > 8 || oneOf(g.Size, groupSizes, "") == "" {
+				return "", false
+			}
+		}
+		j, _ := json.Marshal(m)
+		return string(j), true
+	},
+	"board_layout": func(v string) (string, bool) {
+		m := map[string]Place{}
+		if json.Unmarshal([]byte(v), &m) != nil || len(m) > boardMaxItems*2 {
+			return "", false
+		}
+		j, _ := json.Marshal(m)
+		return string(j), true
+	},
+	"ui_theme":   func(v string) (string, bool) { return v, oneOf(v, themes, "") != "" },
+	"ui_accent":  func(v string) (string, bool) { return v, oneOf(v, accents, "") != "" },
+	"ui_density": func(v string) (string, bool) { return v, oneOf(v, densities, "") != "" },
+	"ui_size":    func(v string) (string, bool) { return v, oneOf(v, sizes, "") != "" },
+	"ui_corners": func(v string) (string, bool) { return v, oneOf(v, cornerSet, "") != "" },
+}
+
+func (s *Server) layoutExport(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	f := layoutFile{Format: layoutVersion, Exported: time.Now().UTC().Format(time.RFC3339), Apps: s.loadApps(), Bookmarks: s.loadBookmarks(), Widgets: s.loadWidgets(), Settings: map[string]string{}}
+	for k := range portableSettings {
+		if v := s.Store.Setting(k, ""); v != "" {
+			f.Settings[k] = v
+		}
+	}
+	for _, a := range f.Apps {
+		_ = a
+	}
+	s.Store.Audit(s.actor(ses), "layout-export", "")
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", `attachment; filename="lighthouse-layout.json"`)
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	enc.Encode(f)
+}
+
+func (s *Server) layoutImport(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	bad := func(msg string) { s.renderBoard(w, r, ses, 400, "Nothing was imported. "+msg) }
+	b, err := readUpload2(r, "layout", 512<<10)
+	if err != nil {
+		bad(err.Error())
+		return
+	}
+	if b == nil {
+		bad("Choose a layout file first.")
+		return
+	}
+	var f layoutFile
+	if err := json.Unmarshal(b, &f); err != nil || f.Format != layoutVersion {
+		bad("That is not a Lighthouse layout file.")
+		return
+	}
+	sysOK := map[int64]bool{}
+	for _, o := range s.sysOptions() {
+		sysOK[o.ID] = true
+	}
+	if len(f.Apps) > 200 || len(f.Bookmarks) > 300 || len(f.Widgets) > 30 {
+		bad("It has more apps, bookmarks or widgets than Lighthouse allows.")
+		return
+	}
+	seen := map[int]bool{}
+	for i := range f.Apps {
+		a := &f.Apps[i]
+		a.Name, a.Sub, a.Icon, a.Group = clipRunes(a.Name, 40), clipRunes(a.Sub, 60), clipRunes(a.Icon, 4), clipRunes(a.Group, 40)
+		u, ok := validAppURL(a.URL)
+		if a.Name == "" || !ok || a.ID < 1 || seen[a.ID] {
+			bad(fmt.Sprintf("App %d (%q) is not valid.", i+1, a.Name))
+			return
+		}
+		seen[a.ID] = true
+		a.URL = u
+		if !sysOK[a.System] {
+			a.System = 0
+		}
+	}
+	seen = map[int]bool{}
+	for i := range f.Bookmarks {
+		m := &f.Bookmarks[i]
+		m.Name, m.Group = clipRunes(m.Name, 40), clipRunes(m.Group, 40)
+		u, ok := validAppURL(m.URL)
+		if m.Name == "" || !ok || m.ID < 1 || seen[m.ID] {
+			bad(fmt.Sprintf("Bookmark %d (%q) is not valid.", i+1, m.Name))
+			return
+		}
+		seen[m.ID] = true
+		m.URL = u
+	}
+	seen = map[int]bool{}
+	for i := range f.Widgets {
+		x := &f.Widgets[i]
+		x.Title = clipRunes(x.Title, 40)
+		known := false
+		for _, k := range widgetTypes {
+			known = known || k.Key == x.Type
+		}
+		if !known || x.ID < 1 || seen[x.ID] {
+			bad(fmt.Sprintf("Widget %d is not valid.", i+1))
+			return
+		}
+		seen[x.ID] = true
+		o := map[string]string{}
+		switch x.Type {
+		case "clock":
+			if tz := x.Opt["tz"]; tz != "" {
+				if _, err := time.LoadLocation(tz); err != nil {
+					bad("A clock widget has an unknown time zone.")
+					return
+				}
+				o["tz"] = tz
+			}
+		case "weather":
+			for _, k := range []string{"lat", "lon"} {
+				v, err := strconv.ParseFloat(x.Opt[k], 64)
+				if err != nil || (k == "lat" && (v < -90 || v > 90)) || (k == "lon" && (v < -180 || v > 180)) {
+					bad("A weather widget has a bad latitude or longitude.")
+					return
+				}
+				o[k] = x.Opt[k]
+			}
+			o["place"] = clipRunes(x.Opt["place"], 40)
+			if x.Opt["unit"] == "f" {
+				o["unit"] = "f"
+			}
+		case "containers":
+			if id, _ := strconv.ParseInt(x.Opt["sys"], 10, 64); sysOK[id] {
+				o["sys"] = strconv.FormatInt(id, 10)
+			}
+		case "note":
+			o["text"] = clipRunes(x.Opt["text"], 500)
+		}
+		x.Opt = o
+	}
+	clean := map[string]string{}
+	for k, v := range f.Settings {
+		check, ok := portableSettings[k]
+		if !ok {
+			continue // anything else in the file is ignored
+		}
+		nv, ok := check(v)
+		if !ok {
+			bad("The setting " + k + " has a value that is not allowed.")
+			return
+		}
+		clean[k] = nv
+	}
+	// all good: replace what is there
+	for k := range portableSettings {
+		if v, ok := clean[k]; ok {
+			s.Store.SetSetting(k, v)
+		} else {
+			s.Store.SetSetting(k, "")
+		}
+	}
+	s.saveApps(f.Apps)
+	s.saveBookmarks(f.Bookmarks)
+	s.saveWidgets(f.Widgets)
+	s.Store.Audit(s.actor(ses), "layout-import", fmt.Sprintf("%d apps, %d bookmarks, %d widgets", len(f.Apps), len(f.Bookmarks), len(f.Widgets)))
+	redirect(w, r, "/board"+flashParam("imported"))
+}

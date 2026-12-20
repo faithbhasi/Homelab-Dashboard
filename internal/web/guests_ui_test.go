@@ -48,7 +48,7 @@ func TestProxmoxGuestPower(t *testing.T) {
 	h.st.SetTargetSecret(id, h.box.Seal([]byte("read only token secret value 123"), tg.AAD()))
 
 	base := "/guests/" + itoa(id) + "/pve1/qemu/100"
-	tok = h.csrf("/guests")
+	tok = h.csrf("/systems")
 	send := func(extra url.Values, path string) (int, string) {
 		v := url.Values{"csrf": {tok}, "password": {goodPW}, "code": {auth.TOTP(sec, time.Now().Unix(), 6)},
 			"token_id": {"admin@pve!power"}, "token_secret": {"typed secret"}}
@@ -65,7 +65,7 @@ func TestProxmoxGuestPower(t *testing.T) {
 	cfg["control"] = "1"
 	h.st.UpdateTarget(id, "Rack", cfg)
 
-	_, body, _ := h.get("/guests")
+	_, body, _ := h.get("/systems")
 	if !strings.Contains(body, "web") || !strings.Contains(body, "dns") || strings.Contains(body, "tpl") {
 		t.Fatal("guest list wrong (templates must be hidden)")
 	}
@@ -98,7 +98,7 @@ func TestProxmoxGuestPower(t *testing.T) {
 	if c, body := send(nil, "/guests/"+itoa(id)+"/pve1/lxc/101/start"); c != 502 || !strings.Contains(body, "VM.PowerMgmt") {
 		t.Fatalf("refused token: %d", c)
 	}
-	_, body, _ = h.get("/audit")
+	_, body, _ = h.get("/settings/audit")
 	for _, w := range []string{"guest-reboot", "guest-reboot-denied", "guest-start-failed"} {
 		if !strings.Contains(body, w) {
 			t.Errorf("audit lacks %s", w)
