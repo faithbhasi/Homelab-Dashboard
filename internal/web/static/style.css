@@ -903,3 +903,5 @@ html[data-theme=dev] .help,html[data-theme=dev] label .help{text-transform:none;
 /* Secondary and icon buttons (Close, theme switch) keep a visible edge in every theme. */
 button.secondary,.btn.secondary,button.icon{border:1px solid var(--ctl)}
 button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(--mut)}
+.logwrap{position:relative}
+.jumplatest{position:absolute;right:.75rem;bottom:.75rem;box-shadow:0 2px 8px rgba(0,0,0,.25)}
