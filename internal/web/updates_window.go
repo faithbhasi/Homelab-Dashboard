@@ -62,9 +62,9 @@ func windowFromForm(r *http.Request) (sched.Window, error) {
 	}
 	if r.FormValue("when") == "once" {
 		w.Once = true
-		at, err := time.ParseInLocation("2006-01-02T15:04", strings.TrimSpace(r.FormValue("at")), time.Local)
+		at, err := formWhen(r, "at", time.Now())
 		if err != nil {
-			return w, fmt.Errorf("choose the date and time of the one-off window")
+			return w, fmt.Errorf("choose the date and time of the one-off window: %v", err)
 		}
 		w.At = at
 		w.Start = at.Format("15:04")

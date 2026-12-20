@@ -513,7 +513,7 @@ h3.sub{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(-
 .drawer>header h2{margin:0 0 .25rem;font-size:1.1rem}
 .drawer h3{margin:1.2rem 0 .4rem;font-size:.95rem}
 .facts{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}
-.facts dt{color:var(--muted)}.facts dd{margin:0;overflow-wrap:anywhere}
+.facts dt{color:var(--mut)}.facts dd{margin:0;overflow-wrap:anywhere}
 pre.joblog{margin:0;padding:.75rem;max-height:22rem;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:.8rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 pre.joblog .l-error{color:var(--bad)}pre.joblog .l-out{opacity:.8}
 tr.sel{background:color-mix(in srgb,var(--acc) 10%,transparent)}
@@ -913,3 +913,29 @@ button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(-
 .checking{display:inline-flex;align-items:center;font-weight:600}
 @keyframes lhspin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none;border-top-color:var(--line);border-right-color:var(--acc)}}
+/* clock picker (clockpick.js); without JavaScript the plain date and time inputs show */
+.tpick{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.tpick .tz{margin-left:.15rem}
+.tpbtn{font-variant-numeric:tabular-nums;min-width:9rem;text-align:left}
+.tpback{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.25)}
+.tppop{position:fixed;z-index:61;width:min(21rem,calc(100vw - 1rem));box-sizing:border-box;padding:.9rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);box-shadow:0 12px 32px rgba(0,0,0,.35);display:grid;gap:.7rem}
+.tpread{font-size:1.5rem;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em;line-height:1.2}
+.tpmonth{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.3rem}
+.tpgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.tpdow{font-size:.7rem;color:var(--mut);padding:.15rem 0}
+.tppop button.tpday{padding:.35rem 0;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--fg);font-weight:500;font:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
+.tppop button.tpday:hover:not(:disabled){background:var(--line)}
+.tppop button.tpday.today{border-color:var(--acc)}
+.tppop button.tpday.sel{background:var(--acc);color:var(--accfg)}
+.tppop button.tpday:disabled{opacity:.35;cursor:not-allowed}
+.tpcols{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.tpcol b{font-size:.75rem;color:var(--mut)}
+.tplist{display:grid;gap:2px;max-height:9rem;overflow:auto;margin-top:.2rem;padding-right:2px}
+.tppop button.tpitem{padding:.25rem .4rem;text-align:center;font-variant-numeric:tabular-nums}
+.tppop button.tpitem.sel{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.tptype{display:flex;align-items:center;gap:.5rem;font-size:.85rem;margin-bottom:.4rem}
+.tpacts{display:flex;justify-content:flex-end;gap:.5rem}
+.tppop:focus-within{outline:none}
+.tpick input{display:inline-block;width:auto;margin-top:0}
+.tpick input[hidden]{display:none}
+.tppop input{display:inline-block;width:auto;margin-top:0}
