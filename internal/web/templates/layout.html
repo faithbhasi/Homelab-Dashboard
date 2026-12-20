@@ -73,11 +73,6 @@
 {{else if eq . "/settings"}}<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>
 {{else}}<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/>{{end}}</svg>{{end}}
 
-{{define "systabs"}}<nav class="subtabs" aria-label="Systems">
-<a href="/systems"{{if or (eq .Path "/systems") (hasPrefix .Path "/systems/")}} aria-current="page"{{end}}>Hosts</a>
-<a href="/guests"{{if hasPrefix .Path "/guests"}} aria-current="page"{{end}}>VMs and LXCs</a>
-<a href="/containers"{{if hasPrefix .Path "/containers"}} aria-current="page"{{end}}>Containers</a>
-</nav>{{end}}
 
 {{define "usermenu"}}<details class="menu">
   <summary aria-label="Account"><span class="avatar">{{.Initial}}</span><span class="who-name">{{.User}}<small>Lighthouse {{.Version}}</small></span></summary>

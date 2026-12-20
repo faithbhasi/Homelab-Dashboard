@@ -86,4 +86,3 @@ func (s *Server) sparks(skip map[int64]bool) sparkSet {
 	}
 	return sparkSet{line(pend), line(fail)}
 }
-

@@ -92,8 +92,8 @@ func TestGroupsHeadingsAndValidation(t *testing.T) {
 	if c := add("Bad", "<img src=x>"); c != 400 {
 		t.Fatalf("a group with markup must be refused, got %d", c)
 	}
-	_, body, _ := h.get("/")
-	if !strings.Contains(body, `<h2 class="group">Rack</h2>`) {
+	_, body, _ := h.get("/systems")
+	if !strings.Contains(body, `<tr class="group"><th colspan="7">Rack</th></tr>`) {
 		t.Errorf("group heading missing")
 	}
 	if strings.Index(body, "Loose") > strings.Index(body, `class="group"`) {

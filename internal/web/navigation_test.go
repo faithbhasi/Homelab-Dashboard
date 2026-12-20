@@ -55,10 +55,12 @@ func TestNavigationLayout(t *testing.T) {
 			}
 		}
 	}
-	for _, p := range []string{"/systems", "/guests", "/containers"} {
-		_, body, _ := h.get(p)
-		if !strings.Contains(body, `class="subtabs"`) {
-			t.Errorf("%s lacks the systems tabs", p)
+	if _, body, _ := h.get("/systems"); !strings.Contains(body, `class="chipbar"`) || !strings.Contains(body, `popovertarget="d1"`) {
+		t.Error("systems page lacks filter chips or a row drawer")
+	}
+	for from, to := range map[string]string{"/containers": "/systems?k=containers", "/guests": "/systems?k=vms"} {
+		if c, _, loc := h.get(from); c != 303 || loc != to {
+			t.Errorf("%s: %d %q", from, c, loc)
 		}
 	}
 }

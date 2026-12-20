@@ -79,7 +79,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix,
-		"plural": plural, "add1": func(i int) int { return i + 1 }, "noteTone": noteTone, "noun": noun,
+		"pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "noteTone": noteTone, "noun": noun,
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
@@ -176,7 +176,7 @@ func (s *Server) routes() {
 	s.registerBoardRoutes()
 	s.mux.HandleFunc("GET /arrange", s.protected(s.arrangeForm))
 	s.mux.HandleFunc("POST /arrange", s.protected(s.arrangePost))
-	s.mux.HandleFunc("GET /systems", s.protected(s.systems))
+	s.mux.HandleFunc("GET /systems", s.protected(s.systemsPage))
 	s.mux.HandleFunc("GET /systems/new", s.protected(s.systemForm))
 	s.mux.HandleFunc("POST /systems/new", s.protected(s.systemSave))
 	s.mux.HandleFunc("GET /systems/{id}", s.protected(s.systemForm))
@@ -199,6 +199,8 @@ func (s *Server) routes() {
 	s.moved("/patch", "/#patching")
 	s.moved("/schedules", "/automation")
 	s.moved("/scripts", "/automation")
+	s.moved("/containers", "/systems?k=containers")
+	s.moved("/guests", "/systems?k=vms")
 	s.mux.HandleFunc("POST /alerts", s.protected(s.alertsPost))
 	s.mux.HandleFunc("GET /settings", s.protected(s.settings))
 	s.mux.HandleFunc("POST /settings", s.protected(s.settingsPost))
@@ -219,7 +221,11 @@ func (s *Server) moved(from, to string) {
 			if i := strings.Index(to, "#"); i >= 0 {
 				dest, frag = to[:i], to[i:]
 			}
-			dest += flashParam(m) + frag
+			sep := flashParam(m)
+			if strings.Contains(dest, "?") {
+				sep = "&" + sep[1:]
+			}
+			dest += sep + frag
 		}
 		http.Redirect(w, r, dest, http.StatusSeeOther)
 	}))

@@ -14,7 +14,7 @@ func TestArrangeTiles(t *testing.T) {
 		h.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"docker"}, "name": {n}, "url": {"http://x:2375"}, "action": {"save"}})
 	}
 	order := func() string {
-		_, body, _ := h.get("/")
+		_, body, _ := h.get("/systems")
 		a, b, c := strings.Index(body, ">Alpha<"), strings.Index(body, ">Bravo<"), strings.Index(body, ">Charlie<")
 		switch {
 		case a < b && b < c:
@@ -55,8 +55,8 @@ func TestArrangeTiles(t *testing.T) {
 	if tg, _ := h.st.Target(ts[2].ID); tg.Config["tile_hide"] != "1" {
 		t.Fatal("editing lost the tile settings")
 	}
-	if _, body, _ := h.get("/"); !strings.Contains(body, "cols-3") || !strings.Contains(body, "Refreshes daily at 00:00") {
-		t.Fatal("columns or schedule missing")
+	if _, body, _ := h.get("/systems"); !strings.Contains(body, "daily at 00:00") {
+		t.Fatal("schedule missing")
 	}
 }
 
@@ -70,7 +70,7 @@ func TestRefreshInterval(t *testing.T) {
 	if h.st.Setting("scan_every", "") != "120" {
 		t.Fatalf("scan_every %q", h.st.Setting("scan_every", ""))
 	}
-	if _, body, _ := h.get("/"); !strings.Contains(body, "every 2 hours") {
+	if _, body, _ := h.get("/systems"); !strings.Contains(body, "every 2 hours") {
 		t.Fatal("tile does not say when it refreshes")
 	}
 	if c, _, _ := h.post("/settings", url.Values{"csrf": {tok}, "action": {"general"}, "scan_time": {"00:00"}, "alert_mode": {"daily"}, "weekly_day": {"Monday"}, "arm_hours": {"24"}, "refresh": {"every"}, "every_n": {"1"}, "every_unit": {"minutes"}}); c != 400 {
@@ -84,7 +84,7 @@ func TestRefreshInterval(t *testing.T) {
 	if tg.Config["poll_every"] != "15" || tg.Config["tile_cols"] != "cpu" {
 		t.Fatalf("config %v", tg.Config)
 	}
-	if _, body, _ := h.get("/"); !strings.Contains(body, "every 15 minutes") {
+	if _, body, _ := h.get("/systems"); !strings.Contains(body, "every 15 minutes") {
 		t.Fatal("own interval not shown")
 	}
 }
