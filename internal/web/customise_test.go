@@ -25,7 +25,7 @@ func TestGroupedOverviewBookmarksAndFilter(t *testing.T) {
 		t.Fatalf("board save: %d %.200s", c, body)
 	}
 	_, body, _ := h.get("/")
-	for _, want := range []string{`<h2 class="group">Media</h2>`, `class="agrid c3 zl"`, `class="agrid zs"`, "Media server", "Proxmox docs", `<script src="/static/filter.js"`, `id="appfilter"`} {
+	for _, want := range []string{`<h3 class="group">Media</h3>`, `class="agrid c3 zl"`, `class="agrid zs"`, "Media server", "Proxmox docs", `<script src="/static/filter.js"`, `id="appfilter"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("overview lacks %q", want)
 		}
@@ -46,6 +46,7 @@ func TestLayoutExportImport(t *testing.T) {
 	h.post("/bookmarks", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Docs"}, "url_new": {"https://example.org"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"note"}, "title_new": {"Hi"}, "text_new": {"hello"}})
 	h.st.SetSetting("ui_accent", "teal")
+	nWidgets := len(h.srv.loadWidgets())
 	c, exported, _ := h.get("/board/export")
 	if c != 200 || !strings.Contains(exported, `"Plex"`) || !strings.Contains(exported, `"ui_accent": "teal"`) || strings.Contains(exported, "master") {
 		t.Fatalf("export: %d\n%s", c, exported)
@@ -56,7 +57,7 @@ func TestLayoutExportImport(t *testing.T) {
 	if c, body := h.multipart("/board/import", map[string]string{"csrf": tok}, map[string][]byte{"layout": []byte(exported)}); c != 303 {
 		t.Fatalf("import: %d %.300s", c, body)
 	}
-	if len(h.srv.loadApps()) != 1 || h.st.Setting("ui_accent", "") != "teal" || len(h.srv.loadBookmarks()) != 1 || len(h.srv.loadWidgets()) != 1 {
+	if len(h.srv.loadApps()) != 1 || h.st.Setting("ui_accent", "") != "teal" || len(h.srv.loadBookmarks()) != 1 || len(h.srv.loadWidgets()) != nWidgets {
 		t.Fatal("import did not restore the layout")
 	}
 	// a bad file changes nothing

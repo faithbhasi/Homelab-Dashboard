@@ -134,6 +134,9 @@ func TestBoardSettingsAndImages(t *testing.T) {
 func TestBoardLayoutAndStatusSwitch(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
+	// this test places single app tiles and one widget by hand, so start from a board with no default widgets
+	h.st.SetSetting("board_v", "2")
+	h.st.SetSetting("board_apptiles", "1")
 	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Dead"}, "url_new": {"http://127.0.0.1:1"}, "check_new": {"1"}})
 	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Two"}, "url_new": {"http://127.0.0.1:2"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"note"}, "text_new": {"hi"}})

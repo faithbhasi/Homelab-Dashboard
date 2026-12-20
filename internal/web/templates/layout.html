@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "dark"}}dark{{else}}light dark{{end}}">
 {{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
 {{if .RefreshSlow}}<meta http-equiv="refresh" content="60">{{end}}
+{{if .RefreshN}}<meta http-equiv="refresh" content="{{.RefreshN}}">{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
 <title>{{.Title}} · {{if .Board.TabTitle}}{{.Board.TabTitle}}{{else}}{{.Ap.Brand}}{{end}}</title>
 {{if and .Board.Favicon .Nav}}<link rel="icon" href="/board/img/favicon?v={{.Board.Favicon}}">{{else}}<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">{{end}}
@@ -29,6 +30,7 @@
 <header class="topbar">
   <h1>{{.Title}}</h1>
   <div class="topact">
+    {{if eq .Path "/"}}{{if .Edit}}<a class="btn sm" href="/">Done</a>{{else}}<button type="button" class="secondary sm" popovertarget="editmenu">Customise</button>{{end}}{{end}}
     <button type="button" class="find" popovertarget="jump" aria-label="Search and go to"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search or jump to</span></button>
     <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.Ap.Theme}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.Ap.Theme}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
     <div class="topuser">{{template "usermenu" .}}</div>

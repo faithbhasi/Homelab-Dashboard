@@ -8,6 +8,7 @@
   var data = document.getElementById("layoutdata");
   var live = document.getElementById("editlive");
   if (!board || !form || !data) return;
+  var locked = board.getAttribute("data-locked") === "1";
   var cols = parseInt(board.getAttribute("data-cols"), 10) || 12;
   var MAXROWS = 200, MAXH = 24;
   var items = [];
@@ -118,12 +119,14 @@
     grip.className = "grip";
     grip.setAttribute("aria-hidden", "true");
     it.el.appendChild(grip);
-    it.el.addEventListener("pointerdown", function (e) { onDown(e, it, e.target === grip); });
+    if (locked) return;
+    it.el.addEventListener("pointerdown", function (e) { if (e.target.closest("[data-nodrag]")) return; onDown(e, it, e.target === grip); });
     it.el.addEventListener("pointermove", onMove);
     it.el.addEventListener("pointerup", function (e) { if (drag && e.pointerId === drag.id) end(true); });
     it.el.addEventListener("pointercancel", function () { end(false); });
-    it.el.addEventListener("click", function (e) { e.preventDefault(); });
+    it.el.addEventListener("click", function (e) { if (e.target.closest("[data-nodrag]")) return; e.preventDefault(); });
     it.el.addEventListener("keydown", function (e) {
+      if (e.target !== it.el) return;
       var dx = 0, dy = 0;
       if (e.key === "ArrowLeft") dx = -1; else if (e.key === "ArrowRight") dx = 1;
       else if (e.key === "ArrowUp") dy = -1; else if (e.key === "ArrowDown") dy = 1;

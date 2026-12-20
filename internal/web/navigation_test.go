@@ -24,7 +24,7 @@ func TestNavigationLayout(t *testing.T) {
 			t.Errorf("rail still has %s", gone)
 		}
 	}
-	for _, want := range []string{`id="patching"`, `id="history"`, `class="topbar"`, `popovertarget="jump"`} {
+	for _, want := range []string{`wg-pending`, `wg-history`, `class="topbar"`, `popovertarget="jump"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("overview lacks %s", want)
 		}

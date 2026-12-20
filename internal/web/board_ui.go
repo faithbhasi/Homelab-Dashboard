@@ -11,6 +11,7 @@ import (
 func (s *Server) registerBoardRoutes() {
 	s.mux.HandleFunc("GET /board", s.protected(s.boardForm))
 	s.mux.HandleFunc("POST /board", s.protectedMax(6<<20, s.boardPost))
+	s.registerWidgetRoutes()
 	s.mux.HandleFunc("GET /board/layout", s.protected(s.layoutForm))
 	s.mux.HandleFunc("POST /board/layout", s.protected(s.layoutPost))
 	s.mux.HandleFunc("GET /board/img/{kind}", s.protected(s.serveImage))
@@ -177,6 +178,10 @@ func (s *Server) layoutForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) layoutPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if s.boardLocked() {
+		s.fail(w, r, ses, 403, "The layout is locked. Unlock it in edit mode first.")
+		return
+	}
 	b := s.board()
 	items := s.layoutItems(b)
 	if r.FormValue("reset") == "1" {
