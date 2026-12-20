@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,14 +19,15 @@ import (
 // button show on the tile. The list is kept as JSON in the "apps" setting.
 
 type App struct {
-	ID     int    `json:"id"`
-	Name   string `json:"name"`
-	URL    string `json:"url"`
-	Sub    string `json:"sub,omitempty"` // a short line under the name
-	Icon   string `json:"icon,omitempty"`
-	Group  string `json:"group,omitempty"`
-	System int64  `json:"system,omitempty"` // a monitored system this app runs on or is, 0 for none
-	Check  bool   `json:"check,omitempty"`  // probe the address to show a status dot
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	URL       string `json:"url"`
+	Sub       string `json:"sub,omitempty"` // a short line under the name
+	Icon      string `json:"icon,omitempty"`
+	Group     string `json:"group,omitempty"`
+	Container string `json:"container,omitempty"` // a container (name or image) on that Docker system; the update badge follows it
+	System    int64  `json:"system,omitempty"`    // a monitored system this app runs on or is, 0 for none
+	Check     bool   `json:"check,omitempty"`     // probe the address to show a status dot
 }
 
 func (s *Server) loadApps() []App {
@@ -176,6 +178,10 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		}
 		if c, ok := byID[a.System]; ok {
 			t.SysName, t.Pending, t.SysState = c.T.Name, c.Pending, c.Status
+			if c.T.Kind == "docker" {
+				// a Docker system's pending count belongs to its containers: only the linked container shows it
+				t.Pending = appPending(a.Container, c.R)
+			}
 			t.PatchURL = "/automation?view=updates"
 			if c.T.PatchEnabled {
 				t.PatchURL = "/patch/" + strconv.FormatInt(c.T.ID, 10)
@@ -236,6 +242,10 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		a.System, _ = strconv.ParseInt(r.FormValue("sys_"+p), 10, 64)
 		if !sysOK[a.System] {
 			a.System = 0
+		}
+		a.Container = clipRunes(strings.TrimSpace(r.FormValue("ctr_"+p)), 80)
+		if a.System == 0 {
+			a.Container = ""
 		}
 		u, ok := validAppURL(r.FormValue("url_" + p))
 		if a.Name == "" {
@@ -308,4 +318,20 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	redirect(w, r, "/apps"+flashParam("saved"))
+}
+
+// appPending is 1 when the container an app is linked to (by name, or by part of its image) has a
+// pending image update, and 0 otherwise, including when the app is linked to no container.
+func appPending(ctr string, r *store.ResultRow) int {
+	ctr = strings.ToLower(strings.TrimSpace(ctr))
+	if ctr == "" || r == nil {
+		return 0
+	}
+	for _, p := range r.Pending {
+		name, _, _ := strings.Cut(p, ": ")
+		if strings.ToLower(name) == ctr || strings.Contains(strings.ToLower(p), ctr) {
+			return 1
+		}
+	}
+	return 0
 }

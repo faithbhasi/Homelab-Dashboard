@@ -1,0 +1,225 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/patch"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/homelab-dashboard/internal/updater"
+)
+
+// HealthWait is how long the post-update check waits for a container to be running and healthy.
+var HealthWait = 90 * time.Second
+
+// healthPoll is the gap between checks. Tests shorten it.
+var healthPoll = 3 * time.Second
+
+// container updates a Docker Compose service: read the compose labels from the read-only Docker API,
+// then over SSH run "docker compose pull <service>" and "docker compose up -d <service>". It needs no
+// writable Docker socket.
+type container struct{ s *Scheduler }
+
+func (c container) target(j *jobs.Job) (*store.Target, error) {
+	tg, err := c.s.Store.Target(j.TargetID)
+	if err != nil {
+		return nil, errors.New("the system is gone")
+	}
+	if tg.Kind != "docker" {
+		return nil, errors.New("container updates run on Docker systems")
+	}
+	if !tg.Mode().AtLeast(jobs.TrustManual) {
+		return nil, fmt.Errorf("updates are off for %s (Notify only). Change its mode first", tg.Name)
+	}
+	return tg, nil
+}
+
+// plan re-reads the container and refuses to go on when it is not what the preview showed.
+func (c container) plan(ctx context.Context, j *jobs.Job, tg *store.Target) (*ContainerPlan, error) {
+	p, err := c.s.PlanContainer(ctx, tg, j.Subject)
+	if err != nil {
+		return nil, err
+	}
+	if p.Manual != "" {
+		return nil, fmt.Errorf("%s: update manually: %s", j.Subject, p.Manual)
+	}
+	if j.Action == "update" && j.P("by") != "schedule" && j.P("commands") != "" && updater.Lines(p.Commands) != j.P("commands") {
+		return nil, errors.New("the container changed since the preview, so the commands that were shown are not the ones that would run. Preview it again")
+	}
+	return p, nil
+}
+
+func (c container) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
+	tg, err := c.target(j)
+	if err != nil {
+		return err
+	}
+	p, err := c.plan(ctx, j, tg)
+	if err != nil {
+		return err
+	}
+	// the policy: a window (or any run nobody asked for) needs Auto; a person pressing Update now needs it not to be Never
+	automatic := j.When.Mode == jobs.ModeWindow || j.P("by") == "schedule"
+	switch {
+	case p.Policy == jobs.PolicyNever:
+		return fmt.Errorf("the policy for %s is Never, so Lighthouse will not update it. Change the policy first", j.Subject)
+	case automatic && p.Policy != jobs.PolicyAuto:
+		return fmt.Errorf("the policy for %s is %s, and only Auto containers are updated by themselves", j.Subject, p.Policy)
+	}
+	l.Printf("%s runs image %s (%s). Policy: %s.", j.Subject, p.Container.Image, short(p.Container.ImageID), p.Policy)
+	for k, v := range p.Params() {
+		if k != "commands" {
+			j.Set(k, v)
+		}
+	}
+	if j.Guard.DiskCheck {
+		if err := c.s.diskCheck(ctx, j, tg, true, l); err != nil {
+			return err
+		}
+	}
+	return c.s.guestGuards(ctx, j, tg, l)
+}
+
+func short(id string) string {
+	id = strings.TrimPrefix(id, "sha256:")
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}
+
+func (c container) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
+	tg, err := c.target(j)
+	if err != nil {
+		return err
+	}
+	p, err := c.plan(ctx, j, tg)
+	if err != nil {
+		return err
+	}
+	ex, err := c.s.dial(ctx, j, tg)
+	if err != nil {
+		return err
+	}
+	defer ex.Close()
+	for _, argv := range p.Commands {
+		l.Printf("$ %s", updater.Shell(argv))
+		out, err := patch.Run(ctx, ex, true, argv...)
+		l.Output(out)
+		if err != nil {
+			return fmt.Errorf("%s failed: %w", argv[len(argv)-2], err)
+		}
+	}
+	return nil
+}
+
+// Verify is the post-update health check: the service must be running, and healthy when it reports health.
+func (c container) Verify(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
+	tg, err := c.target(j)
+	if err != nil {
+		return err
+	}
+	return c.s.waitHealthy(ctx, tg, j, l)
+}
+
+func (s *Scheduler) waitHealthy(ctx context.Context, tg *store.Target, j *jobs.Job, l *jobs.Log) error {
+	deadline := time.Now().Add(HealthWait)
+	var last string
+	for {
+		items, err := checks.DockerContainers(ctx, s.DockerClient(), tg.Config["url"])
+		if err == nil {
+			found := false
+			for _, ct := range items {
+				if j.P("service") == "" || ct.Labels[updater.LabelService] != j.P("service") || ct.Labels[updater.LabelProject] != j.P("project") {
+					continue
+				}
+				found = true
+				last = ct.State + " (" + ct.Status + ")"
+				switch {
+				case ct.State == "running" && strings.Contains(ct.Status, "(unhealthy)"):
+				case ct.State == "running" && strings.Contains(ct.Status, "health: starting"):
+				case ct.State == "running":
+					if ct.ImageID == j.P("prev_image") && j.Action == "update" {
+						l.Printf("%s is running and healthy. Its image did not change: it was already up to date.", j.Subject)
+					} else {
+						l.Printf("%s is running and healthy on image %s.", j.Subject, short(ct.ImageID))
+					}
+					j.Set("new_image", ct.ImageID)
+					return nil
+				case ct.State == "exited" || ct.State == "dead":
+					return fmt.Errorf("%s stopped after the update (%s)", j.Subject, ct.Status)
+				}
+			}
+			if !found {
+				last = "not found"
+			}
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%s was not running and healthy %s after the update (last seen: %s)", j.Subject, HealthWait, last)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(healthPoll):
+		}
+	}
+}
+
+// Rollback puts the image the container ran before back under its tag, and recreates the service.
+func (c container) Rollback(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
+	tg, err := c.target(j)
+	if err != nil {
+		return err
+	}
+	cp, err := updater.ParseCompose(map[string]string{updater.LabelProject: j.P("project"), updater.LabelService: j.P("service"),
+		updater.LabelWorkingDir: j.P("dir"), updater.LabelConfigs: j.P("files")})
+	if err != nil {
+		return err
+	}
+	cmds, err := cp.RollbackCommands(j.P("prev_image"), j.P("image"))
+	if err != nil {
+		return err
+	}
+	ex, err := c.s.dial(ctx, j, tg)
+	if err != nil {
+		return err
+	}
+	defer ex.Close()
+	for _, argv := range cmds {
+		l.Printf("$ %s", updater.Shell(argv))
+		out, err := patch.Run(ctx, ex, true, argv...)
+		l.Output(out)
+		if err != nil {
+			return fmt.Errorf("rollback failed: %w", err)
+		}
+	}
+	return c.s.waitHealthy(ctx, tg, j, l)
+}
+
+// diskCheck refuses to start an update on a machine that is nearly out of space.
+func (s *Scheduler) diskCheck(ctx context.Context, j *jobs.Job, tg *store.Target, docker bool, l *jobs.Log) error {
+	ex, err := s.dial(ctx, j, tg)
+	if err != nil {
+		return err
+	}
+	defer ex.Close()
+	out, err := patch.Run(ctx, ex, false, updater.DFCommand(docker)...)
+	if err != nil && out == "" {
+		return fmt.Errorf("could not read the free disk space: %w", err)
+	}
+	min := j.Guard.MinFreeMB
+	if min <= 0 {
+		min = jobs.DefaultMinFreeMB
+	}
+	msg, err := updater.DiskOK(out, min)
+	if err != nil {
+		return err
+	}
+	l.Printf("Disk check passed: %s.", msg)
+	return nil
+}

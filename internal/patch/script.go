@@ -41,6 +41,8 @@ type Job struct {
 	Compose   string        // optional absolute directory of a compose project to pull and recreate
 	Reboot    Reboot
 	RebootGap time.Duration // Proxmox: reboot this long after the packages job starts
+	// Now is Update now: the timer starts within seconds instead of at least a minute away.
+	Now bool
 }
 
 var (
@@ -56,7 +58,9 @@ func (j Job) Validate(maxArm time.Duration) error {
 		return errors.New("bad job id")
 	case j.Mode != Debian && j.Mode != Proxmox:
 		return errors.New("unknown job type")
-	case j.Delay < time.Minute:
+	case j.Now && j.Delay < 3*time.Second:
+		return errors.New("start the job at least three seconds from now")
+	case !j.Now && j.Delay < time.Minute:
 		return errors.New("start the job at least one minute from now")
 	case maxArm > 0 && j.Delay > maxArm:
 		return fmt.Errorf("the start is further away than the unlock window (%s)", maxArm)

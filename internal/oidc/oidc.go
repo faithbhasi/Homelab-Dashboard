@@ -89,14 +89,39 @@ func rnd() string {
 
 // StartURL begins a sign-in. State, nonce and the PKCE verifier travel in a short-lived cookie.
 func (p *Provider) StartURL(w http.ResponseWriter, r *http.Request) (string, error) {
+	return p.start(w, r, false)
+}
+
+// StartReauth asks the provider to sign the person in again (prompt=login, max_age=0). The caller uses a
+// successful Finish as a fresh confirmation for arming and scheduling.
+func (p *Provider) StartReauth(w http.ResponseWriter, r *http.Request) (string, error) {
+	return p.start(w, r, true)
+}
+
+func (p *Provider) start(w http.ResponseWriter, r *http.Request, reauth bool) (string, error) {
 	if err := p.discover(r.Context()); err != nil {
 		return "", err
 	}
 	state, nonce, verifier := rnd(), rnd(), oauth2.GenerateVerifier()
-	http.SetCookie(w, &http.Cookie{Name: cookie, Value: state + "." + nonce + "." + verifier, Path: "/login/oidc", MaxAge: 600,
+	mode := "l"
+	opts := []oauth2.AuthCodeOption{coidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
+	if reauth {
+		mode = "r"
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookie, Value: state + "." + nonce + "." + verifier + "." + mode, Path: "/login/oidc", MaxAge: 600,
 		HttpOnly: true, Secure: p.cfg.Secure, SameSite: http.SameSiteLaxMode}) // Lax: the provider redirects back cross-site
-	return p.oa.AuthCodeURL(state, coidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), nil
+	return p.oa.AuthCodeURL(state, opts...), nil
 }
+
+// Reauth reports whether the sign-in in progress (read before Finish) was started with StartReauth.
+func (p *Provider) Reauth(r *http.Request) bool {
+	c, err := r.Cookie(cookie)
+	return err == nil && strings.HasSuffix(c.Value, ".r")
+}
+
+// MaxAuthAge is how old the provider's own sign-in may be for a re-authentication to count.
+const MaxAuthAge = 5 * time.Minute
 
 // Finish completes the sign-in and returns the subject.
 func (p *Provider) Finish(w http.ResponseWriter, r *http.Request) (string, error) {
@@ -106,10 +131,10 @@ func (p *Provider) Finish(w http.ResponseWriter, r *http.Request) (string, error
 		return "", errors.New("the sign-in expired or was started in another browser")
 	}
 	parts := strings.Split(c.Value, ".")
-	if len(parts) != 3 {
+	if len(parts) != 4 {
 		return "", errors.New("malformed sign-in state")
 	}
-	state, nonce, verifier := parts[0], parts[1], parts[2]
+	state, nonce, verifier, reauth := parts[0], parts[1], parts[2], parts[3] == "r"
 	if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(state)) != 1 {
 		return "", errors.New("state mismatch")
 	}
@@ -140,10 +165,14 @@ func (p *Provider) Finish(w http.ResponseWriter, r *http.Request) (string, error
 		return "", errors.New("nonce mismatch")
 	}
 	var claims struct {
-		Email         string `json:"email"`
-		EmailVerified bool   `json:"email_verified"`
+		Email         string  `json:"email"`
+		EmailVerified bool    `json:"email_verified"`
+		AuthTime      float64 `json:"auth_time"`
 	}
 	idt.Claims(&claims)
+	if reauth && claims.AuthTime > 0 && time.Since(time.Unix(int64(claims.AuthTime), 0)) > MaxAuthAge {
+		return "", errors.New("the provider did not ask you to sign in again")
+	}
 	for _, a := range p.cfg.Allowed {
 		a = strings.TrimSpace(a)
 		if a == "" {

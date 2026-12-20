@@ -74,7 +74,14 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(`ALTER TABLE targets ADD COLUMN secret_changed INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	return &Store{db: db}, nil
+	if _, err := db.Exec(jobSchema); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	st := &Store{db: db}
+	if err := st.migrateLegacy(); err != nil {
+		return nil, fmt.Errorf("migrate jobs: %w", err)
+	}
+	return st, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -322,7 +329,7 @@ func (s *Store) SetPatchEnabled(id int64, on bool) error {
 }
 
 func (s *Store) DeleteTarget(id int64) error {
-	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM tasks WHERE target_id=?`, `DELETE FROM samples WHERE target_id=?`, `DELETE FROM script_runs WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
+	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM job_log WHERE job_id IN (SELECT id FROM jobs WHERE target_id=?)`, `DELETE FROM jobs WHERE target_id=?`, `DELETE FROM samples WHERE target_id=?`, `DELETE FROM script_runs WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
 		if _, err := s.db.Exec(q, id); err != nil {
 			return err
 		}
@@ -555,6 +562,7 @@ func (s *Store) Prune(now time.Time) int64 {
 			}
 		}
 	}
+	s.PruneJobs(now)
 	return n
 }
 

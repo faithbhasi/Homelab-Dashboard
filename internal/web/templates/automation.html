@@ -1,7 +1,8 @@
 {{define "content"}}
+{{template "autotabs" .}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
-{{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on, which cannot confirm an action. Sign in with a local account to use this page.</p>{{end}}
+{{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on. Arming and scheduling need a fresh confirmation: <a href="/reauth">confirm with your identity provider</a>, or use a local account.</p>{{end}}
 <details class="tip"><summary>How this works</summary>
 <p><b>Nothing runs unless you set it up.</b> A <b>schedule</b> restarts, starts or stops a container, or starts, shuts down or reboots a VM or LXC, on the days and time you pick (the server's time zone). Only systems with <i>Allow start and stop</i> or <i>Allow power actions</i> ticked can be scheduled. A <b>script</b> is shell text that Lighthouse runs as root over SSH on a system that is set up for patching, now or on a schedule. Every change asks for your Lighthouse password and a fresh authenticator code.</p>
 <p>A Proxmox token or script SSH login is <b>held in memory only</b> for the days you choose. If it expires, or Lighthouse restarts, that task pauses until you arm it again, unless you keep logins encrypted. A task more than 10 minutes late is skipped, not run at a surprising time. Failures go to your alert channels. Script output (last 64 KB) is kept for the last 20 runs, and a run stops after 10 minutes.</p>
@@ -41,9 +42,9 @@
 {{range .Rows}}{{$id := .T.ID}}
 <div id="run-{{$id}}" popover class="modal"><header><h3>{{.T.Name}}</h3><button type="button" class="icon" popovertarget="run-{{$id}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/schedules/{{$id}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-<p class="help">{{.T.Label}}. Confirm with your password and an authenticator code.</p>
-<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
-<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+<p class="help">{{.T.Label}}. Run now needs no password. Arming does: it lets Lighthouse act later without being asked, so confirm it with your password and an authenticator code.</p>
+<label>Your Lighthouse password <span class="help">only to arm</span> <input type="password" name="password" autocomplete="current-password"></label>
+<label>Authenticator code <span class="help">only to arm</span> <input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
 {{if eq .T.Kind "guest"}}<p class="help">To arm (or re-arm), also type its Proxmox token. <b>Run now</b> uses the armed token.</p>
 <label>Proxmox token ID <input name="token_id" autocomplete="off"></label>
 <label>Proxmox token secret <input type="password" name="token_secret" autocomplete="off"></label>
@@ -81,8 +82,6 @@
 <label>SSH password <input type="password" name="ssh_password" autocomplete="off"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
 <label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="off"></label>
-<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
-<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
 <button>Run {{.S.Name}}</button></form></div>{{end}}
 <div id="sedit-{{$sid}}" popover class="modal"><header><h3>Edit {{.S.Name}}</h3><button type="button" class="icon" popovertarget="sedit-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/scripts/{{$sid}}/edit" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -160,20 +159,21 @@
 <td>{{.ModeLabel}}</td>
 <td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
 <td>{{if .Last}}{{.Last}}{{else}}<span class="help">-</span>{{end}}</td>
-<td class="acts">{{if .Support}}<form method="post" action="/patch/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{if .PatchOn}}<a class="btn sm" href="/patch/{{.ID}}">Arm an update</a> <button name="on" value="0" class="secondary sm">Switch off</button>{{else}}<button name="on" value="1" class="secondary sm">Switch on patching</button>{{end}}</form>{{else}}<span class="help">update it from its own screen</span>{{end}}</td></tr>{{end}}
+<td class="acts"><form method="post" action="/systems/apply" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=updates"><input type="hidden" name="op" value="update"><input type="hidden" name="sel" value="{{.ID}}"><button class="sm">Update now</button></form> {{if .Support}}<form method="post" action="/patch/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{if .PatchOn}}<a class="btn sm" href="/patch/{{.ID}}">Arm an update</a> <button name="on" value="0" class="secondary sm">Switch off</button>{{else}}<button name="on" value="1" class="secondary sm">Switch on patching</button>{{end}}</form>{{else}}<span class="help">update it from its own screen</span>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{else}}<p class="help">No system matches. <a href="/automation?view=updates">Show everything</a>.</p>{{end}}
 
 {{if .ArmedJobs}}<h3 class="sub">Armed, waiting to start</h3>
 <div class="cards">{{range .ArmedJobs}}<article class="card"><header class="bar-row"><b>{{.Target}}</b> <span class="pill updates">armed</span></header>
 <p class="help">{{.Mode}} job {{.JobID}} on {{.Addr}}{{if not .Starts.IsZero}} · starts {{.Starts.Format "2006-01-02 15:04"}}{{end}}</p>
-<p><button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel this job…</button></p>
-<div id="cancel-{{.ID}}" popover class="modal small"><header><h3>Cancel {{.Target}} job</h3><button type="button" class="icon" popovertarget="cancel-{{.ID}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+{{if .Machine}}<p><button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel this job…</button></p>{{else}}<p class="help">Next run {{if .Next.IsZero}}-{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}{{if .Result}} · last result: {{.Result}}{{end}}</p>
+<form method="post" action="/jobs/{{.ID}}/cancel"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=updates"><button class="secondary sm">Cancel</button></form>{{end}}
+{{if .Machine}}<div id="cancel-{{.ID}}" popover class="modal small"><header><h3>Cancel {{.Target}} job</h3><button type="button" class="icon" popovertarget="cancel-{{.ID}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/patch/runs/{{.ID}}/cancel" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Admin user <input name="user" value="root"></label>
 <label>Admin password <input type="password" name="password" autocomplete="off"></label>
 <label>or private key <textarea name="key" rows="4" spellcheck="false"></textarea></label>
-<button class="bad">Cancel the timer</button></form></div></article>{{end}}</div>{{end}}
+<button class="bad">Cancel the timer</button></form></div>{{end}}</article>{{end}}</div>{{end}}
 
 <h3 class="sub">Recent patch and update jobs</h3>
 {{if .Jobs}}

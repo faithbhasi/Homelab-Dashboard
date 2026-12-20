@@ -69,8 +69,8 @@ func TestProxmoxGuestPower(t *testing.T) {
 	if !strings.Contains(body, "web") || !strings.Contains(body, "dns") || strings.Contains(body, "tpl") {
 		t.Fatal("guest list wrong (templates must be hidden)")
 	}
-	if c, _ := send(url.Values{"password": {"wrong password wrong password"}}, base+"/reboot"); c != 401 {
-		t.Fatalf("wrong password: %d", c)
+	if c, _, _ := h.post(base+"/reboot", url.Values{"token_id": {"x"}, "token_secret": {"y"}}); c != 403 {
+		t.Fatalf("missing CSRF token: %d", c)
 	}
 	if c, _ := send(url.Values{"token_secret": {""}}, base+"/reboot"); c != 400 {
 		t.Fatalf("missing token: %d", c)
@@ -99,7 +99,7 @@ func TestProxmoxGuestPower(t *testing.T) {
 		t.Fatalf("refused token: %d", c)
 	}
 	_, body, _ = h.get("/settings/audit")
-	for _, w := range []string{"guest-reboot", "guest-reboot-denied", "guest-start-failed"} {
+	for _, w := range []string{"guest-reboot", "guest-start-failed"} {
 		if !strings.Contains(body, w) {
 			t.Errorf("audit lacks %s", w)
 		}

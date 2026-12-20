@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
@@ -71,29 +70,8 @@ func (s *Server) guestAct(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 400, "That is not a guest or an action Lighthouse knows.")
 		return
 	}
-	if strings.HasPrefix(ses.User.Name, "oidc:") {
-		s.renderGuests(w, r, ses, "Power actions need a local account with a password and an authenticator app. Single sign-on accounts cannot confirm them.", 403)
-		return
-	}
-	ip, key := s.clientIP(r), "ctl:"+ses.User.Name
-	if err := s.byUser.Allow(key); err != nil {
-		s.renderGuests(w, r, ses, err.Error(), 429)
-		return
-	}
-	if err := s.byIP.Allow(ip); err != nil {
-		s.renderGuests(w, r, ses, err.Error(), 429)
-		return
-	}
-	pw, code := r.FormValue("password"), strings.TrimSpace(r.FormValue("code"))
-	ok := auth.Verify(pw, ses.User.Salt, ses.User.Hash, auth.Params{MemKiB: ses.User.MemKiB, Time: ses.User.Iters})
-	if ok {
-		_, ok = s.checkSecond(ses.User.ID, code)
-	}
-	if !ok {
-		s.byUser.Fail(key)
-		s.byIP.Fail(ip)
-		s.Store.Audit(s.actor(ses), "guest-"+action+"-denied", t.Name+": wrong password or code")
-		s.renderGuests(w, r, ses, "The password or the authenticator code is not right (a code works once). Nothing was changed.", 401)
+	if code, msg := s.act(r, ses); code != 0 {
+		s.renderGuests(w, r, ses, msg, code)
 		return
 	}
 	tokID, tokSecret := strings.TrimSpace(r.FormValue("token_id")), strings.TrimSpace(r.FormValue("token_secret"))

@@ -1,0 +1,31 @@
+{{define "content"}}
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Busy}}<p class="msg bad">Another job is running. Lighthouse runs one job at a time: wait for it on the <a href="/jobs">Jobs page</a>.</p>{{end}}
+{{if .Skipped}}<details open class="tip"><summary>{{len .Skipped}} not included</summary><ul class="list">{{range .Skipped}}<li><b>{{.What}}</b>: {{.Why}}</li>{{end}}</ul></details>{{end}}
+{{if not .Rows}}<p class="help">Nothing to update. <a href="{{.Next}}">Back</a></p>
+{{else}}
+<p>Nothing has been run yet. These are the exact commands, one job after another, databases last. The first failure stops the rest. Read them, then press <b>Run now</b>.</p>
+<form method="post" action="/updates/{{.Batch}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}">
+{{range .Rows}}<article class="card"><header class="bar-row"><b>{{.J.Name}}</b> <span class="help">{{.System}}</span></header>
+<pre class="script">{{.Commands}}</pre>
+{{if .Policy}}<p class="help">{{.Policy}}</p>{{end}}
+<p class="help">Before it starts: a disk check{{if eq (print .J.Kind) "container"}}. Afterwards: a health check, and the previous image is kept so you can roll back with one click{{end}}.</p></article>{{end}}
+<h2>Logins</h2>
+{{range .Needs}}<article class="card"><b>{{.Name}}</b> <span class="pill updates">{{.Mode}}</span>
+{{if .NoAddr}}<p class="msg bad">No SSH address and host key is saved for this system. <a href="/systems/{{.TID}}/updates">Set it in its update settings</a> first.</p>{{end}}
+{{if .Manual}}<p class="help">Type the SSH login for this update. It is kept in memory for this job only and wiped afterwards. Use a dedicated user with the sudoers allowlist shown on the system's update settings, not root.</p>
+<label>SSH user <input name="ssh_user_{{.TID}}" value="lighthouse" required autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password_{{.TID}}" autocomplete="off"></label>
+<label>or SSH private key <textarea name="ssh_key_{{.TID}}" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase_{{.TID}}" autocomplete="off"></label>
+{{else if .Stored}}<p class="help">Uses the stored encrypted login for user <b>{{.Stored}}</b>.</p>
+{{else}}<p class="msg bad">No stored login. <a href="/systems/{{.TID}}/updates">Store one</a>.</p>{{end}}</article>{{end}}
+{{if .MFA}}<h2>Confirm</h2><p class="help">You turned on <i>Also require MFA for Update now</i>.</p>
+{{if .SSO}}<p class="msg bad">Single sign-on account: <a href="/reauth">confirm with your identity provider</a> first, then press Run now.</p>
+{{else}}<label>Your Lighthouse password <input type="password" name="lh_password" required autocomplete="current-password"></label>
+<label>Authenticator code <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{end}}{{end}}
+<div class="actions"><button{{if .Busy}} disabled{{end}}>Run now</button>
+<button class="secondary" formaction="/updates/{{.Batch}}/cancel" formnovalidate>Cancel</button></div>
+</form>
+{{end}}
+{{end}}

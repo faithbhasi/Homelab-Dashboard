@@ -40,7 +40,7 @@
 
 <section id="patching" class="band">
 <div class="bandhead"><h2>Updates</h2><span class="help">{{if .Pending}}{{.Pending}} {{noun .Pending "update" "updates"}} waiting on {{.PendingSystems}} {{noun .PendingSystems "system" "systems"}}. Nothing is installed unless you arm it.{{else}}Nothing to install. Nothing is installed unless you arm it.{{end}}</span>
-<span class="actions">{{if .Pending}}<a class="btn sm" href="/automation?view=updates&amp;updates=pending">Update now</a>{{end}}<a class="btn secondary sm" href="/automation?view=updates">Patching &amp; updates</a></span></div>
+<span class="actions">{{if .Pending}}<form method="post" action="/updates/pending" class="inl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/"><button class="sm">Update now</button></form>{{end}}<a class="btn secondary sm" href="/automation?view=updates">Patching &amp; updates</a></span></div>
 </section>
 
 {{if .Stat}}

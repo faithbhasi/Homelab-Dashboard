@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/crane"
 	"github.com/google/go-containerregistry/pkg/name"
 )
@@ -16,14 +17,41 @@ import (
 // DigestFn and ListTagsFn are replaceable so tests never touch the network.
 var (
 	DigestFn = func(ctx context.Context, ref string) (string, error) {
-		return crane.Digest(ref, crane.WithContext(ctx)) // a HEAD request: free on Docker Hub
+		return crane.Digest(ref, registryOpts(ctx, ref)...) // a HEAD request: free on Docker Hub
 	}
 	ListTagsFn = func(ctx context.Context, repo string) ([]string, error) {
-		return crane.ListTags(repo, crane.WithContext(ctx))
+		return crane.ListTags(repo, registryOpts(ctx, repo)...)
 	}
 	// TagCacheTTL keeps big tag lists (Immich has ~35,000 tags, 1.5 MB) from being refetched every scan.
 	TagCacheTTL = 12 * time.Hour
 )
+
+// RegistryAuth looks up the stored login for a registry host such as ghcr.io or docker.io. It is set
+// by the web server, which owns the vault; nil or "not found" means anonymous access.
+var RegistryAuth func(host string) (user, secret string, ok bool)
+
+// RegistryHost is the name credentials are stored under: Docker Hub is always docker.io.
+func RegistryHost(ref string) string {
+	r, err := name.ParseReference(ref)
+	if err != nil {
+		return ""
+	}
+	h := r.Context().RegistryStr()
+	if h == "index.docker.io" {
+		return "docker.io"
+	}
+	return strings.ToLower(h)
+}
+
+func registryOpts(ctx context.Context, ref string) []crane.Option {
+	opts := []crane.Option{crane.WithContext(ctx)}
+	if RegistryAuth != nil {
+		if u, p, ok := RegistryAuth(RegistryHost(ref)); ok {
+			opts = append(opts, crane.WithAuth(authn.FromConfig(authn.AuthConfig{Username: u, Password: p})))
+		}
+	}
+	return opts
+}
 
 type cachedTags struct {
 	tags []string

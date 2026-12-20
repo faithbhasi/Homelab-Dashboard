@@ -14,6 +14,8 @@ import (
 // Container is one row of the start/stop screen.
 type Container struct {
 	ID, Name, Image, State, Status string
+	ImageID                        string            // the image the container runs (sha256:...)
+	Labels                         map[string]string // includes the Docker Compose labels
 }
 
 var containerIDRe = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
@@ -30,7 +32,7 @@ func DockerContainers(ctx context.Context, c *http.Client, base string) ([]Conta
 	}
 	out := make([]Container, 0, len(list))
 	for _, ct := range list {
-		out = append(out, Container{ID: ct.ID, Name: ctName(ct), Image: ct.Image, State: ct.State, Status: ct.Status})
+		out = append(out, Container{ID: ct.ID, Name: ctName(ct), Image: ct.Image, State: ct.State, Status: ct.Status, ImageID: ct.ImageID, Labels: ct.Labels})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil

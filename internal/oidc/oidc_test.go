@@ -27,7 +27,10 @@ type idp struct {
 	challenge string
 	nonce     string
 	pkceOK    bool
+	age       time.Duration // how long ago the person signed in at the provider
 }
+
+func (p *idp) authTime() int64 { return time.Now().Add(-p.age).Unix() }
 
 func newIdP(t *testing.T) *idp {
 	k, _ := rsa.GenerateKey(rand.Reader, 2048)
@@ -52,7 +55,7 @@ func newIdP(t *testing.T) *idp {
 		}
 		sg, _ := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: p.key, KeyID: "k1"}}, (&jose.SignerOptions{}).WithType("JWT"))
 		raw, _ := jwt.Signed(sg).Claims(jwt.Claims{Issuer: p.srv.URL, Subject: p.sub, Audience: jwt.Audience{"updmon"}, IssuedAt: jwt.NewNumericDate(time.Now()), Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour))}).
-			Claims(map[string]any{"nonce": nonce, "email": p.email, "email_verified": p.verified}).Serialize()
+			Claims(map[string]any{"nonce": nonce, "email": p.email, "email_verified": p.verified, "auth_time": p.authTime()}).Serialize()
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"access_token": "x", "token_type": "Bearer", "id_token": raw})
 	})
@@ -155,5 +158,47 @@ func TestConfigSafety(t *testing.T) {
 	}
 	if _, err := New(Config{Issuer: "https://x", ClientID: "a", RedirectURL: "https://y", Allowed: []string{"", " "}}); err == nil {
 		t.Fatal("an allow-list of blanks must be refused")
+	}
+}
+
+func TestReauthAsksProviderToPromptAndRejectsStaleSignIn(t *testing.T) {
+	p := newIdP(t)
+	pr := provider(t, p, "user-1")
+	run := func() (string, error, bool) {
+		rec := httptest.NewRecorder()
+		to, err := pr.StartReauth(rec, httptest.NewRequest("GET", "/reauth", nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, _ := url.Parse(to)
+		q := u.Query()
+		if q.Get("prompt") != "login" || q.Get("max_age") != "0" {
+			t.Fatalf("a re-authentication must force a new sign-in: %s", to)
+		}
+		p.challenge, p.nonce = q.Get("code_challenge"), q.Get("nonce")
+		req := httptest.NewRequest("GET", "/login/oidc/callback?"+url.Values{"code": {"abc"}, "state": {q.Get("state")}}.Encode(), nil)
+		for _, c := range rec.Result().Cookies() {
+			req.AddCookie(c)
+		}
+		was := pr.Reauth(req)
+		sub, err := pr.Finish(httptest.NewRecorder(), req)
+		return sub, err, was
+	}
+	if sub, err, was := run(); err != nil || sub != "user-1" || !was {
+		t.Fatalf("fresh re-authentication: %q %v %v", sub, err, was)
+	}
+	p.age = time.Hour // the provider reused an old session instead of asking
+	if _, err, _ := run(); err == nil {
+		t.Fatal("a sign-in an hour old must not count as a confirmation")
+	}
+	// a normal sign-in is not a re-authentication
+	rec := httptest.NewRecorder()
+	pr.StartURL(rec, httptest.NewRequest("GET", "/login/oidc", nil))
+	req := httptest.NewRequest("GET", "/x", nil)
+	for _, c := range rec.Result().Cookies() {
+		req.AddCookie(c)
+	}
+	if pr.Reauth(req) {
+		t.Fatal("plain sign-in marked as reauth")
 	}
 }
