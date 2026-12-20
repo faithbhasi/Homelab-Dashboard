@@ -14,6 +14,7 @@
 </head>
 <body class="{{if eq .Path "/"}}wide{{end}}{{if not .Nav}} bare{{end}}">
 {{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
+{{if .Nav}}<script src="/static/filter.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
 <div class="shell">
 <aside class="rail" aria-label="Main">

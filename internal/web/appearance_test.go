@@ -73,7 +73,7 @@ func TestAppearanceSettingsAreValidatedAndEscaped(t *testing.T) {
 	h.st.SetSetting("ui_title", `"><script>alert(1)</script>`)
 	h.st.SetSetting("ui_accent", `x" onload="y`)
 	_, body, _ = h.get("/")
-	if strings.Contains(body, "<script") || strings.Contains(body, "onload") || !strings.Contains(body, `data-accent="blue"`) {
+	if strings.Count(body, "<script") != strings.Count(body, `<script src="/static/`) || strings.Contains(body, "<script>") || strings.Contains(body, "onload") || !strings.Contains(body, `data-accent="blue"`) {
 		t.Errorf("a tampered setting reached the page:\n%.600s", body)
 	}
 }

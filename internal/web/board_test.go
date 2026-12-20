@@ -170,9 +170,15 @@ func TestBoardLayoutAndStatusSwitch(t *testing.T) {
 	if code, body, _ := h.get("/board/layout"); code != 200 || !strings.Contains(body, `name="x_a1"`) {
 		t.Errorf("layout form: %d", code)
 	}
-	// edit mode loads the script, normal mode does not; the policy allows only own scripts
+	// edit mode (grid style only) loads the layout script, normal mode does not; every script is first-party
+	h.st.SetSetting("board_view", "grid")
 	_, edit, _ := h.get("/?edit=1")
 	_, plain, _ := h.get("/")
+	for _, page := range []string{edit, plain} {
+		if strings.Count(page, "<script") != strings.Count(page, `<script src="/static/`) {
+			t.Errorf("a script that is not first-party:\n%.400s", page)
+		}
+	}
 	if !strings.Contains(edit, `src="/static/board.js"`) || strings.Contains(plain, "board.js") || strings.Contains(edit, `http-equiv="refresh"`) {
 		t.Errorf("edit mode page wrong")
 	}

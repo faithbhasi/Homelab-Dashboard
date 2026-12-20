@@ -181,7 +181,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		clock = clock || w.Type == "clock"
 	}
 	b := s.board()
-	edit := r.URL.Query().Get("edit") == "1" && q == ""
+	edit := r.URL.Query().Get("edit") == "1" && q == "" && b.View == "grid"
 	var stat, histT, patchD, extra map[string]any
 	if !edit && q == "" && len(cs) > 0 {
 		skip := map[int64]bool{}
@@ -193,13 +193,30 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		stat, histT, patchD = s.statusData(skip), s.historyData(skip), s.patchData(skip)
 		extra = s.overviewExtras(cs, skip)
 	}
-	data := map[string]any{"Items": s.boardItems(cs, q, b), "BoardCols": b.Cols, "Edit": edit, "Q": q, "AppCount": len(s.loadApps()),
+	data := map[string]any{"B": b, "Items": s.boardItemsFor(cs, q, b), "BoardCols": b.Cols, "Edit": edit, "Q": q, "AppCount": len(s.loadApps()),
 		"Title": "Overview", "Cards": cs, "Groups": groupCards(shown), "Hidden": hidden, "Cols": oneOf(s.Store.Setting("ov_cols", "auto"), overviewCol, "auto"), "ShowSummary": s.Store.Setting("ov_summary", "1") != "0", "ScanTime": s.Store.Setting("scan_time", "00:00"), "Pending": pending, "Failing": failing, "WithUpdates": withUpdates,
 		"Last": last, "Running": running, "Flash": flashFrom(r), "NextScan": runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00")),
 		"Stat": stat, "HistT": histT, "Patch": patchD, "Refresh": running && !edit, "RefreshSlow": clock && !running && q == "" && !edit,
 	}
 	for k, v := range extra {
 		data[k] = v
+	}
+	if b.View == "groups" {
+		data["AppGroups"] = s.appTiles(cs, q)
+		data["BookmarkGroups"] = s.bookmarkGroups(q)
+		data["AppCount"] = len(s.loadApps()) + len(s.loadBookmarks())
+		var wi []boardItem
+		if q == "" {
+			wv, _ := s.widgetViews(cs)
+			for _, v := range wv {
+				name := v.Title
+				if name == "" {
+					name = v.Type
+				}
+				wi = append(wi, boardItem{Key: "w" + strconv.Itoa(v.ID), Kind: "widget", Name: name, Widget: v})
+			}
+		}
+		data["WidgetItems"] = wi
 	}
 	s.render(w, r, ses, "dashboard", 200, data)
 }

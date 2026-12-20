@@ -26,16 +26,31 @@
   </div>
   {{else}}
   <div class="bar-row">
-    <form method="get" action="/" class="search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Find an app" aria-label="Find an app"><button class="secondary">Find</button></form>
-    <div class="actions"><a class="btn secondary" href="/?edit=1">Edit overview</a></div>
+    <form method="get" action="/" class="search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Filter apps and bookmarks  ( / )" aria-label="Filter apps and bookmarks" id="appfilter" autocomplete="off"><button class="secondary">Find</button></form>
+    <div class="actions">{{if eq .B.View "grid"}}<a class="btn secondary sm" href="/?edit=1">Edit layout</a>{{end}}<button type="button" class="secondary sm" popovertarget="editmenu">Customise…</button></div>
   </div>
+  <div id="editmenu" popover class="modal small"><header><h3>Customise the overview</h3><button type="button" class="icon" popovertarget="editmenu" popovertargetaction="hide" aria-label="Close">×</button></header>
+    <nav class="palette"><nav aria-label="Customise">
+    <a href="/apps">Apps</a><a href="/bookmarks">Bookmarks</a><a href="/widgets">Widgets</a><a href="/board">Look, groups and CSS</a><a href="/arrange">Which systems show</a><a href="/board/export">Export layout</a></nav></nav></div>
   {{end}}
+  {{if eq .B.View "grid"}}
   {{if .Items}}
   <div class="boardwrap"><div class="board{{if .Q}} flow{{end}}{{if .Edit}} editing{{end}}" id="board" data-cols="{{.BoardCols}}">
   {{range .Items}}{{if eq .Kind "app"}}{{template "apptile" .}}{{else}}{{template "widget" .}}{{end}}{{end}}
   </div></div>
   {{else if .Q}}<p class="help">No app matches “{{.Q}}”.</p>
   {{else if not .AppCount}}<div class="card empty"><h2>No apps yet</h2><p class="help">Add the apps you open often, such as Plex or Immich. Each becomes a tile that opens in a new tab.</p><p><a class="btn" href="/apps">Add your first app</a></p></div>{{end}}
+  {{else}}
+  {{if .WidgetItems}}<div class="wgrow">{{range .WidgetItems}}{{template "widget" .}}{{end}}</div>{{end}}
+  {{range .AppGroups}}<section class="agroup" data-group>
+    <h2 class="group">{{if .Name}}{{.Name}}{{else}}Apps{{end}}</h2>
+    <div class="agrid{{if .Cols}} c{{.Cols}}{{end}} z{{.Size}}">{{range .Tiles}}{{template "grouptile" .}}{{end}}</div>
+  </section>{{end}}
+  {{if .BookmarkGroups}}<section class="agroup bms" data-group><h2 class="group">Bookmarks</h2>
+    <div class="bmgrid">{{range .BookmarkGroups}}<div class="card bm" data-group><h3>{{.Name}}</h3><ul>{{range .Links}}<li data-name="{{.Name}} {{.Group}}"><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Name}}<span class="sr"> (opens in a new tab)</span></a></li>{{end}}</ul></div>{{end}}</div></section>{{end}}
+  {{if and .Q (not .AppGroups) (not .BookmarkGroups)}}<p class="help">Nothing matches “{{.Q}}”.</p>
+  {{else if and (not .Q) (not .AppCount) (not .BookmarkGroups)}}<div class="card empty"><h2>No apps yet</h2><p class="help">Add the apps you open often, such as Plex or Immich. Each becomes a tile under its group heading.</p><p><a class="btn" href="/apps">Add your first app</a> <a class="btn secondary" href="/bookmarks">Add bookmarks</a></p></div>{{end}}
+  {{end}}
 </section>
 {{if not .Cards}}
 <div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p><p><a class="btn" href="/systems">Add your first system</a></p></div>
@@ -121,9 +136,16 @@
 {{end}}
 {{end}}
 
+{{define "grouptile"}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-name="{{.Name}} {{.Sub}} {{.Group}}" style-hue="">
+  <span class="glyph hue{{.Hue}}" aria-hidden="true">{{.Glyph}}</span>
+  <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b>{{if .Sub}}<span class="subline">{{.Sub}}</span>{{end}}<span class="sr"> (opens in a new tab)</span></a>
+  {{if .State}}<span class="st {{.State}}" title="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}" role="img" aria-label="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}"></span>{{end}}
+  {{if eq .SysState "updates"}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>
+  {{else if eq .SysState "failed"}}<a class="patchlink bad" href="/systems/{{.System}}" title="The check on {{.SysName}} failed">check failed</a>{{end}}
+</div>{{end}}
 {{define "apptile"}}{{with .Tile}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-i="a{{.ID}}" data-x="{{$.P.X}}" data-y="{{$.P.Y}}" data-w="{{$.P.W}}" data-h="{{$.P.H}}" data-name="{{.Name}}">
   <span class="glyph" aria-hidden="true">{{.Glyph}}</span>
-  <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b><span class="sr"> (opens in a new tab)</span></a>
+  <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b>{{if .Sub}}<span class="subline">{{.Sub}}</span>{{end}}<span class="sr"> (opens in a new tab)</span></a>
   {{if .State}}<span class="st {{.State}}" title="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}" role="img" aria-label="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}"></span>{{end}}
   {{if eq .SysState "updates"}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>
   {{else if eq .SysState "failed"}}<a class="patchlink bad" href="/systems/{{.System}}" title="The check on {{.SysName}} failed">check failed</a>{{end}}

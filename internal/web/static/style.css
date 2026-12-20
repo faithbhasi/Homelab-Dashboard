@@ -639,3 +639,31 @@ dl.facts{display:grid;grid-template-columns:8rem 1fr;gap:.35rem 1rem;margin:0 0 
 dl.facts dt{color:var(--mut);font-size:.88rem}dl.facts dd{margin:0}
 .drawact{margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--line)}.drawact form{margin:0}
 .grow{flex:1}
+
+/* ---- Overview, grouped style (Homer-like): headings, per-group columns and tile size ---- */
+[hidden]{display:none!important}
+.wgrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:var(--gap);margin:0 0 1.2rem}
+.wgrow .card{margin:0}
+.agroup{margin:0 0 1.4rem}
+.agroup>h2.group{margin:.2rem 0 .6rem}
+.agrid{--tw:11rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--tw),1fr));gap:.7rem}
+.agrid.zs{--tw:8.5rem}.agrid.zl{--tw:15rem}
+.agrid.c1{grid-template-columns:minmax(0,1fr)}.agrid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.agrid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.agrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.agrid.c5{grid-template-columns:repeat(5,minmax(0,1fr))}.agrid.c6{grid-template-columns:repeat(6,minmax(0,1fr))}.agrid.c7{grid-template-columns:repeat(7,minmax(0,1fr))}.agrid.c8{grid-template-columns:repeat(8,minmax(0,1fr))}
+.agrid .app{position:relative;display:flex;align-items:center;gap:.75rem;padding:.7rem .85rem;background:var(--card);border:1px solid var(--line);border-radius:12px;min-width:0}
+.agrid .app:hover{border-color:var(--acc)}
+.agrid .app .glyph{flex:none;width:2.6rem;height:2.6rem;font-size:1.3rem;border-radius:10px}
+.agrid.zs .app .glyph{width:2rem;height:2rem;font-size:1rem}.agrid.zs .app{padding:.45rem .6rem}
+.agrid.zl .app .glyph{width:3.4rem;height:3.4rem;font-size:1.7rem}.agrid.zl .app{padding:1rem 1.1rem}
+.agrid .app .open{flex:1;min-width:0;display:flex;flex-direction:column;color:var(--fg);text-decoration:none;overflow:hidden}
+.agrid .app .open::after{content:"";position:absolute;inset:0}
+.agrid .app .open b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.subline{font-size:.8rem;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
+.agrid .app .st{flex:none}
+.agrid .app .patchlink{position:relative;z-index:1;flex:none}
+.bmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:var(--gap)}
+.bm{margin:0;padding:.9rem 1.1rem}.bm h3{margin:0 0 .5rem;font-size:.9rem}
+.bm ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.3rem}
+.bm a{text-decoration:none}.bm a:hover{text-decoration:underline}
+.inl-form{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:1rem}.inl-form input{margin:0;width:auto}
+@media(max-width:640px){.agrid.c3,.agrid.c4,.agrid.c5,.agrid.c6,.agrid.c7,.agrid.c8{grid-template-columns:repeat(2,minmax(0,1fr))}}

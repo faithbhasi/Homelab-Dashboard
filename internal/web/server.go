@@ -205,6 +205,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /settings", s.protected(s.settings))
 	s.mux.HandleFunc("POST /settings", s.protected(s.settingsPost))
 	s.mux.HandleFunc("GET /settings/pushtest", s.protected(s.pushTest))
+	s.registerBookmarkRoutes()
 	s.registerPatchRoutes()
 	s.registerDockerRoutes()
 	s.registerGuestRoutes()
@@ -419,6 +420,7 @@ var flashes = map[string]string{
 	"scan-started":     "Check started. This page refreshes while it runs.",
 	"scan-busy":        "A check is already running.",
 	"saved":            "Saved.",
+	"imported":         "Layout imported.",
 	"deleted":          "Removed.",
 	"settings":         "Settings saved.",
 	"pushok":           "Phone approval works. You can now choose it as the second check.",

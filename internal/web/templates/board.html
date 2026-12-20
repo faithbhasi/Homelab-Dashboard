@@ -6,6 +6,19 @@
 <form method="post" action="/board" enctype="multipart/form-data" class="board-form">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <section class="card">
+    <h2 class="group">Overview style</h2>
+    <fieldset class="seg"><div>
+      <label class="check"><input type="radio" name="view" value="groups" {{if eq .B.View "groups"}}checked{{end}}> Grouped: apps under named headings, like Homer</label>
+      <label class="check"><input type="radio" name="view" value="grid" {{if eq .B.View "grid"}}checked{{end}}> Free grid: drag and resize every tile</label></div></fieldset>
+    {{if .GroupList}}<h3 class="sub">Groups</h3>
+    <p class="help">For the grouped style: how many columns each group has and how big its tiles are. Name a group on the <a href="/apps">Apps</a> page.</p>
+    <table class="plain"><thead><tr><th>Group</th><th>Columns</th><th>Tile size</th></tr></thead><tbody>
+    {{range .GroupList}}<tr><td>{{.Name}}<input type="hidden" name="gname_{{.I}}" value="{{.Name}}"></td>
+    <td><select name="gcols_{{.I}}" aria-label="Columns for {{.Name}}"><option value="0" {{if eq .Cols 0}}selected{{end}}>Automatic</option><option value="1" {{if eq .Cols 1}}selected{{end}}>1</option><option value="2" {{if eq .Cols 2}}selected{{end}}>2</option><option value="3" {{if eq .Cols 3}}selected{{end}}>3</option><option value="4" {{if eq .Cols 4}}selected{{end}}>4</option><option value="5" {{if eq .Cols 5}}selected{{end}}>5</option><option value="6" {{if eq .Cols 6}}selected{{end}}>6</option><option value="7" {{if eq .Cols 7}}selected{{end}}>7</option><option value="8" {{if eq .Cols 8}}selected{{end}}>8</option></select></td>
+    <td><select name="gsize_{{.I}}" aria-label="Tile size for {{.Name}}"><option value="s" {{if eq .Size "s"}}selected{{end}}>Small</option><option value="m" {{if eq .Size "m"}}selected{{end}}>Medium</option><option value="l" {{if eq .Size "l"}}selected{{end}}>Large</option></select></td></tr>{{end}}
+    </tbody></table>{{end}}
+  </section>
+  <section class="card">
     <h2 class="group">General</h2>
     <div class="two">
       <label>Page title <span class="help">Shown in the header. Up to 30 characters.</span><input name="title" value="{{.Brand}}" maxlength="30" placeholder="Lighthouse"></label>
@@ -49,9 +62,24 @@
     <label>Item opacity: {{.B.Opacity}}% <span class="help">30 to 100. Lower it to let a background image show through tiles and widgets.</span><input type="range" name="opacity" min="30" max="100" step="5" value="{{.B.Opacity}}"></label>
   </section>
   <section class="card">
+    <h2 class="group">Custom CSS</h2>
+    <label>Your own style rules <span class="help">Up to 20 KB, served as a file from Lighthouse after everything else. It cannot load anything from other sites, and <code>@import</code> is removed.</span><textarea name="css" rows="6" spellcheck="false" placeholder=".app .glyph{border-radius:50%}">{{.B.CSS}}</textarea></label>
+  </section>
+  <section class="card">
     <h2 class="group">Behaviour</h2>
     <label class="check"><input type="checkbox" name="status_off" value="1" {{if .B.StatusOff}}checked{{end}}> Disable app status checks <span class="help">Lighthouse stops probing your apps and hides the status dots.</span></label>
   </section>
   <p class="actions"><button>Save board settings</button></p>
 </form>
+<section class="card">
+  <h2 class="group">Export and import</h2>
+  <p class="help">Everything about the overview in one JSON file: apps, bookmarks, widgets, positions, colours, group layout, custom CSS and appearance. Uploaded images and stored credentials are not included. Importing replaces what you have now.</p>
+  <p class="actions"><a class="btn secondary" href="/board/export">Download layout.json</a></p>
+  <form method="post" action="/board/import" enctype="multipart/form-data" class="inl-form">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="imp">Import a layout file <span class="help">A file you exported from Lighthouse, up to 512 KB.</span></label>
+    <input id="imp" type="file" name="layout" accept="application/json,.json" required>
+    <button class="secondary">Import and replace</button>
+  </form>
+</section>
 {{end}}
