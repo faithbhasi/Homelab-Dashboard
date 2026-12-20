@@ -152,6 +152,7 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *S
 	data["F"], data["Sort"], data["AQ"], data["Filters"], data["AutoSorts"] = f, srt, aq, filters, autoSorts
 	data["View"] = view
 	data["HoldDays"] = s.holdDays()
+	data["SV"] = map[string]any{"Views": s.viewsFor("/automation"), "CurQ": r.URL.RawQuery, "ViewPath": "/automation"}
 	for k, v := range map[string]any{
 		"Title": "Automation", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
 		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "Days": dayNames, "Max": store.MaxTasks, "StoreCred": s.Store.Setting(sched.SettingStoreCred, "0") == "1",

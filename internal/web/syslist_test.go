@@ -13,8 +13,15 @@ import (
 
 // listHarness adds one Docker host with a container that has a security update and one that is fine.
 func listHarness(t *testing.T) (*harness, string) {
+	h, tok, _ := listHarnessSec(t)
+	return h, tok
+}
+
+// listHarnessSec is listHarness that also returns the TOTP secret, for tests that need a step-up.
+func listHarnessSec(t *testing.T) (*harness, string, []byte) {
 	h := newHarness(t)
-	tok := h.signedIn()
+	sec := h.login()
+	tok := h.csrf("/systems")
 	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
 		return checks.Result{Checked: time.Now().Add(-time.Hour), System: kind, Installed: "Docker 29",
 			Pending: []string{"web: newer image behind ghcr.io/x/web:latest", "libssl3 3.0.1 -> 3.0.2 (Debian-Security)"},
@@ -27,7 +34,7 @@ func listHarness(t *testing.T) (*harness, string) {
 	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
 		time.Sleep(50 * time.Millisecond)
 	}
-	return h, tok
+	return h, tok, sec
 }
 
 func TestSystemsListRowsOpenInPlaceAndHaveTheColumns(t *testing.T) {

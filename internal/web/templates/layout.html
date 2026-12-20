@@ -39,8 +39,15 @@
     <a href="/">Overview</a><a href="/#attention">Needs attention</a><a href="/automation?view=updates">Patching</a><a href="/#history">History</a>
     <a href="/systems">Systems</a><a href="/automation">Automation</a>
     <a href="/settings">Settings</a><a href="/settings/alerts">Alerts</a><a href="/settings/credentials">Credentials</a><a href="/settings/audit">Audit log</a><a href="/settings/backup">Backup</a>
-    <a href="/apps">Edit apps</a><a href="/board">Board look</a>
-  </nav></div>
+    <a href="/apps">Edit apps</a><a href="/board">Board look</a><a href="/start">Get started</a>
+  </nav>
+  {{if .JumpSystems}}<nav aria-label="Systems"><b>Systems</b>{{range .JumpSystems}}<a href="/systems?q={{.}}">{{.}}</a>{{end}}</nav>{{end}}
+  {{if .JumpViews}}<nav aria-label="Saved views"><b>Saved views</b>{{range .JumpViews}}<a href="{{.URL}}">{{.Name}}</a>{{end}}</nav>{{end}}
+</div>
+<div id="keys" popover class="modal small"><header><h3>Keyboard shortcuts</h3><button type="button" class="icon" popovertarget="keys" popovertargetaction="hide" aria-label="Close">×</button></header>
+<dl class="facts keylist"><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search and go to</dd><dt><kbd>/</kbd></dt><dd>Filter the apps</dd>
+<dt><kbd>g</kbd> then <kbd>o</kbd></dt><dd>Overview</dd><dt><kbd>g</kbd> then <kbd>s</kbd></dt><dd>Systems</dd><dt><kbd>g</kbd> then <kbd>a</kbd></dt><dd>Automation</dd><dt><kbd>g</kbd> then <kbd>j</kbd></dt><dd>Jobs</dd><dt><kbd>g</kbd> then <kbd>t</kbd></dt><dd>Settings</dd>
+<dt><kbd>?</kbd></dt><dd>This list</dd></dl></div>
 <main>
 {{template "content" .}}
 </main>

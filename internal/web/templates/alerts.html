@@ -15,4 +15,17 @@
     <input name="url" required placeholder="ntfy://…"></label>
   <button>Save and send a test</button>
 </form>
+<h2>Links in alerts</h2>
+{{if .ExtURL}}<p class="help">Alerts carry links that open the exact update dialog, built from your address <code>{{.ExtURL}}</code> (Settings, General).</p>
+{{else}}<p class="help">Alerts have no links yet. Set the <b>external URL</b> in <a href="/settings">Settings, General</a> (for example <code>https://lighthouse.example.net</code>) and each alert will carry a link that opens the exact update dialog.</p>{{end}}
+<h2>Home Assistant summary</h2>
+<p class="help">A read-only JSON summary at <code>/api/summary</code> for a Home Assistant REST sensor. It has its own token that can read nothing else: counts, system names and when each was last checked, no addresses, credentials or update lists. Send it as <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+{{if .NewToken}}<div class="card"><p><b>Your token</b> (shown once):</p><pre class="script">{{.NewToken}}</pre></div>{{end}}
+<form method="post" action="/settings/summary-token" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
+  <p class="help">{{if .HasSummary}}A token exists{{if .SummaryAt}} (made {{.SummaryAt}}){{end}}. Making a new one replaces it.{{else}}No token yet.{{end}} Making one asks for your password and a fresh authenticator code.</p>
+  <label>Your Lighthouse password <input type="password" name="lh_password" autocomplete="current-password"></label>
+  <label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>
+  <button>{{if .HasSummary}}Make a new token{{else}}Make a token{{end}}</button>
+</form>
+{{if .HasSummary}}<form method="post" action="/settings/summary-token/revoke" class="inl"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary">Revoke the token</button></form>{{end}}
 {{end}}

@@ -874,3 +874,16 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .search{align-items:center;width:100%}.search input,.search button{align-self:center;height:auto}
 .search input[type=search]{flex:1 1 12rem;min-width:0}
 .wg .search{max-width:none}
+
+/* get-started guide, saved views, keyboard help, Lighthouse health */
+.guide{list-style:none;margin:1rem 0;padding:0;display:grid;gap:.6rem}
+.guide li{display:flex;align-items:center;gap:.8rem;padding:.8rem 1rem}.guide li>div{flex:1}.guide li.done{opacity:.75}
+.guidebar{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+.savedviews{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .6rem;margin:0 0 1rem}
+.chipv{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:99px;background:var(--card);padding:0 .2rem 0 .75rem;font-size:.88rem}
+.chipv a{text-decoration:none;color:var(--fg);font-weight:560}.chipv form{margin:0}.chipv .icon{padding:.1rem .45rem}
+.saveview{position:relative}.saveview>summary{list-style:none;cursor:pointer}
+.saveview form{position:absolute;z-index:5;top:100%;left:0;margin-top:.3rem;padding:.6rem;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 12px 32px rgba(0,0,0,.2);display:flex;gap:.4rem;white-space:nowrap}
+.keylist dt{white-space:nowrap}kbd{padding:.05rem .4rem;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:var(--soft);font:inherit;font-size:.82rem}
+.lhealth dd .dot{margin-right:.4rem}
+.saveview form input{width:13rem;min-width:13rem}.saveview form button{width:auto}.chipv .icon{background:none}

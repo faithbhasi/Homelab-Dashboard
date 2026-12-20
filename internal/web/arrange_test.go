@@ -15,6 +15,7 @@ func TestArrangeTiles(t *testing.T) {
 	}
 	order := func() string {
 		_, body, _ := h.get("/systems")
+		body = body[strings.Index(body, `class="syslist`):] // the jump menu also lists every system
 		a, b, c := strings.Index(body, ">Alpha<"), strings.Index(body, ">Bravo<"), strings.Index(body, ">Charlie<")
 		switch {
 		case a < b && b < c:

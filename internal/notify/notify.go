@@ -65,6 +65,7 @@ type Item struct {
 	Kind   string
 	Lines  []string // new pending updates, or all of them in a weekly digest
 	Failed string   // non-empty: the check itself failed
+	Link   string   // where to go about it: the update dialog, or the system for a failed check (empty without an external URL)
 }
 
 // Digest builds one short message. Push services truncate long text, so it is
@@ -77,6 +78,9 @@ func Digest(items []Item, weekly bool) (title, body string) {
 		case it.Failed != "":
 			fails++
 			fmt.Fprintf(&b, "! %s (%s): check failed: %s\n", it.System, it.Kind, short(it.Failed, 140))
+			if it.Link != "" {
+				fmt.Fprintf(&b, "  Open: %s\n", it.Link)
+			}
 		case len(it.Lines) > 0:
 			n += len(it.Lines)
 			fmt.Fprintf(&b, "%s (%s):\n", it.System, it.Kind)
@@ -86,6 +90,9 @@ func Digest(items []Item, weekly bool) (title, body string) {
 					break
 				}
 				fmt.Fprintf(&b, "  - %s\n", short(l, 120))
+			}
+			if it.Link != "" {
+				fmt.Fprintf(&b, "  Update: %s\n", it.Link)
 			}
 		}
 	}

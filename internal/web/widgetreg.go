@@ -24,6 +24,7 @@ var widgetDefs = []wdef{
 	{Key: "attention", Label: "Needs attention", Desc: "Failed checks, waiting updates and tasks that did not run, each with its next step.", W: 7, H: 4, Sys: true, Prev: "list", Cat: "Status"},
 	{Key: "pending", Label: "Pending updates", Desc: "What is waiting to be installed, with Update now.", W: 5, H: 2, Sys: true, Prev: "list", Cat: "Status"},
 	{Key: "check", Label: "Check status", Desc: "When the last check ran, when the next one will, and a Check now button.", W: 5, H: 2, Prev: "bar", Cat: "Status"},
+	{Key: "lhealth", Label: "Lighthouse health", Desc: "Whether Lighthouse itself is healthy: version, how long it has run, the last and next check, alert channels and any alert that could not be sent.", W: 4, H: 3, Prev: "list", Cat: "Status"},
 	{Key: "strip", Label: "Systems status strip", Desc: "Every system as one dot: green, amber or red.", W: 6, H: 1, Sys: true, Prev: "dots", Cat: "Status"},
 	{Key: "systile", Label: "System tile", Desc: "One system, as on the old overview: status, updates and a link. Adding it makes one for each system.", W: 3, H: 2, Multi: true, Sys: true, Prev: "tile", Cat: "Systems"},
 	{Key: "history", Label: "Check history", Desc: "The last 7 nightly checks of every system.", W: 12, H: 3, Prev: "squares", Cat: "Systems"},

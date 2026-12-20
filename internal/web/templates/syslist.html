@@ -29,7 +29,12 @@
   <details class="colpick"><summary class="btn secondary">Columns</summary><div class="colbox">{{range .ColDefs}}<label class="chk"><input type="checkbox" name="{{$.L.P}}col" value="{{.Key}}"{{if $V.Has .Key}} checked{{end}}> {{.Label}}</label>{{end}}</div></details>
   <button class="secondary">Apply</button>{{if $V.Active}} <a href="{{.Base}}">Clear</a>{{end}}
 </form>
+{{template "savedviews" (lp . $.P)}}
 {{end}}{{end}}
+
+{{define "savedviews"}}{{with .L}}<div class="savedviews"><span class="help">Saved views</span>
+{{range .Views}}<span class="chipv"><a href="{{.URL}}">{{.Name}}</a><form method="post" action="/views/delete" class="inl"><input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="path" value="{{.Path}}"><button class="icon" aria-label="Remove the view {{.Name}}">×</button></form></span>{{end}}
+<details class="saveview"><summary class="btn secondary sm">Save this view</summary><form method="post" action="/views/save" class="inl"><input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="path" value="{{.ViewPath}}"><input type="hidden" name="query" value="{{.CurQ}}"><input name="name" required maxlength="40" placeholder="Name this view" aria-label="Name of the view"><button class="sm">Save</button></form></details></div>{{end}}{{end}}
 
 {{define "sysline"}}{{$L := .P}}{{with .R}}{{$V := $L.V}}<div class="sysln {{.Kind}}">
 <span class="nm"><i class="ti ti-{{.Kind}}" aria-hidden="true">{{if eq .Kind "host"}}▣{{else if eq .Kind "container"}}◧{{else if eq .Kind "vm"}}▢{{else}}◫{{end}}</i><b class="nmt">{{.Name}}</b></span>

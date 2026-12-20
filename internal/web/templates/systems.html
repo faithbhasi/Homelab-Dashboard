@@ -10,10 +10,10 @@
 <p><a href="/systems">Back</a></p>
 {{else}}
 {{range .CtlErrs}}<p class="msg bad" role="alert">{{.}}</p>{{end}}
-{{template "systools" .}}
+{{template "systools" (lp .L .)}}
 <p><button type="button" popovertarget="addsys">Add system</button></p>
 {{if .Shown}}
-{{template "syslist" .}}
+{{template "syslist" (lp .L .)}}
 {{else if .AnyHosts}}<p class="help">Nothing matches. <a href="/systems">Show everything</a>.</p>
 {{else}}<div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p></div>{{end}}
 

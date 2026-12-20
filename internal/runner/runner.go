@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,6 +29,7 @@ type Runner struct {
 
 	mu      sync.Mutex
 	running bool
+	queued  int // baseline scans waiting for the running one to finish
 	Last    time.Time
 
 	liveMu   sync.Mutex
@@ -240,7 +242,7 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 		sum.Failed++
 		// alert when a check starts failing, not on every nightly repeat
 		if !hadPrev || p.OK || retryFail[t.ID] {
-			*items = append(*items, notify.Item{ID: t.ID, System: t.Name, Kind: t.Kind, Failed: res.Err.Error()})
+			*items = append(*items, notify.Item{ID: t.ID, System: t.Name, Kind: t.Kind, Failed: res.Err.Error(), Link: r.Link(t.ID, t.Kind, nil, true)})
 		}
 		return
 	}
@@ -260,7 +262,7 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 	sum.NewItems += len(fresh2)
 	if len(fresh2) > 0 {
 		fresh[t.ID] = fresh2
-		*items = append(*items, notify.Item{ID: t.ID, System: t.Name, Kind: t.Kind, Lines: fresh2})
+		*items = append(*items, notify.Item{ID: t.ID, System: t.Name, Kind: t.Kind, Lines: fresh2, Link: r.Link(t.ID, t.Kind, fresh2, false)})
 	}
 }
 
@@ -281,12 +283,40 @@ func (r *Runner) allPending() []notify.Item {
 				lines = append(lines, "new version "+rr.Available)
 			}
 			if len(lines) > 0 {
-				out = append(out, notify.Item{System: t.Name, Kind: t.Kind, Lines: lines})
+				out = append(out, notify.Item{ID: t.ID, System: t.Name, Kind: t.Kind, Lines: lines, Link: r.Link(t.ID, t.Kind, lines, false)})
 			}
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].System < out[j].System })
 	return out
+}
+
+// Link is the address an alert carries so one tap opens the right page: the update dialog with exactly what the
+// alert is about already ticked (the host, or the containers named in its lines), or the system for a failed
+// check. It is empty when the external URL setting is empty, because a relative link means nothing in a push.
+func (r *Runner) Link(id int64, kind string, lines []string, failed bool) string {
+	ext := strings.TrimRight(strings.TrimSpace(r.Store.Setting("external_url", "")), "/")
+	if ext == "" {
+		return ""
+	}
+	sid := strconv.FormatInt(id, 10)
+	if failed {
+		return ext + "/systems"
+	}
+	q := url.Values{}
+	if kind == "docker" {
+		seen := map[string]bool{}
+		for _, l := range lines {
+			if i := strings.Index(l, ": "); i > 0 && !strings.ContainsAny(l[:i], " \t") && !seen[l[:i]] && len(seen) < 12 {
+				seen[l[:i]] = true
+				q.Add("sel", sid+":c:"+l[:i])
+			}
+		}
+	}
+	if len(q["sel"]) == 0 {
+		q.Add("sel", sid)
+	}
+	return ext + "/updates/start?" + q.Encode()
 }
 
 // NextRun returns the next occurrence of hh:mm after now, in now's location.
@@ -399,7 +429,34 @@ func (r *Runner) scanIntervals(ctx context.Context, now time.Time) {
 	}
 }
 
-func (r *Runner) Running() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.running }
+func (r *Runner) Running() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.running || r.queued > 0 }
+
+// QueueScanOne scans one system as soon as no other scan is running. It never drops the request:
+// a new system's baseline must be recorded even when another scan is in progress. Running() is true
+// from the moment this returns until the scan has finished.
+func (r *Runner) QueueScanOne(actor string, id int64) {
+	t, err := r.Store.Target(id)
+	if err != nil {
+		return
+	}
+	r.mu.Lock()
+	r.queued++
+	r.mu.Unlock()
+	go func() {
+		for {
+			r.mu.Lock()
+			if !r.running {
+				r.running = true
+				r.queued--
+				r.mu.Unlock()
+				break
+			}
+			r.mu.Unlock()
+			time.Sleep(25 * time.Millisecond)
+		}
+		r.scanClaimed(context.Background(), actor, []*store.Target{t})
+	}()
+}
 
 // safeCheck runs one check and turns a panic inside it into a failed result, so one odd
 // response from one system cannot take the whole dashboard down.
@@ -447,6 +504,12 @@ func (r *Runner) setUnalerted(scanned map[int64]bool, failed []int64) {
 	sort.Strings(ids)
 	r.Store.SetSetting(unalertedKey, strings.Join(ids, ","))
 }
+
+// LastScan is when the last check finished (zero before the first one).
+func (r *Runner) LastScan() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return r.Last }
+
+// UndeliveredAlerts counts systems whose "check failed" alert could not be sent and will be tried again.
+func (r *Runner) UndeliveredAlerts() int { return len(r.unalertedFailures()) }
 
 // Alert sends a message to every alert channel.
 func (r *Runner) Alert(ctx context.Context, title, body string) error {

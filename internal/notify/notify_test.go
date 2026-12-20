@@ -73,3 +73,19 @@ func TestUnsupportedAndSecretSafe(t *testing.T) {
 		t.Fatal("garbage accepted")
 	}
 }
+
+func TestDigestCarriesTheDeepLinks(t *testing.T) {
+	_, body := Digest([]Item{
+		{ID: 1, System: "Docker", Kind: "docker", Lines: []string{"web: newer image"}, Link: "https://lh.example/updates/start?sel=1%3Ac%3Aweb"},
+		{ID: 2, System: "NAS", Kind: "truenas", Failed: "refused", Link: "https://lh.example/systems"},
+		{ID: 3, System: "Plain", Kind: "linux", Lines: []string{"libc6"}},
+	}, false)
+	for _, want := range []string{"Update: https://lh.example/updates/start?sel=1%3Ac%3Aweb", "Open: https://lh.example/systems"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("digest lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Count(body, "http") != 2 {
+		t.Errorf("a system without a link must not get one:\n%s", body)
+	}
+}

@@ -76,6 +76,8 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"clock"}, "tz_new": {"Europe/London"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"containers"}, "title_new": {"Containers"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"note"}, "title_new": {"Reminder"}, "text_new": {"Renew the TrueNAS cert in March."}})
+	h.post("/views/save", url.Values{"csrf": {tok}, "name": {"Needs updates"}, "path": {"/systems"}, "query": {"updates=pending"}})
+	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"lhealth"}})
 	h.post("/scan", url.Values{"csrf": {tok}})
 	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
 		time.Sleep(50 * time.Millisecond)
@@ -84,7 +86,7 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	type shot struct{ name, path string }
 	pages := []shot{{"overview", "/"}, {"overview-edit", "/?edit=1"}, {"systems", "/systems"}, {"automation", "/automation"}, {"automation-scripts", "/automation?view=scripts"}, {"automation-jobs", "/automation?view=jobs"}, {"settings", "/settings"}, {"settings-appearance", "/settings/appearance"},
 		{"settings-alerts", "/settings/alerts"}, {"settings-credentials", "/settings/credentials"}, {"settings-audit", "/settings/audit"}, {"settings-backup", "/settings/backup"},
-		{"board", "/board"}, {"apps", "/apps"}, {"bookmarks", "/bookmarks"}, {"arrange", "/arrange"}, {"form-docker", "/systems/new?kind=docker"}}
+		{"start", "/start"}, {"board", "/board"}, {"apps", "/apps"}, {"bookmarks", "/bookmarks"}, {"arrange", "/arrange"}, {"form-docker", "/systems/new?kind=docker"}}
 	if _, _, loc := h.get("/updates/start?sel=1"); strings.HasPrefix(loc, "/updates/") {
 		pages = append(pages, shot{"update-dialog", loc})
 	}

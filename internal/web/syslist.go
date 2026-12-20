@@ -43,7 +43,7 @@ func (s *Server) sysListData(r *http.Request, prefix, base string, live bool) ma
 	return map[string]any{
 		"V": v, "P": prefix, "Base": base, "Groups": groups, "Flat": flat, "Shown": shown, "AnyHosts": len(cs) > 0,
 		"Hosts": hosts, "Keep": keep, "CtlErrs": ctlErrs, "Next": base + qmark(v.Query()),
-		"Types": sysTypes, "States": sysStates, "UpdatesOpts": sysUpdates, "Sorts": sortLabels, "ColDefs": sysCols,
+		"Views": s.viewsFor(base), "CurQ": r.URL.RawQuery, "ViewPath": base, "Types": sysTypes, "States": sysStates, "UpdatesOpts": sysUpdates, "Sorts": sortLabels, "ColDefs": sysCols,
 	}
 }
 
