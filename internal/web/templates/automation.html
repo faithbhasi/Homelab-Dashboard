@@ -52,9 +52,9 @@
 <div class="actions"><button>Run now</button><button formaction="/schedules/{{$id}}/arm" class="secondary">Arm with this token</button></div>
 {{else if eq .T.Kind "script"}}<p class="help">To arm (or re-arm), also type its SSH login. <b>Run now</b> uses the armed login.</p>
 <label>SSH user <input name="ssh_user" value="root" autocomplete="off"></label>
-<label>SSH password <input type="password" name="ssh_password" autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="off"></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>
 <label>Hold it for (days, 1 to 30) <input name="valid_days" value="7" inputmode="numeric"></label>
 <div class="actions"><button>Run now</button><button formaction="/schedules/{{$id}}/arm" class="secondary">Arm with this login</button></div>
 {{else}}<div class="actions"><button>Run now</button></div>{{end}}
@@ -79,9 +79,9 @@
 <form method="post" action="/scripts/{{$sid}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>System <select name="system" required>{{range $.ScriptSystems}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
 <label>SSH user <input name="ssh_user" value="root" required autocomplete="off"></label>
-<label>SSH password <input type="password" name="ssh_password" autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="off"></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>
 <button>Run {{.S.Name}}</button></form></div>{{end}}
 <div id="sedit-{{$sid}}" popover class="modal"><header><h3>Edit {{.S.Name}}</h3><button type="button" class="icon" popovertarget="sedit-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/scripts/{{$sid}}/edit" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -111,9 +111,9 @@
 <label>Proxmox token ID <input name="token_id" autocomplete="off"></label>
 <label>Proxmox token secret <input type="password" name="token_secret" autocomplete="off"></label>
 <label>SSH user <input name="ssh_user" value="root" autocomplete="off"></label>
-<label>SSH password <input type="password" name="ssh_password" autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="off"></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>
 <label>Hold the token or login for (days, 1 to 30) <input name="valid_days" value="7" inputmode="numeric"></label>
 <label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
 <label>Authenticator code <span class="help">A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>

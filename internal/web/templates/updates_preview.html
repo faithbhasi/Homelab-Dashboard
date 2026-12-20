@@ -25,9 +25,9 @@
 {{if .NoAddr}}<label>Machine address <span class="help">The IP address of the machine itself. Its host key is scanned and shown to you for approval; no need to set it up first.</span><input name="addr_{{.TID}}" value="{{.Addr}}" placeholder="192.168.1.20" required></label>{{else}}<p class="help">Machine {{.Addr}}, host key pinned.</p>{{end}}
 {{if .Manual}}<p class="help">Type the SSH login for this update. It is kept in memory for this job only and wiped afterwards. Use a dedicated user with the sudoers allowlist shown on the system's update settings, not root.</p>
 <label>SSH user <input name="ssh_user_{{.TID}}" value="lighthouse" required autocomplete="off"></label>
-<label>SSH password <input type="password" name="ssh_password_{{.TID}}" autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password_{{.TID}}" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key_{{.TID}}" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase_{{.TID}}" autocomplete="off"></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase_{{.TID}}" autocomplete="new-password"></label>
 {{else if .Stored}}<p class="help">Uses the stored encrypted login for user <b>{{.Stored}}</b>.</p>
 {{else}}<p class="msg bad">No stored login. <a href="/systems/{{.TID}}/updates">Store one</a>.</p>{{end}}</article>{{end}}
 <h2>When</h2>
