@@ -740,3 +740,8 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .sheet .sheethead{margin-top:0}
 .updmodal{width:min(34rem,calc(100vw - 2rem))}
 .updmodal h4{margin:.5rem 0 .25rem}
+
+.sheet .whenat,.sheet .whenwin{margin:0 0 .5rem 1.6rem}
+.sheet:has(input[name=when][value=now]:checked) .whenat,.sheet:has(input[name=when][value=now]:checked) .whenwin,.sheet:has(input[name=when][value=at]:checked) .whenwin,.sheet:has(input[name=when][value=window]:checked) .whenat{display:none}
+.sheet:has(input[name=when][value=now]:checked):not(:has(.mfa.always)) .mfa{display:none}
+.sheet:has(input[name=when][value=now]:checked) .mfa.always{display:block}

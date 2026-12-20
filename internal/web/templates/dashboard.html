@@ -27,9 +27,7 @@
   <div class="at"><b><a href="/systems/{{.ID}}">{{.Name}}</a></b><span class="help">{{.Text}}</span></div>
   <div class="actions">
   {{if eq .Kind "failed"}}<form method="post" action="/scan/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="sm">Check again</button></form><a class="btn secondary sm" href="/systems/{{.ID}}">Edit</a>
-  {{else if and .Patchable .PatchOn}}<a class="btn sm" href="/patch/{{.ID}}">Arm update</a>
-  {{else if .Patchable}}<form method="post" action="/patch/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="on" value="1"><button class="secondary sm">Switch on patching</button></form>
-  {{else}}<span class="help">Update it from its own screen</span>{{end}}
+  {{else}}<a class="btn sm" href="/updates/start?sel={{.ID}}">Update…</a>{{end}}
   </div></li>{{end}}
 {{range .TaskAttn}}<li><span class="dot warn" aria-hidden="true"></span><div class="at"><b>{{.}}</b></div><div class="actions"><a class="btn secondary sm" href="/automation">Open Automation</a></div></li>{{end}}
 </ul>
