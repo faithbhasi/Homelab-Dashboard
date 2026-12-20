@@ -150,7 +150,7 @@ func Image(ctx context.Context, ref string, localDigests []string) Result {
 	tag := parsed.Identifier()
 	if _, pinned := parseTag(tag); pinned {
 		r.Installed = tag
-		tags, err := listTagsCached(ctx, parsed.Context().String(), false)
+		tags, err := listTagsCached(ctx, parsed.Context().String(), Fresh(ctx))
 		if err != nil {
 			r.Err = fmt.Errorf("list tags: %w", err)
 			return r

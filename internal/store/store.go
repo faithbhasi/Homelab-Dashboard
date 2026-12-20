@@ -74,6 +74,9 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(`ALTER TABLE targets ADD COLUMN secret_changed INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if _, err := db.Exec(`ALTER TABLE results ADD COLUMN live_checked INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	if _, err := db.Exec(jobSchema); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
@@ -348,6 +351,17 @@ type ResultRow struct {
 	Available      string
 	Pending, Notes []string
 	Resources      []checks.Resource
+	// LiveChecked is when the live status (state, CPU, memory) was last read. The update check
+	// (Checked) is slower and separate.
+	LiveChecked time.Time
+}
+
+// LastRead is the newer of the two times: when anything about this system was last read.
+func (r *ResultRow) LastRead() time.Time {
+	if r.LiveChecked.After(r.Checked) {
+		return r.LiveChecked
+	}
+	return r.Checked
 }
 
 func (s *Store) SaveResult(id int64, r checks.Result) error {
@@ -358,15 +372,24 @@ func (s *Store) SaveResult(id int64, r checks.Result) error {
 	if r.Err != nil {
 		errs, ok = r.Err.Error(), 0
 	}
-	_, err := s.db.Exec(`INSERT INTO results(target_id,checked,ok,err,installed,available,pending,notes,resources) VALUES(?,?,?,?,?,?,?,?,?)
+	_, err := s.db.Exec(`INSERT INTO results(target_id,checked,ok,err,installed,available,pending,notes,resources,live_checked) VALUES(?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(target_id) DO UPDATE SET checked=excluded.checked, ok=excluded.ok, err=excluded.err, installed=excluded.installed,
-		available=excluded.available, pending=excluded.pending, notes=excluded.notes, resources=excluded.resources`,
-		id, ts(r.Checked), ok, errs, r.Installed, r.Available, string(pj), string(nj), string(rj))
+		available=excluded.available, pending=excluded.pending, notes=excluded.notes, resources=excluded.resources, live_checked=excluded.live_checked`,
+		id, ts(r.Checked), ok, errs, r.Installed, r.Available, string(pj), string(nj), string(rj), ts(r.Checked))
+	return err
+}
+
+// SaveLive stores a live-status reading: the resources and the time, and nothing else. The pending
+// list and the update-check time stay as the last update check left them. A system that has never
+// been checked has no row to update, so the reading is dropped.
+func (s *Store) SaveLive(id int64, res []checks.Resource, at time.Time) error {
+	rj, _ := json.Marshal(res)
+	_, err := s.db.Exec(`UPDATE results SET resources=?, live_checked=? WHERE target_id=?`, string(rj), ts(at), id)
 	return err
 }
 
 func (s *Store) Results() (map[int64]*ResultRow, error) {
-	rows, err := s.db.Query(`SELECT target_id,checked,ok,err,installed,available,pending,notes,resources FROM results`)
+	rows, err := s.db.Query(`SELECT target_id,checked,ok,err,installed,available,pending,notes,resources,live_checked FROM results`)
 	if err != nil {
 		return nil, err
 	}
@@ -374,13 +397,16 @@ func (s *Store) Results() (map[int64]*ResultRow, error) {
 	out := map[int64]*ResultRow{}
 	for rows.Next() {
 		var r ResultRow
-		var c int64
+		var c, lc int64
 		var ok int
 		var pj, nj, rj string
-		if err := rows.Scan(&r.TargetID, &c, &ok, &r.Err, &r.Installed, &r.Available, &pj, &nj, &rj); err != nil {
+		if err := rows.Scan(&r.TargetID, &c, &ok, &r.Err, &r.Installed, &r.Available, &pj, &nj, &rj, &lc); err != nil {
 			return nil, err
 		}
 		r.Checked, r.OK = time.Unix(c, 0), ok == 1
+		if lc > 0 {
+			r.LiveChecked = time.Unix(lc, 0)
+		}
 		json.Unmarshal([]byte(pj), &r.Pending)
 		json.Unmarshal([]byte(nj), &r.Notes)
 		json.Unmarshal([]byte(rj), &r.Resources)

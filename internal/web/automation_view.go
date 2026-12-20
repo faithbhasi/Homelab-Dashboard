@@ -3,10 +3,12 @@ package web
 import (
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	jobspkg "github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
 // The Automation page's default view is one list of schedules and scripts. Its filter and sort are
@@ -124,6 +126,18 @@ type updRow struct {
 	Support   bool
 	PatchOn   bool
 	Items     []string
+	Checking  bool       // being checked again after a change
+	Children  []updChild // what can be updated inside this system: containers, linked guests, the operating system
+	TopSel    []string   // what the system's own Update button opens a preview for
+}
+
+// updChild is one line inside a system's row: a container with a pending update, a linked VM or LXC,
+// or the operating system. Each has its own checkbox and its own Update button, so a click never means
+// something other than what the row says.
+type updChild struct {
+	Name, Detail, Policy, Sel string
+	Pending                   int
+	OS                        bool
 }
 
 type jobRow struct {
@@ -187,14 +201,16 @@ func (s *Server) updatesData(r *http.Request) map[string]any {
 		}
 	}
 	var rows []updRow
+	linked := s.linkedGuests()
 	for _, c := range cs {
 		mode := s.modeOf(c.T)
 		u := updRow{ID: c.T.ID, System: c.T.Name, Kind: c.Spec.Title, Pending: c.Pending, Status: c.Status, Mode: mode, ModeLabel: modeLabels[mode],
-			Next: next[c.T.ID], Last: last[c.T.Name], Support: patchable[c.T.Kind], PatchOn: c.T.PatchEnabled}
+			Next: next[c.T.ID], Last: last[c.T.Name], Support: patchable[c.T.Kind], PatchOn: c.T.PatchEnabled, Checking: c.Checking}
 		if c.R != nil {
 			u.Checked = c.R.Checked
 			u.Items = c.R.Pending
 		}
+		u.Children, u.TopSel = s.updChildren(c, linked)
 		upd := map[string]string{"ok": "current", "updates": "pending", "failed": "failed"}[c.Status]
 		if (fu != "" && fu != upd) || (fm != "" && fm != mode) ||
 			(fq != "" && !strings.Contains(strings.ToLower(c.T.Name), strings.ToLower(fq))) {
@@ -223,4 +239,62 @@ func (s *Server) updatesData(r *http.Request) map[string]any {
 	}
 	return map[string]any{"UpdRows": rows, "Jobs": jobs, "ArmedJobs": armed, "UQ": fq, "UUpdates": fu, "UMode": fm, "USort": fs,
 		"UpdatesOpts": sysUpdates, "Modes": sysModes, "ModeLabels": modeLabels}
+}
+
+// linkedGuests maps a Proxmox system to the Linux systems that stand for its VMs and LXCs.
+func (s *Server) linkedGuests() map[int64][]*store.Target {
+	out := map[int64][]*store.Target{}
+	all, _ := s.Store.Targets()
+	for _, t := range all {
+		if g := t.Config["pve_guest"]; g != "" {
+			if tid, err := strconv.ParseInt(strings.SplitN(g, ":", 2)[0], 10, 64); err == nil {
+				out[tid] = append(out[tid], t)
+			}
+		}
+	}
+	return out
+}
+
+// updChildren lists what can be updated inside one system, and the rows its own Update button opens.
+// A Docker system's button covers its containers that have a pending update, never its operating
+// system: that has its own row.
+func (s *Server) updChildren(c card, linked map[int64][]*store.Target) (kids []updChild, top []string) {
+	id := strconv.FormatInt(c.T.ID, 10)
+	if !patchable[c.T.Kind] {
+		return nil, nil
+	}
+	if c.T.Kind == "docker" && c.R != nil {
+		image := map[string]string{}
+		for _, r := range c.R.Resources {
+			image[r.Name] = r.Detail
+		}
+		var names []string
+		for n := range pendingContainers(c.R) {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			line := ""
+			for _, p := range c.R.Pending {
+				if strings.HasPrefix(p, n+": ") {
+					line = strings.TrimPrefix(p, n+": ")
+				}
+			}
+			sel := id + ":c:" + n
+			kids = append(kids, updChild{Name: n, Detail: line, Policy: s.containerPolicy(c.T.ID, n, image[n]), Sel: sel, Pending: 1})
+			top = append(top, sel)
+		}
+	}
+	os := updChild{Name: "Operating system", Sel: id, OS: true}
+	if c.T.Kind != "docker" {
+		os.Pending = c.Pending
+		os.Detail = "packages"
+		top = append(top, id)
+	} else {
+		os.Detail = "not checked by Lighthouse; update it on request"
+	}
+	for _, g := range linked[c.T.ID] {
+		kids = append(kids, updChild{Name: g.Name, Detail: "VM or LXC, updated as its own Linux system", Sel: strconv.FormatInt(g.ID, 10)})
+	}
+	return append(kids, os), top
 }

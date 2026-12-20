@@ -215,7 +215,7 @@ func (s *Server) applySelected(w http.ResponseWriter, r *http.Request, ses *Sess
 	}
 	switch r.FormValue("op") {
 	case "update":
-		s.startPreview(w, r, ses, sel, true)
+		s.startPreview(w, r, ses, sel)
 	case "mode":
 		var ts []*store.Target
 		seen := map[int64]bool{}
