@@ -167,6 +167,10 @@ func (s *Server) widgetDuplicate(w http.ResponseWriter, r *http.Request, ses *Se
 		s.fail(w, r, ses, 400, "That is more than "+strconv.Itoa(maxWidgets)+" widgets.")
 		return
 	}
+	if d, ok := widgetDef(ws[i].Type); ok && !d.Multi { // one of a kind: a second copy would only repeat it
+		s.fail(w, r, ses, 400, "There can only be one "+d.Label+" widget.")
+		return
+	}
 	cp := ws[i]
 	cp.ID = nextWidgetID(ws)
 	cp.Opt = map[string]string{}

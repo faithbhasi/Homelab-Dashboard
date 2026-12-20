@@ -28,7 +28,28 @@ func (s *Server) loadWidgets() []Widget {
 	s.migrateBoard()
 	var w []Widget
 	_ = json.Unmarshal([]byte(s.Store.Setting("widgets", "[]")), &w)
+	if out := dropRepeats(w); len(out) != len(w) { // a board saved with two of a one-only widget is tidied once
+		s.saveWidgets(out)
+		return out
+	}
 	return w
+}
+
+// dropRepeats keeps only the first of every widget kind that may be on the board once (the Apps widget
+// twice was the bug), and leaves the kinds that may repeat alone.
+func dropRepeats(ws []Widget) []Widget {
+	seen := map[string]bool{}
+	out := make([]Widget, 0, len(ws))
+	for _, x := range ws {
+		if d, ok := widgetDef(x.Type); ok && !d.Multi {
+			if seen[x.Type] {
+				continue
+			}
+			seen[x.Type] = true
+		}
+		out = append(out, x)
+	}
+	return out
 }
 
 func (s *Server) saveWidgets(w []Widget) error {

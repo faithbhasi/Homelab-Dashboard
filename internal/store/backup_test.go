@@ -71,18 +71,23 @@ func TestOldDatabaseStillOpens(t *testing.T) {
 	}
 }
 
+// The clock is fixed at midday so the test gives the same result at any time of day (it used to
+// fail after ~21:00 UTC, when "now + RefreshAfter" crossed midnight and a different day's file was written).
+// File times are set by hand, because BackupDaily compares them with the fake clock.
 func TestTodaysSnapshotIsRefreshedAndStaleTempFilesGoAway(t *testing.T) {
 	s := open(t)
 	dir := filepath.Join(t.TempDir(), "b")
 	os.MkdirAll(dir, 0o700)
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.Local)
 	old := filepath.Join(dir, "download-deadbeef.tmp")
 	os.WriteFile(old, []byte("x"), 0o600)
-	past := time.Now().Add(-5 * time.Hour)
+	past := now.Add(-5 * time.Hour)
 	os.Chtimes(old, past, past)
-	now := time.Now()
+	snap := filepath.Join(dir, BackupName(now))
 	if made, err := s.BackupDaily(dir, now); err != nil || !made {
 		t.Fatalf("first: %v %v", made, err)
 	}
+	os.Chtimes(snap, now, now)
 	if _, err := os.Stat(old); err == nil {
 		t.Error("a stale download copy should have been removed")
 	}
@@ -93,12 +98,29 @@ func TestTodaysSnapshotIsRefreshedAndStaleTempFilesGoAway(t *testing.T) {
 	if made, err := s.BackupDaily(dir, now.Add(RefreshAfter+time.Minute)); err != nil || !made {
 		t.Fatalf("an old snapshot of the same day should be refreshed: %v %v", made, err)
 	}
-	c, err := Open(filepath.Join(dir, BackupName(now)))
+	c, err := Open(snap)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 	if c.Setting("ui_title", "") != "Changed" {
 		t.Error("the refreshed snapshot must hold the newer data")
+	}
+}
+
+// Two calls on either side of midnight are two different days, so two files (this is the expected behaviour
+// that made the old test flaky).
+func TestSnapshotsAcrossMidnightAreTwoFiles(t *testing.T) {
+	s := open(t)
+	dir := filepath.Join(t.TempDir(), "b")
+	before := time.Date(2026, 1, 15, 23, 50, 0, 0, time.Local)
+	after := before.Add(20 * time.Minute)
+	for _, at := range []time.Time{before, after} {
+		if made, err := s.BackupDaily(dir, at); err != nil || !made {
+			t.Fatalf("snapshot at %v: %v %v", at, made, err)
+		}
+	}
+	if got := ListBackups(dir); len(got) != 2 || got[0].Name == got[1].Name {
+		t.Fatalf("want two different files across midnight, got %+v", got)
 	}
 }

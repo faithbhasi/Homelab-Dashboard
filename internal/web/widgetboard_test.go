@@ -233,3 +233,23 @@ func TestMarkdownIsEscapedAndLinksAreHTTPOnly(t *testing.T) {
 		t.Error("unsafe markdown output")
 	}
 }
+
+func TestOneOfAKindWidgetsAreNotRepeated(t *testing.T) {
+	in := []Widget{{ID: 1, Type: "apps"}, {ID: 2, Type: "search"}, {ID: 3, Type: "apps"}, {ID: 4, Type: "clock"}, {ID: 5, Type: "clock"}}
+	out := dropRepeats(in)
+	if len(out) != 4 || out[0].ID != 1 || out[1].ID != 2 || out[2].ID != 4 || out[3].ID != 5 {
+		t.Fatalf("got %+v", out)
+	}
+	for _, p := range presets {
+		seen := map[string]bool{}
+		for _, it := range p.Items {
+			if d, _ := widgetDef(it.Type); !d.Multi && seen[it.Type] {
+				t.Errorf("preset %s has %s twice", p.Key, it.Type)
+			}
+			seen[it.Type] = true
+			if it.Type == "search" && it.H != 1 {
+				t.Errorf("preset %s: the search box should be one row high, is %d", p.Key, it.H)
+			}
+		}
+	}
+}

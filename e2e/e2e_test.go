@@ -230,6 +230,7 @@ func TestEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("end-to-end test builds and runs the real binary")
 	}
+	totpSecret, backupCodes = nil, nil // the package keeps these between steps; clear them so -count=3 starts clean
 	w := newWorld(t)
 	w.pveToken = "updmon@pve!monitor=" + pveSecret
 	w.tnKey = tnKey
