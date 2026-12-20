@@ -588,7 +588,11 @@ func TestEndToEnd(t *testing.T) {
 				t.Fatal("preview must not arm anything")
 			}
 		}
-		if p := a.post("/patch/"+id, form("arm", nil)); p.code != 303 {
+		// arming needs the password and a fresh authenticator code
+		if p := a.post("/patch/"+id, form("arm", nil)); p.code != 401 {
+			t.Fatalf("arming without a password and code: %d", p.code)
+		}
+		if p := a.post("/patch/"+id, form("arm", url.Values{"lh_password": {adminPW}, "lh_code": {backupCodes[8]}})); p.code != 303 {
 			t.Fatalf("arm: %d %s", p.code, banner(p.body))
 		}
 		for _, c := range w.admin.Commands() {

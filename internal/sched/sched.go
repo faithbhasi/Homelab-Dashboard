@@ -82,12 +82,33 @@ func NextDue(now time.Time, days int, hhmm string) time.Time { return jobs.NextD
 func (s *Scheduler) Run(ctx context.Context) {
 	t := time.NewTicker(20 * time.Second)
 	defer t.Stop()
+	s.SyncAll(ctx)
+	last := time.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 			s.Tick(ctx)
+			if time.Since(last) > 30*time.Minute { // container policies and the containers themselves change
+				s.SyncAll(ctx)
+				last = time.Now()
+			}
+		}
+	}
+}
+
+// SyncAll makes the window jobs of every Scheduled system match their windows.
+func (s *Scheduler) SyncAll(ctx context.Context) {
+	ts, err := s.Store.Targets()
+	if err != nil {
+		return
+	}
+	for _, t := range ts {
+		if t.Mode() == jobs.TrustScheduled || WindowOf(t).On {
+			if err := s.SyncWindow(ctx, t, "schedule"); err != nil {
+				s.Store.Audit("schedule", "window-sync-failed", t.Name+": "+err.Error())
+			}
 		}
 	}
 }

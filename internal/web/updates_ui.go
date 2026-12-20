@@ -32,6 +32,8 @@ func (s *Server) registerUpdateRoutes() {
 	s.mux.HandleFunc("GET /systems/{id}/updates", s.protected(s.updateSettings))
 	s.mux.HandleFunc("POST /systems/{id}/access", s.protected(s.accessSave))
 	s.mux.HandleFunc("POST /systems/{id}/login", s.protected(s.loginStore))
+	s.mux.HandleFunc("POST /systems/{id}/window", s.protected(s.windowSave))
+	s.mux.HandleFunc("POST /systems/{id}/snapshot-token", s.protected(s.snapshotToken))
 	s.mux.HandleFunc("POST /updates/pending", s.protected(s.updatePending))
 	s.mux.HandleFunc("GET /updates/{batch}", s.protected(s.previewPage))
 	s.mux.HandleFunc("POST /updates/{batch}/run", s.protected(s.previewRun))

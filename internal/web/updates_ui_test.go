@@ -351,3 +351,84 @@ func TestRegistryLoginStoredEncryptedAndUsed(t *testing.T) {
 		t.Fatal("audit")
 	}
 }
+
+func TestMaintenanceWindowNeedsStepUpAndArmsJobs(t *testing.T) {
+	h := newHarness(t)
+	sec := h.login()
+	var mu sync.Mutex
+	ctrs := []map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64))}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		json.NewEncoder(w).Encode(ctrs)
+	}))
+	defer proxy.Close()
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": proxy.URL, "patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "mode": "manual"})
+	tok := h.csrf("/systems")
+	win := url.Values{"on": {"1"}, "when": {"weekly"}, "day_mon": {"1"}, "day_thu": {"1"}, "start": {"03:30"}, "late": {"10"}, "ctr": {"1"}, "os": {"1"}}
+	post := func(v url.Values) int {
+		c, _, _ := h.post("/systems/"+itoa(id)+"/window", v)
+		return c
+	}
+	v := url.Values{"csrf": {tok}}
+	for k, x := range win {
+		v[k] = x
+	}
+	if c := post(v); c != 400 {
+		t.Fatalf("a window needs the Scheduled mode first: %d", c)
+	}
+	h.st.SetMode(id, jobs.TrustScheduled)
+	if c := post(v); c != 401 {
+		t.Fatalf("saving a window needs the password and a code: %d", c)
+	}
+	if got, _ := h.st.Target(id); got.Config["win_on"] != "" {
+		t.Fatal("saved without step-up")
+	}
+	sv := h.stepVals(sec, tok, 30, win)
+	if c := post(sv); c != 303 {
+		t.Fatalf("save: %d", c)
+	}
+	js, _ := h.st.ActiveJobs()
+	var os_, ctr int
+	for _, j := range js {
+		if j.Kind == jobs.KindOS && j.State == jobs.Armed {
+			os_++
+		}
+		if j.Kind == jobs.KindContainer {
+			ctr++
+		}
+	}
+	if os_ != 1 || ctr != 0 {
+		t.Fatalf("only the OS job is armed while the container policy is Manual: os=%d ctr=%d", os_, ctr)
+	}
+	// setting the container to Auto needs step-up and arms its job in the window
+	if c, _, _ := h.post("/systems/"+itoa(id)+"/policy", h.stepVals(sec, tok, 30, url.Values{"policy": {"auto"}, "item": {"c:web"}})); c != 303 {
+		t.Fatalf("policy: %d", c)
+	}
+	js, _ = h.st.ActiveJobs()
+	ctr = 0
+	for _, j := range js {
+		if j.Kind == jobs.KindContainer && j.State == jobs.Armed && j.Subject == "web" {
+			ctr++
+		}
+	}
+	if ctr != 1 {
+		t.Fatalf("the Auto container must be in the window: %d", ctr)
+	}
+	// switching the window off needs no password and removes every job
+	if c := post(url.Values{"csrf": {tok}, "when": {"weekly"}}); c != 303 {
+		t.Fatalf("off: %d", c)
+	}
+	if js, _ = h.st.ActiveJobs(); len(js) != 0 {
+		t.Fatalf("jobs left after switching the window off: %d", len(js))
+	}
+	_, a, _ := h.get("/settings/audit")
+	for _, w := range []string{"window-saved", "window-off", "policy-change"} {
+		if !strings.Contains(a, w) {
+			t.Errorf("audit lacks %s", w)
+		}
+	}
+	if _, page, _ := h.get("/systems/" + itoa(id) + "/updates"); !strings.Contains(page, "Maintenance window") {
+		t.Error("the update settings page must show the window")
+	}
+}

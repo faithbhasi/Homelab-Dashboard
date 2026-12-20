@@ -48,7 +48,7 @@ func (c container) plan(ctx context.Context, j *jobs.Job, tg *store.Target) (*Co
 	if p.Manual != "" {
 		return nil, fmt.Errorf("%s: update manually: %s", j.Subject, p.Manual)
 	}
-	if j.Action == "update" && updater.Lines(p.Commands) != j.P("commands") {
+	if j.Action == "update" && j.P("by") != "schedule" && j.P("commands") != "" && updater.Lines(p.Commands) != j.P("commands") {
 		return nil, errors.New("the container changed since the preview, so the commands that were shown are not the ones that would run. Preview it again")
 	}
 	return p, nil
@@ -82,7 +82,7 @@ func (c container) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) error
 			return err
 		}
 	}
-	return nil
+	return c.s.guestGuards(ctx, j, tg, l)
 }
 
 func short(id string) string {

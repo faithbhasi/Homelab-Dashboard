@@ -106,6 +106,7 @@ func (s *Server) changeModes(w http.ResponseWriter, r *http.Request, ses *Sess, 
 		}
 		s.stepDown(t, from, to)
 		s.Store.Audit(s.actor(ses), "mode-change", fmt.Sprintf("%s: %s to %s", t.Name, from.Label(), to.Label()))
+		s.syncWindow(r, t, s.actor(ses))
 	}
 	redirect(w, r, next+flashSep(next)+"m=mode-saved")
 }
@@ -197,6 +198,9 @@ func (s *Server) changePolicies(w http.ResponseWriter, r *http.Request, ses *Ses
 		}
 		s.Store.SetContainerPolicy(it.TID, it.Name, set)
 		s.Store.Audit(s.actor(ses), "policy-change", fmt.Sprintf("%s on %s: %s", it.Name, names[it.TID], policy))
+		if t, err := s.Store.Target(it.TID); err == nil {
+			s.syncWindow(r, t, s.actor(ses))
+		}
 	}
 	redirect(w, r, next+flashSep(next)+"m=policy-saved")
 }
@@ -314,6 +318,17 @@ func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, se
 		"Ctrs": ctrs, "CtrErr": cerr, "Error": errMsg, "Flash": flashFrom(r), "SSO": strings.HasPrefix(ses.User.Name, "oidc:"),
 		"Sudoers": updater.Sudoers(user), "AuthKey": updater.AuthorizedKeyExample(user), "Helper": updater.HelperScript(), "IsDocker": t.Kind == "docker",
 		"MFA": s.Store.Setting(SettingMFAUpdateNow, "0") == "1"}
+	win := sched.WindowOf(t)
+	data["SnapToken"] = false
+	if g := s.Sched.GuestOf(t); g != nil {
+		data["SnapToken"] = s.Store.Cred(sched.SnapshotCredKey(g.Proxmox.ID)) != ""
+	}
+	data["Win"], data["Days"] = win, dayBoxes(win.Days)
+	data["WinAt"] = ""
+	if win.Once {
+		data["WinAt"] = win.At.Format("2006-01-02T15:04")
+	}
+	data["Guest"] = s.Sched.GuestOf(t) != nil
 	s.render(w, r, ses, "system_updates", status, data)
 }
 

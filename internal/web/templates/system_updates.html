@@ -55,6 +55,40 @@
 {{else}}<p class="help">No containers found.</p>{{end}}
 {{end}}
 
+<h2>Maintenance window</h2>
+{{if eq .T.Mode "scheduled"}}
+<form method="post" action="/systems/{{.T.ID}}/window" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<label class="check"><input type="checkbox" name="on" value="1"{{if .Win.On}} checked{{end}}> Update this system by itself during a window</label>
+<fieldset class="seg"><legend>When</legend><div>
+<label class="check"><input type="radio" name="when" value="weekly"{{if not .Win.Once}} checked{{end}}> Every week on</label>
+{{range .Days}}<label class="check"><input type="checkbox" name="day_{{.Name}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}
+<label>at <input name="start" value="{{.Win.Start}}" placeholder="03:00" size="6" pattern="([01][0-9]|2[0-3]):[0-5][0-9]"></label>
+<label class="check"><input type="radio" name="when" value="once"{{if .Win.Once}} checked{{end}}> Once, at</label>
+<label><input type="datetime-local" name="at" value="{{.WinAt}}"></label></div></fieldset>
+<label>Skip the run if it cannot start within <input name="late" value="{{.Win.Late}}" size="4" inputmode="numeric"> minutes of the start <span class="help">A run that is later than this (for example Lighthouse was off) is skipped, not fired at a surprising moment. 1 to 180.</span></label>
+<fieldset><legend>What it updates</legend>
+<label class="check"><input type="checkbox" name="os" value="1"{{if .Win.OS}} checked{{end}}> Operating system packages</label>
+<label class="check"><input type="checkbox" name="ctr" value="1"{{if .Win.Containers}} checked{{end}}> Containers whose policy is Auto (databases last)</label></fieldset>
+<fieldset><legend>Guardrails</legend>
+<p class="help">Always on: one update at a time, disk space check, health check after each container, stop at the first failure, an alert when something fails, and one-click rollback to the previous image.</p>
+<label>Require a Proxmox backup newer than <input name="backup" value="{{.Win.BackupHours}}" size="4" inputmode="numeric"> hours <span class="help">0 switches it off. Needs this system linked to its Proxmox guest.</span></label>
+<label class="check"><input type="checkbox" name="snapshot" value="1"{{if .Win.Snapshot}} checked{{end}}> Take a Proxmox snapshot of the guest first <span class="help">Needs a snapshot token, below.</span></label></fieldset>
+{{if not .SSO}}<label>Your password <input type="password" name="lh_password" autocomplete="current-password"></label>
+<label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>{{else}}<p class="help">Signed in with single sign-on: <a href="/reauth?next=/systems/{{.T.ID}}/updates">confirm with your identity provider</a>, then save within 5 minutes.</p>{{end}}
+<p class="help">Switching the window off needs no password. Saving it does, because Lighthouse then acts without being asked.</p>
+<div class="actions"><button>Save the window</button></div></form>
+{{if .Guest}}
+<h3>Proxmox snapshot token</h3>
+{{if .SnapToken}}<p class="help">A token is stored, encrypted.</p><form method="post" action="/systems/{{.T.ID}}/snapshot-token" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="remove" class="bad">Erase it</button></form>{{end}}
+<form method="post" action="/systems/{{.T.ID}}/snapshot-token" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<p class="help">A token that may only snapshot this guest (privilege <code>VM.Snapshot</code> on <code>/vms/&lt;id&gt;</code>). Not the read-only token Lighthouse already uses.</p>
+<label>Token ID <input name="token_id" placeholder="lighthouse@pve!snap"></label>
+<label>Token secret <input type="password" name="token_secret" autocomplete="new-password"></label>
+{{if not .SSO}}<label>Your password <input type="password" name="lh_password" autocomplete="current-password"></label>
+<label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>{{end}}
+<div class="actions"><button>Store the token, encrypted</button></div></form>{{end}}
+{{else}}<p class="help">A maintenance window needs the Scheduled mode, which needs your password and a code to switch on. Pick Scheduled above first.</p>{{end}}
+
 <h2>Least-privilege setup on the machine</h2>
 <p class="help">Create a dedicated user that can run only what Lighthouse shows you before each update. Never use root for Update now.</p>
 <details><summary>1. A dedicated user and a sudoers allowlist</summary>

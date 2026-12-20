@@ -2,6 +2,8 @@ package sched
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -41,6 +43,12 @@ func (o osUpdate) target(j *jobs.Job) (*store.Target, error) {
 
 func (o osUpdate) plan(j *jobs.Job, tg *store.Target) (*OSPlan, error) {
 	id := j.P("job_id")
+	window := j.When.Mode == jobs.ModeWindow
+	if window { // every run gets its own timer and log on the machine
+		b := make([]byte, 4)
+		rand.Read(b)
+		id = hex.EncodeToString(b)
+	}
 	if id == "" {
 		return nil, errors.New("the job has no hand-off id")
 	}
@@ -48,7 +56,7 @@ func (o osUpdate) plan(j *jobs.Job, tg *store.Target) (*OSPlan, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p.Commands != j.P("commands") {
+	if !window && p.Commands != j.P("commands") {
 		return nil, errors.New("the commands changed since the preview, so the ones that were shown are not the ones that would run. Preview it again")
 	}
 	return p, nil
@@ -96,7 +104,7 @@ func (o osUpdate) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) error 
 			}
 		}
 	}
-	return nil
+	return o.s.guestGuards(ctx, j, tg, l)
 }
 
 func (o osUpdate) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
