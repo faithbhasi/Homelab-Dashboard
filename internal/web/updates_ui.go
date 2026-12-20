@@ -34,6 +34,7 @@ func (s *Server) registerUpdateRoutes() {
 	s.mux.HandleFunc("POST /systems/{id}/login", s.protected(s.loginStore))
 	s.mux.HandleFunc("POST /systems/{id}/window", s.protected(s.windowSave))
 	s.mux.HandleFunc("POST /systems/{id}/snapshot-token", s.protected(s.snapshotToken))
+	s.mux.HandleFunc("GET /updates/start", s.protected(s.updateStart))
 	s.mux.HandleFunc("POST /updates/pending", s.protected(s.updatePending))
 	s.mux.HandleFunc("GET /updates/{batch}", s.protected(s.previewPage))
 	s.mux.HandleFunc("POST /updates/{batch}/run", s.protected(s.previewRun))
@@ -286,6 +287,17 @@ func (s *Server) updateOne(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	s.startPreview(w, r, ses, []selItem{it}, true)
 }
 
+// updateStart opens the update popup page for one row from a plain link (an app tile badge, a Needs
+// attention row, the Overview band): it only makes a preview, which changes and runs nothing.
+func (s *Server) updateStart(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	sel := s.selections(r)
+	if len(sel) == 0 {
+		redirect(w, r, "/systems")
+		return
+	}
+	s.startPreview(w, r, ses, sel, true)
+}
+
 func (s *Server) updatePending(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	s.startPreview(w, r, ses, s.pendingSelection(), false)
 }
@@ -299,22 +311,40 @@ type loginNeed struct {
 	Stored string // the user name of the stored login, in Armed and Scheduled mode
 	Mode   string
 	NoAddr bool
+	Addr   string // the machine address, prefilled
+	Pinned bool   // its SSH host key is already pinned
 }
 
 type previewJob struct {
+	Items    []string
+	More     int
 	J        *jobs.Job
 	System   string
 	Commands string
 	Policy   string
 }
 
-func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess, batch string, js []*jobs.Job, skipped []skipNote, errMsg string, status int) {
+func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess, batch string, js []*jobs.Job, skipped []skipNote, errMsg string, status int, extra ...map[string]any) {
 	var rows []previewJob
 	needs := map[int64]*loginNeed{}
 	var order []int64
 	names := s.targetNames()
+	results, _ := s.Store.Results()
 	for _, j := range js {
-		rows = append(rows, previewJob{J: j, System: names[j.TargetID], Commands: j.P("commands"), Policy: s.policyNote(j)})
+		pj := previewJob{J: j, System: names[j.TargetID], Commands: j.P("commands"), Policy: s.policyNote(j)}
+		if r := results[j.TargetID]; r != nil {
+			for _, p := range r.Pending {
+				if j.Kind == jobs.KindContainer && !strings.HasPrefix(p, j.Subject+":") {
+					continue
+				}
+				if len(pj.Items) < 5 {
+					pj.Items = append(pj.Items, p)
+				} else {
+					pj.More++
+				}
+			}
+		}
+		rows = append(rows, pj)
 		if needs[j.TargetID] == nil {
 			tg, err := s.Store.Target(j.TargetID)
 			if err != nil {
@@ -323,6 +353,7 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 			n := &loginNeed{TID: tg.ID, Name: tg.Name, Mode: tg.Mode().Label(), Manual: tg.Mode() == jobs.TrustManual}
 			_, _, aerr := sched.SSHEndpoint(tg)
 			n.NoAddr = aerr != nil
+			n.Addr, n.Pinned = tg.Config["patch_addr"], tg.Config["patch_host_key"] != ""
 			if !n.Manual {
 				n.Stored = s.storedUser(tg.ID)
 			}
@@ -342,9 +373,18 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 		}
 	}
 	busy := s.Sched.Engine.Current() != 0
-	s.render(w, r, ses, "updates_preview", status, map[string]any{"Title": "Update now: check the commands", "Batch": batch, "Rows": rows, "Skipped": skipped,
+	data := map[string]any{"Title": "Update now: check the commands", "Batch": batch, "Rows": rows, "Skipped": skipped,
 		"Needs": nl, "Error": errMsg, "Busy": busy, "MFA": s.Store.Setting(SettingMFAUpdateNow, "0") == "1", "Next": localPath(r.URL.Query().Get("next"), "/systems"),
-		"SSO": strings.HasPrefix(ses.User.Name, "oidc:")})
+		"SSO": strings.HasPrefix(ses.User.Name, "oidc:"), "When": "now", "Days": dayBoxes(0x3e), "Start": "03:00", "Late": 10, "At": time.Now().Add(2 * time.Hour).Truncate(time.Hour).Format("2006-01-02T15:04")}
+	for _, e := range extra {
+		for k, v := range e {
+			data[k] = v
+		}
+	}
+	if v := r.FormValue("when"); v != "" {
+		data["When"] = v
+	}
+	s.render(w, r, ses, "updates_preview", status, data)
 }
 
 func (s *Server) policyNote(j *jobs.Job) string {
@@ -406,68 +446,9 @@ func (s *Server) previewCancel(w http.ResponseWriter, r *http.Request, ses *Sess
 	}
 	for _, j := range s.batchJobs(r.PathValue("batch"), jobs.Preview) {
 		s.Sched.Engine.Cancel(j, s.actor(ses), "Preview closed without running.")
+		s.Vault.Wipe(sched.JobKey(j.ID))
 	}
 	redirect(w, r, localPath(r.FormValue("next"), "/systems"))
-}
-
-func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	batch := r.PathValue("batch")
-	js := s.batchJobs(batch, jobs.Preview)
-	if len(js) == 0 {
-		s.fail(w, r, ses, 404, "That preview is gone or was already started.")
-		return
-	}
-	fail := func(code int, msg string) { s.renderPreview(w, r, ses, batch, js, nil, msg, code) }
-	if code, msg := s.actUpdateNow(r, ses); code != 0 {
-		fail(code, msg)
-		return
-	}
-	if s.Sched.Engine.Current() != 0 {
-		fail(http.StatusConflict, sched.ErrBusyText)
-		return
-	}
-	// every system must still allow it, and every login must be there, before anything starts
-	creds := map[int64]*patch.Cred{}
-	defer func() {
-		for _, c := range creds {
-			secrets.Zero(c.Password)
-			secrets.Zero(c.Key)
-			secrets.Zero(c.Passphrase)
-		}
-	}()
-	for _, j := range js {
-		tg, err := s.Store.Target(j.TargetID)
-		if err != nil || !tg.Mode().AtLeast(jobs.TrustManual) {
-			fail(http.StatusForbidden, "Updates were switched off for "+j.Name+" since the preview. Nothing was started.")
-			return
-		}
-		if _, _, err := sched.SSHEndpoint(tg); err != nil {
-			fail(http.StatusBadRequest, err.Error()+" Nothing was started.")
-			return
-		}
-		if tg.Mode() == jobs.TrustManual && creds[tg.ID] == nil {
-			c, err := sshCredFrom(r, "_"+strconv.FormatInt(tg.ID, 10))
-			if err != nil {
-				fail(http.StatusBadRequest, tg.Name+": "+err.Error()+" Nothing was started.")
-				return
-			}
-			creds[tg.ID] = &c
-		} else if tg.Mode() != jobs.TrustManual && s.storedUser(tg.ID) == "" {
-			fail(http.StatusBadRequest, tg.Name+" is in "+tg.Mode().Label()+" mode but has no stored SSH login. Store one in its update settings. Nothing was started.")
-			return
-		}
-	}
-	var ids []int64
-	for _, j := range js {
-		if c := creds[j.TargetID]; c != nil {
-			s.Vault.Put(sched.JobKey(j.ID), sched.EncodeCred(*c), 2*time.Hour)
-		}
-		ids = append(ids, j.ID)
-	}
-	s.Store.Audit(s.actor(ses), "update-now", fmt.Sprintf("%d job(s) confirmed", len(ids)))
-	actor := s.actor(ses)
-	go s.runBatch(ids, actor)
-	redirect(w, r, "/jobs/"+strconv.FormatInt(ids[0], 10))
 }
 
 // runBatch runs confirmed jobs one after another. The first failure stops the rest.
