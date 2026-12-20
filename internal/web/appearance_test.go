@@ -264,3 +264,17 @@ func TestThemeTokensLiveInOnePlace(t *testing.T) {
 		t.Error("theme colours must be defined only in the token block")
 	}
 }
+
+func TestSecondaryAndIconButtonsKeepAVisibleEdgeInEveryTheme(t *testing.T) {
+	b, err := os.ReadFile("static/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(b)
+	if n := strings.Count(css, "--ctl:"); n < 4 { // light, dark, auto (match my device), dev
+		t.Errorf("every theme needs a --ctl edge colour, found %d", n)
+	}
+	if !strings.Contains(css, "button.secondary,.btn.secondary,button.icon{border:1px solid var(--ctl)}") {
+		t.Error("Close and the theme switch must use the --ctl edge")
+	}
+}

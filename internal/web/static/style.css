@@ -874,20 +874,20 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 --shadow:0 1px 2px rgb(16 24 40/.04),0 10px 28px -14px rgb(16 24 40/.12);--lift:0 2px 4px rgb(16 24 40/.05),0 16px 36px -14px rgb(16 24 40/.2);
 --ok:#15803d;--warn:#b45309;--bad:#dc2626;--info:#2563eb;--okbg:#e7f7ec;--warnbg:#fff4e0;--badbg:#fdeaea;--infobg:#eaf1fe;
 --acc:var(--acc-l);--accfg:#fff;--accbg:var(--soft);--onstatus:#fff;--gfg:55% 32%;--gbg:70% 90%;--qrbg:#fff;
---font-ui:inherit;--font-num:inherit;--tx:none;--lh:normal}
+--ctl:#d3d9e4;--font-ui:inherit;--font-num:inherit;--tx:none;--lh:normal}
 html[data-theme=dark]{--bg:#0b1220;--fg:#e6ebf5;--mut:#8b9ab3;--card:#111a2b;--line:#1e2a40;--soft:#17223a;--side:#0e1626;--rail:#0e1626;
 --shadow:inset 0 0 0 1px rgb(255 255 255/.04);--lift:inset 0 0 0 1px rgb(255 255 255/.09),0 16px 36px -14px rgb(0 0 0/.7);
 --ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--info:#7db3ff;--okbg:#10281b;--warnbg:#2b2210;--badbg:#2e1517;--infobg:#14233d;
---acc:var(--acc-d);--accfg:#0b0f17;--gfg:80% 80%;--gbg:35% 20%}
+--ctl:#34466a;--acc:var(--acc-d);--accfg:#0b0f17;--gfg:80% 80%;--gbg:35% 20%}
 @media(prefers-color-scheme:dark){html[data-theme=auto]{--bg:#0b1220;--fg:#e6ebf5;--mut:#8b9ab3;--card:#111a2b;--line:#1e2a40;--soft:#17223a;--side:#0e1626;--rail:#0e1626;
 --shadow:inset 0 0 0 1px rgb(255 255 255/.04);--lift:inset 0 0 0 1px rgb(255 255 255/.09),0 16px 36px -14px rgb(0 0 0/.7);
 --ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--info:#7db3ff;--okbg:#10281b;--warnbg:#2b2210;--badbg:#2e1517;--infobg:#14233d;
---acc:var(--acc-d);--accfg:#0b0f17;--gfg:80% 80%;--gbg:35% 20%}}
+--ctl:#34466a;--acc:var(--acc-d);--accfg:#0b0f17;--gfg:80% 80%;--gbg:35% 20%}}
 html[data-theme=auto]{color-scheme:light dark}html[data-theme=light]{color-scheme:light}html[data-theme=dark],html[data-theme=dev]{color-scheme:dark}
 /* Dev / metrics: near-black green tint, monospace, thin lines, no shadows, neon accent (green or amber). */
 html[data-theme=dev]{--bg:#0a0f0d;--fg:#d5e8dc;--mut:#7d9a89;--card:#0d1411;--line:#1f3128;--soft:#111c17;--side:#080c0a;--rail:#080c0a;
 --shadow:none;--lift:none;--ok:#39ff88;--warn:#ffb000;--bad:#ff5c5c;--info:#4dd8ff;--okbg:#0d2a1b;--warnbg:#2b2106;--badbg:#2e1215;--infobg:#0c2430;
---acc:#39ff88;--acc-l:#39ff88;--acc-d:#39ff88;--acc2:#39ff88;--accfg:#04120a;--accbg:#0f2a1c;--onstatus:#04120a;--gfg:90% 70%;--gbg:40% 14%;
+--ctl:#3d6650;--acc:#39ff88;--acc-l:#39ff88;--acc-d:#39ff88;--acc2:#39ff88;--accfg:#04120a;--accbg:#0f2a1c;--onstatus:#04120a;--gfg:90% 70%;--gbg:40% 14%;
 --font-ui:ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;--font-num:var(--font-ui);--tx:uppercase;--r:4px}
 html[data-theme=dev][data-devaccent=amber]{--acc:#ffb000;--acc-l:#ffb000;--acc-d:#ffb000;--acc2:#ffb000;--accbg:#2b2106}
 html[data-theme=dev] body,html[data-theme=dev] button,html[data-theme=dev] input,html[data-theme=dev] select,html[data-theme=dev] textarea{font-family:var(--font-ui)}
@@ -903,5 +903,8 @@ html[data-theme=dev] .help,html[data-theme=dev] label .help{text-transform:none;
 .editnarrow{display:none}
 @media(max-width:640px){.editnarrow{display:block}}
 .editdirty[hidden]{display:none}
+/* Secondary and icon buttons (Close, theme switch) keep a visible edge in every theme. */
+button.secondary,.btn.secondary,button.icon{border:1px solid var(--ctl)}
+button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(--mut)}
 .logwrap{position:relative}
 .jumplatest{position:absolute;right:.75rem;bottom:.75rem;box-shadow:0 2px 8px rgba(0,0,0,.25)}
