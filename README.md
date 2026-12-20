@@ -57,12 +57,13 @@ Details and the threat model are in [SECURITY.md](SECURITY.md).
 
 ## Scripts
 
-Pages work without JavaScript. Two small same-origin files in `/static` add conveniences and nothing depends on them:
+Pages work without JavaScript. Three small same-origin files in `/static` add conveniences and nothing depends on them:
 
 - `filter.js` (every page): filters apps and bookmarks as you type, `/` focuses the filter box, Ctrl or Cmd with K opens the jump menu. It makes no requests and stores nothing.
 - `board.js` (only on Overview edit mode): drags and resizes tiles and widgets, then puts the result in the Save form. Without it use *Set positions with a form*. It makes no requests.
+- `livelog.js` (only on a job page while the job has not finished): shows the job's log line by line as it is produced, over a same-origin Server-Sent Events stream (`/jobs/{id}/stream`, needs your session). Without it the page reloads every few seconds instead. Log lines are redacted and shown as text.
 
-The policy is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`: no inline script or style, nothing from other origins.
+The policy is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`: no inline script or style, nothing from other origins.
 
 ## Where things are
 

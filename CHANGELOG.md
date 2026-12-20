@@ -4,6 +4,10 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-20
 
+### v3 rework
+- **P0** quick fixes: midnight-proof backup test, no repeated one-of-a-kind widgets, slim search box (#56); e2e and stale-scan fixes (#58, #59).
+- **P1** live job log: the page no longer reloads. A job's log streams line by line (`/jobs/{id}/stream`, `livelog.js`), resumes after a dropped connection, and secrets are redacted when stored and when sent. CSP gains `connect-src 'self'`.
+
 ### Added
 - **Update now from the dashboard**: job engine, one-job-at-a-time, rollback, health checks, maintenance windows, stored logins and Proxmox backup and snapshot guards (#37).
 - **Update sheet** with Now, Arm for a time and Schedule, host-key scan on submit (#39, #45).
