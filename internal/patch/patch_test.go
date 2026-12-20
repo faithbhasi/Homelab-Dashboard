@@ -187,3 +187,10 @@ func TestPreflight(t *testing.T) {
 		t.Fatalf("want live-restore warning, got %v %v", w, err)
 	}
 }
+
+func TestPreflightBlamesSudoNotSystemdWhenProbeFails(t *testing.T) {
+	_, err := Preflight(context.Background(), &fake{fail: "systemd-run"}, job(nil))
+	if err == nil || !strings.Contains(err.Error(), "sudo") || strings.Contains(err.Error(), "no systemd-run") {
+		t.Fatalf("a failing probe is a login or sudo problem, got %v", err)
+	}
+}

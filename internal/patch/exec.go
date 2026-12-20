@@ -129,8 +129,13 @@ func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) 
 
 // Preflight runs read-only questions on the target and returns things worth knowing before arming.
 func Preflight(ctx context.Context, ex Executor, j Job) (warnings []string, err error) {
-	if out, err := ex.Root(ctx, "command -v systemd-run >/dev/null && echo ok"); err != nil || !strings.Contains(out, "ok") {
-		return nil, errors.New("this machine has no systemd-run, so a hand-off timer cannot be armed here")
+	out, err := ex.Root(ctx, "if command -v systemd-run >/dev/null 2>&1 || [ -x /usr/bin/systemd-run ] || [ -x /bin/systemd-run ]; then echo ok; else echo no-systemd-run; fi")
+	if err != nil {
+		// The probe itself did not run: this is a login or sudo problem, not a missing systemd.
+		return nil, fmt.Errorf("could not run a command as root on that machine, so nothing was checked. Check the password and that this user may use sudo (%s)", strings.TrimSpace(err.Error()))
+	}
+	if !strings.Contains(out, "ok") {
+		return nil, errors.New("this machine has no systemd-run (it is not running systemd), so a hand-off timer cannot be armed here")
 	}
 	switch j.Mode {
 	case Proxmox:
