@@ -548,6 +548,18 @@ func (s *Server) setRefresh(page string, data map[string]any) {
 	if edit, _ := data["Edit"].(bool); !edit && livePages[page] {
 		use(s.liveRefreshSecs()) // a page with live figures picks up each poll without a reload by hand
 	}
+	// The page is not reloaded. A page that shows running or live things (Live) opens an event stream and
+	// fetches itself again in place when something changed, and once a minute so that "1 h ago" stays right.
+	// Meta is only the fallback for a browser without JavaScript, printed inside <noscript>.
+	edit, _ := data["Edit"].(bool)
+	_, streaming := data["Stream"] // an open job streams its own log; swapping it would clobber the lines
+	if !edit && !streaming && (best > 0 || refreshPages[page] || livePages[page]) {
+		data["Live"] = true
+		data["LiveEvery"] = best
+		if best == 0 || best > 60 {
+			data["LiveEvery"] = 60
+		}
+	}
 	if best > 0 {
 		data["Meta"] = best
 	}

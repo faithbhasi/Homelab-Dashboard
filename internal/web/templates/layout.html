@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "auto"}}light dark{{else}}dark{{end}}">
-{{if .Meta}}<meta http-equiv="refresh" content="{{.Meta}}">{{end}}
+{{if .Meta}}<noscript><meta http-equiv="refresh" content="{{.Meta}}"></noscript>{{end}}
 {{if .NoscriptRefresh}}<noscript><meta http-equiv="refresh" content="3"></noscript>{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
 <title>{{.Title}} · {{if .Board.TabTitle}}{{.Board.TabTitle}}{{else}}{{.Ap.Brand}}{{end}}</title>
@@ -16,6 +16,7 @@
 {{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/filter.js" defer></script>{{end}}
 {{if .Stream}}<script src="/static/livelog.js" defer></script>{{end}}
+{{if .Live}}<script src="/static/livepage.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
 <div class="shell">
 <aside class="rail" aria-label="Sidebar">
@@ -50,7 +51,7 @@
 <dl class="facts keylist"><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search and go to</dd><dt><kbd>/</kbd></dt><dd>Filter the apps</dd>
 <dt><kbd>g</kbd> then <kbd>o</kbd></dt><dd>Overview</dd><dt><kbd>g</kbd> then <kbd>s</kbd></dt><dd>Systems</dd><dt><kbd>g</kbd> then <kbd>a</kbd></dt><dd>Automation</dd><dt><kbd>g</kbd> then <kbd>j</kbd></dt><dd>Jobs</dd><dt><kbd>g</kbd> then <kbd>t</kbd></dt><dd>Settings</dd>
 <dt><kbd>?</kbd></dt><dd>This list</dd></dl></div>
-<main>
+<main{{if .Live}} id="live" data-every="{{.LiveEvery}}"{{end}}>
 {{template "content" .}}
 </main>
 <footer>Lighthouse {{.Version}} · MIT licence · read-only by default</footer>

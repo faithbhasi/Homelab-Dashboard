@@ -1,11 +1,13 @@
 package web
 
 import (
+	"context"
 	"os"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
@@ -19,6 +21,10 @@ func TestServeForBrowser(t *testing.T) {
 	}
 	n, _ := strconv.Atoi(secs)
 	h := newHarness(t)
+	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result { // a check takes a moment and finds one update
+		time.Sleep(2 * time.Second)
+		return checks.Result{Checked: time.Now(), System: kind, Installed: "Docker 29", Pending: []string{"web: newer image"}}
+	}
 	h.login()
 	tid, _ := h.st.CreateTarget("Docker-VM", "docker", map[string]string{"url": "http://proxy"})
 	j := &jobs.Job{Name: "Update Docker-VM", Kind: jobs.KindContainer, TargetID: tid, Action: "update", Subject: "web", Label: "apt upgrade on Docker-VM", Trust: jobs.TrustManual,

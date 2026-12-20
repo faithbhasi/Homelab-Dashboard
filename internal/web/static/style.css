@@ -902,3 +902,8 @@ html[data-theme=dev] pre.joblog>:last-child::after{content:"\2588";margin-left:.
 html[data-theme=dev] .help,html[data-theme=dev] label .help{text-transform:none;letter-spacing:0;font-size:.8rem}
 .logwrap{position:relative}
 .jumplatest{position:absolute;right:.75rem;bottom:.75rem;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+/* "Checking for updates…" animation; a still ring for people who ask for less motion */
+.spin{display:inline-block;width:.9em;height:.9em;margin-right:.25em;vertical-align:-.12em;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:lhspin .8s linear infinite}
+.checking{display:inline-flex;align-items:center;font-weight:600}
+@keyframes lhspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none;border-top-color:var(--line);border-right-color:var(--acc)}}
