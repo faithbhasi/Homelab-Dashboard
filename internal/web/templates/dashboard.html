@@ -1,123 +1,61 @@
 {{define "content"}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
-{{if .Cards}}{{if .Patch}}
-<section class="healthbar" aria-label="Health">
-  <p class="healthline"><span class="dot {{if .AttnCount}}warn{{else}}ok{{end}}" aria-hidden="true"></span><b>{{if .AttnCount}}{{.AttnCount}} {{noun .AttnCount "thing needs" "things need"}} attention{{else}}Everything is healthy{{end}}</b>
-  <span class="help">{{if .Running}}Checking now…{{else}}{{if not .Last.IsZero}}Last checked {{ago .Last}}. {{end}}Next automatic check {{.NextScan.Format "Mon 15:04"}}.{{end}}</span></p>
-  <div class="actions"><form method="post" action="/scan"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="sm" {{if .Running}}disabled{{end}}>Check now</button></form></div>
-</section>
-<section class="bignums">
-  <div class="big"><span>Updates waiting</span><b class="{{if .Pending}}warn{{else}}ok{{end}}">{{.Pending}}</b>{{if .Spark.Pending}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Updates waiting, last 14 nights"><polyline points="{{.Spark.Pending}}"/></svg>{{end}}<small>{{if .Pending}}across {{.PendingSystems}} {{noun .PendingSystems "system" "systems"}}{{else}}nothing to install{{end}}</small></div>
-  <div class="big"><span>Checks failing</span><b class="{{if .Failing}}bad{{else}}ok{{end}}">{{.Failing}}</b>{{if .Spark.Failing}}<svg class="spark bad" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Failed checks, last 14 nights"><polyline points="{{.Spark.Failing}}"/></svg>{{end}}<small>{{if .Failing}}see below{{else}}all answering{{end}}</small></div>
-  <div class="big"><span>Systems watched</span><b>{{len .Cards}}</b><small>{{len .Healthy}} healthy</small></div>
-</section>
-{{end}}{{end}}
-{{if .Edit}}{{template "launcher" .}}{{end}}
-{{if not .Cards}}
-{{template "launcher" .}}
-<div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p><p><a class="btn" href="/systems">Add your first system</a></p></div>
-{{else}}
-{{if .Hidden}}<p class="help">{{.Hidden}} {{noun .Hidden "system is" "systems are"}} hidden from this page. <a href="/arrange">Arrange</a> to show {{if eq .Hidden 1}}it{{else}}them{{end}}.</p>{{end}}
-{{if .Patch}}
-<section id="attention" class="band">
-<div class="bandhead"><h2>Needs attention</h2></div>
-{{if or .Attn .TaskAttn}}
-<ul class="attn">
-{{range .Attn}}<li><span class="dot {{if eq .Kind "failed"}}bad{{else}}warn{{end}}" aria-hidden="true"></span>
-  <div class="at"><b><a href="/systems/{{.ID}}">{{.Name}}</a></b><span class="help">{{.Text}}</span></div>
+{{if not .Edit}}<div id="editmenu" popover class="modal small"><header><h3>Customise the overview</h3><button type="button" class="icon" popovertarget="editmenu" popovertargetaction="hide" aria-label="Close">×</button></header>
+  <nav class="palette"><nav aria-label="Customise">
+  <a href="/?edit=1">Edit layout</a><a href="/apps">Apps</a><a href="/bookmarks">Bookmarks</a><a href="/widgets">Widgets</a><a href="/arrange">Which systems show</a><a href="/board">Look and CSS</a><a href="/board/export">Export layout</a></nav></nav></div>{{end}}
+{{if .Edit}}
+<div class="editbar card" id="editbar">
+  <noscript><p class="msg bad">Dragging needs JavaScript, which is off in this browser. <a href="/board/layout">Set positions with a form</a> instead. Everything else here works without it.</p></noscript>
+  <p class="help">{{if .Locked}}The layout is locked, so tiles cannot be moved. Unlock it to move or resize.{{else}}Drag a tile to move it and pull its corner to resize. With the keyboard, focus a tile, then use the arrow keys to move it and Shift with the arrows to resize. Moving and resizing save with <b>Save layout</b>; widget settings, adding and removing save straight away.{{end}}</p>
   <div class="actions">
-  {{if eq .Kind "failed"}}<form method="post" action="/scan/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="sm">Check again</button></form><a class="btn secondary sm" href="/systems/{{.ID}}">Edit</a>
-  {{else if and .Patchable .PatchOn}}<a class="btn sm" href="/patch/{{.ID}}">Arm update</a>
-  {{else if .Patchable}}<form method="post" action="/patch/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="on" value="1"><button class="secondary sm">Switch on patching</button></form>
-  {{else}}<span class="help">Update it from its own screen</span>{{end}}
-  </div></li>{{end}}
-{{range .TaskAttn}}<li><span class="dot warn" aria-hidden="true"></span><div class="at"><b>{{.}}</b></div><div class="actions"><a class="btn secondary sm" href="/automation">Open Automation</a></div></li>{{end}}
-</ul>
-{{else}}<p class="help"><span class="dot ok" aria-hidden="true"></span> Nothing needs attention.</p>{{end}}
-{{if .Healthy}}<details class="healthy"><summary>{{len .Healthy}} healthy {{noun (len .Healthy) "system" "systems"}}</summary>
-<ul class="chips">{{range .Healthy}}<li><a href="/systems/{{.T.ID}}"><span class="dot ok"></span>{{.T.Name}}</a></li>{{end}}</ul></details>{{end}}
-</section>
-
-<section id="patching" class="band">
-<div class="bandhead"><h2>Updates</h2><span class="help">{{if .Pending}}{{.Pending}} {{noun .Pending "update" "updates"}} waiting on {{.PendingSystems}} {{noun .PendingSystems "system" "systems"}}. Nothing is installed unless you arm it.{{else}}Nothing to install. Nothing is installed unless you arm it.{{end}}</span>
-<span class="actions">{{if .Pending}}<form method="post" action="/updates/pending" class="inl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/"><button class="sm">Update now</button></form>{{end}}<a class="btn secondary sm" href="/automation?view=updates">Patching &amp; updates</a></span></div>
-</section>
-
-{{if .Stat}}
-<section id="history" class="band">
-<div class="bandhead"><h2>History</h2><span class="help">The last 7 nightly checks, oldest on the left.</span><button type="button" class="secondary sm" popovertarget="histdrawer">View all…</button></div>
-<ul class="hist7">
-{{range .Stat.Systems}}<li><span class="hn">{{.T.Name}}</span><span class="strip" role="img" aria-label="Last 7 nightly checks, oldest first">{{range slice .Strip 23}}{{$u := uid}}<i class="{{.Class}} hc" tabindex="0" aria-label="{{.Title}}" aria-describedby="{{$u}}">{{template "hcard" (sq $u .Title)}}</i>{{end}}</span><span class="help">{{.Uptime}}</span></li>{{end}}
-</ul>
-</section>
-<div id="histdrawer" popover class="modal drawer"><header><h3>History</h3><button type="button" class="icon" popovertarget="histdrawer" popovertargetaction="hide" aria-label="Close">×</button></header>
-<div class="pad">
-<div class="cards">
-{{range .Stat.Systems}}
-<div class="card">
-<h3>{{.T.Name}} <span class="help">{{.Uptime}}</span></h3>
-<div class="strip" role="img" aria-label="Daily check results for 30 days, oldest first">{{range .Strip}}{{$u := uid}}<i class="{{.Class}} hc" tabindex="0" aria-label="{{.Title}}" aria-describedby="{{$u}}">{{template "hcard" (sq $u .Title)}}</i>{{end}}</div>
-{{if .Trends}}<details><summary>Trends, 7 days</summary><table class="plain"><thead><tr><th>Resource</th><th>CPU</th><th>Memory</th><th>Disk</th></tr></thead><tbody>
-{{range .Trends}}<tr><td>{{.Name}}</td>
-<td>{{if .CPU}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="CPU trend"><polyline points="{{.CPU}}"/></svg><span class="help">{{.CPUNow}} now</span>{{else}}<span class="help">-</span>{{end}}</td>
-<td>{{if .Mem}}<svg class="spark mem" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Memory trend"><polyline points="{{.Mem}}"/></svg><span class="help">{{.MemNow}} now</span>{{else}}<span class="help">-</span>{{end}}</td>
-<td>{{if .Disk}}<svg class="spark disk" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Disk trend"><polyline points="{{.Disk}}"/></svg><span class="help">{{.DiskNow}} now</span>{{else}}<span class="help">-</span>{{end}}</td></tr>{{end}}
-</tbody></table></details>{{end}}
-</div>
-{{end}}
-</div>
-{{if .HistT.Table}}<h3 class="sub">Day by day</h3>
-<div class="scroll"><table class="plain hist"><thead><tr><th>Day</th>{{range .HistT.Heads}}<th>{{.}}</th>{{end}}</tr></thead><tbody>
-{{range .HistT.Table}}<tr><th>{{.Day}}</th>{{range .Cells}}<td class="{{.Class}}">{{.Text}}</td>{{end}}</tr>{{end}}
-</tbody></table></div>{{end}}
-</div></div>
-{{end}}
-{{end}}
-{{if not .Edit}}{{template "launcher" .}}{{end}}
-{{end}}
-{{end}}
-
-{{define "launcher"}}<section class="launcher" aria-label="Apps and widgets">
-  {{if .Edit}}
-  <div class="editbar card" id="editbar">
-    <noscript><p class="msg bad">Dragging needs JavaScript, which is off in this browser. <a href="/board/layout">Set positions with a form</a> instead.</p></noscript>
-    <p class="help">Drag a tile to move it and pull its corner to resize. With the keyboard, focus a tile, then use the arrow keys to move it and Shift with the arrows to resize. Nothing is saved until you press Save.</p>
-    <form method="post" action="/board/layout" id="layoutform" class="actions">
-      <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="layout" id="layoutdata" value="">
-      <button>Save layout</button><button name="reset" value="1" class="secondary" formnovalidate>Reset to automatic</button>
-      <a class="btn secondary" href="/">Cancel</a><a class="btn secondary" href="/apps">Add or edit apps</a><a class="btn secondary" href="/widgets">Add or edit widgets</a><a class="btn secondary" href="/board">Board settings</a>
+    <form method="post" action="/board/layout" id="layoutform" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="layout" id="layoutdata" value="">
+      <button{{if .Locked}} disabled{{end}}>Save layout</button><button name="reset" value="1" class="secondary" formnovalidate{{if .Locked}} disabled{{end}}>Reset to automatic</button><a class="btn secondary" href="/">Cancel</a>
     </form>
-    <p class="sr" role="status" aria-live="polite" id="editlive"></p>
+    <button type="button" popovertarget="gallery">Add widget</button>
+    <button type="button" class="secondary" popovertarget="presets">Layout presets…</button>
+    <form method="post" action="/board/lock" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/?edit=1"><button class="secondary" aria-pressed="{{if .Locked}}true{{else}}false{{end}}">{{if .Locked}}Unlock layout{{else}}Lock layout{{end}}</button></form>
+    <a class="btn secondary" href="/apps">Apps</a><a class="btn secondary" href="/bookmarks">Bookmarks</a><a class="btn secondary" href="/widgets">All widgets</a><a class="btn secondary" href="/board/export">Export JSON</a><a class="btn secondary" href="/board#import">Import…</a><a class="btn secondary" href="/board">Board look</a>
   </div>
-  {{else}}
-  <div class="bar-row">
-    <form method="get" action="/" class="search" role="search"><input type="search" name="q" value="{{.Q}}" placeholder="Filter apps and bookmarks  ( / )" aria-label="Filter apps and bookmarks" id="appfilter" autocomplete="off"><button class="secondary">Find</button></form>
-    <div class="actions"><button type="button" class="secondary sm" popovertarget="editmenu">Customise</button></div>
-  </div>
-  <div id="editmenu" popover class="modal small"><header><h3>Customise the overview</h3><button type="button" class="icon" popovertarget="editmenu" popovertargetaction="hide" aria-label="Close">×</button></header>
-    <nav class="palette"><nav aria-label="Customise">
-    {{if eq .B.View "grid"}}<a href="/?edit=1">Edit layout</a>{{end}}<a href="/apps">Apps</a><a href="/bookmarks">Bookmarks</a><a href="/widgets">Widgets</a><a href="/arrange">Which systems show</a><a href="/board">Look and CSS</a><a href="/board/export">Export layout</a></nav></nav></div>
-  {{end}}
-  {{if eq .B.View "grid"}}
-  {{if .Items}}
-  <div class="boardwrap"><div class="board{{if .Q}} flow{{end}}{{if .Edit}} editing{{end}}" id="board" data-cols="{{.BoardCols}}">
-  {{range .Items}}{{if eq .Kind "app"}}{{template "apptile" .}}{{else}}{{template "widget" .}}{{end}}{{end}}
-  </div></div>
-  {{else if .Q}}<p class="help">No app matches “{{.Q}}”.</p>
-  {{else if not .AppCount}}<div class="card empty"><h2>No apps yet</h2><p class="help">Add the apps you open often, such as Plex or Immich. Each becomes a tile that opens in a new tab.</p><p><a class="btn" href="/apps">Add your first app</a></p></div>{{end}}
-  {{else}}
-  {{if .WidgetItems}}<div class="wgrow">{{range .WidgetItems}}{{template "widget" .}}{{end}}</div>{{end}}
-  {{range .AppGroups}}<section class="agroup" data-group>
-    <h2 class="group">{{if .Name}}{{.Name}}{{else}}Apps{{end}}</h2>
-    <div class="agrid{{if .Cols}} c{{.Cols}}{{end}} z{{.Size}}">{{range .Tiles}}{{template "grouptile" .}}{{end}}</div>
-  </section>{{end}}
-  {{if .BookmarkGroups}}<section class="agroup bms" data-group><h2 class="group">Bookmarks</h2>
-    <div class="bmgrid">{{range .BookmarkGroups}}<div class="card bm" data-group><h3>{{.Name}}</h3><ul>{{range .Links}}<li data-name="{{.Name}} {{.Group}}"><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Name}}<span class="sr"> (opens in a new tab)</span></a></li>{{end}}</ul></div>{{end}}</div></section>{{end}}
-  {{if and .Q (not .AppGroups) (not .BookmarkGroups)}}<p class="help">Nothing matches “{{.Q}}”.</p>
-  {{else if and (not .Q) (not .AppCount) (not .BookmarkGroups)}}<div class="card empty"><h2>No apps yet</h2><p class="help">Add the apps you open often, such as Plex or Immich. Each becomes a tile under its group heading.</p><p><a class="btn" href="/apps">Add your first app</a> <a class="btn secondary" href="/bookmarks">Add bookmarks</a></p></div>{{end}}
-  {{end}}
-</section>
+  <p class="sr" role="status" aria-live="polite" id="editlive"></p>
+</div>
 {{end}}
+{{if .Items}}
+<div class="boardwrap"><div class="board{{if .Edit}} editing{{end}}{{if .Locked}} locked{{end}}" id="board" data-cols="{{.BoardCols}}"{{if .Locked}} data-locked="1"{{end}}>
+{{range .Items}}{{if eq .Kind "app"}}{{template "apptile" .}}{{else}}{{template "widget" .}}{{end}}{{end}}
+</div></div>
+{{else}}<div class="card empty"><h2>The board is empty</h2><p class="help">Add widgets to see your systems, updates and apps here.</p><p><a class="btn" href="/?edit=1">Customize</a></p></div>{{end}}
+{{if .Edit}}
+{{range .Items}}{{if eq .Kind "widget"}}{{template "wsettings" (pair . $)}}{{end}}{{end}}
+{{template "gallery" .}}
+{{end}}
+{{end}}
+
+{{define "gallery"}}<div id="gallery" popover class="modal drawer wide"><header><h3>Add a widget</h3><button type="button" class="icon" popovertarget="gallery" popovertargetaction="hide" aria-label="Close">×</button></header>
+<div class="pad gallery">
+{{range .Defs}}<form method="post" action="/board/add" class="card gitem"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="type" value="{{.Key}}">
+  <div class="prev {{.Prev}}" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <h4>{{.Label}}</h4><p class="help">{{.Desc}}</p><button class="sm">Add</button></form>{{end}}
+</div></div>
+<div id="presets" popover class="modal"><header><h3>Layout presets</h3><button type="button" class="icon" popovertarget="presets" popovertargetaction="hide" aria-label="Close">×</button></header>
+<div class="pad"><p class="msg bad">A preset replaces your widgets and their places. Your apps, bookmarks and settings stay. Export the layout first if you want a way back.</p>
+{{range .Presets}}<form method="post" action="/board/preset" class="card gitem"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="preset" value="{{.Key}}"><h4>{{.Label}}</h4><p class="help">{{.Desc}}</p><button class="secondary sm">Use {{.Label}}</button></form>{{end}}
+</div></div>{{end}}
+
+{{define "wsettings"}}{{$it := .R}}{{$p := .P}}{{with $it.Widget}}{{$id := .ID}}
+<div id="ws-{{$id}}" popover class="modal"><header><h3>{{orStr .Title .Def.Label}} settings</h3><button type="button" class="icon" popovertarget="ws-{{$id}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/board/widget/{{$id}}" autocomplete="off" class="pad"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="common_{{$id}}" value="1">
+<label>Title <input name="title_{{$id}}" value="{{.Title}}" maxlength="40" placeholder="{{.Def.Label}}"></label>
+<label class="check"><input type="checkbox" name="hdr_{{$id}}" value="1" {{if .Head}}checked{{end}}> Show the header</label>
+{{if .Def.Figs}}<fieldset><legend>Figures to show</legend>{{range $f := .Def.Figs}}<label class="check"><input type="checkbox" name="figs_{{$id}}" value="{{$f}}" {{if index $it.Widget.Figs $f}}checked{{end}}> {{$f}}</label>{{end}}</fieldset>{{end}}
+{{if .Def.Sys}}<label>Systems it covers <select name="sys_{{$id}}"><option value="">All systems</option>{{range $p.SysOpts}}<option value="{{.ID}}" {{if eq (printf "%d" .ID) (index $it.Widget.Opt "sys")}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>{{end}}
+{{if eq .Type "clock"}}<label>Time zone <input name="tz_{{$id}}" value="{{index .Opt "tz"}}" placeholder="Europe/London"></label>{{end}}
+{{if eq .Type "weather"}}<label>Latitude <input name="lat_{{$id}}" value="{{index .Opt "lat"}}"></label><label>Longitude <input name="lon_{{$id}}" value="{{index .Opt "lon"}}"></label><label>Place <input name="place_{{$id}}" value="{{index .Opt "place"}}"></label><label class="check"><input type="checkbox" name="unit_{{$id}}" value="f" {{if eq (index .Opt "unit") "f"}}checked{{end}}> Fahrenheit</label>{{end}}
+{{if or (eq .Type "note") (eq .Type "text")}}<label>Text <textarea name="text_{{$id}}" rows="5" maxlength="500">{{index .Opt "text"}}</textarea></label>{{end}}
+<label>Refresh <select name="refresh_{{$id}}"><option value="">With the page</option><option value="30" {{if eq (index .Opt "refresh") "30"}}selected{{end}}>Every 30 seconds</option><option value="60" {{if eq (index .Opt "refresh") "60"}}selected{{end}}>Every minute</option><option value="300" {{if eq (index .Opt "refresh") "300"}}selected{{end}}>Every 5 minutes</option></select></label>
+<fieldset class="seg"><legend>Size</legend><div>{{range $sz := $p.SizeSet}}<button class="secondary sm" name="size" value="{{$sz.Key}}" formnovalidate>{{$sz.Label}}</button>{{end}}</div></fieldset>
+<div class="actions"><button>Save settings</button><button class="secondary" formaction="/board/widget/{{$id}}/duplicate" formnovalidate>Duplicate</button><button class="bad" formaction="/board/widget/{{$id}}/remove" formnovalidate>Remove</button></div>
+</form></div>{{end}}{{end}}
+
 {{define "grouptile"}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-name="{{.Name}} {{.Sub}} {{.Group}}">
   <span class="glyph hue{{.Hue}}" aria-hidden="true">{{.Glyph}}</span>
   <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b>{{if .Sub}}<span class="subline">{{.Sub}}</span>{{end}}<span class="sr"> (opens in a new tab)</span></a>
@@ -132,13 +70,54 @@
   {{if eq .SysState "updates"}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>
   {{else if eq .SysState "failed"}}<a class="patchlink bad" href="/systems/{{.System}}" title="The check on {{.SysName}} failed">check failed</a>{{end}}
 </div>{{end}}{{end}}
-{{define "widget"}}{{with .Widget}}  <article class="card wg" data-i="w{{.ID}}" data-x="{{$.P.X}}" data-y="{{$.P.Y}}" data-w="{{$.P.W}}" data-h="{{$.P.H}}" data-name="{{$.Name}}">
-  {{if .Title}}<h2 class="group">{{.Title}}</h2>{{end}}
-  {{if eq .Type "clock"}}<p class="clock"><b>{{.Now.Format "15:04"}}</b><span>{{.Now.Format "Monday, January 2"}}</span><span class="help">{{.TZ}}</span></p>
+
+{{define "widget"}}{{with .Widget}}<article class="card wg wg-{{.Type}}" data-i="w{{.ID}}" data-x="{{$.P.X}}" data-y="{{$.P.Y}}" data-w="{{$.P.W}}" data-h="{{$.P.H}}" data-name="{{$.Name}}">
+  {{if or .Head $.Edit}}<div class="wghead">{{if .Head}}<h2 class="group hc" tabindex="0" aria-describedby="{{.HeadH.ID}}">{{orStr .Title .Def.Label}}{{template "hcard" .HeadH}}</h2>{{else}}<span></span>{{end}}{{if $.Edit}}<button type="button" class="icon wgset" data-nodrag popovertarget="ws-{{.ID}}" aria-label="Settings for {{orStr .Title .Def.Label}}">⚙</button>{{end}}</div>{{end}}
+  {{template "wbody" .}}
+</article>{{end}}{{end}}
+
+{{define "wbody"}}{{if eq .Type "clock"}}<p class="clock"><b>{{.Now.Format "15:04"}}</b><span>{{.Now.Format "Monday, January 2"}}</span><span class="help">{{.TZ}}</span></p>
   {{else if eq .Type "weather"}}{{if .Err}}<p class="help">{{.Err}}</p>{{else}}<p class="clock"><b>{{.Temp}}</b><span>{{.Words}}</span><span class="help">{{.Range}}{{if .Place}} · {{.Place}}{{end}}</span></p>{{end}}
+  {{else if eq .Type "health"}}{{with .Ov}}<div class="bignums inw">
+    {{if index $.Figs "pending"}}<div class="big hc" tabindex="0" aria-describedby="{{.HCPend.ID}}"><span>Updates waiting</span><b class="{{if .Pending}}warn{{else}}ok{{end}}">{{.Pending}}</b>{{if .Spark.Pending}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Updates waiting, last two weeks"><polyline points="{{.Spark.Pending}}"/></svg>{{end}}{{template "hcard" .HCPend}}</div>{{end}}
+    {{if index $.Figs "failing"}}<div class="big hc" tabindex="0" aria-describedby="{{.HCFail.ID}}"><span>Checks failing</span><b class="{{if .Failing}}bad{{else}}ok{{end}}">{{.Failing}}</b>{{if .Spark.Failing}}<svg class="spark bad" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Failing checks, last two weeks"><polyline points="{{.Spark.Failing}}"/></svg>{{end}}{{template "hcard" .HCFail}}</div>{{end}}
+    {{if index $.Figs "watched"}}<div class="big hc" tabindex="0" aria-describedby="{{.HCWatch.ID}}"><span>Systems watched</span><b>{{.Watched}}</b><small>{{.Healthy}} healthy</small>{{template "hcard" .HCWatch}}</div>{{end}}
+  </div>{{if not .Watched}}<p class="help">Nothing is being watched yet. <a href="/systems?add=host">Add your first system</a>.</p>{{end}}{{end}}
+  {{else if eq .Type "attention"}}{{with .Ov}}{{if or .Attn .TaskAttn}}<ul class="attn">
+{{range .Attn}}<li><span class="dot {{if eq .Kind "failed"}}bad{{else}}warn{{end}}" aria-hidden="true"></span>
+  <div class="at"><b><a href="/systems/{{.ID}}">{{.Name}}</a></b><span class="help">{{.Text}}</span></div>
+  <div class="actions">
+  {{if eq .Kind "failed"}}<form method="post" action="/scan/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="sm">Check again</button></form><a class="btn secondary sm" href="/systems/{{.ID}}">Edit</a>
+  {{else if and .Patchable .PatchOn}}<a class="btn sm" href="/patch/{{.ID}}">Arm update</a>
+  {{else if .Patchable}}<form method="post" action="/patch/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="on" value="1"><button class="secondary sm">Switch on patching</button></form>
+  {{else}}<span class="help">Update it from its own screen</span>{{end}}
+  </div></li>{{end}}
+{{range .TaskAttn}}<li><span class="dot warn" aria-hidden="true"></span><div class="at"><b>{{.}}</b></div><div class="actions"><a class="btn secondary sm" href="/automation">Open Automation</a></div></li>{{end}}
+</ul>{{else}}<p class="help"><span class="dot ok" aria-hidden="true"></span> Nothing needs attention.</p>{{end}}{{end}}
+  {{else if eq .Type "pending"}}{{with .Ov}}{{if .PendRows}}<ul class="pendlist">{{range .PendRows}}<li><a href="/systems/{{.ID}}">{{.Name}}</a><span class="hc" tabindex="0" aria-describedby="{{.HC.ID}}"><span class="pill updates">{{.Count}}</span>{{template "hcard" .HC}}</span><span class="help">{{.Mode}}</span></li>{{end}}</ul>
+  <div class="actions"><form method="post" action="/updates/pending" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/"><button class="sm">Update now</button></form><a class="btn secondary sm" href="/automation?view=updates">Patching &amp; updates</a></div>
+  {{else}}<p class="help"><span class="dot ok" aria-hidden="true"></span> Nothing to install. <a href="/automation?view=updates">Patching &amp; updates</a></p>{{end}}{{end}}
+  {{else if eq .Type "check"}}{{with .Ov}}<p class="checkline">{{if .Running}}Checking now…{{else}}{{if not .Last.IsZero}}Last checked <b>{{ago .Last}}</b>.{{else}}Not checked yet.{{end}} Next automatic check <b>{{.Next.Format "Mon 15:04"}}</b>.{{end}}</p>
+  <form method="post" action="/scan"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="sm" {{if .Running}}disabled{{end}}>Check now</button></form>{{end}}
+  {{else if eq .Type "strip"}}{{if .Dots}}<ul class="dotstrip">{{range .Dots}}<li><a class="hc" href="/systems/{{.ID}}" aria-describedby="{{.HC.ID}}" aria-label="{{.Name}}"><span class="dot {{.Class}}"></span><span class="dn">{{.Name}}</span>{{template "hcard" .HC}}</a></li>{{end}}</ul>{{else}}<p class="help">No systems to show.</p>{{end}}
+  {{else if eq .Type "systile"}}{{if .Card}}{{with .Card}}<div class="systile"><p><span class="dot {{if eq .Status "ok"}}ok{{else if eq .Status "updates"}}warn{{else if eq .Status "failed"}}bad{{end}}" aria-hidden="true"></span><a href="/systems/{{.T.ID}}"><b>{{.T.Name}}</b></a></p><p class="help">{{.Spec.Title}}</p>
+    <p>{{if eq .Status "failed"}}<span class="pill bad">check failed</span>{{else if .Pending}}<span class="pill updates">{{plural .Pending "update" "updates"}}</span>{{else if eq .Status "ok"}}<span class="pill ok">up to date</span>{{else}}<span class="help">not checked</span>{{end}}</p>{{if .Up}}<p class="help">{{.Up}} up{{if .Down}}, {{.Down}} down{{end}}</p>{{end}}</div>{{end}}{{else}}<p class="help">Pick a system in this widget's settings.</p>{{end}}
   {{else if eq .Type "containers"}}{{if .Missing}}<p class="help">No checked Docker system to show. <a href="/systems">Add one</a> or run a check.</p>{{else}}
     <div class="scroll"><table class="res"><thead><tr><th>Container</th><th>State</th><th>Host</th><th>CPU</th><th>Memory</th></tr></thead><tbody>{{range .Rows}}<tr><td class="name">{{.Name}}</td><td><span class="dot {{.Status}}"></span>{{.Status}}</td><td>{{.Host}}</td><td>{{if .CPU}}{{pct .CPU}}{{else}}-{{end}}</td><td>{{if .Mem}}{{bytes .Mem}}{{else}}-{{end}}</td></tr>{{end}}</tbody></table></div>
     <p class="help">{{if gt .Total (len .Rows)}}Showing {{len .Rows}} of {{.Total}} containers.{{else}}{{.Total}} {{noun .Total "container" "containers"}}.{{end}}</p>{{end}}
-  {{else if eq .Type "history"}}{{if .Hist}}<ul class="hist-strip">{{range .Hist}}<li><span class="hn">{{.Name}}</span><span class="days" role="img" aria-label="Last {{len .Days}} days, oldest first">{{range .Days}}{{$u := uid}}<i class="d {{.Class}} hc" tabindex="0" aria-label="{{.Title}}" aria-describedby="{{$u}}">{{template "hcard" (sq $u .Title)}}</i>{{end}}</span><span class="pill {{.Class}}">{{.Latest}}</span></li>{{end}}</ul><p class="help">Last 7 nightly checks, oldest on the left. <a href="/#history">Full history</a></p>{{else}}<p class="help">No systems to show yet.</p>{{end}}
-  {{else if eq .Type "note"}}<p class="note">{{index .Opt "text"}}</p>{{end}}
-</article>{{end}}{{end}}
+  {{else if eq .Type "guests"}}{{if .Rows}}<div class="scroll"><table class="res"><thead><tr><th>Name</th><th>State</th><th>Host</th><th>CPU</th><th>Memory</th></tr></thead><tbody>{{range .Rows}}<tr><td class="name">{{.Name}}</td><td><span class="dot {{.Status}}"></span>{{.Status}}</td><td>{{.Host}}</td><td>{{if .CPU}}{{pct .CPU}}{{else}}-{{end}}</td><td>{{if .Mem}}{{bytes .Mem}}{{else}}-{{end}}</td></tr>{{end}}</tbody></table></div>
+    <p class="help">{{if gt .Total (len .Rows)}}Showing {{len .Rows}} of {{.Total}}.{{else}}{{.Total}} {{noun .Total "VM or LXC" "VMs and LXCs"}}.{{end}}</p>{{else}}<p class="help">No VMs or LXCs found. <a href="/systems">Add a Proxmox host</a>.</p>{{end}}
+  {{else if eq .Type "gauges"}}{{if .Gauge}}<div class="gauges">{{range .Gauge}}<div class="gauge"><p class="gh"><b>{{.Name}}</b> <span class="help">{{.Host}}</span></p>{{range .Meters}}<div class="meterrow hc" tabindex="0" aria-describedby="{{.HC.ID}}"><span class="ml">{{.Label}}</span><meter min="0" max="100" low="75" high="90" optimum="0" value="{{.Now}}">{{.Now}}%</meter><span class="mv">{{.Now}}%</span>{{if .Spark}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{.Spark}}"/></svg>{{end}}{{template "hcard" .HC}}</div>{{end}}</div>{{end}}</div>{{else}}<p class="help">No usage history yet. Gauges fill in after a few checks.</p>{{end}}
+  {{else if eq .Type "history"}}{{if .Hist}}<ul class="hist-strip">{{range .Hist}}<li><span class="hn">{{.Name}}</span><span class="days" role="img" aria-label="Last {{len .Days}} days, oldest first">{{range .Days}}{{$u := uid}}<i class="d {{.Class}} hc" tabindex="0" aria-label="{{.Title}}" aria-describedby="{{$u}}">{{template "hcard" (sq $u .Title)}}</i>{{end}}</span><span class="pill {{.Class}}">{{.Latest}}</span></li>{{end}}</ul><p class="help">Last 7 nightly checks, oldest on the left.</p>{{else}}<p class="help">No systems to show yet.</p>{{end}}
+  {{else if eq .Type "historyfull"}}{{if .Stat}}<ul class="hist7">{{range .Stat}}<li><span class="hn">{{.T.Name}}</span><span class="strip" role="img" aria-label="Daily check results for 30 days, oldest first">{{range .Strip}}{{$u := uid}}<i class="{{.Class}} hc" tabindex="0" aria-label="{{.Title}}" aria-describedby="{{$u}}">{{template "hcard" (sq $u .Title)}}</i>{{end}}</span><span class="help">{{.Uptime}}</span></li>{{end}}</ul>{{else}}<p class="help">No systems to show yet.</p>{{end}}
+  {{else if eq .Type "apps"}}<div class="agroups">{{range .Apps}}<section class="agroup" data-group>
+    <h3 class="group">{{if .Name}}{{.Name}}{{else}}Apps{{end}}</h3>
+    <div class="agrid{{if .Cols}} c{{.Cols}}{{end}} z{{.Size}}">{{range .Tiles}}{{template "grouptile" .}}{{end}}</div>
+  </section>{{else}}{{if .Q}}<p class="help">No app matches “{{.Q}}”.</p>{{else}}<p class="help">No apps yet. <a href="/apps">Add your first app</a>.</p>{{end}}{{end}}</div>
+  {{else if eq .Type "bookmarks"}}{{if .BM}}<div class="bmgrid">{{range .BM}}<div class="bm" data-group><h3>{{.Name}}</h3><ul>{{range .Links}}<li><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Name}}<span class="sr"> (opens in a new tab)</span></a></li>{{end}}</ul></div>{{end}}</div>{{else}}<p class="help">{{if .Q}}No bookmark matches “{{.Q}}”.{{else}}No bookmarks yet. <a href="/bookmarks">Add some</a>.{{end}}</p>{{end}}
+  {{else if eq .Type "search"}}<form method="get" action="/" role="search" class="search"><input type="search" name="q" value="{{.Q}}" placeholder="Filter apps and bookmarks" aria-label="Filter apps and bookmarks" id="appfilter" autocomplete="off"><button class="secondary">Find</button></form>
+  {{else if eq .Type "note"}}<p class="note">{{index .Opt "text"}}</p>
+  {{else if eq .Type "text"}}<div class="md">{{range .MD}}{{if eq .Kind "ul"}}<ul>{{range .Items}}<li>{{template "mdspans" .}}</li>{{end}}</ul>{{else}}{{template "mdblock" .}}{{end}}{{end}}</div>
+  {{end}}{{end}}
+{{define "mdspans"}}{{range .}}{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else if and .B .I}}<b><i>{{.Text}}</i></b>{{else if .B}}<b>{{.Text}}</b>{{else if .I}}<i>{{.Text}}</i>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+{{define "mdblock"}}{{range .Items}}{{if eq $.Kind "h1"}}<h3>{{template "mdspans" .}}</h3>{{else if eq $.Kind "h2"}}<h4>{{template "mdspans" .}}</h4>{{else if eq $.Kind "h3"}}<h5>{{template "mdspans" .}}</h5>{{else}}<p>{{template "mdspans" .}}</p>{{end}}{{end}}{{end}}

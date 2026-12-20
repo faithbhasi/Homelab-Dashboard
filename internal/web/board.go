@@ -246,19 +246,16 @@ type boardItem struct {
 	Tile   appTile
 	Widget widgetView
 	P      Place
+	Edit   bool // the page is in edit mode: widgets show their controls
+	Locked bool
 }
 
 func defaultSize(kind, typ string) (int, int) {
 	if kind == "app" {
 		return 1, 1
 	}
-	switch typ {
-	case "containers":
-		return 6, 4
-	case "history":
-		return 4, 3
-	case "clock", "weather", "note":
-		return 3, 1
+	if d, ok := widgetDef(typ); ok {
+		return d.W, d.H
 	}
 	return 3, 2
 }
@@ -322,13 +319,19 @@ func (s *Server) savedPlaces() map[string]Place {
 // layoutItems lists every app and widget with its place, without fetching anything for them.
 func (s *Server) layoutItems(b Board) []boardItem {
 	var items []boardItem
-	for _, a := range s.loadApps() {
-		items = append(items, boardItem{Key: "a" + strconv.Itoa(a.ID), Kind: "app", Name: a.Name, Tile: appTile{App: a}})
+	if s.appTilesOn() {
+		for _, a := range s.loadApps() {
+			items = append(items, boardItem{Key: "a" + strconv.Itoa(a.ID), Kind: "app", Name: a.Name, Tile: appTile{App: a}})
+		}
 	}
 	for _, w := range s.loadWidgets() {
 		name := w.Title
 		if name == "" {
-			name = w.Type
+			if d, ok := widgetDef(w.Type); ok {
+				name = d.Label
+			} else {
+				name = w.Type
+			}
 		}
 		items = append(items, boardItem{Key: "w" + strconv.Itoa(w.ID), Kind: "widget", Name: name, Widget: widgetView{Widget: w}})
 	}
@@ -347,9 +350,6 @@ func (s *Server) layoutItems(b Board) []boardItem {
 
 // boardItemsFor is the grid items, or nothing in the grouped style, which draws its own.
 func (s *Server) boardItemsFor(cs []card, q string, b Board) []boardItem {
-	if b.View != "grid" {
-		return nil
-	}
 	return s.boardItems(cs, q, b)
 }
 
@@ -364,11 +364,9 @@ func (s *Server) boardItems(cs []card, q string, b Board) []boardItem {
 		}
 	}
 	views := map[int]widgetView{}
-	if strings.TrimSpace(q) == "" {
-		wv, _ := s.widgetViews(cs)
-		for _, v := range wv {
-			views[v.ID] = v
-		}
+	wv, _ := s.widgetViewsQ(cs, strings.TrimSpace(q))
+	for _, v := range wv {
+		views[v.ID] = v
 	}
 	out := items[:0]
 	for _, it := range items {

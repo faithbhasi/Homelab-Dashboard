@@ -24,11 +24,8 @@ type Widget struct {
 	Opt   map[string]string `json:"opt,omitempty"`
 }
 
-var widgetTypes = []struct{ Key, Label string }{
-	{"clock", "Clock and date"}, {"weather", "Weather"}, {"containers", "Containers"}, {"history", "Check history"}, {"note", "Note"},
-}
-
 func (s *Server) loadWidgets() []Widget {
+	s.migrateBoard()
 	var w []Widget
 	_ = json.Unmarshal([]byte(s.Store.Setting("widgets", "[]")), &w)
 	return w
@@ -147,6 +144,9 @@ type ctrRow struct {
 	Mem                int64
 }
 
+// quietHead types show no heading unless one is asked for, as they always have.
+var quietHead = map[string]bool{"clock": true, "weather": true, "note": true, "text": true, "search": true, "systile": true}
+
 type widgetView struct {
 	Widget
 	Now     time.Time
@@ -161,6 +161,21 @@ type widgetView struct {
 	Wide    bool
 	Missing bool
 	Hist    []histRow
+	// the system-backed widgets
+	Head  bool
+	HeadH HC
+	Figs  map[string]bool
+	Ov    *ovData
+	Card  *card
+	Dots  []dotRow
+	Gauge []gaugeRow
+	Stat  []statusSys
+	Apps  []appGroup
+	BM    []bookmarkGroup
+	MD    []mdBlock
+	Q     string
+	Def   wdef
+	CSRF  string
 }
 
 // histRow is one system's last week of nightly checks, oldest day first, for the history widget.
@@ -173,11 +188,58 @@ type histRow struct {
 
 type histDay struct{ Class, Title string }
 
-func (s *Server) widgetViews(cs []card) ([]widgetView, bool) {
+func (s *Server) widgetViews(cs []card) ([]widgetView, bool) { return s.widgetViewsQ(cs, "") }
+
+// widgetViewsQ is widgetViews with the apps filter text, which narrows the apps and bookmarks widgets.
+func (s *Server) widgetViewsQ(cs []card, q string) ([]widgetView, bool) {
 	var out []widgetView
 	clock := false
+	skip := map[int64]bool{}
+	for _, c := range cs {
+		if c.Hidden {
+			skip[c.T.ID] = true
+		}
+	}
 	for _, w := range s.loadWidgets() {
-		v := widgetView{Widget: w}
+		v := widgetView{Widget: w, Q: q}
+		def, _ := widgetDef(w.Type)
+		v.Def = def
+		v.Head = w.Opt["hdr"] != "0"
+		if quietHead[w.Type] && w.Title == "" && w.Opt["hdr"] != "1" {
+			v.Head = false
+		}
+		v.Figs = figSet(w, def)
+		sys, _ := strconv.ParseInt(w.Opt["sys"], 10, 64)
+		if v.Head {
+			t := orStr(w.Title, def.Label)
+			v.HeadH = hcd(uid(), t, "About", def.Desc, "Refreshes", map[string]string{"": "with the page", "30": "every 30 seconds", "60": "every minute", "300": "every 5 minutes"}[w.Opt["refresh"]])
+		}
+		switch w.Type {
+		case "health", "attention", "pending", "check":
+			v.Ov = s.overviewData(cs, skip, sys)
+		case "systile":
+			for i := range cs {
+				if cs[i].T.ID == sys && !skip[sys] {
+					c := cs[i]
+					v.Card = &c
+				}
+			}
+		case "strip":
+			v.Dots = s.dotRows(cs, skip, sys)
+		case "historyfull":
+			st := s.statusData(skip)
+			v.Stat, _ = st["Systems"].([]statusSys)
+		case "guests":
+			v.Rows, v.Total = s.guestRows(cs, skip, sys)
+		case "gauges":
+			v.Gauge = s.gauges(cs, skip, sys, v.Figs)
+		case "apps":
+			v.Apps = s.appTiles(cs, q)
+		case "bookmarks":
+			v.BM = s.bookmarkGroups(q)
+		case "text":
+			v.MD = mdLite(w.Opt["text"])
+		}
 		switch w.Type {
 		case "clock":
 			clock = true
@@ -213,7 +275,7 @@ func (s *Server) widgetViews(cs []card) ([]widgetView, bool) {
 			}
 		case "history":
 			v.Wide = true
-			v.Hist = s.historyStrip(7)
+			v.Hist = s.historyStrip(7, skip)
 		case "containers":
 			v.Wide = true
 			want, _ := strconv.ParseInt(w.Opt["sys"], 10, 64)
@@ -237,7 +299,7 @@ func (s *Server) widgetViews(cs []card) ([]widgetView, bool) {
 }
 
 // historyStrip builds the last n days of nightly results for every system.
-func (s *Server) historyStrip(n int) []histRow {
+func (s *Server) historyStrip(n int, skip map[int64]bool) []histRow {
 	rows, _ := s.Store.History(n)
 	ts, _ := s.Store.Targets()
 	by := map[int64]map[string]store.HistoryRow{}
@@ -250,6 +312,9 @@ func (s *Server) historyStrip(n int) []histRow {
 	today := time.Now()
 	var out []histRow
 	for _, t := range ts {
+		if skip[t.ID] {
+			continue
+		}
 		r := histRow{Name: t.Name, Latest: "no data yet"}
 		for i := n - 1; i >= 0; i-- {
 			day := today.AddDate(0, 0, -i).Format("2006-01-02")
@@ -291,43 +356,77 @@ func (s *Server) widgetsForm(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	s.render(w, r, ses, "widgets", 200, map[string]any{"Title": "Widgets", "Widgets": s.loadWidgets(), "Types": widgetTypes, "Docker": docker, "Flash": flashFrom(r)})
 }
 
-func (s *Server) widgetsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	ws := s.loadWidgets()
-	read := func(p string, x Widget) (Widget, string) {
-		x.Title = clipRunes(r.FormValue("title_"+p), 40)
-		o := map[string]string{}
-		switch x.Type {
-		case "clock":
-			tz := strings.TrimSpace(r.FormValue("tz_" + p))
-			if tz != "" {
-				if _, err := time.LoadLocation(tz); err != nil {
-					return x, "“" + tz + "” is not a time zone name. Use a name such as Europe/London."
-				}
-				o["tz"] = tz
+// readWidgetForm reads one widget's fields from a form. p is the suffix of the field names (the widget's
+// id, or "new"). It checks every value and returns a message when one is not allowed.
+func readWidgetForm(r *http.Request, p string, x Widget, sysOK map[int64]bool) (Widget, string) {
+	x.Title = clipRunes(r.FormValue("title_"+p), 40)
+	o := map[string]string{}
+	switch x.Type {
+	case "clock":
+		tz := strings.TrimSpace(r.FormValue("tz_" + p))
+		if tz != "" {
+			if _, err := time.LoadLocation(tz); err != nil {
+				return x, "“" + tz + "” is not a time zone name. Use a name such as Europe/London."
 			}
-		case "weather":
-			for _, k := range []string{"lat", "lon"} {
-				v := strings.TrimSpace(r.FormValue(k + "_" + p))
-				f, err := strconv.ParseFloat(v, 64)
-				if err != nil || (k == "lat" && (f < -90 || f > 90)) || (k == "lon" && (f < -180 || f > 180)) {
-					return x, "The weather widget needs a latitude (-90 to 90) and a longitude (-180 to 180), for example 51.5 and -0.12."
+			o["tz"] = tz
+		}
+	case "weather":
+		for _, k := range []string{"lat", "lon"} {
+			v := strings.TrimSpace(r.FormValue(k + "_" + p))
+			f, err := strconv.ParseFloat(v, 64)
+			if err != nil || (k == "lat" && (f < -90 || f > 90)) || (k == "lon" && (f < -180 || f > 180)) {
+				return x, "The weather widget needs a latitude (-90 to 90) and a longitude (-180 to 180), for example 51.5 and -0.12."
+			}
+			o[k] = v
+		}
+		o["place"] = clipRunes(r.FormValue("place_"+p), 40)
+		if r.FormValue("unit_"+p) == "f" {
+			o["unit"] = "f"
+		}
+	case "note", "text":
+		o["text"] = clipRunes(r.FormValue("text_"+p), 500)
+	}
+	if def, ok := widgetDef(x.Type); ok && def.Sys {
+		if id, _ := strconv.ParseInt(r.FormValue("sys_"+p), 10, 64); id > 0 && (sysOK == nil || sysOK[id]) {
+			o["sys"] = strconv.FormatInt(id, 10)
+		}
+	}
+	// header, figures and refresh come from the settings popover; the older Widgets form does not send them
+	if r.FormValue("common_"+p) == "1" {
+		o["hdr"] = "0"
+		if r.FormValue("hdr_"+p) == "1" {
+			o["hdr"] = "1"
+		}
+		if n := r.FormValue("refresh_" + p); n == "30" || n == "60" || n == "300" {
+			o["refresh"] = n
+		}
+		var figs []string
+		for _, f := range r.Form["figs_"+p] {
+			if def, ok := widgetDef(x.Type); ok {
+				for _, k := range def.Figs {
+					if k == f {
+						figs = append(figs, f)
+					}
 				}
+			}
+		}
+		if len(figs) > 0 {
+			o["figs"] = strings.Join(figs, ",")
+		}
+	} else {
+		for _, k := range []string{"hdr", "refresh", "figs"} {
+			if v := x.Opt[k]; v != "" {
 				o[k] = v
 			}
-			o["place"] = clipRunes(r.FormValue("place_"+p), 40)
-			if r.FormValue("unit_"+p) == "f" {
-				o["unit"] = "f"
-			}
-		case "containers":
-			if id, _ := strconv.ParseInt(r.FormValue("sys_"+p), 10, 64); id > 0 {
-				o["sys"] = strconv.FormatInt(id, 10)
-			}
-		case "note":
-			o["text"] = clipRunes(r.FormValue("text_"+p), 500)
 		}
-		x.Opt = o
-		return x, ""
 	}
+	x.Opt = o
+	return x, ""
+}
+
+func (s *Server) widgetsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	ws := s.loadWidgets()
+	read := func(p string, x Widget) (Widget, string) { return readWidgetForm(r, p, x, nil) }
 	for i := range ws {
 		if _, sent := r.Form["title_"+strconv.Itoa(ws[i].ID)]; !sent {
 			continue // not in this form, keep as it is
