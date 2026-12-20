@@ -67,8 +67,8 @@ func TestDockerSkipsLocalImagesButNotUnreadableOnes(t *testing.T) {
 	defer s.Close()
 	r := Docker(context.Background(), s.Client(), s.URL, DockerOpts{})
 	notes := strings.Join(r.Notes, "\n")
-	if strings.Contains(notes, "updmon") {
-		t.Errorf("a local image must not produce a note:\n%s", notes)
+	if strings.Contains(notes, "updmon: updmon:local could not") || !strings.Contains(notes, "updmon: updmon:local is built locally") {
+		t.Errorf("a local image is noted as built locally, never as a failed check:\n%s", notes)
 	}
 	if !strings.Contains(notes, "broken: could not inspect") || !r.Partial {
 		t.Errorf("an unreadable image must be flagged and make the result partial:\n%s", notes)
