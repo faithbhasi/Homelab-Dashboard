@@ -6,6 +6,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"html/template"
 	"io/fs"
 	"log"
@@ -80,6 +81,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 		byUser: auth.NewLimiter(10, 15*time.Minute, 5*time.Minute),
 		acts:   auth.NewLimiter(120, time.Minute, time.Minute),
 		mux:    http.NewServeMux(), pages: map[string]*template.Template{}}
+	s.Sched.Engine.After = func(j jobs.Job) { go s.rescanAfter(j) }
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix,

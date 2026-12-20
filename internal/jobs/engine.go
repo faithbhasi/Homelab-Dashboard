@@ -76,6 +76,7 @@ type Engine struct {
 	Now       func() time.Time
 	Notify    func(ctx context.Context, title, body string) error // optional: failures are sent here
 	Base      context.Context                                     // jobs started from a web request run under this
+	After     func(j Job)                                         // optional: called once a job has finished, whatever the outcome
 	executors map[Kind]Executor
 	sem       chan struct{}
 	mu        sync.Mutex
@@ -280,6 +281,9 @@ func (e *Engine) finish(j *Job, to State, ok bool, msg string) {
 		}
 	}
 	e.Store.SaveJob(j)
+	if e.After != nil {
+		e.After(*j)
+	}
 }
 
 func clip(s string, n int) string {

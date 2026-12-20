@@ -154,7 +154,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	sortCards(cs)
-	running := s.Runner.Running()
+	running := s.Runner.Running() || s.Sched.Engine.Current() != 0 // a check or a job is under way: keep reloading until it is done
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	b := s.board()
 	edit := r.URL.Query().Get("edit") == "1" && q == ""
@@ -171,6 +171,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			}
 		}
 	}
+	w.Header().Set("Cache-Control", "no-store") // a back button must not show the counts from before a check
 	data := map[string]any{"B": b, "Items": items, "BoardCols": b.Cols, "Edit": edit, "Locked": locked, "Q": q,
 		"Title": "Overview", "Flash": flashFrom(r), "Refresh": running && !edit,
 		"RefreshSlow": clock && !running && refresh == 0 && !edit, "RefreshN": map[bool]int{true: 0, false: refresh}[edit],
