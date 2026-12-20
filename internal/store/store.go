@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -14,7 +15,12 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+
+	logMu   sync.Mutex
+	logWake chan struct{} // closed and replaced each time a job log line is added, so streams wake at once
+}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL);

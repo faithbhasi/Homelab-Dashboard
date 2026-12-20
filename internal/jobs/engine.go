@@ -59,6 +59,7 @@ func (l *Log) Output(out string) {
 }
 
 func (l *Log) add(level, line string) {
+	line = Redact(line)
 	if len(line) > 2000 {
 		line = line[:2000] + "…"
 	}

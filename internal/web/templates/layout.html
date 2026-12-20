@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "auto"}}light dark{{else}}dark{{end}}">
 {{if .Meta}}<meta http-equiv="refresh" content="{{.Meta}}">{{end}}
+{{if .NoscriptRefresh}}<noscript><meta http-equiv="refresh" content="3"></noscript>{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
 <title>{{.Title}} · {{if .Board.TabTitle}}{{.Board.TabTitle}}{{else}}{{.Ap.Brand}}{{end}}</title>
 {{if and .Board.Favicon .Nav}}<link rel="icon" href="/board/img/favicon?v={{.Board.Favicon}}">{{else}}<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">{{end}}
@@ -14,6 +15,7 @@
 <body class="{{if eq .Path "/"}}wide{{end}}{{if not .Nav}} bare{{end}}">
 {{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/filter.js" defer></script>{{end}}
+{{if .Stream}}<script src="/static/livelog.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
 <div class="shell">
 <aside class="rail" aria-label="Sidebar">
