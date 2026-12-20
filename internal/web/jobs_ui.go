@@ -18,6 +18,7 @@ func (s *Server) registerJobRoutes() {
 	s.mux.HandleFunc("GET /jobs", s.protected(s.jobsPage))
 	s.mux.HandleFunc("GET /jobs/{id}", s.protected(s.jobsPage))
 	s.mux.HandleFunc("POST /jobs/{id}/cancel", s.protected(s.jobCancel))
+	s.registerStreamRoute()
 	s.registerUpdateRoutes()
 }
 
@@ -104,6 +105,10 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 		}
 		data["Job"] = jobListRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)}
 		data["Log"] = lines
+		if n := len(ls); n > 0 {
+			data["LogAfter"] = ls[n-1].ID
+		}
+		data["Stream"] = !j.State.Terminal()
 		data["Commands"] = j.P("commands")
 		data["CanCancel"] = (j.State == jobs.Armed || j.State == jobs.Preview) && j.P("handoff") != "1"
 		data["CanRollback"] = j.Kind == jobs.KindContainer && j.P("prev_image") != "" && (j.State == jobs.Failed || j.State == jobs.Done) && j.Action == "update"
@@ -114,7 +119,8 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 		live = live || j.State.Live()
 		data["Title"] = j.Name
 	}
-	data["Refresh"] = live
+	// The log streams in by itself (livelog.js); without JavaScript the page reloads every few seconds instead.
+	data["NoscriptRefresh"] = live
 	s.render(w, r, ses, "jobs", status, data)
 }
 

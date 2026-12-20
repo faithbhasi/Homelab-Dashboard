@@ -185,7 +185,24 @@ func (s *Store) AddLog(jobID int64, level, line string) error {
 		return err
 	}
 	s.db.Exec(`DELETE FROM job_log WHERE job_id=? AND id <= (SELECT MAX(id) FROM job_log WHERE job_id=?) - ?`, jobID, jobID, MaxJobLog)
+	s.logMu.Lock()
+	if s.logWake != nil {
+		close(s.logWake)
+		s.logWake = nil
+	}
+	s.logMu.Unlock()
 	return nil
+}
+
+// LogWake returns a channel that is closed the next time any job log line is added. Take it before reading the log,
+// so a line added in between is not missed.
+func (s *Store) LogWake() <-chan struct{} {
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	if s.logWake == nil {
+		s.logWake = make(chan struct{})
+	}
+	return s.logWake
 }
 
 // JobLog returns a job's log lines with an id above after, oldest first.

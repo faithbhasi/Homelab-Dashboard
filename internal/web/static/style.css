@@ -903,3 +903,5 @@ html[data-theme=dev] .help,html[data-theme=dev] label .help{text-transform:none;
 .editnarrow{display:none}
 @media(max-width:640px){.editnarrow{display:block}}
 .editdirty[hidden]{display:none}
+.logwrap{position:relative}
+.jumplatest{position:absolute;right:.75rem;bottom:.75rem;box-shadow:0 2px 8px rgba(0,0,0,.25)}
