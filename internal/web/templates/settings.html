@@ -52,6 +52,14 @@
   <label>Unlock window for patching, hours <span class="help">How long you can arm a hand-off job ahead of time. 1 to 72.</span><input type="number" name="arm_hours" min="1" max="72" value="{{.ArmHours}}"></label>
   <button>Save</button>
 </form>
+<h2>Update now</h2>
+<form method="post" action="/settings" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="updatemfa">
+  <label class="check"><input type="checkbox" name="mfa" value="1" {{if .MFAUpdateNow}}checked{{end}}> Also require my password and an authenticator code for Update now</label>
+  <span class="help">Off by default: Update now, restarts, VM power and Run now only need you to be signed in. Arming and scheduling always ask for both. Turning this off asks for them once.</span>
+  {{if and .MFAUpdateNow (not .SSO)}}<label>Password <input type="password" name="lh_password" autocomplete="current-password"></label><label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>{{end}}
+  <button>Save</button>
+</form>
 {{if not .SSO}}
 <h2>Second check at sign-in</h2>
 <form method="post" action="/settings" class="card">

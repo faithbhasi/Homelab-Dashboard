@@ -659,7 +659,7 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"OK": ok, "Bad": bad, "Days": []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
 		"SSO":    strings.HasPrefix(ses.User.Name, "oidc:"),
 		"Themes": themes, "Accents": accents, "Densities": densities, "Sizes": sizes, "CornerSet": cornerSet, "AccentNow": s.appearance().Accent,
-		"About": s.about(),
+		"About": s.about(), "MFAUpdateNow": s.Store.Setting(SettingMFAUpdateNow, "0") == "1",
 	}
 	d["EveryOn"], d["EveryN"], d["EveryUnit"] = splitEvery(s.Store.Setting("scan_every", "0"))
 	return d
@@ -749,6 +749,26 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.SetSetting("weekly_day", day)
 		s.Store.SetSetting("arm_hours", strconv.Itoa(arm))
 		s.Store.Audit(s.actor(ses), "settings", fmt.Sprintf("scan %s, alerts %s, unlock window %dh", t, mode, arm))
+		redirect(w, r, back+flashParam("settings"))
+	case "updatemfa":
+		want := r.FormValue("mfa") == "1"
+		was := s.Store.Setting(SettingMFAUpdateNow, "0") == "1"
+		if code, msg := s.act(r, ses); code != 0 {
+			show(code, "", msg)
+			return
+		}
+		if was && !want { // loosening a protection needs the same proof as arming
+			if code, msg := s.stepUp(r, ses, "mfa-update-now-off"); code != 0 {
+				show(code, "", msg)
+				return
+			}
+		}
+		v := "0"
+		if want {
+			v = "1"
+		}
+		s.Store.SetSetting(SettingMFAUpdateNow, v)
+		s.Store.Audit(s.actor(ses), "update-now-mfa", "required: "+v)
 		redirect(w, r, back+flashParam("settings"))
 	case "password":
 		np := r.FormValue("new")
