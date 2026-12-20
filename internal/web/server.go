@@ -165,6 +165,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /totp/setup", s.enrolPost)
 	s.mux.HandleFunc("POST /logout", s.protected(s.logout))
 	s.mux.HandleFunc("POST /theme", s.protected(s.themeToggle))
+	s.mux.HandleFunc("POST /nav", s.protected(s.navToggle))
 
 	s.mux.HandleFunc("GET /{$}", s.protected(s.dashboard))
 	s.mux.HandleFunc("POST /scan", s.protected(s.scanAll))
@@ -392,6 +393,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 		data["Initial"] = initial(ses.User.Name)
 		data["ThemeSym"] = themeSym[ap.Theme]
 		data["ThemeNext"] = nextTheme(ap.Theme)
+		data["Badges"] = s.navBadges()
 	}
 	if ses != nil {
 		data["CSRF"] = ses.S.CSRF

@@ -10,6 +10,7 @@
   <fieldset class="seg"><legend>Density</legend><div>{{range .Densities}}<label class="check"><input type="radio" name="density" value="{{.}}" {{if eq . $.Ap.Density}}checked{{end}}> {{if eq . "cozy"}}Roomy{{else}}Compact: more on screen{{end}}</label>{{end}}</div></fieldset>
   <fieldset class="seg"><legend>Text size</legend><div>{{range .Sizes}}<label class="check"><input type="radio" name="size" value="{{.}}" {{if eq . $.Ap.Size}}checked{{end}}> {{if eq . "normal"}}Normal{{else}}Large: easier to read{{end}}</label>{{end}}</div></fieldset>
   <fieldset class="seg"><legend>Corners</legend><div>{{range .CornerSet}}<label class="check"><input type="radio" name="corners" value="{{.}}" {{if eq . $.Ap.Corners}}checked{{end}}> {{if eq . "round"}}Rounded{{else}}Square{{end}}</label>{{end}}</div></fieldset>
+  <input type="hidden" name="navset" value="1"><fieldset class="seg"><legend>Menu</legend><div><label class="check"><input type="radio" name="nav" value="full" {{if eq .Ap.Nav "full"}}checked{{end}}> Icons and names</label><label class="check"><input type="radio" name="nav" value="rail" {{if eq .Ap.Nav "rail"}}checked{{end}}> Icons only</label><label class="check"><input type="checkbox" name="navhover" value="1" {{if .Ap.NavHover}}checked{{end}}> Expand on hover when icons only</label></div></fieldset>
   <button>Save appearance</button>
 </form>
 <p class="help">Apps, widgets, background and layout export are under <a href="/board">Board look</a>.</p>
