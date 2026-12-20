@@ -482,3 +482,23 @@ func TestUpdateModalOnSystemsPageAndPreviewIsASheet(t *testing.T) {
 		t.Error("no inline style")
 	}
 }
+
+func TestPreviewPrefillsTheSavedSSHUser(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode([]map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64))})
+	}))
+	defer proxy.Close()
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": proxy.URL, "patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "patch_user": "faith", "mode": "manual"})
+	tok := h.csrf("/systems")
+	_, _, loc := h.post("/systems/"+itoa(id)+"/update", url.Values{"csrf": {tok}, "item": {"c:web"}})
+	if _, page, _ := h.get(loc); !strings.Contains(page, `value="faith"`) || strings.Contains(page, `value="lighthouse"`) {
+		t.Fatal("the SSH user must be prefilled from the system's saved user")
+	}
+	h.st.SetSetting("ssh_user:"+itoa(id), "deploy")
+	_, _, loc = h.post("/systems/"+itoa(id)+"/update", url.Values{"csrf": {tok}, "item": {"c:web"}})
+	if _, page, _ := h.get(loc); !strings.Contains(page, `value="deploy"`) {
+		t.Fatal("the last user used wins")
+	}
+}

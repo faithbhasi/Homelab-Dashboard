@@ -79,7 +79,10 @@ func DialSSH(ctx context.Context, addr string, hostKey ssh.PublicKey, c Cred) (E
 		conn.Close()
 		return nil, explainAuth(err, c)
 	}
-	return &sshExec{cl: ssh.NewClient(sc, chans, reqs), cred: c}, nil
+	// The executor keeps its own copy: callers zero the credential they passed in as soon as the
+	// connection is open, and sudo still needs the password for every command that follows.
+	own := Cred{User: c.User, Password: append([]byte(nil), c.Password...)}
+	return &sshExec{cl: ssh.NewClient(sc, chans, reqs), cred: own}, nil
 }
 
 // explainAuth turns the ssh library's login failure into plain words.
@@ -183,7 +186,12 @@ func (l *lockedBuf) String() string {
 	return l.b.String()
 }
 
-func (e *sshExec) Close() error { return e.cl.Close() }
+func (e *sshExec) Close() error {
+	for i := range e.cred.Password {
+		e.cred.Password[i] = 0
+	}
+	return e.cl.Close()
+}
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 

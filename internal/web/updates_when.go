@@ -234,6 +234,9 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		ex.Close()
 		cancel()
+		if u := strings.TrimSpace(r.FormValue("ssh_user_" + strconv.FormatInt(tid, 10))); u != "" {
+			s.Store.SetSetting("ssh_user:"+strconv.FormatInt(tid, 10), u) // prefilled next time; not a secret
+		}
 	}
 	if len(warns) > 0 && r.FormValue("confirm_warn") != "1" {
 		show(200, "", map[string]any{"Warns": warns})

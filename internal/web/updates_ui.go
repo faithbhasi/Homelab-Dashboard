@@ -311,6 +311,7 @@ type loginNeed struct {
 	Stored string // the user name of the stored login, in Armed and Scheduled mode
 	Mode   string
 	NoAddr bool
+	User   string // the SSH user, prefilled from the last one used or the one saved for the system
 	Addr   string // the machine address, prefilled
 	Pinned bool   // its SSH host key is already pinned
 }
@@ -354,6 +355,7 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 			_, _, aerr := sched.SSHEndpoint(tg)
 			n.NoAddr = aerr != nil
 			n.Addr, n.Pinned = tg.Config["patch_addr"], tg.Config["patch_host_key"] != ""
+			n.User = s.Store.Setting("ssh_user:"+strconv.FormatInt(tg.ID, 10), tg.Config["patch_user"])
 			if !n.Manual {
 				n.Stored = s.storedUser(tg.ID)
 			}
