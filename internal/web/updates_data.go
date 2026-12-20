@@ -17,8 +17,9 @@ import (
 
 // updateInfo is what the Systems drawer and the Updates view need to know about one system.
 type updateInfo struct {
-	Mode       string // notify, manual, armed, scheduled
-	ModeLabel  string // Notify only, Manual, Armed, Scheduled
+	Mode       string // notify (locked), manual, armed, scheduled: internal, how a login is held
+	ModeLabel  string
+	Locked     bool   // locked to Notify only
 	LastResult string // the last update job's outcome in a few words, or ""
 	NextRun    time.Time
 	CanUpdate  bool // Update now is switched on (the mode is Manual or higher)
@@ -29,7 +30,7 @@ type updateInfo struct {
 // updateInfo reads the mode of a system and the state of its update jobs.
 func (s *Server) updateInfo(t *store.Target) updateInfo {
 	m := t.Mode()
-	u := updateInfo{Mode: string(m), ModeLabel: m.Label(), CanUpdate: m.AtLeast(jobs.TrustManual), Stored: s.Store.Cred("ssh:"+itoa(t.ID)) != ""}
+	u := updateInfo{Mode: string(m), ModeLabel: m.Label(), CanUpdate: m.AtLeast(jobs.TrustManual), Locked: t.NotifyOnly(), Stored: s.Store.Cred("ssh:"+itoa(t.ID)) != ""}
 	js, _ := s.Store.JobsByKind(jobs.KindOS, jobs.KindContainer)
 	for _, j := range js {
 		if j.TargetID != t.ID {

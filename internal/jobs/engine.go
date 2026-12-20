@@ -77,6 +77,7 @@ type Engine struct {
 	Notify    func(ctx context.Context, title, body string) error // optional: failures are sent here
 	Base      context.Context                                     // jobs started from a web request run under this
 	After     func(j Job)                                         // optional: called once a job has finished, whatever the outcome
+	Explain   func(err error) string                              // optional: turns a failure into words a person can act on (login refused, sudo asked for a password ...)
 	Before    func(j *Job)                                        // optional: called when a job's outcome is decided, before its state is saved (wipes the typed login)
 	executors map[Kind]Executor
 	sem       chan struct{}
@@ -207,7 +208,11 @@ func (e *Engine) drive(ctx context.Context, j *Job, x Executor, l *Log) {
 				l.Errorf("Rollback failed: %v", rerr)
 			}
 		}
-		e.finish(j, Failed, false, err.Error())
+		why := err.Error()
+		if e.Explain != nil {
+			why = e.Explain(err)
+		}
+		e.finish(j, Failed, false, why)
 	}
 	if err := x.Precheck(ctx, j, l); err != nil {
 		fail("Checks", err)

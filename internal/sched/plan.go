@@ -91,7 +91,7 @@ func (s *Scheduler) dial(ctx context.Context, j *jobs.Job, tg *store.Target) (pa
 	defer cancel()
 	ex, err := s.Dial(dctx, addr, hk, cred)
 	if err != nil {
-		return nil, fmt.Errorf("could not sign in to %s: %w", addr, err)
+		return nil, fmt.Errorf("could not sign in to %s: %s", addr, Plain(err))
 	}
 	return ex, nil
 }

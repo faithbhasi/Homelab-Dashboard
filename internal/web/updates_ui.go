@@ -27,7 +27,7 @@ import (
 func (s *Server) registerUpdateRoutes() {
 	s.mux.HandleFunc("POST /systems/apply", s.protected(s.applySelected))
 	s.mux.HandleFunc("POST /systems/{id}/update", s.protected(s.updateOne))
-	s.mux.HandleFunc("POST /systems/{id}/mode", s.protected(s.modeChange))
+	s.mux.HandleFunc("POST /systems/{id}/lock", s.protected(s.lockChange))
 	s.mux.HandleFunc("POST /systems/{id}/policy", s.protected(s.policyChange))
 	s.mux.HandleFunc("GET /systems/{id}/updates", s.protected(s.updateSettings))
 	s.mux.HandleFunc("POST /systems/{id}/access", s.protected(s.accessSave))
@@ -39,6 +39,7 @@ func (s *Server) registerUpdateRoutes() {
 	s.mux.HandleFunc("GET /updates/{batch}", s.protected(s.previewPage))
 	s.mux.HandleFunc("POST /updates/{batch}/run", s.protected(s.previewRun))
 	s.mux.HandleFunc("POST /updates/{batch}/cancel", s.protected(s.previewCancel))
+	s.mux.HandleFunc("POST /updates/{batch}/test", s.protected(s.previewTest))
 	s.mux.HandleFunc("POST /jobs/{id}/rollback", s.protected(s.jobRollback))
 }
 
@@ -155,8 +156,8 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, force bool, ac
 			continue
 		}
 		done[it.Raw] = true
-		if !tg.Mode().AtLeast(jobs.TrustManual) {
-			skipped = append(skipped, skipNote{What: tg.Name, Why: "updates are off (Notify only). Change its mode on its update settings first"})
+		if tg.NotifyOnly() {
+			skipped = append(skipped, skipNote{What: tg.Name, Why: "it is locked to Notify only. Unlock it in its update settings first"})
 			continue
 		}
 		switch it.Kind {
@@ -216,7 +217,7 @@ func (s *Server) pendingSelection() []selItem {
 	var out []selItem
 	for _, t := range ts {
 		r := rs[t.ID]
-		if r == nil || len(r.Pending) == 0 || !t.Mode().AtLeast(jobs.TrustManual) {
+		if r == nil || len(r.Pending) == 0 || t.NotifyOnly() {
 			continue
 		}
 		if t.Kind == "docker" {
@@ -319,16 +320,26 @@ func (s *Server) updatePending(w http.ResponseWriter, r *http.Request, ses *Sess
 type loginNeed struct {
 	TID    int64
 	Name   string
-	Manual bool   // the login is typed now
-	Stored string // the user name of the stored login, in Armed and Scheduled mode
-	Mode   string
+	Stored string // the user name of the stored login, or ""
 	NoAddr bool
 	User   string // the SSH user, prefilled from the last one used or the one saved for the system
 	Addr   string // the machine address, prefilled
 	Pinned bool   // its SSH host key is already pinned
+	Fpr    string // the fingerprint of the pinned host key
+	Cand   string // fingerprint of the host key read when the system was added, awaiting confirmation
+	Helper bool   // the helper script is installed (a stored login may then run OS updates)
+	HasOS  bool   // the update includes the operating system
+	Locked bool   // locked to Notify only
+}
+
+type previewGroup struct {
+	Title string
+	Rows  []previewJob
 }
 
 type previewJob struct {
+	IsOS     bool
+	ID       int64
 	Items    []string
 	More     int
 	J        *jobs.Job
@@ -344,7 +355,7 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 	names := s.targetNames()
 	results, _ := s.Store.Results()
 	for _, j := range js {
-		pj := previewJob{J: j, System: names[j.TargetID], Commands: j.P("commands"), Policy: s.policyNote(j)}
+		pj := previewJob{IsOS: j.Kind == jobs.KindOS, ID: j.ID, J: j, System: names[j.TargetID], Commands: j.P("commands"), Policy: s.policyNote(j)}
 		if r := results[j.TargetID]; r != nil {
 			for _, p := range r.Pending {
 				if j.Kind == jobs.KindContainer && !strings.HasPrefix(p, j.Subject+":") {
@@ -363,20 +374,31 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 			if err != nil {
 				continue
 			}
-			n := &loginNeed{TID: tg.ID, Name: tg.Name, Mode: tg.Mode().Label(), Manual: tg.Mode() == jobs.TrustManual}
+			n := &loginNeed{TID: tg.ID, Name: tg.Name, Locked: tg.NotifyOnly(), Helper: tg.Config["helper"] == "1"}
 			_, _, aerr := sched.SSHEndpoint(tg)
 			n.NoAddr = aerr != nil
 			n.Addr, n.Pinned = tg.Config["patch_addr"], tg.Config["patch_host_key"] != ""
-			n.User = s.Store.Setting("ssh_user:"+strconv.FormatInt(tg.ID, 10), tg.Config["patch_user"])
-			if !n.Manual {
-				n.Stored = s.storedUser(tg.ID)
+			if pk, _, _, _, err := parseAuthorizedKey(tg.Config["patch_host_key"]); err == nil {
+				n.Fpr = checksFingerprint(pk)
 			}
+			if !n.Pinned && tg.Config["ssh_cand_key"] != "" {
+				if pk, _, _, _, err := parseAuthorizedKey(tg.Config["ssh_cand_key"]); err == nil {
+					n.Cand = checksFingerprint(pk)
+				}
+			}
+			n.User = s.Store.Setting("ssh_user:"+strconv.FormatInt(tg.ID, 10), tg.Config["patch_user"])
+			n.Stored = s.storedUser(tg.ID)
 			needs[tg.ID] = n
 			order = append(order, tg.ID)
 		}
 	}
 	var nl []*loginNeed
 	for _, id := range order {
+		for _, j := range js {
+			if j.TargetID == id && j.Kind == jobs.KindOS {
+				needs[id].HasOS = true
+			}
+		}
 		nl = append(nl, needs[id])
 	}
 	if raw := s.Store.Setting("preview_skips:"+batch, ""); raw != "" && len(skipped) == 0 {
@@ -428,8 +450,17 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 			skipped[i].Override = link(skipped[i].Override, true)
 		}
 	}
-	data := map[string]any{"AlsoOS": also, "Title": "Update now: check the commands", "Batch": batch, "Rows": rows, "Skipped": skipped,
-		"Needs": nl, "Error": errMsg, "Busy": busy, "MFA": s.Store.Setting(SettingMFAUpdateNow, "0") == "1", "Next": localPath(r.URL.Query().Get("next"), "/systems"),
+	var cont, osr []previewJob
+	for _, pj := range rows {
+		if pj.IsOS {
+			osr = append(osr, pj)
+		} else {
+			cont = append(cont, pj)
+		}
+	}
+	groups := []previewGroup{{"Containers", cont}, {"Operating system", osr}}
+	data := map[string]any{"Unticked": map[int64]bool{}, "Groups": groups, "Remember": r.FormValue("remember"), "AlsoOS": also, "Title": "Update now: check the commands", "Batch": batch, "Rows": rows, "Skipped": skipped,
+		"Needs": nl, "Error": errMsg, "Busy": busy, "MFA": s.mfaUpdateNow(), "Next": localPath(r.URL.Query().Get("next"), "/systems"),
 		"SSO": strings.HasPrefix(ses.User.Name, "oidc:"), "When": "now", "Days": dayBoxes(0x3e), "Start": "03:00", "Late": 10, "At": time.Now().Add(2 * time.Hour).Truncate(time.Hour).Format("2006-01-02T15:04")}
 	for _, e := range extra {
 		for k, v := range e {
@@ -485,13 +516,76 @@ func (s *Server) previewPage(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	if len(js) == 0 {
 		all, _ := s.Store.JobsInBatch(batch)
 		if len(all) > 0 {
-			redirect(w, r, "/jobs/"+strconv.FormatInt(all[0].ID, 10))
+			s.renderBatchStatus(w, r, ses, batch, all)
 			return
 		}
 		s.fail(w, r, ses, 404, "That preview is gone. Start the update again.")
 		return
 	}
 	s.renderPreview(w, r, ses, batch, js, nil, "", 200)
+}
+
+// statusRow is one job of an update that has been confirmed: what it is, when, how it is going.
+type statusRow struct {
+	J       *jobs.Job
+	System  string
+	Pill    string
+	Summary string // "Armed for Sat 21 Dec 03:00 (in 6 h 12 m)" or "Every Mon and Thu at 03:00"
+	Log     []string
+	Live    bool
+}
+
+// whenSummary says in words when a confirmed job runs.
+func whenSummary(j *jobs.Job, now time.Time) string {
+	switch {
+	case j.When.Mode == jobs.ModeAt && j.State == jobs.Armed:
+		in := time.Until(j.When.At).Round(time.Minute)
+		return "Armed for " + j.When.At.Format("Mon 2 Jan 15:04") + " (in " + humanDur(in) + ")"
+	case j.When.Mode == jobs.ModeWindow && j.State == jobs.Armed:
+		if j.Paused {
+			return "Every " + daysText(j.When.Days) + " at " + j.When.Start + " (paused)"
+		}
+		return "Every " + daysText(j.When.Days) + " at " + j.When.Start
+	}
+	return ""
+}
+
+func humanDur(d time.Duration) string {
+	if d < time.Minute {
+		return "under a minute"
+	}
+	h, m := int(d.Hours()), int(d.Minutes())%60
+	switch {
+	case h == 0:
+		return strconv.Itoa(m) + " m"
+	case m == 0:
+		return strconv.Itoa(h) + " h"
+	}
+	return strconv.Itoa(h) + " h " + strconv.Itoa(m) + " m"
+}
+
+// renderBatchStatus shows the same dialog after the person confirmed: the live log of an update that is
+// running, the outcome of one that has finished, or "Armed for ..." / "Every ... at ..." for a later one.
+func (s *Server) renderBatchStatus(w http.ResponseWriter, r *http.Request, ses *Sess, batch string, all []*jobs.Job) {
+	names := s.targetNames()
+	var rows []statusRow
+	live := false
+	for _, j := range all {
+		row := statusRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), Summary: whenSummary(j, time.Now()), Live: j.State.Live() && j.State != jobs.Armed}
+		if row.Live {
+			live = true
+		}
+		ls, _ := s.Store.JobLog(j.ID, 0)
+		if len(ls) > 30 {
+			ls = ls[len(ls)-30:]
+		}
+		for _, l := range ls {
+			row.Log = append(row.Log, l.TS.Format("15:04:05")+" "+l.Line)
+		}
+		rows = append(rows, row)
+	}
+	data := map[string]any{"Title": "Update", "Batch": batch, "Status": rows, "Next": localPath(r.URL.Query().Get("next"), "/systems"), "Refresh": live || s.rescanPending()}
+	s.render(w, r, ses, "updates_preview", 200, data)
 }
 
 func (s *Server) previewCancel(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -548,7 +642,7 @@ func (s *Server) jobRollback(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		s.fail(w, r, ses, 404, "The system is gone.")
 		return
 	}
-	if tg.Mode() == jobs.TrustManual {
+	if r.FormValue("ssh_password") != "" || r.FormValue("ssh_key") != "" || s.storedUser(tg.ID) == "" {
 		c, cerr := sshCredFrom(r, "")
 		if cerr != nil {
 			s.renderJobs(w, r, ses, id, cerr.Error()+" Nothing was changed.", 400)

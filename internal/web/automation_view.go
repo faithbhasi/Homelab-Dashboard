@@ -146,6 +146,7 @@ type jobRow struct {
 	State    string
 	Mode     string
 	Starts   time.Time
+	When     string // in words: "Armed for Mon 2 Jan 15:04 (in 2 h)" or "Every Mon and Thu at 03:00"
 	Duration time.Duration
 	Logs     []string
 	Live     bool
@@ -190,7 +191,7 @@ func (s *Server) updatesData(r *http.Request) map[string]any {
 		for _, l := range ls {
 			logs = append(logs, l.Line)
 		}
-		j := jobRow{ID: x.ID, Target: names[x.TargetID], State: state, Mode: x.Label, Starts: x.Next, Logs: logs, Live: x.State == jobspkg.Armed || x.State == jobspkg.Running,
+		j := jobRow{ID: x.ID, Target: names[x.TargetID], State: state, Mode: x.Label, Starts: x.Next, When: whenSummary(x, time.Now()), Logs: logs, Live: x.State == jobspkg.Armed || x.State == jobspkg.Running,
 			Addr: sp.Addr, JobID: sp.JobID, Machine: machine, Next: x.Next, Result: x.LastMsg}
 		if !x.Finished.IsZero() && !x.LastRun.IsZero() {
 			j.Duration = x.Finished.Sub(x.LastRun).Round(time.Second)

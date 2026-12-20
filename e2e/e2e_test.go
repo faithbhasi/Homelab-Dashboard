@@ -258,6 +258,8 @@ func TestEndToEnd(t *testing.T) {
 			return "Sun 01:00 29min - - " + m + ".timer " + m + ".service\n", 0
 		case strings.Contains(cmd, "docker info"):
 			return "true\n", 0
+		case strings.Contains(cmd, "'df'"):
+			return "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100000000 5000000 95000000 5% /\n", 0
 		}
 		return "", 0
 	}
@@ -551,50 +553,61 @@ func TestEndToEnd(t *testing.T) {
 
 	var armedCmd string
 	ok("patching: off by default, preview shows the script, arm hands off, credential is wiped", func(t *testing.T) {
-		id := idOf(a, "Docker VM OS")
+		id := idOf(a, "Docker") // a Docker system has no machine address of its own: the dialog asks for it
 		tok := a.csrf("/")
-		if p := a.get("/patch/" + id); p.code != 403 {
-			t.Fatalf("patching must be off by default: %d", p.code)
+		// the old /patch pages are gone: they send you to the one update dialog
+		if p := a.get("/patch/" + id); p.code != 303 || !strings.HasPrefix(p.loc, "/updates/start") {
+			t.Fatalf("legacy patch page: %d %q", p.code, p.loc)
 		}
-		a.post("/patch/"+id+"/enable", url.Values{"csrf": {tok}, "on": {"1"}})
-		scan := a.post("/patch/"+id, url.Values{"csrf": {tok}, "action": {"scan"}, "addr": {w.admin.Addr}, "user": {"root"}, "delay": {"30"}, "reboot": {"if-needed"}, "gap": {"30"}})
-		hk := field(scan.body, "host_key")
-		if hk == "" {
-			t.Fatalf("host key scan: %s", banner(scan.body))
+		start := a.get("/updates/start?sel=" + id)
+		if start.code != 303 || !strings.HasPrefix(start.loc, "/updates/") {
+			t.Fatalf("dialog: %d %s", start.code, banner(start.body))
 		}
-		jobID := field(scan.body, "job_id")
-		form := func(action string, extra url.Values) url.Values {
-			v := url.Values{"csrf": {tok}, "action": {action}, "addr": {w.admin.Addr}, "host_key": {hk}, "user": {"root"}, "delay": {"30"}, "reboot": {"if-needed"}, "gap": {"30"}, "job_id": {jobID}}
+		dlg := start.loc
+		form := func(extra url.Values) url.Values {
+			v := url.Values{"csrf": {tok}, "incs": {"1"}, "addr_" + id: {w.admin.Addr}, "ssh_user_" + id: {"root"}, "ssh_key_" + id: {w.admin.ClientPEM}, "when": {"at"},
+				"at": {time.Now().Add(2 * time.Hour).Format("2006-01-02T15:04")}}
+			for _, j := range regexp.MustCompile(`name="inc_(\d+)"`).FindAllStringSubmatch(a.get(dlg).body, -1) {
+				v.Set("inc_"+j[1], "1")
+			}
 			for k, x := range extra {
 				v[k] = x
 			}
 			return v
 		}
-		// the stored read-only key must not be usable as the admin credential
-		if p := a.post("/patch/"+id, form("preview", url.Values{"key": {w.lin.ClientPEM}})); p.code == 200 && strings.Contains(p.body, "Exactly what will run") {
-			t.Fatal("a key the admin account does not accept was previewed")
+		// the first press reads the machine's host key and shows its fingerprint: nothing is armed
+		scan := a.post(dlg+"/run", form(url.Values{"when": {"now"}}))
+		if scan.code == 303 || !strings.Contains(scan.body, "SHA256:") {
+			t.Fatalf("host key must be shown for approval: %d %s", scan.code, banner(scan.body))
 		}
-		a.post("/patch/"+id, form("forget", nil))
-		// arming without a held credential must fail
-		if p := a.post("/patch/"+id, form("arm", nil)); p.code == 303 {
-			t.Fatal("armed without any credential")
+		fp := regexp.MustCompile(`name="trust_` + id + `" value="([^"]+)"`).FindStringSubmatch(scan.body)
+		if fp == nil {
+			t.Fatalf("no fingerprint to approve: %s", banner(scan.body))
 		}
-		prev := a.post("/patch/"+id, form("preview", url.Values{"key": {w.admin.ClientPEM}}))
-		if prev.code != 200 || !strings.Contains(prev.body, "apt-get update") || !strings.Contains(prev.body, "Exactly what will run") {
-			t.Fatalf("preview: %d %s", prev.code, banner(prev.body))
-		}
-		for _, c := range w.admin.Commands() {
-			if strings.Contains(c, "systemd-run --quiet") {
-				t.Fatal("preview must not arm anything")
-			}
-		}
-		// arming needs the password and a fresh authenticator code
-		if p := a.post("/patch/"+id, form("arm", nil)); p.code != 401 {
+		trust := url.Values{"trust_" + id: {html.UnescapeString(fp[1])}}
+		// arming for a time needs the password and a fresh authenticator code
+		if p := a.post(dlg+"/run", form(trust)); p.code != 401 {
 			t.Fatalf("arming without a password and code: %d", p.code)
 		}
-		if p := a.post("/patch/"+id, form("arm", url.Values{"lh_password": {adminPW}, "lh_code": {backupCodes[8]}})); p.code != 303 {
-			t.Fatalf("arm: %d %s", p.code, banner(p.body))
+		// a plain Update now needs only the signed-in session, and hands the update to the machine
+		trust.Set("when", "now")
+		if p := a.post(dlg+"/run", form(trust)); p.code != 303 {
+			t.Fatalf("update now: %d %s", p.code, banner(p.body))
 		}
+		jobID := ""
+		t.Cleanup(func() {
+			if jobID == "" {
+				t.Logf("commands: %q\njob: %s", w.admin.Commands(), strings.Join(strings.Fields(regexp.MustCompile(`<[^>]+>`).ReplaceAllString(a.get(dlg).body, " ")), " "))
+			}
+		})
+		a.waitFor("hand-off", 20*time.Second, func() bool {
+			for _, c := range w.admin.Commands() {
+				if m := regexp.MustCompile(`systemd-run --quiet --unit=updmon-([A-Za-z0-9-]+)`).FindStringSubmatch(c); m != nil {
+					jobID = m[1]
+				}
+			}
+			return jobID != ""
+		})
 		for _, c := range w.admin.Commands() {
 			if strings.Contains(c, "systemd-run --quiet --unit=updmon-"+jobID) {
 				armedCmd = c
@@ -607,9 +620,6 @@ func TestEndToEnd(t *testing.T) {
 		script, _ := base64.StdEncoding.DecodeString(m[1])
 		if !strings.Contains(string(script), "apt-get update") || strings.Contains(string(script), "BEGIN") || strings.Contains(strings.ToLower(string(script)), "password") {
 			t.Fatalf("script on the machine is wrong or carries a credential:\n%s", script)
-		}
-		if p := a.post("/patch/"+id, form("arm", nil)); p.code == 303 {
-			t.Fatal("a second arm worked: the credential was not wiped")
 		}
 		if !strings.Contains(a.get("/automation?view=updates").body, "handed-off") {
 			t.Fatal("handed-off job not listed")
@@ -631,7 +641,7 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("history: %d", p.code)
 		}
 		p := a.get("/settings/audit")
-		for _, want := range []string{"setup", "login", "system-added", "scan", "credential-rotated", "patch-armed"} {
+		for _, want := range []string{"setup", "login", "system-added", "scan", "credential-rotated", "update-now"} {
 			if !strings.Contains(p.body, want) {
 				t.Errorf("audit missing %q", want)
 			}

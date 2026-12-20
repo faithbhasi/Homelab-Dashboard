@@ -32,59 +32,50 @@ func (h *harness) stepVals(sec []byte, tok string, off int64, extra url.Values) 
 	return v
 }
 
-func TestModeChangeShowsThenSavesAndAuditsStepUpOnlyWhenArming(t *testing.T) {
+// There is no mode wall: a system can be updated as soon as a login is typed. The only switch left is
+// the lock to Notify only, which needs nothing but the session, and which erases what a higher level
+// had allowed.
+func TestNotifyOnlyLockReplacesTheModeWall(t *testing.T) {
 	h := newHarness(t)
-	sec := h.login()
+	h.login()
 	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
 	tok := h.csrf("/systems")
-	path := "/systems/" + itoa(id) + "/mode"
-	tg, _ := h.st.Target(id)
-	if tg.Mode() != jobs.TrustNotify {
-		t.Fatalf("default mode %s", tg.Mode())
+	if tg, _ := h.st.Target(id); tg.NotifyOnly() || tg.Mode() != jobs.TrustManual {
+		t.Fatalf("a new system must be updatable without choosing a mode, got %s", tg.Mode())
 	}
-	// first press: shows exactly what the mode allows, saves nothing
-	c, body, _ := h.post(path, url.Values{"csrf": {tok}, "mode": {"manual"}})
-	if c != 200 || !strings.Contains(body, "Manual") || !strings.Contains(body, "Switch to Manual") {
-		t.Fatalf("preview %d", c)
+	path := "/systems/" + itoa(id) + "/lock"
+	h.st.SetCred(sched.SSHCredKey(id), "sealed")
+	if c, _, _ := h.post(path, url.Values{"csrf": {tok}, "on": {"1"}}); c != 303 {
+		t.Fatalf("lock: %d", c)
 	}
-	if tg, _ = h.st.Target(id); tg.Mode() != jobs.TrustNotify {
-		t.Fatal("saved without confirming")
+	if tg, _ := h.st.Target(id); !tg.NotifyOnly() {
+		t.Fatal("lock not saved")
 	}
-	// Manual needs no password or code
-	if c, _, _ := h.post(path, url.Values{"csrf": {tok}, "mode": {"manual"}, "confirm": {"1"}}); c != 303 {
-		t.Fatalf("manual: %d", c)
+	if h.st.Cred(sched.SSHCredKey(id)) != "" {
+		t.Fatal("locking must erase the stored login")
 	}
-	if tg, _ = h.st.Target(id); tg.Mode() != jobs.TrustManual {
-		t.Fatal("manual not saved")
+	// a locked system is left out of an update, with the reason
+	_, body, _ := h.post("/systems/"+itoa(id)+"/update", url.Values{"csrf": {tok}, "item": {"c:web"}})
+	if !strings.Contains(body, "locked to Notify only") {
+		t.Fatalf("a locked system must say why it is left out: %.300s", body)
 	}
-	// Armed and Scheduled need both, and nothing changes without them
-	for _, m := range []string{"armed", "scheduled"} {
-		if c, _, _ := h.post(path, url.Values{"csrf": {tok}, "mode": {m}, "confirm": {"1"}}); c != 401 {
-			t.Fatalf("%s without a password: %d", m, c)
-		}
-		if tg, _ = h.st.Target(id); tg.Mode() != jobs.TrustManual {
-			t.Fatalf("%s saved without step-up", m)
-		}
+	if c, _, _ := h.post(path, url.Values{"csrf": {tok}}); c != 303 {
+		t.Fatalf("unlock: %d", c)
 	}
-	if c, _, _ := h.post(path, h.stepVals(sec, tok, 30, url.Values{"mode": {"armed"}})); c != 303 {
-		t.Fatalf("armed with step-up: %d", c)
+	if tg, _ := h.st.Target(id); tg.NotifyOnly() {
+		t.Fatal("unlock not saved")
 	}
-	if tg, _ = h.st.Target(id); tg.Mode() != jobs.TrustArmed {
-		t.Fatal("armed not saved")
-	}
-	// back down to Notify only: no password
-	if c, _, _ := h.post(path, url.Values{"csrf": {tok}, "mode": {"notify"}, "confirm": {"1"}}); c != 303 {
-		t.Fatalf("notify: %d", c)
-	}
-	if c, _, _ := h.post(path, url.Values{"csrf": {tok}, "mode": {"root"}}); c != 400 {
-		t.Fatalf("bad mode: %d", c)
-	}
-	if c, _, _ := h.post(path, url.Values{"mode": {"manual"}, "confirm": {"1"}}); c != 403 {
+	if c, _, _ := h.post(path, url.Values{"on": {"1"}}); c != 403 {
 		t.Fatalf("no CSRF: %d", c)
 	}
+	for _, gone := range []string{"/systems/" + itoa(id) + "/mode"} {
+		if c, _, _ := h.post(gone, url.Values{"csrf": {tok}, "mode": {"armed"}}); c == 303 || c == 200 {
+			t.Errorf("%s must not exist any more: %d", gone, c)
+		}
+	}
 	_, a, _ := h.get("/settings/audit")
-	if !strings.Contains(a, "mode-change") {
-		t.Fatal("mode changes must be audited")
+	if !strings.Contains(a, "notify-only") {
+		t.Fatal("the lock must be audited")
 	}
 }
 
@@ -124,35 +115,6 @@ func TestContainerPolicyDefaultsAndAutoNeedsStepUp(t *testing.T) {
 	}
 	if c, _, _ := h.post(path, f(url.Values{"policy": {"sometimes"}})); c != 400 {
 		t.Fatalf("bad policy: %d", c)
-	}
-}
-
-func TestApplyToSelectedModes(t *testing.T) {
-	h := newHarness(t)
-	sec := h.login()
-	a, _ := h.st.CreateTarget("A", "docker", map[string]string{"url": "http://a"})
-	b, _ := h.st.CreateTarget("B", "docker", map[string]string{"url": "http://b"})
-	tok := h.csrf("/systems")
-	base := url.Values{"csrf": {tok}, "op": {"mode"}, "mode": {"manual"}, "sel": {itoa(a), itoa(b)}}
-	if c, body, _ := h.post("/systems/apply", base); c != 200 || !strings.Contains(body, "A (") || !strings.Contains(body, "B (") {
-		t.Fatalf("apply preview: %d", c)
-	}
-	base.Set("confirm", "1")
-	if c, _, _ := h.post("/systems/apply", base); c != 303 {
-		t.Fatalf("apply: %d", c)
-	}
-	for _, id := range []int64{a, b} {
-		if tg, _ := h.st.Target(id); tg.Mode() != jobs.TrustManual {
-			t.Fatalf("%d not changed", id)
-		}
-	}
-	armed := h.stepVals(sec, tok, 30, url.Values{"op": {"mode"}, "mode": {"scheduled"}, "sel": {itoa(a), itoa(b)}})
-	armed.Set("password", "wrong")
-	if c, _, _ := h.post("/systems/apply", armed); c != 401 {
-		t.Fatalf("scheduling with a wrong password: %d", c)
-	}
-	if tg, _ := h.st.Target(a); tg.Mode() != jobs.TrustManual {
-		t.Fatal("changed despite bad password")
 	}
 }
 
@@ -384,9 +346,9 @@ func TestMaintenanceWindowNeedsStepUpAndArmsJobs(t *testing.T) {
 		v[k] = x
 	}
 	if c := post(v); c != 400 {
-		t.Fatalf("a window needs the Scheduled mode first: %d", c)
+		t.Fatalf("a window runs by itself, so it needs a stored login first: %d", c)
 	}
-	h.st.SetMode(id, jobs.TrustScheduled)
+	h.st.SetCred(sched.SSHCredKey(id), h.srv.Box.Seal(sched.EncodeCred(patch.Cred{User: "lh", Password: []byte("pw")}), store.CredAAD(sched.SSHCredKey(id))))
 	if c := post(v); c != 401 {
 		t.Fatalf("saving a window needs the password and a code: %d", c)
 	}
@@ -396,6 +358,9 @@ func TestMaintenanceWindowNeedsStepUpAndArmsJobs(t *testing.T) {
 	sv := h.stepVals(sec, tok, 30, win)
 	if c := post(sv); c != 303 {
 		t.Fatalf("save: %d", c)
+	}
+	if got, _ := h.st.Target(id); got.Mode() != jobs.TrustScheduled {
+		t.Fatalf("saving a window is the opt-in, nobody picks a mode: %s", got.Mode())
 	}
 	js, _ := h.st.ActiveJobs()
 	var os_, ctr int
@@ -457,7 +422,7 @@ func TestAppBadgeFollowsItsContainer(t *testing.T) {
 func TestSystemsPageHasNoUpdateControlsAndPatchingTabHasThem(t *testing.T) {
 	h := newHarness(t)
 	h.login()
-	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
+	h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
 	_, body, _ := h.get("/systems")
 	for _, bad := range []string{`action="/systems/apply"`, "Update now", "updmodal", `/mode"`, "Update mode"} {
 		if strings.Contains(body, bad) {
@@ -465,7 +430,10 @@ func TestSystemsPageHasNoUpdateControlsAndPatchingTabHasThem(t *testing.T) {
 		}
 	}
 	_, body, _ = h.get("/automation?view=updates")
-	for _, want := range []string{`action="/systems/apply"`, "Update now", "Apply to selected", `action="/systems/` + itoa(id) + `/mode"`} {
+	if strings.Contains(body, `/mode"`) || strings.Contains(body, "Set mode") || strings.Contains(body, "<th>Mode</th>") {
+		t.Error("the Patching & updates view must have no Mode column or Set mode control")
+	}
+	for _, want := range []string{`action="/systems/apply"`, "Update now", "Apply to selected"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the Patching & updates view lacks %q", want)
 		}
