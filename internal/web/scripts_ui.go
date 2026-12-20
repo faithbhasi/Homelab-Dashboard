@@ -46,6 +46,11 @@ func (s *Server) scriptSystems() []*store.Target {
 }
 
 func (s *Server) renderScripts(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
+	s.renderAutomation(w, r, ses, errMsg, status)
+}
+
+// scriptData is the scripts half of the Automation page.
+func (s *Server) scriptData() map[string]any {
 	scripts, _ := s.Store.Scripts()
 	var rows []scriptRow
 	running := false
@@ -58,10 +63,7 @@ func (s *Server) renderScripts(w http.ResponseWriter, r *http.Request, ses *Sess
 		}
 		rows = append(rows, scriptRow{sc, runs})
 	}
-	s.render(w, r, ses, "scripts", status, map[string]any{
-		"Title": "Scripts", "Rows": rows, "Systems": s.scriptSystems(), "Flash": flashFrom(r), "Error": errMsg, "Refresh": running,
-		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "MaxKB": store.MaxScriptBytes >> 10,
-	})
+	return map[string]any{"ScriptRows": rows, "ScriptSystems": s.scriptSystems(), "Refresh": running, "MaxKB": store.MaxScriptBytes >> 10}
 }
 
 func (s *Server) scriptsPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -151,7 +153,7 @@ func (s *Server) scriptSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Store.Audit(s.actor(ses), "script-save", name+" (#"+strconv.FormatInt(newID, 10)+", "+strconv.Itoa(len(body))+" bytes)")
-	redirect(w, r, "/scripts"+flashParam("script-saved"))
+	redirect(w, r, "/automation"+flashParam("script-saved"))
 }
 
 func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -171,7 +173,7 @@ func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess)
 	}
 	s.Store.DeleteScript(id)
 	s.Store.Audit(s.actor(ses), "script-delete", sc.Name)
-	redirect(w, r, "/scripts"+flashParam("script-deleted"))
+	redirect(w, r, "/automation"+flashParam("script-deleted"))
 }
 
 // scriptRun starts a run and returns at once: the run goes on in the background and the page refreshes
@@ -214,5 +216,5 @@ func (s *Server) scriptRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		defer cancel()
 		s.Sched.RunScript(ctx, runID, tg, sc, cred)
 	}()
-	redirect(w, r, "/scripts"+flashParam("script-started"))
+	redirect(w, r, "/automation"+flashParam("script-started"))
 }

@@ -72,6 +72,55 @@
 {{end}}
 </div>
 {{end}}
+{{if .Patch}}
+<section id="patching" class="band">
+<div class="bandhead"><h2>Patching</h2><span class="help">Updates are never installed unless you arm one.</span></div>
+<table class="plain"><thead><tr><th>System</th><th>Type</th><th>Patching</th><th></th></tr></thead><tbody>
+{{range .Patch.Rows}}<tr><td>{{.T.Name}}</td><td>{{.Spec.Title}}</td>
+<td>{{if .Support}}{{if .T.PatchEnabled}}<span class="pill updates">on</span>{{else}}off{{end}}{{else}}<span class="help">update it from its own screen</span>{{end}}</td>
+<td class="acts">{{if .Support}}<form method="post" action="/patch/{{.T.ID}}/enable"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{if .T.PatchEnabled}}<a class="btn sm" href="/patch/{{.T.ID}}">Arm an update</a> <button name="on" value="0" class="secondary sm">Switch off</button>{{else}}<button name="on" value="1" class="secondary sm">Switch on</button>{{end}}</form>{{end}}</td></tr>{{end}}
+</tbody></table>
+{{if .Patch.Runs}}<h3 class="sub">Recent jobs</h3>
+<div class="cards">
+{{range .Patch.Runs}}<article class="card"><header class="bar-row"><b>{{.P.Target}}</b> <span class="pill {{if eq .R.State "handed-off"}}updates{{else if eq .R.State "done"}}ok{{else}}failed{{end}}">{{.R.State}}</span></header>
+<p class="help">{{.P.Mode}} job {{.P.JobID}} on {{.P.Addr}}{{if not .P.Starts.IsZero}} · starts {{.P.Starts.Format "2006-01-02 15:04"}}{{end}}</p>
+<details><summary>{{len .Logs}} log {{noun (len .Logs) "line" "lines"}}</summary><ul class="list">{{range .Logs}}<li>{{.}}</li>{{end}}</ul></details>
+{{if .Live}}<p><button type="button" class="secondary sm" popovertarget="cancel-{{.R.ID}}">Cancel this job…</button></p>
+<div id="cancel-{{.R.ID}}" popover class="modal small"><header><h3>Cancel {{.P.Target}} job</h3><button type="button" class="icon" popovertarget="cancel-{{.R.ID}}" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/patch/runs/{{.R.ID}}/cancel" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Admin user <input name="user" value="root"></label>
+<label>Admin password <input type="password" name="password" autocomplete="off"></label>
+<label>or private key <textarea name="key" rows="4" spellcheck="false"></textarea></label>
+<button class="bad">Cancel the timer</button></form></div>{{end}}
+</article>{{end}}
+</div>{{end}}
+</section>
+{{end}}
+{{if .Stat}}
+<section id="history" class="band">
+<div class="bandhead"><h2>History</h2><span class="help">Nightly checks, kept for 30 days.</span>{{if .HistT.Table}}<button type="button" class="secondary sm" popovertarget="daily">Day by day…</button>{{end}}</div>
+{{if .Stat.Attention}}<div class="card"><h3>Needs attention</h3><ul>{{range .Stat.Attention}}<li>{{.}}</li>{{end}}</ul></div>{{else}}<p class="msg ok" role="status">Nothing needs attention.</p>{{end}}
+<div class="cards">
+{{range .Stat.Systems}}
+<div class="card">
+<h3>{{.T.Name}} <span class="help">{{.Uptime}}</span></h3>
+<div class="strip" role="img" aria-label="Daily check results for 30 days, oldest first">{{range .Strip}}<i class="{{.Class}}" title="{{.Title}}"></i>{{end}}</div>
+{{if .Trends}}<details><summary>Trends, 7 days</summary><table class="plain"><thead><tr><th>Resource</th><th>CPU</th><th>Memory</th><th>Disk</th></tr></thead><tbody>
+{{range .Trends}}<tr><td>{{.Name}}</td>
+<td>{{if .CPU}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="CPU trend"><polyline points="{{.CPU}}"/></svg><span class="help">{{.CPUNow}} now</span>{{else}}<span class="help">-</span>{{end}}</td>
+<td>{{if .Mem}}<svg class="spark mem" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Memory trend"><polyline points="{{.Mem}}"/></svg><span class="help">{{.MemNow}} now</span>{{else}}<span class="help">-</span>{{end}}</td>
+<td>{{if .Disk}}<svg class="spark disk" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Disk trend"><polyline points="{{.Disk}}"/></svg><span class="help">{{.DiskNow}} now</span>{{else}}<span class="help">-</span>{{end}}</td></tr>{{end}}
+</tbody></table></details>{{end}}
+</div>
+{{end}}
+</div>
+{{if .HistT.Table}}<div id="daily" popover class="modal wide"><header><h3>Day by day</h3><button type="button" class="icon" popovertarget="daily" popovertargetaction="hide" aria-label="Close">×</button></header>
+<div class="scroll"><table class="plain hist"><thead><tr><th>Day</th>{{range .HistT.Heads}}<th>{{.}}</th>{{end}}</tr></thead><tbody>
+{{range .HistT.Table}}<tr><th>{{.Day}}</th>{{range .Cells}}<td class="{{.Class}}">{{.Text}}</td>{{end}}</tr>{{end}}
+</tbody></table></div></div>{{end}}
+</section>
+{{end}}
 {{end}}
 
 {{define "apptile"}}{{with .Tile}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-i="a{{.ID}}" data-x="{{$.P.X}}" data-y="{{$.P.Y}}" data-w="{{$.P.W}}" data-h="{{$.P.H}}" data-name="{{.Name}}">
