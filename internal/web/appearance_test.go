@@ -93,11 +93,8 @@ func TestGroupsHeadingsAndValidation(t *testing.T) {
 		t.Fatalf("a group with markup must be refused, got %d", c)
 	}
 	_, body, _ := h.get("/systems")
-	if !strings.Contains(body, `<tr class="group"><th colspan="7">Rack</th></tr>`) {
-		t.Errorf("group heading missing")
-	}
-	if strings.Index(body, "Loose") > strings.Index(body, `class="group"`) {
-		t.Errorf("ungrouped systems should come first")
+	if !strings.Contains(body, "Host · Rack") || !strings.Contains(body, "Loose") {
+		t.Errorf("a host's own group label is missing")
 	}
 }
 
