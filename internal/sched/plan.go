@@ -156,6 +156,7 @@ type OSPlan struct {
 	Job      patch.Job
 	Mode     patch.Mode
 	Commands string
+	Helper   bool // the machine has the fixed-script helper, so no root shell is needed
 }
 
 // PlanOS builds the hand-off job for an OS update: the same script the patch page arms, with a near-zero delay.
@@ -174,9 +175,19 @@ func PlanOS(tg *store.Target, reboot patch.Reboot, id string) (*OSPlan, error) {
 	if err := pj.Validate(0); err != nil {
 		return nil, err
 	}
+	if tg.Config["helper"] == "1" {
+		if mode == patch.Proxmox && reboot != patch.RebootNever {
+			return nil, errors.New("with the helper, reboot a Proxmox host yourself")
+		}
+		argv := []string{"sudo", "-n", "--", updater.HelperPath, id, "5", string(mode), string(reboot)}
+		return &OSPlan{Job: pj, Mode: mode, Helper: true, Commands: updater.Shell(argv) + "\n\n# the helper on the machine contains this fixed script and nothing else; it arms a one-shot timer for it:\n" + pj.Script()}, nil
+	}
 	cmds := pj.Script()
 	if mode == patch.Proxmox && reboot != patch.RebootNever {
 		cmds += "\n---- second timer, " + pj.RebootGap.String() + " later ----\n" + pj.RebootScript()
 	}
 	return &OSPlan{Job: pj, Mode: mode, Commands: "# arms a one-shot systemd timer on the machine, which runs this script as root in 5 seconds:\n" + cmds}, nil
 }
+
+// ErrBusyText is shown when a second update is started while one is running.
+const ErrBusyText = "Another job is running. Lighthouse runs one job at a time. Open it from the Jobs page, wait for it to finish, then try again."

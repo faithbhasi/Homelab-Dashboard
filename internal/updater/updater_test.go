@@ -1,6 +1,8 @@
 package updater
 
 import (
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -100,5 +102,38 @@ func TestDiskOK(t *testing.T) {
 	}
 	if _, err := DiskOK("garbage", 1); err == nil {
 		t.Fatal("unreadable df must fail closed")
+	}
+}
+
+func TestSetupSnippetsAreSafeAndSyntacticallyValid(t *testing.T) {
+	sd := Sudoers("lighthouse")
+	if !strings.Contains(sd, "lighthouse ALL=(root) NOPASSWD: LIGHTHOUSE_COMPOSE, LIGHTHOUSE_OS") || strings.Contains(sd, "ALL=(ALL)") || strings.Contains(sd, "/bin/sh") || strings.Contains(sd, "apt") {
+		t.Fatalf("the allowlist must name only docker compose, docker tag and the helper:\n%s", sd)
+	}
+	if !strings.Contains(AuthorizedKeyExample("lighthouse"), `command="/usr/local/sbin/lighthouse-ssh-gate"`) {
+		t.Fatal("authorized_keys example must force the gate command")
+	}
+	for name, script := range map[string]string{"helper": HelperScript(), "gate": GateScript()} {
+		cmd := exec.Command("sh", "-n")
+		cmd.Stdin = strings.NewReader(script)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s has a syntax error: %v %s", name, err, out)
+		}
+	}
+}
+
+// The helper must refuse everything but its own four arguments.
+func TestHelperRefusesBadArguments(t *testing.T) {
+	dir := t.TempDir()
+	p := dir + "/lighthouse-arm"
+	if err := os.WriteFile(p, []byte(HelperScript()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"zzzzzzzz", "5", "debian", "never"}, {"0123abcd; id", "5", "debian", "never"}, {"0123abcd", "5s", "debian", "never"},
+		{"0123abcd", "5", "rm", "never"}, {"0123abcd", "5", "debian", "$(id)"}, {"0123abcd", "5", "proxmox", "always"}, {}} {
+		out, err := exec.Command("sh", append([]string{p}, args...)...).CombinedOutput()
+		if err == nil {
+			t.Errorf("accepted %v: %s", args, out)
+		}
 	}
 }

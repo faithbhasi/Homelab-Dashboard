@@ -453,6 +453,12 @@ var flashes = map[string]string{
 	"task-ran":         "Ran it once. See the result on the task.",
 	"cancelled":        "Cancelled. The timer was removed from the machine.",
 	"job-cancelled":    "Job cancelled. Nothing was changed on the system.",
+	"job-rolled-back":  "Rolled back. The previous image is running again.",
+	"mode-saved":       "Mode saved. The change is in the audit log.",
+	"policy-saved":     "Container policy saved. The change is in the audit log.",
+	"access-saved":     "Saved. Lighthouse will only connect to that address and that host key.",
+	"login-stored":     "Stored encrypted with the master key. It is used for updates on this system in Armed and Scheduled mode.",
+	"login-removed":    "The stored login was erased.",
 }
 
 func flashFrom(r *http.Request) string { return flashes[r.URL.Query().Get("m")] }

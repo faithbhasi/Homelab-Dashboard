@@ -35,6 +35,9 @@ func EncodeCred(c patch.Cred) []byte {
 	return b
 }
 
+// DecodeCred reads a login serialised by EncodeCred.
+func DecodeCred(b []byte) (patch.Cred, error) { return decodeCred(b) }
+
 func decodeCred(b []byte) (patch.Cred, error) {
 	var x credBlob
 	if err := json.Unmarshal(b, &x); err != nil {

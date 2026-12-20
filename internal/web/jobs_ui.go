@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
@@ -103,6 +104,9 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 		data["CanCancel"] = (j.State == jobs.Armed || j.State == jobs.Preview) && j.P("handoff") != "1"
 		data["CanRollback"] = j.Kind == jobs.KindContainer && j.P("prev_image") != "" && (j.State == jobs.Failed || j.State == jobs.Done) && j.Action == "update"
 		data["CanRun"] = j.State == jobs.Preview
+		if tg, err := s.Store.Target(j.TargetID); err == nil {
+			data["NeedLogin"] = tg.Mode() == jobs.TrustManual
+		}
 		live = live || j.State.Live()
 		data["Title"] = j.Name
 	}
@@ -134,7 +138,7 @@ func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 // jobVaultKey is where the login typed for one job is held in memory.
-func jobVaultKey(id int64) string { return "job:" + strconv.FormatInt(id, 10) }
+func jobVaultKey(id int64) string { return sched.JobKey(id) }
 
 var _ = time.Now
 var _ = store.MaxTasks

@@ -64,9 +64,12 @@ func (s *Server) scriptData() map[string]any {
 	return map[string]any{"ScriptRows": rows, "ScriptSystems": s.scriptSystems(), "Refresh": running, "MaxKB": store.MaxScriptBytes >> 10}
 }
 
-func sshCredFromForm(r *http.Request) (patch.Cred, error) {
-	c := patch.Cred{User: strings.TrimSpace(r.FormValue("ssh_user"))}
-	pw, key, pass := r.FormValue("ssh_password"), normalisePEM(r.FormValue("ssh_key")), r.FormValue("ssh_passphrase")
+func sshCredFromForm(r *http.Request) (patch.Cred, error) { return sshCredFrom(r, "") }
+
+// sshCredFrom reads an SSH login from the form. suffix lets one form carry several (ssh_user_12, ssh_password_12 ...).
+func sshCredFrom(r *http.Request, suffix string) (patch.Cred, error) {
+	c := patch.Cred{User: strings.TrimSpace(r.FormValue("ssh_user" + suffix))}
+	pw, key, pass := r.FormValue("ssh_password"+suffix), normalisePEM(r.FormValue("ssh_key"+suffix)), r.FormValue("ssh_passphrase"+suffix)
 	if !patch.ValidUser(c.User) {
 		return c, errString("The SSH user must be a plain login name such as root.")
 	}

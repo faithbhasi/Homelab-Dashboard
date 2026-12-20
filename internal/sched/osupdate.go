@@ -68,14 +68,21 @@ func (o osUpdate) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) error 
 		return err
 	}
 	defer ex.Close()
-	warns, err := patch.Preflight(ctx, ex, p.Job)
-	if err != nil {
-		return err
+	if p.Helper {
+		if out, err := patch.Run(ctx, ex, false, "test", "-x", updater.HelperPath); err != nil {
+			return fmt.Errorf("the helper %s is not installed on the machine (%s). Install it from the update settings page, or switch the helper off", updater.HelperPath, strings.TrimSpace(out))
+		}
+		l.Printf("The helper is installed on the machine.")
+	} else {
+		warns, err := patch.Preflight(ctx, ex, p.Job)
+		if err != nil {
+			return err
+		}
+		for _, w := range warns {
+			l.Printf("Warning: %s", w)
+		}
+		l.Printf("The machine can run the update (systemd-run is there).")
 	}
-	for _, w := range warns {
-		l.Printf("Warning: %s", w)
-	}
-	l.Printf("The machine can run the update (systemd-run is there).")
 	if j.Guard.DiskCheck {
 		if out, err := patch.Run(ctx, ex, false, "df", "-Pk", "/", "/var"); err == nil || out != "" {
 			min := j.Guard.MinFreeMB
@@ -107,7 +114,11 @@ func (o osUpdate) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
 	}
 	defer ex.Close()
 	l.Printf("Arming a one-shot timer on the machine (job %s).", p.Job.ID)
-	if err := patch.Arm(ctx, ex, p.Job); err != nil {
+	if p.Helper {
+		if out, err := patch.Run(ctx, ex, true, updater.HelperPath, p.Job.ID, "5", string(p.Mode), string(p.Job.Reboot)); err != nil {
+			return fmt.Errorf("the helper refused: %w %s", err, strings.TrimSpace(out))
+		}
+	} else if err := patch.Arm(ctx, ex, p.Job); err != nil {
 		return err
 	}
 	// from here the machine carries on by itself, even if Lighthouse stops
@@ -118,17 +129,36 @@ func (o osUpdate) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
 		delete(j.Params, "handoff")
 		delete(j.Params, "ends")
 	}()
-	return o.follow(ctx, ex, p.Job, l)
+	return o.follow(ctx, ex, p.Job, p.Helper, l)
 }
 
 // follow reads the machine's log until the script says it is done, or fails.
-func (o osUpdate) follow(ctx context.Context, ex patch.Executor, pj patch.Job, l *jobs.Log) error {
+func (o osUpdate) follow(ctx context.Context, ex patch.Executor, pj patch.Job, helper bool, l *jobs.Log) error {
+	// reads are plain commands that need no root; without the helper they go through the same root shell as before
+	tail := func(from int) (string, error) {
+		if helper {
+			out, err := patch.Run(ctx, ex, false, "tail", "-n", fmt.Sprintf("+%d", from), pj.LogPath())
+			if err != nil && out == "" && strings.Contains(err.Error(), "No such file") {
+				return "", nil
+			}
+			return out, err
+		}
+		return ex.Root(ctx, fmt.Sprintf("tail -n +%d %s 2>/dev/null; true", from, pj.LogPath()))
+	}
+	active := func() string {
+		if helper {
+			out, _ := patch.Run(ctx, ex, false, "systemctl", "is-active", pj.Unit()+".service")
+			return out
+		}
+		out, _ := ex.Root(ctx, "systemctl is-active "+pj.Unit()+".service; true")
+		return out
+	}
 	deadline := time.Now().Add(OSTimeout)
 	next := 1 // the next log line to read
 	started := false
 	rebooting := false
 	for {
-		out, err := ex.Root(ctx, fmt.Sprintf("tail -n +%d %s 2>/dev/null; true", next, pj.LogPath()))
+		out, err := tail(next)
 		if err != nil {
 			if rebooting {
 				l.Printf("The machine is rebooting, so the connection ended. The update itself finished.")
@@ -150,9 +180,8 @@ func (o osUpdate) follow(ctx context.Context, ex patch.Executor, pj patch.Job, l
 		}
 		if started {
 			// the transient service ends either way; a log without "== done" after that means the script stopped on an error
-			st, _ := ex.Root(ctx, "systemctl is-active "+pj.Unit()+".service; true")
-			if s := strings.TrimSpace(st); s == "failed" || (s == "inactive" || s == "unknown") && !rebooting {
-				if again, _ := ex.Root(ctx, fmt.Sprintf("tail -n +%d %s 2>/dev/null; true", next, pj.LogPath())); strings.Contains(again, "== done") {
+			if s := strings.TrimSpace(active()); s == "failed" || (s == "inactive" || s == "unknown") && !rebooting {
+				if again, _ := tail(next); strings.Contains(again, "== done") {
 					l.Output(again)
 					return nil
 				}
