@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -235,10 +236,15 @@ func TestMarkdownIsEscapedAndLinksAreHTTPOnly(t *testing.T) {
 }
 
 func TestOneOfAKindWidgetsAreNotRepeated(t *testing.T) {
-	in := []Widget{{ID: 1, Type: "apps"}, {ID: 2, Type: "search"}, {ID: 3, Type: "apps"}, {ID: 4, Type: "clock"}, {ID: 5, Type: "clock"}}
+	in := []Widget{{ID: 1, Type: "apps"}, {ID: 2, Type: "search"}, {ID: 3, Type: "apps"}, {ID: 4, Type: "clock"}, {ID: 5, Type: "clock"},
+		{ID: 6, Type: "attention", Opt: map[string]string{"sys": "1"}}, {ID: 7, Type: "attention", Opt: map[string]string{"sys": "2"}}, {ID: 8, Type: "attention", Opt: map[string]string{"sys": "2"}}}
 	out := dropRepeats(in)
-	if len(out) != 4 || out[0].ID != 1 || out[1].ID != 2 || out[2].ID != 4 || out[3].ID != 5 {
-		t.Fatalf("got %+v", out)
+	var ids []int
+	for _, x := range out {
+		ids = append(ids, x.ID)
+	}
+	if fmt.Sprint(ids) != "[1 2 4 5 6 7]" { // exact copies go; widgets limited to different systems stay
+		t.Fatalf("got %v", ids)
 	}
 	for _, p := range presets {
 		seen := map[string]bool{}

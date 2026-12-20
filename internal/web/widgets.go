@@ -35,17 +35,19 @@ func (s *Server) loadWidgets() []Widget {
 	return w
 }
 
-// dropRepeats keeps only the first of every widget kind that may be on the board once (the Apps widget
-// twice was the bug), and leaves the kinds that may repeat alone.
+// dropRepeats removes a widget that is an exact copy (same kind, same settings) of an earlier one when the
+// kind may only be on the board once (the Apps widget twice was the bug). A widget of a kind that can be
+// limited to one system is kept when its settings differ, because two of those are not copies.
 func dropRepeats(ws []Widget) []Widget {
 	seen := map[string]bool{}
 	out := make([]Widget, 0, len(ws))
 	for _, x := range ws {
 		if d, ok := widgetDef(x.Type); ok && !d.Multi {
-			if seen[x.Type] {
+			k, _ := json.Marshal([]any{x.Type, x.Opt})
+			if seen[string(k)] {
 				continue
 			}
-			seen[x.Type] = true
+			seen[string(k)] = true
 		}
 		out = append(out, x)
 	}

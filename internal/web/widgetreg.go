@@ -173,7 +173,7 @@ func (s *Server) migrateBoard() {
 	}
 	use := items
 	for _, it := range use {
-		if d, ok := widgetDef(it.Type); ok && !d.Multi && have[it.Type] {
+		if d, ok := widgetDef(it.Type); ok && !d.Multi && !d.Sys && have[it.Type] {
 			continue
 		}
 		have[it.Type] = true
