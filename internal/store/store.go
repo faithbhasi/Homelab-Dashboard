@@ -317,6 +317,19 @@ func (s *Store) UpdateTarget(id int64, name string, cfg map[string]string) error
 	return err
 }
 
+// UpdateTargetIf is UpdateTarget for work that started earlier: it changes the row only while it is still the
+// same system (same name and creation time), so a slow background job cannot overwrite a new system that was
+// given the id of one that was deleted meanwhile. It reports whether the row was changed.
+func (s *Store) UpdateTargetIf(old *Target, name string, cfg map[string]string) (bool, error) {
+	cj, _ := json.Marshal(cfg)
+	res, err := s.db.Exec(`UPDATE targets SET name=?, config=? WHERE id=? AND name=? AND created=?`, name, string(cj), old.ID, old.Name, ts(old.Created))
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
 func (s *Store) SetTargetSecret(id int64, sealed string) error {
 	_, err := s.db.Exec(`UPDATE targets SET secret_sealed=?, secret_changed=? WHERE id=?`, sealed, ts(time.Now()), id)
 	return err

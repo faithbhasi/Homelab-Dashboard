@@ -377,3 +377,38 @@ func TestQueuedScanIsNeverDroppedAndShowsAsRunning(t *testing.T) {
 		t.Fatalf("both scans must run to the end: running=%v checks=%d", r.Running(), calls)
 	}
 }
+
+// A queued baseline for a system that is deleted before it runs (and whose id is then reused) must not run.
+func TestQueuedScanOfADeletedSystemDoesNotTouchTheNewOne(t *testing.T) {
+	r, _, _ := setup(t)
+	id := addTarget(t, r, "gone", "k")
+	block := make(chan struct{})
+	var mu sync.Mutex
+	calls := 0
+	r.Check = func(context.Context, string, map[string]string, []byte) checks.Result {
+		mu.Lock()
+		calls++
+		mu.Unlock()
+		<-block
+		return checks.Result{Checked: time.Now()}
+	}
+	if !r.StartScanAll("a") {
+		t.Fatal("scan must start")
+	}
+	r.QueueScanOne("b", id)
+	if err := r.Store.DeleteTarget(id); err != nil {
+		t.Fatal(err)
+	}
+	if id2, _ := r.Store.CreateTarget("new", "k", map[string]string{}); id2 != id {
+		t.Skip("the database did not reuse the id")
+	}
+	close(block)
+	for i := 0; i < 300 && r.Running(); i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if r.Running() || calls != 1 {
+		t.Fatalf("the stale queued scan must be skipped and release the scan flag: running=%v checks=%d", r.Running(), calls)
+	}
+}

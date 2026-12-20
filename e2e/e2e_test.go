@@ -447,7 +447,7 @@ func TestEndToEnd(t *testing.T) {
 			}
 		}
 		if o := a.get("/"); !strings.Contains(o.body, `warn">7</b>`) {
-			t.Errorf("expected 7 updates waiting in the summary:\n%s\n--- overview text:\n%s\n--- systems text:\n%s", tiles(o.body), plainText(o.body, 1500), plainText(p.body, 1500))
+			t.Errorf("expected 7 updates waiting in the summary:\n%s\n--- overview text:\n%s\n--- systems text:\n%s", tiles(o.body), plainText(o.body, 1500), tail(plainText(p.body, 100000), 300)+"\n--- audit log:\n"+plainText(a.get("/settings/audit").body, 2500))
 		}
 		if n := len(w.hookBodies()); n != 0 {
 			t.Fatalf("no channel yet, nothing should be sent: %d", n)
@@ -818,3 +818,5 @@ func plainText(body string, n int) string {
 	t = strings.Join(strings.Fields(html.UnescapeString(t)), " ")
 	return t[:min(len(t), n)]
 }
+
+func tail(s string, n int) string { return s[max(0, len(s)-n):] }

@@ -32,7 +32,7 @@ func (s *Server) captureSSH(id int64) {
 	}
 	if t.Kind == "linux" && cfg["addr"] != "" && cfg["host_key"] != "" {
 		cfg["patch_addr"], cfg["patch_host_key"] = cfg["addr"], cfg["host_key"]
-		s.Store.UpdateTarget(id, t.Name, cfg)
+		s.Store.UpdateTargetIf(t, t.Name, cfg) // not if the system was deleted and its id reused while this ran
 		return
 	}
 	addr := guessAddr(t)
@@ -47,7 +47,7 @@ func (s *Server) captureSSH(id int64) {
 	}
 	line, _ := checks.HostKeyLine(pk)
 	cfg["patch_addr"], cfg["ssh_cand_key"] = addr, line
-	s.Store.UpdateTarget(id, t.Name, cfg)
+	s.Store.UpdateTargetIf(t, t.Name, cfg) // not if the system was deleted and its id reused while this ran
 }
 
 // previewTest is the dialog's Test connection button. For each system it checks, one at a time and
