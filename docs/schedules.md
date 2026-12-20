@@ -1,6 +1,6 @@
 # Scheduled tasks
 
-**Schedules** (account menu) runs an action by itself on chosen days at a chosen time of day, in the container's time zone (`TZ`).
+**Schedules** (**Automation**) runs an action by itself on chosen days at a chosen time of day, in the container's time zone (`TZ`).
 
 | Acts on | Actions | Needs |
 |---|---|---|

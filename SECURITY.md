@@ -17,7 +17,7 @@ Please report vulnerabilities privately through GitHub's "Report a vulnerability
 | Password guessing | argon2id, per-address and per-user limits, uniform timing for unknown users. |
 | Stolen password | A second check is required: authenticator code (replay-protected) or phone approval with number matching. One-use backup codes. |
 | Session theft or CSRF | Random tokens stored hashed, `HttpOnly`, `SameSite=Strict`, `__Host-` prefix over HTTPS, per-session CSRF token on every change. |
-| XSS | Server-rendered HTML with no scripts. CSP `default-src 'none'; style-src 'self'; img-src 'self' data:`. |
+| XSS | Server-rendered HTML, no inline script or style. CSP `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`. Only two small same-origin scripts exist: `filter.js` (filters apps as you type, keyboard shortcuts, jump menu) and `board.js` (drag and resize in Overview edit mode, loaded only there). Neither makes requests or stores anything. |
 | First-run takeover | `/setup` needs a one-time code printed only in the container log. |
 | SSH man-in-the-middle | Host keys are pinned per system. There is no trust-on-first-use without showing you the fingerprint. |
 | Self-signed targets | The certificate fingerprint is pinned instead of disabling verification. |

@@ -15,6 +15,20 @@ Open **Systems**, pick a system, then **Update settings**. Every mode change fir
 
 Going down a mode never needs a password. Leaving Armed erases the stored login. Leaving Scheduled pauses the system's window.
 
+## The update dialog
+
+Every **Update now** or update badge opens the same sheet. It lists what is pending, shows the exact commands, and asks for the SSH login typed for this run. Choose **when**:
+
+- **Update now**: starts in about a minute and shows a live log.
+- **Arm for a time**: runs once at a date and time you pick, within the maximum hours ahead set in Settings. Needs your password and a fresh authenticator code.
+- **Schedule**: repeats on chosen days at a start time, using a maintenance window. Needs your password and a code, and a Scheduled system.
+
+Ticking *remember this login* also needs your password and a code. Only the first choice is a plain signed-in action (unless you turned on *Also require MFA for Update now*).
+
+## Live status and update checks
+
+Two things refresh separately: the **update check** (registry digests and package lists, on the interval and nightly time in Settings, and after changes) and the live figures on tiles (CPU, memory, storage, uptime), refreshed per system on the Arrange page.
+
 ## Update now
 
 - **Systems**: an **Update now** button per system, VM, LXC and container, and **Update all pending** on Overview. You can also tick several rows and use **Apply to selected**.
@@ -47,7 +61,7 @@ The update settings page prints these for the exact user you choose.
 
 1. Create a dedicated user, for example `lighthouse`, that is not root. Give it a sudoers allowlist limited to the docker compose and package commands Lighthouse shows you in the preview. Do not give it a general root shell.
 2. Optional: restrict its SSH key with `command="/usr/local/sbin/lighthouse-gate"`, `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding`, `no-pty`, so that key can only run what the allowlist permits.
-3. Optional: install the helper `/usr/local/sbin/lighthouse-arm`. It accepts a job id, a delay, a mode and a reboot policy and nothing else, so OS updates need no root shell at all.
+3. Optional: install the helper `/usr/local/sbin/lighthouse-arm`. It accepts a job id, a delay, a mode and a reboot policy and nothing else, so OS updates need no root shell at all. Without it, a stored login for OS updates is effectively a root shell, so type the login each time, or install the helper before storing one.
 
 ## Authentication rule
 

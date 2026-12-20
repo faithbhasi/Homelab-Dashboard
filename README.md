@@ -15,7 +15,7 @@ No agent runs on anything you monitor. It uses read-only API tokens and SSH.
 
 Optional, off by default: update systems and containers from the dashboard ([docs/updates.md](docs/updates.md): Notify only, Manual, Armed or Scheduled per system), restart containers, start, stop or reboot VMs and LXCs, and run these on a schedule ([docker-control.md](docs/docker-control.md), [proxmox-control.md](docs/proxmox-control.md), [schedules.md](docs/schedules.md), [scripts.md](docs/scripts.md)).
 
-The **Status** page (account menu) shows 30 days of check results per system, 7-day CPU, memory and disk trends for Proxmox and TrueNAS nodes, guests and pools (sampled about every 15 minutes, kept 7 days), and what needs attention now.
+The **Overview** shows (patching status and history, under *History*) 30 days of check results per system, 7-day CPU, memory and disk trends for Proxmox and TrueNAS nodes, guests and pools (sampled about every 15 minutes, kept 7 days), and what needs attention now.
 
 Alerts go to ntfy, Gotify, Telegram, Discord, Slack, Matrix, Mattermost, Teams, Pushover, Pushbullet, Bark, SMTP, Home Assistant or any webhook, through [Shoutrrr](https://shoutrrr.nickfedor.com/).
 The first check of a system is a silent baseline. After that you hear only about *new* updates and about checks that start failing.
@@ -51,9 +51,30 @@ For a trusted certificate, run it behind your reverse proxy with `UPDMON_TLS=off
 - Every stored secret needs at least 25 characters (spaces allowed), and the monitoring credentials are read-only.
 - Nothing powerful is stored unless you opt in. Admin credentials for patching are typed per job, held in memory for minutes, used once and wiped. Armed and Scheduled modes store a dedicated, low-privilege SSH login encrypted, and need your password and an authenticator code to switch on. See [docs/patching.md](docs/patching.md).
 - Sign-in is a password plus a second check: an authenticator app, or an approval tap on your phone through Home Assistant (off until you test it). Optional OIDC single sign-on.
-- Strict Content-Security-Policy, no JavaScript, no external assets, CSRF tokens, rate limits, hashed session tokens, an audit log of every change.
+- Strict Content-Security-Policy (see [Scripts](#scripts)), no external assets, CSRF tokens, rate limits, hashed session tokens, an audit log of every change.
 
 Details and the threat model are in [SECURITY.md](SECURITY.md).
+
+## Scripts
+
+Pages work without JavaScript. Two small same-origin files in `/static` add conveniences and nothing depends on them:
+
+- `filter.js` (every page): filters apps and bookmarks as you type, `/` focuses the filter box, Ctrl or Cmd with K opens the jump menu. It makes no requests and stores nothing.
+- `board.js` (only on Overview edit mode): drags and resizes tiles and widgets, then puts the result in the Save form. Without it use *Set positions with a form*. It makes no requests.
+
+The policy is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`: no inline script or style, nothing from other origins.
+
+## Where things are
+
+| Page | Where |
+|---|---|
+| Overview, Needs attention, patching status and History | **Overview** (left rail) |
+| Servers, VMs, LXCs, Containers, add or edit a system | **Systems** |
+| Schedules, Scripts, Patching and updates, Jobs | **Automation** |
+| General, Alerts, Credentials, Audit log, Backup, Appearance | **Settings** (rail) |
+| Apps, bookmarks, widgets, board look | **Customise** on the Overview |
+
+Old addresses (`/status`, `/containers`, `/guests`, `/schedules`, `/scripts`, `/jobs`, `/patch`, `/apps`, `/widgets`, `/board`) redirect to the new place. The left rail shows icons only by default; the toggle at its foot shows names.
 
 ## Patching (opt-in, off by default)
 
@@ -80,8 +101,8 @@ Read [docs/patching.md](docs/patching.md) first.
 **Settings → Appearance** sets the theme (light, dark, or match your device), an accent colour, roomy or compact spacing, and the name shown in the header.
 The sun and moon button in the header cycles the theme. Give a system a **Group** to keep related systems together on the Overview. **Arrange tiles** on the Overview lets you reorder, hide or resize tiles, pick which figures (CPU, memory, storage, uptime) each tile shows, and set how often each system refreshes.
 
-**Apps** is a launcher: each app is a tile on the Overview that opens in a new tab, with an optional status dot. Link an app to a monitored system and its tile shows waiting updates with a **Patch** button. **Widgets** (in the account menu) adds a clock, weather (the server asks open-meteo.com every 15 minutes at most), a container list and notes. The page runs no script, so the clock shows the time when the page loads and the Overview reloads once a minute while a clock is shown.
-All of it is plain server-side CSS: still no JavaScript and nothing loaded from outside.
+**Apps** is a launcher: each app is a tile on the Overview that opens in a new tab, with an optional status dot. Link an app to a monitored system and its tile shows waiting updates with a **Patch** button. **Customise** on the Overview adds a clock, weather (the server asks open-meteo.com every 15 minutes at most), a container list and notes. The clock shows the time when the page loads and the Overview reloads on its own while a clock is shown, so no script is needed for it.
+Everything is server-rendered. The few small scripts that exist are listed under [Scripts](#scripts), and nothing is loaded from outside.
 
 ## Backups
 
