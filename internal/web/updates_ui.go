@@ -102,7 +102,9 @@ func (s *Server) selections(r *http.Request) []selItem {
 
 // ---- building jobs
 
-type skipNote struct{ What, Why string }
+// skipNote is something that was left out of a preview, and why. Override is the row to add it again
+// with, when the person may still choose to (a container whose policy is Never).
+type skipNote struct{ What, Why, Override string }
 
 func newBatch() string {
 	b := make([]byte, 6)
@@ -110,10 +112,10 @@ func newBatch() string {
 	return hex.EncodeToString(b)
 }
 
-// buildUpdates makes preview jobs for the picked rows. explicit is true when a person picked each row
-// (Apply to selected, a row's own button): a container on Manual policy is then included. It is false
-// for "Update all pending", which takes Auto containers only.
-func (s *Server) buildUpdates(ctx context.Context, sel []selItem, explicit bool, actor, reboot string) (batch string, out []*jobs.Job, skipped []skipNote) {
+// buildUpdates makes preview jobs for the picked rows. A person asked for each of them, so the policy
+// (Auto, Manual, Never) is not applied: it only decides what an unattended run may touch. The one
+// exception is Never, which is left out with a reason unless force is set for this run.
+func (s *Server) buildUpdates(ctx context.Context, sel []selItem, force bool, actor, reboot string) (batch string, out []*jobs.Job, skipped []skipNote) {
 	batch = newBatch()
 	targets := map[int64]*store.Target{}
 	get := func(id int64) *store.Target {
@@ -144,7 +146,7 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, explicit bool,
 				}
 			}
 			if link == nil {
-				skipped = append(skipped, skipNote{"VM or LXC " + strconv.Itoa(it.VMID), "it is updated like any Linux machine: add it under Systems as a Linux system (with its own IP address and mode), and link it to this guest in its update settings"})
+				skipped = append(skipped, skipNote{What: "VM or LXC " + strconv.Itoa(it.VMID), Why: "it is updated like any Linux machine: add it under Systems as a Linux system (with its own IP address and mode), and link it to this guest in its update settings"})
 				continue
 			}
 			it, tg = selItem{TID: link.ID, Kind: "host", Raw: strconv.FormatInt(link.ID, 10)}, link
@@ -154,32 +156,29 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, explicit bool,
 		}
 		done[it.Raw] = true
 		if !tg.Mode().AtLeast(jobs.TrustManual) {
-			skipped = append(skipped, skipNote{tg.Name, "updates are off (Notify only). Change its mode on its update settings first"})
+			skipped = append(skipped, skipNote{What: tg.Name, Why: "updates are off (Notify only). Change its mode on its update settings first"})
 			continue
 		}
 		switch it.Kind {
 		case "container":
 			p, err := s.Sched.PlanContainer(ctx, tg, it.Name)
 			if err != nil {
-				skipped = append(skipped, skipNote{it.Name, err.Error()})
+				skipped = append(skipped, skipNote{What: it.Name, Why: err.Error()})
 				continue
 			}
 			switch {
 			case p.Manual != "":
-				skipped = append(skipped, skipNote{it.Name, "update manually: " + p.Manual})
+				skipped = append(skipped, skipNote{What: it.Name, Why: "update manually: " + p.Manual})
 				continue
-			case p.Policy == jobs.PolicyNever:
-				skipped = append(skipped, skipNote{it.Name, "its policy is Never"})
-				continue
-			case !explicit && p.Policy != jobs.PolicyAuto:
-				skipped = append(skipped, skipNote{it.Name, "its policy is Manual, so only its own Update now button updates it"})
+			case p.Policy == jobs.PolicyNever && !force:
+				skipped = append(skipped, skipNote{it.Name, "its policy is Never, so it is not updated unless you choose to for this run", it.Raw})
 				continue
 			}
 			j := &jobs.Job{Name: "Update " + it.Name, Kind: jobs.KindContainer, TargetID: tg.ID, Action: "update", Subject: it.Name,
 				Label: "Update container " + it.Name + " on " + tg.Name, Trust: tg.Mode(), State: jobs.Preview, Actor: actor, Batch: batch,
 				When: jobs.When{Mode: jobs.ModeNow}, Params: p.Params(), Guard: jobs.Guardrails{DiskCheck: true, HealthCheck: true}}
 			if err := s.Store.SaveJob(j); err != nil {
-				skipped = append(skipped, skipNote{it.Name, err.Error()})
+				skipped = append(skipped, skipNote{What: it.Name, Why: err.Error()})
 				continue
 			}
 			out = append(out, j)
@@ -188,7 +187,7 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, explicit bool,
 			rand.Read(idb)
 			p, err := sched.PlanOS(tg, patch.Reboot(reboot), hex.EncodeToString(idb))
 			if err != nil {
-				skipped = append(skipped, skipNote{tg.Name, err.Error()})
+				skipped = append(skipped, skipNote{What: tg.Name, Why: err.Error()})
 				continue
 			}
 			j := &jobs.Job{Name: "OS update on " + tg.Name, Kind: jobs.KindOS, TargetID: tg.ID, Action: "update", Subject: tg.Name,
@@ -196,7 +195,7 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, explicit bool,
 				When: jobs.When{Mode: jobs.ModeNow}, Guard: jobs.Guardrails{DiskCheck: true},
 				Params: map[string]string{"job_id": p.Job.ID, "reboot": string(p.Job.Reboot), "commands": p.Commands, "target_name": tg.Name, "mode": string(p.Mode)}}
 			if err := s.Store.SaveJob(j); err != nil {
-				skipped = append(skipped, skipNote{tg.Name, err.Error()})
+				skipped = append(skipped, skipNote{What: tg.Name, Why: err.Error()})
 				continue
 			}
 			out = append(out, j)
@@ -239,14 +238,14 @@ func (s *Server) pendingSelection() []selItem {
 }
 
 // store the skip notes with the batch, so the preview page can show them
-func (s *Server) startPreview(w http.ResponseWriter, r *http.Request, ses *Sess, sel []selItem, explicit bool) {
+func (s *Server) startPreview(w http.ResponseWriter, r *http.Request, ses *Sess, sel []selItem) {
 	if code, msg := s.act(r, ses); code != 0 {
 		s.fail(w, r, ses, code, msg)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
-	batch, js, skipped := s.buildUpdates(ctx, sel, explicit, s.actor(ses), r.FormValue("reboot"))
+	batch, js, skipped := s.buildUpdates(ctx, sel, r.FormValue("force") == "1", s.actor(ses), r.FormValue("reboot"))
 	if len(js) == 0 {
 		s.renderPreview(w, r, ses, batch, nil, skipped, "", 200)
 		return
@@ -254,7 +253,7 @@ func (s *Server) startPreview(w http.ResponseWriter, r *http.Request, ses *Sess,
 	s.Store.Audit(s.actor(ses), "update-preview", fmt.Sprintf("%d job(s) previewed", len(js)))
 	notes := ""
 	for _, k := range skipped {
-		notes += k.What + "\x1f" + k.Why + "\x1e"
+		notes += k.What + "\x1f" + k.Why + "\x1f" + k.Override + "\x1e"
 	}
 	if notes != "" {
 		s.Store.SetSetting("preview_skips:"+batch, notes)
@@ -285,7 +284,7 @@ func (s *Server) updateOne(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 404, "No such system.")
 		return
 	}
-	s.startPreview(w, r, ses, []selItem{it}, true)
+	s.startPreview(w, r, ses, []selItem{it})
 }
 
 // updateStart opens the update popup page for one row from a plain link (an app tile badge, a Needs
@@ -296,11 +295,23 @@ func (s *Server) updateStart(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		redirect(w, r, "/systems")
 		return
 	}
-	s.startPreview(w, r, ses, sel, true)
+	s.cancelPreview(r.FormValue("from"), s.actor(ses)) // "also update the operating system" replaces the preview it came from
+	s.startPreview(w, r, ses, sel)
+}
+
+// cancelPreview closes a preview that was replaced by another one, so it does not linger as a job.
+func (s *Server) cancelPreview(batch, actor string) {
+	if batch == "" {
+		return
+	}
+	for _, j := range s.batchJobs(batch, jobs.Preview) {
+		s.Sched.Engine.Cancel(j, actor, "Replaced by a new preview.")
+		s.Vault.Wipe(sched.JobKey(j.ID))
+	}
 }
 
 func (s *Server) updatePending(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.startPreview(w, r, ses, s.pendingSelection(), false)
+	s.startPreview(w, r, ses, s.pendingSelection())
 }
 
 // ---- preview and run
@@ -370,13 +381,54 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 	}
 	if raw := s.Store.Setting("preview_skips:"+batch, ""); raw != "" && len(skipped) == 0 {
 		for _, rec := range strings.Split(raw, "\x1e") {
-			if a, b, ok := strings.Cut(rec, "\x1f"); ok {
-				skipped = append(skipped, skipNote{a, b})
+			if f := strings.Split(rec, "\x1f"); len(f) >= 2 {
+				n := skipNote{What: f[0], Why: f[1]}
+				if len(f) > 2 {
+					n.Override = f[2]
+				}
+				skipped = append(skipped, n)
 			}
 		}
 	}
 	busy := s.Sched.Engine.Current() != 0
-	data := map[string]any{"Title": "Update now: check the commands", "Batch": batch, "Rows": rows, "Skipped": skipped,
+	// what is picked now, as rows again, so "also update the operating system" and "update anyway" can
+	// build the next preview from it
+	var cur []string
+	hasOS := map[int64]bool{}
+	for _, j := range js {
+		if j.Kind == jobs.KindOS {
+			hasOS[j.TargetID] = true
+			cur = append(cur, strconv.FormatInt(j.TargetID, 10))
+		} else {
+			cur = append(cur, strconv.FormatInt(j.TargetID, 10)+":c:"+j.Subject)
+		}
+	}
+	link := func(add string, force bool) string {
+		q := "from=" + batch
+		for _, c := range cur {
+			q += "&sel=" + urlQuery(c)
+		}
+		if add != "" {
+			q += "&sel=" + urlQuery(add)
+		}
+		if force {
+			q += "&force=1"
+		}
+		return "/updates/start?" + q
+	}
+	type alsoOS struct{ Name, URL string }
+	var also []alsoOS
+	for _, n := range nl {
+		if tg, err := s.Store.Target(n.TID); err == nil && !hasOS[n.TID] && patchable[tg.Kind] {
+			also = append(also, alsoOS{n.Name, link(strconv.FormatInt(n.TID, 10), false)})
+		}
+	}
+	for i := range skipped {
+		if skipped[i].Override != "" {
+			skipped[i].Override = link(skipped[i].Override, true)
+		}
+	}
+	data := map[string]any{"AlsoOS": also, "Title": "Update now: check the commands", "Batch": batch, "Rows": rows, "Skipped": skipped,
 		"Needs": nl, "Error": errMsg, "Busy": busy, "MFA": s.Store.Setting(SettingMFAUpdateNow, "0") == "1", "Next": localPath(r.URL.Query().Get("next"), "/systems"),
 		"SSO": strings.HasPrefix(ses.User.Name, "oidc:"), "When": "now", "Days": dayBoxes(0x3e), "Start": "03:00", "Late": 10, "At": time.Now().Add(2 * time.Hour).Truncate(time.Hour).Format("2006-01-02T15:04")}
 	for _, e := range extra {

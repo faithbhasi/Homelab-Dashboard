@@ -6,7 +6,6 @@ import (
 	"context"
 	"embed"
 	"fmt"
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"html/template"
 	"io/fs"
 	"log"
@@ -54,8 +53,10 @@ type Server struct {
 
 	// optional features, wired by main
 	Patch *PatchUI
-	Push  Pusher
-	OIDC  OIDCLogin
+
+	rescan rescanState // systems waiting for a re-check after a change
+	Push   Pusher
+	OIDC   OIDCLogin
 }
 
 // Pusher is the Home Assistant push sign-in (see internal/hapush). Nil = off.
@@ -81,9 +82,9 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 		byUser: auth.NewLimiter(10, 15*time.Minute, 5*time.Minute),
 		acts:   auth.NewLimiter(120, time.Minute, time.Minute),
 		mux:    http.NewServeMux(), pages: map[string]*template.Template{}}
-	s.Sched.Engine.After = func(j jobs.Job) { go s.rescanAfter(j) }
+	s.installRescan()
 	funcs := template.FuncMap{
-		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
+		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "since": fmtSince, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix,
 		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun,
 	}
@@ -392,6 +393,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 		data = map[string]any{}
 	}
 	data["Version"] = s.Version
+	s.setRefresh(page, data)
 	data["Path"] = r.URL.Path
 	// Pages that belong to a section keep that section lit in the sidebar.
 	data["NavAt"] = navAt(r.URL.Path)
@@ -483,4 +485,35 @@ func initial(name string) string {
 		return strings.ToUpper(string(r))
 	}
 	return "?"
+}
+
+// refreshPages are the pages that show a running check or job, or what one is about to change. They
+// reload while anything is running or a re-check is still to come.
+var refreshPages = map[string]bool{"dashboard": true, "automation": true, "jobs": true, "systems": true, "system_updates": true}
+
+// setRefresh decides the one meta refresh a page gets: the shortest of the running (3 s), widget and
+// clock (60 s) intervals. The page asks for none of them directly any more: it sets Refresh,
+// RefreshSlow or RefreshN, and the layout prints Meta.
+func (s *Server) setRefresh(page string, data map[string]any) {
+	if edit, _ := data["Edit"].(bool); !edit && refreshPages[page] && s.busy() {
+		data["Refresh"] = true
+	}
+	best := 0
+	use := func(n int) {
+		if n > 0 && (best == 0 || n < best) {
+			best = n
+		}
+	}
+	if v, _ := data["Refresh"].(bool); v {
+		use(3)
+	}
+	if v, _ := data["RefreshSlow"].(bool); v {
+		use(60)
+	}
+	if n, _ := data["RefreshN"].(int); n > 0 {
+		use(n)
+	}
+	if best > 0 {
+		data["Meta"] = best
+	}
 }

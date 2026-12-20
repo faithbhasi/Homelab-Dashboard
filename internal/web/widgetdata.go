@@ -14,11 +14,12 @@ import (
 // the app uses, so a widget never disagrees with the Systems page.
 
 type pendRow struct {
-	ID    int64
-	Name  string
-	Count int
-	Mode  string
-	HC    HC
+	ID       int64
+	Name     string
+	Count    int
+	Mode     string
+	HC       HC
+	Checking bool // being checked again after a change: the count is about to change
 }
 
 type dotRow struct {
@@ -50,11 +51,13 @@ type ovData struct {
 	Spark                                              sparkSet
 	Last, Next                                         time.Time
 	Running                                            bool
+	Checking                                           int       // systems being checked again after a change
+	Updated                                            time.Time // when anything shown here was last read (live status or update check)
 	HCPend, HCFail, HCWatch                            HC
 }
 
 func (s *Server) overviewData(cs []card, skip map[int64]bool, sys int64) *ovData {
-	o := &ovData{Running: s.Runner.Running(), Next: runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))}
+	o := &ovData{Running: s.Runner.Running() || s.rescanPending(), Next: runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))}
 	var vis []card
 	for _, c := range cs {
 		if skip[c.T.ID] {
@@ -74,6 +77,12 @@ func (s *Server) overviewData(cs []card, skip map[int64]bool, sys int64) *ovData
 		if c.R != nil && c.R.Checked.After(o.Last) {
 			o.Last = c.R.Checked
 		}
+		if c.R != nil && c.R.LastRead().After(o.Updated) {
+			o.Updated = c.R.LastRead()
+		}
+		if c.Checking {
+			o.Checking++
+		}
 	}
 	o.HCPend = hcd(uid(), "Updates waiting", "Systems", plural(o.PendingSystems, "system", "systems"), "Checked", clock(o.Last), "Install", "Nothing is installed unless you arm it").withFoot("Update now opens Patching & updates.")
 	o.HCFail = hcd(uid(), "Checks failing", "Systems", strconv.Itoa(o.Failing), "Next check", o.Next.Format("Mon 15:04"))
@@ -90,7 +99,7 @@ func (s *Server) overviewData(cs []card, skip map[int64]bool, sys int64) *ovData
 	o.AttnCount = len(o.Attn) + len(o.TaskAttn)
 	o.Spark, _ = ex["Spark"].(sparkSet)
 	for _, c := range vis {
-		if c.Pending == 0 || (sys != 0 && c.T.ID != sys) {
+		if (c.Pending == 0 && !c.Checking) || (sys != 0 && c.T.ID != sys) {
 			continue
 		}
 		mode := s.modeOf(c.T)
@@ -98,7 +107,7 @@ func (s *Server) overviewData(cs []card, skip map[int64]bool, sys int64) *ovData
 		if c.R != nil {
 			h = h.withItems(c.R.Pending).withFoot("From the " + c.Spec.Title + " check, " + clockWord(c.R.Checked))
 		}
-		o.PendRows = append(o.PendRows, pendRow{c.T.ID, c.T.Name, c.Pending, modeLabels[mode], h})
+		o.PendRows = append(o.PendRows, pendRow{c.T.ID, c.T.Name, c.Pending, modeLabels[mode], h, c.Checking})
 	}
 	return o
 }

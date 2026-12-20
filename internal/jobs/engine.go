@@ -77,6 +77,7 @@ type Engine struct {
 	Notify    func(ctx context.Context, title, body string) error // optional: failures are sent here
 	Base      context.Context                                     // jobs started from a web request run under this
 	After     func(j Job)                                         // optional: called once a job has finished, whatever the outcome
+	Before    func(j *Job)                                        // optional: called when a job's outcome is decided, before its state is saved (wipes the typed login)
 	executors map[Kind]Executor
 	sem       chan struct{}
 	mu        sync.Mutex
@@ -280,6 +281,9 @@ func (e *Engine) finish(j *Job, to State, ok bool, msg string) {
 			j.Next = j.When.Next(e.Now())
 		}
 	}
+	if e.Before != nil && !j.When.Recurring() {
+		e.Before(j) // the typed login is gone before anything can read the job as finished
+	}
 	e.Store.SaveJob(j)
 	if e.After != nil {
 		e.After(*j)
@@ -325,7 +329,14 @@ func (e *Engine) Rollback(ctx context.Context, id int64, actor string) error {
 	j.LastOK, j.LastMsg, j.Finished = false, "rolled back by "+actor, e.Now()
 	e.Store.Audit(actor, "job-rolled-back", j.Label)
 	l.Printf("Rolled back.")
-	return e.Store.SaveJob(j)
+	if e.Before != nil {
+		e.Before(j)
+	}
+	err = e.Store.SaveJob(j)
+	if e.After != nil {
+		e.After(*j) // what is installed has changed again, so the system is checked again
+	}
+	return err
 }
 
 // Recover is called once at start-up. A job that was running when Lighthouse stopped cannot be
@@ -413,10 +424,10 @@ func (e *Engine) skip(j *Job, why string) {
 
 // Reconcile moves hand-off jobs along. A hand-off job is run by a timer on the machine itself, not by
 // the engine: once its start time has passed it is running, and once its end time has passed it is done.
-func Reconcile(st Store, now time.Time) {
+func Reconcile(st Store, now time.Time) (finished []*Job) {
 	js, err := st.ActiveJobs()
 	if err != nil {
-		return
+		return nil
 	}
 	for _, j := range js {
 		if j.P("handoff") != "1" {
@@ -435,6 +446,8 @@ func Reconcile(st Store, now time.Time) {
 			st.SaveJob(j)
 			st.AddLog(j.ID, "info", "The job's time has passed. The machine ran it on its own. Check the Overview for the result.")
 			st.Audit(j.Actor, "job-done", j.Label)
+			finished = append(finished, j)
 		}
 	}
+	return finished
 }

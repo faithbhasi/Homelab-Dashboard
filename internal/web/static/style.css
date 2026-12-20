@@ -804,3 +804,16 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .editbar .actions{flex-wrap:wrap;gap:.5rem;align-items:center}.editbar form{margin:0}
 /* hidden hover cards must never widen the page */
 .stage{overflow-x:clip}
+/* Patching view: a system row opens to the things inside it (containers, guests, the operating system) */
+.updtbl tr.child{display:none}
+.updtbl tbody:has(.exp:checked) tr.child{display:table-row}
+.updtbl tr.child td{padding-block:.35rem;border-top:0;background:color-mix(in srgb,var(--fg) 3%,transparent)}
+.updtbl tr.child td.name{padding-left:1.4rem}
+.twisty{display:inline-flex;align-items:center;justify-content:center;width:1.4rem;height:1.4rem;cursor:pointer}
+.twisty .exp{position:absolute;opacity:0;width:1.4rem;height:1.4rem;margin:0;cursor:pointer}
+.twisty span::before{content:"";display:block;width:.45rem;height:.45rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .12s}
+.twisty:has(.exp:checked) span::before{transform:rotate(45deg)}
+.twisty:has(.exp:focus-visible){outline:2px solid var(--acc);border-radius:4px}
+.updtbl td.name{max-width:26rem}
+.updtbl tr.child td.name .help{overflow-wrap:anywhere}
+.updtbl td.acts{white-space:nowrap}

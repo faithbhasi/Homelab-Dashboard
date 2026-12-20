@@ -101,3 +101,17 @@ func noteTone(n string) string {
 	}
 	return "info"
 }
+
+// fmtSince is "12 s ago" down to the second, for the "Updated" lines that must show fresh data is fresh.
+func fmtSince(t time.Time) string {
+	if t.IsZero() || t.Unix() <= 0 {
+		return "never"
+	}
+	if d := time.Since(t); d < time.Minute {
+		if d < 0 {
+			d = 0
+		}
+		return fmt.Sprintf("%d s ago", int(d.Seconds()))
+	}
+	return fmtAgo(t)
+}

@@ -88,6 +88,10 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 		r.Notes = append(r.Notes, "docker live-restore: "+lr)
 	}
 
+	if Live(ctx) {
+		return dockerLive(ctx, c, base, list, info.MemTotal, o, r)
+	}
+
 	// 1. image inspect, once per image id
 	digests := map[string][]string{}
 	inspected := map[string]bool{} // images whose inspect call worked
@@ -158,49 +162,15 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 	// 3. optional stats for running containers
 	stats := map[string]*dockerStats{}
 	if o.Stats {
-		for _, ct := range list {
-			if ct.State != "running" {
-				continue
-			}
-			wg.Add(1)
-			go func(id string) {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-				cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-				defer cancel()
-				var st dockerStats
-				if err := getJSON(cctx, c, base+"/containers/"+id+"/stats?stream=false", &st); err == nil {
-					mu.Lock()
-					stats[id] = &st
-					mu.Unlock()
-				}
-			}(ct.ID)
-		}
-		wg.Wait()
+		stats = collectStats(ctx, c, base, list)
 	}
 
 	sort.Slice(list, func(i, j int) bool { return ctName(list[i]) < ctName(list[j]) })
 	var statsFail int
 	for _, ct := range list {
 		n := ctName(ct)
-		res := Resource{Name: n, Type: "container", Status: ct.State, Detail: ct.Image}
-		if st := stats[ct.ID]; st != nil {
-			if sd := float64(st.CPUStats.System) - float64(st.PreCPUStats.System); sd > 0 {
-				res.CPUPct = (float64(st.CPUStats.CPUUsage.Total) - float64(st.PreCPUStats.CPUUsage.Total)) / sd * 100
-			}
-			used := st.MemoryStats.Usage
-			for _, k := range []string{"inactive_file", "total_inactive_file"} { // cgroup v2, then v1
-				if v, ok := st.MemoryStats.Stats[k]; ok && v < used {
-					used -= v
-					break
-				}
-			}
-			res.MemUsed = int64(used)
-			if lim := st.MemoryStats.Limit; lim > 0 && (info.MemTotal == 0 || lim < info.MemTotal) {
-				res.MemMax = int64(lim) // 0 means "no limit set"
-			}
-		} else if o.Stats && ct.State == "running" {
+		res := containerResource(ct, stats[ct.ID], info.MemTotal)
+		if stats[ct.ID] == nil && o.Stats && ct.State == "running" {
 			statsFail++
 		}
 		r.Resources = append(r.Resources, res)
@@ -263,4 +233,70 @@ func ctName(ct dockerContainer) string {
 		return ct.ID[:12]
 	}
 	return ct.ID
+}
+
+// collectStats reads CPU and memory of every running container, a few at a time.
+func collectStats(ctx context.Context, c *http.Client, base string, list []dockerContainer) map[string]*dockerStats {
+	stats := map[string]*dockerStats{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 6)
+	for _, ct := range list {
+		if ct.State != "running" {
+			continue
+		}
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			var st dockerStats
+			if err := getJSON(cctx, c, base+"/containers/"+id+"/stats?stream=false", &st); err == nil {
+				mu.Lock()
+				stats[id] = &st
+				mu.Unlock()
+			}
+		}(ct.ID)
+	}
+	wg.Wait()
+	return stats
+}
+
+// containerResource turns one container and its stats into a Resource.
+func containerResource(ct dockerContainer, st *dockerStats, memTotal uint64) Resource {
+	res := Resource{Name: ctName(ct), Type: "container", Status: ct.State, Detail: ct.Image}
+	if st == nil {
+		return res
+	}
+	if sd := float64(st.CPUStats.System) - float64(st.PreCPUStats.System); sd > 0 {
+		res.CPUPct = (float64(st.CPUStats.CPUUsage.Total) - float64(st.PreCPUStats.CPUUsage.Total)) / sd * 100
+	}
+	used := st.MemoryStats.Usage
+	for _, k := range []string{"inactive_file", "total_inactive_file"} { // cgroup v2, then v1
+		if v, ok := st.MemoryStats.Stats[k]; ok && v < used {
+			used -= v
+			break
+		}
+	}
+	res.MemUsed = int64(used)
+	if lim := st.MemoryStats.Limit; lim > 0 && (memTotal == 0 || lim < memTotal) {
+		res.MemMax = int64(lim) // 0 means "no limit set"
+	}
+	return res
+}
+
+// dockerLive is the live-status poll: container state and usage only. It makes no registry lookups
+// and leaves the pending list alone (Result.Pending stays nil and the caller keeps the old one).
+func dockerLive(ctx context.Context, c *http.Client, base string, list []dockerContainer, memTotal uint64, o DockerOpts, r Result) Result {
+	stats := map[string]*dockerStats{}
+	if o.Stats {
+		stats = collectStats(ctx, c, base, list)
+	}
+	sort.Slice(list, func(i, j int) bool { return ctName(list[i]) < ctName(list[j]) })
+	for _, ct := range list {
+		r.Resources = append(r.Resources, containerResource(ct, stats[ct.ID], memTotal))
+	}
+	return r
 }

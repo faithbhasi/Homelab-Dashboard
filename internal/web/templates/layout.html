@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "dark"}}dark{{else}}light dark{{end}}">
-{{if .Refresh}}<meta http-equiv="refresh" content="3">{{end}}
-{{if .RefreshSlow}}<meta http-equiv="refresh" content="60">{{end}}
-{{if .RefreshN}}<meta http-equiv="refresh" content="{{.RefreshN}}">{{end}}
+{{if .Meta}}<meta http-equiv="refresh" content="{{.Meta}}">{{end}}
 {{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
 <title>{{.Title}} · {{if .Board.TabTitle}}{{.Board.TabTitle}}{{else}}{{.Ap.Brand}}{{end}}</title>
 {{if and .Board.Favicon .Nav}}<link rel="icon" href="/board/img/favicon?v={{.Board.Favicon}}">{{else}}<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">{{end}}

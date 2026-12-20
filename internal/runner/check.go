@@ -26,6 +26,11 @@ func RunCheck(ctx context.Context, kind string, cfg map[string]string, secret []
 	switch kind {
 	case "proxmox":
 		certURL = cfg["url"]
+		if checks.Live(ctx) { // live status: figures only, no apt list
+			res, err := checks.ProxmoxResources(ctx, checks.HTTPClient(TLSFor(cfg), 30*time.Second), strings.TrimRight(cfg["url"], "/"), cfg["token_id"], string(secret))
+			r = checks.Result{System: "proxmox", Checked: time.Now(), Resources: res, Err: err}
+			break
+		}
 		r = checks.ProxmoxCheck(ctx, checks.HTTPClient(TLSFor(cfg), 30*time.Second), strings.TrimRight(cfg["url"], "/"), cfg["node"], cfg["token_id"], string(secret))
 		r.System = "proxmox"
 	case "truenas":
@@ -49,7 +54,7 @@ func RunCheck(ctx context.Context, kind string, cfg map[string]string, secret []
 	}
 	if r.Err != nil {
 		r.Err = hint(r.Err)
-	} else if certURL != "" {
+	} else if certURL != "" && !checks.Live(ctx) {
 		if n := checks.CertNote(ctx, certURL, 21); n != "" {
 			r.Notes = append(r.Notes, n)
 		}

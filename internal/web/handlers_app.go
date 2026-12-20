@@ -43,6 +43,7 @@ type card struct {
 	AvgCPU                         float64
 	Size                           string
 	Every                          string // when this system refreshes, in words
+	Checking                       bool   // being checked again after a change: its numbers are about to change
 }
 
 // cardGroup is a run of cards under one heading. Systems with no group are shown first.
@@ -141,6 +142,7 @@ func (s *Server) cards() ([]card, error) {
 			}
 		}
 		c.Every = everyLabel(int(runner.EveryFor(t, s.Store.Setting("scan_every", "0")).Minutes()), s.Store.Setting("scan_time", "00:00"))
+		c.Checking = s.Checking(t.ID)
 		c.Compact = c.Size == "compact"
 		out = append(out, c)
 	}
@@ -154,7 +156,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	sortCards(cs)
-	running := s.Runner.Running() || s.Sched.Engine.Current() != 0 // a check or a job is under way: keep reloading until it is done
+	running := s.busy() // a check, a job or a re-check is under way: keep reloading until all are done
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	b := s.board()
 	edit := r.URL.Query().Get("edit") == "1" && q == ""
@@ -170,6 +172,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 				refresh = n
 			}
 		}
+	}
+	if refresh > 0 && !edit {
+		s.kickLive(time.Duration(refresh) * time.Second) // a widget's Refresh option reads live status, not only the page
 	}
 	w.Header().Set("Cache-Control", "no-store") // a back button must not show the counts from before a check
 	data := map[string]any{"B": b, "Items": items, "BoardCols": b.Cols, "Edit": edit, "Locked": locked, "Q": q,
