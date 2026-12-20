@@ -17,7 +17,7 @@ func TestCredentialsPage(t *testing.T) {
 	tok := h.csrf("/")
 	h.post("/logout", url.Values{"csrf": {tok}})
 	h.signIn(sec, 30)
-	tok = h.csrf("/credentials")
+	tok = h.csrf("/settings/credentials")
 
 	oldKey := "this is the old truenas api key 12345"
 	newKey := "this is the NEW truenas api key 67890"
@@ -28,7 +28,7 @@ func TestCredentialsPage(t *testing.T) {
 	_ = dkr
 
 	// the page lists both, with least-privilege text, and never shows a secret
-	code, body, _ := h.get("/credentials")
+	code, body, _ := h.get("/settings/credentials")
 	if code != 200 || !strings.Contains(body, "NAS") || !strings.Contains(body, "System Update Read") || !strings.Contains(body, "no credential needed") {
 		t.Fatalf("credentials page: %d", code)
 	}
@@ -69,7 +69,7 @@ func TestCredentialsPage(t *testing.T) {
 	before := tg.SecretChanged
 	time.Sleep(1100 * time.Millisecond)
 	code, _, loc := h.post("/credentials/"+itoa(id)+"/rotate", url.Values{"csrf": {tok}, "secret": {newKey}})
-	if code != 303 || !strings.HasPrefix(loc, "/credentials") {
+	if code != 303 || !strings.HasPrefix(loc, "/settings/credentials") {
 		t.Fatalf("rotate: %d %q", code, loc)
 	}
 	tg, _ = h.st.Target(id)
@@ -89,7 +89,7 @@ func TestCredentialsPage(t *testing.T) {
 	if code, _, _ := h.post("/credentials/"+itoa(dkr)+"/rotate", url.Values{"csrf": {tok}, "secret": {newKey}}); code != 400 {
 		t.Fatalf("rotating a credential-less system: %d", code)
 	}
-	if _, body, _ := h.get("/audit"); !strings.Contains(body, "credential-rotated") || !strings.Contains(body, "credential-tested") {
+	if _, body, _ := h.get("/settings/audit"); !strings.Contains(body, "credential-rotated") || !strings.Contains(body, "credential-tested") {
 		t.Fatal("audit log missing credential actions")
 	}
 }
@@ -102,7 +102,7 @@ func TestRotateTrimsAPastedToken(t *testing.T) {
 	tok := h.csrf("/")
 	h.post("/logout", url.Values{"csrf": {tok}})
 	h.signIn(sec, 30)
-	tok = h.csrf("/credentials")
+	tok = h.csrf("/settings/credentials")
 	id, _ := h.st.CreateTarget("NAS", "truenas", map[string]string{"host": "10.0.0.2"})
 	tg, _ := h.st.Target(id)
 	h.st.SetTargetSecret(id, h.box.Seal([]byte("the old api key goes in here 123"), tg.AAD()))

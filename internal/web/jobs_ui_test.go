@@ -56,7 +56,7 @@ func TestJobsPageLiveLogAndCancel(t *testing.T) {
 	if got, _ := h.st.Job(j.ID); got.State != jobs.Cancelled {
 		t.Fatalf("state %s", got.State)
 	}
-	if _, a, _ := h.get("/audit"); !strings.Contains(a, "job-cancelled") {
+	if _, a, _ := h.get("/settings/audit"); !strings.Contains(a, "job-cancelled") {
 		t.Fatal("audit")
 	}
 }

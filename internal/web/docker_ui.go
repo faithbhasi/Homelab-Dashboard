@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
@@ -16,7 +15,6 @@ import (
 // action only. Nothing is remembered between actions.
 
 func (s *Server) registerDockerRoutes() {
-	s.mux.HandleFunc("GET /containers", s.protected(s.containersPage))
 	s.mux.HandleFunc("POST /containers/{id}/{cid}/{action}", s.protected(s.containerAct))
 }
 
@@ -40,27 +38,8 @@ func (s *Server) controlTargets() []*store.Target {
 	return out
 }
 
-func (s *Server) containersPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.renderContainers(w, r, ses, "", 200)
-}
-
 func (s *Server) renderContainers(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
-	var groups []ctrGroup
-	for _, t := range s.controlTargets() {
-		g := ctrGroup{T: t}
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		items, err := checks.DockerContainers(ctx, dockerClient(), t.Config["url"])
-		cancel()
-		if err != nil {
-			g.Err = err.Error()
-		}
-		g.Items = items
-		groups = append(groups, g)
-	}
-	s.render(w, r, ses, "containers", status, map[string]any{
-		"Title": "Containers", "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
-		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"),
-	})
+	s.renderSystems(w, r, ses, errMsg, status)
 }
 
 func isSelf(c checks.Container) bool  { return checks.IsSelf(c) }
@@ -115,5 +94,5 @@ func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess)
 		return
 	}
 	s.Store.Audit(s.actor(ses), "container-"+action, t.Name+"/"+ct.Name)
-	redirect(w, r, "/containers"+flashParam("ctr-"+action))
+	redirect(w, r, "/systems"+flashParam("ctr-"+action))
 }

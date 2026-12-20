@@ -45,7 +45,7 @@ func TestDockerStartStop(t *testing.T) {
 	// off by default: nothing is listed and nothing can be posted
 	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": proxy.URL})
 	base := "/containers/" + itoa(id) + "/" + ctrID
-	tok = h.csrf("/containers")
+	tok = h.csrf("/systems")
 	code := func(extra url.Values, act string) (int, string) {
 		v := url.Values{"csrf": {tok}, "password": {goodPW}, "code": {auth.TOTP(sec, time.Now().Unix(), 6)}}
 		for k, x := range extra {
@@ -59,7 +59,7 @@ func TestDockerStartStop(t *testing.T) {
 	}
 	h.st.UpdateTarget(id, "VM", map[string]string{"url": proxy.URL, "control": "1"})
 
-	if _, body, _ := h.get("/containers"); !strings.Contains(body, "web") || !strings.Contains(body, "Stop") {
+	if _, body, _ := h.get("/systems?k=containers"); !strings.Contains(body, "web") || !strings.Contains(body, "Stop") {
 		t.Fatal("container not listed")
 	}
 	// a request without the CSRF token is refused, nothing sent
@@ -99,7 +99,7 @@ func TestDockerStartStop(t *testing.T) {
 	if c, body := code(url.Values{"code": {auth.TOTP(sec, time.Now().Unix()+30, 6)}}, "start"); c != 502 || !strings.Contains(body, "POST=1") {
 		t.Fatalf("read-only proxy: %d", c)
 	}
-	_, body, _ := h.get("/audit")
+	_, body, _ := h.get("/settings/audit")
 	for _, w := range []string{"container-stop", "container-restart", "container-start-failed"} {
 		if !strings.Contains(body, w) {
 			t.Errorf("audit lacks %s", w)

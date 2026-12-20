@@ -31,9 +31,6 @@
 {{end}}</pre>{{else}}<p class="help">Nothing logged yet.</p>{{end}}
 <a id="end"></a>
 {{if $.CanCancel}}<form method="post" action="/jobs/{{.J.ID}}/cancel" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-<p class="help">Cancel this job. Confirm with your password and an authenticator code.</p>
-<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
-<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
 <button class="bad">Cancel the job</button></form>{{end}}
 {{template "jobactions" $}}
 </aside>

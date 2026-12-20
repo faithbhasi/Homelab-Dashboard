@@ -33,6 +33,8 @@ type Board struct {
 	BgAttach, BgSize   string
 	BgRepeat           string
 	StatusOff          bool
+	View               string // groups (Homer-style headings) or grid (free placement)
+	CSS                string // the person's own stylesheet, served from /board.css
 	Logo, Favicon, Bg  string // version stamp of the stored image, "" when none
 }
 
@@ -78,6 +80,8 @@ func (s *Server) board() Board {
 		BgSize:     oneOf(st.Setting("board_bg_size", "cover"), bgSizes, "cover"),
 		BgRepeat:   oneOf(st.Setting("board_bg_repeat", "no-repeat"), bgRepeats, "no-repeat"),
 		StatusOff:  st.Setting("board_status_off", "") == "1",
+		View:       oneOf(st.Setting("board_view", "groups"), []string{"groups", "grid"}, "groups"),
+		CSS:        cleanCSS(st.Setting("board_css", "")),
 		Logo:       s.imageStamp("logo"), Favicon: s.imageStamp("favicon"), Bg: s.imageStamp("bg"),
 	}
 	if !hexRe.MatchString(b.Primary) {
@@ -90,6 +94,45 @@ func (s *Server) board() Board {
 		b.TabTitle = ""
 	}
 	return b
+}
+
+// ---- groups and custom CSS
+
+// groupCfg is how one group of apps is laid out: a fixed column count (0 = as many as fit) and a tile size.
+type groupCfg struct {
+	Cols int    `json:"cols"`
+	Size string `json:"size"`
+}
+
+var groupSizes = []string{"s", "m", "l"}
+
+func (s *Server) groupCfgs() map[string]groupCfg {
+	m := map[string]groupCfg{}
+	_ = json.Unmarshal([]byte(s.Store.Setting("board_groups", "{}")), &m)
+	for k, v := range m {
+		if v.Cols < 0 || v.Cols > 8 {
+			v.Cols = 0
+		}
+		v.Size = oneOf(v.Size, groupSizes, "m")
+		m[k] = v
+	}
+	return m
+}
+
+const maxCSS = 20 << 10
+
+var (
+	cssBlock  = regexp.MustCompile(`(?i)@import[^;\n]*;?|</?style|expression\s*\(|javascript:|<!--|-->`)
+	cssRemote = regexp.MustCompile(`(?i)url\(\s*['"]?\s*(https?:)?//[^)]*\)`)
+)
+
+// cleanCSS keeps the person's stylesheet within what the page allows anyway: it is served as a file
+// from this site, the policy blocks outside loads, and @import is dropped so it cannot try one.
+func cleanCSS(v string) string {
+	if len(v) > maxCSS {
+		v = v[:maxCSS]
+	}
+	return strings.TrimSpace(cssRemote.ReplaceAllString(cssBlock.ReplaceAllString(v, ""), "none"))
 }
 
 // ---- uploaded images
@@ -302,6 +345,14 @@ func (s *Server) layoutItems(b Board) []boardItem {
 	return items
 }
 
+// boardItemsFor is the grid items, or nothing in the grouped style, which draws its own.
+func (s *Server) boardItemsFor(cs []card, q string, b Board) []boardItem {
+	if b.View != "grid" {
+		return nil
+	}
+	return s.boardItems(cs, q, b)
+}
+
 // boardItems is layoutItems with the live tile and widget contents filled in. A search shows
 // only the matching apps.
 func (s *Server) boardItems(cs []card, q string, b Board) []boardItem {
@@ -396,6 +447,13 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if b.Bg != "" {
 		fmt.Fprintf(&o, "html body{background-image:url(/board/img/bg?v=%s);background-attachment:%s;background-size:%s;background-repeat:%s;background-position:center top}\n", b.Bg, b.BgAttach, b.BgSize, b.BgRepeat)
 	}
+	hues := map[int]bool{}
+	for _, a := range s.loadApps() {
+		if h := hue(a.Name); !hues[h] {
+			hues[h] = true
+			fmt.Fprintf(&o, ".hue%d{--h:%d}\n", h, h)
+		}
+	}
 	items := s.layoutItems(b)
 	for _, it := range items {
 		hv := ""
@@ -413,6 +471,9 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		fmt.Fprintf(&o, ".board>[data-i=%q]{grid-column:auto/span %d;grid-row:auto/span %d}\n", it.Key, w, it.P.H)
 	}
 	o.WriteString("}\n")
+	if b.CSS != "" {
+		o.WriteString("/* your CSS */\n" + b.CSS + "\n")
+	}
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	io.WriteString(w, o.String())
 }

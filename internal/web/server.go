@@ -83,7 +83,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix,
-		"plural": plural, "add1": func(i int) int { return i + 1 }, "noteTone": noteTone, "noun": noun,
+		"pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "noteTone": noteTone, "noun": noun,
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
@@ -182,30 +182,61 @@ func (s *Server) routes() {
 	s.registerBoardRoutes()
 	s.mux.HandleFunc("GET /arrange", s.protected(s.arrangeForm))
 	s.mux.HandleFunc("POST /arrange", s.protected(s.arrangePost))
-	s.mux.HandleFunc("GET /systems", s.protected(s.systems))
+	s.mux.HandleFunc("GET /systems", s.protected(s.systemsPage))
 	s.mux.HandleFunc("GET /systems/new", s.protected(s.systemForm))
 	s.mux.HandleFunc("POST /systems/new", s.protected(s.systemSave))
 	s.mux.HandleFunc("GET /systems/{id}", s.protected(s.systemForm))
 	s.mux.HandleFunc("POST /systems/{id}", s.protected(s.systemSave))
 	s.mux.HandleFunc("POST /systems/{id}/delete", s.protected(s.systemDelete))
-	s.mux.HandleFunc("GET /credentials", s.protected(s.credentials))
 	s.mux.HandleFunc("POST /credentials/{id}/test", s.protected(s.credentialTest))
 	s.mux.HandleFunc("GET /credentials/{id}/rotate", s.protected(s.rotateForm))
 	s.mux.HandleFunc("POST /credentials/{id}/rotate", s.protected(s.rotatePost))
-	s.mux.HandleFunc("GET /alerts", s.protected(s.alerts))
+	s.mux.HandleFunc("GET /settings/alerts", s.protected(s.alerts))
+	s.mux.HandleFunc("GET /settings/credentials", s.protected(s.credentials))
+	s.mux.HandleFunc("GET /settings/audit", s.protected(s.auditPage))
+	s.mux.HandleFunc("GET /settings/appearance", s.protected(s.settings))
+	s.mux.HandleFunc("GET /settings/backup", s.protected(s.settings))
+	// Old addresses keep working: each page now lives inside another one.
+	s.moved("/alerts", "/settings/alerts")
+	s.moved("/credentials", "/settings/credentials")
+	s.moved("/audit", "/settings/audit")
+	s.moved("/history", "/#history")
+	s.moved("/status", "/#history")
+	s.moved("/patch", "/#patching")
+	s.moved("/schedules", "/automation")
+	s.moved("/scripts", "/automation?view=scripts")
+	s.moved("/containers", "/systems?k=containers")
+	s.moved("/guests", "/systems?k=vms")
 	s.mux.HandleFunc("POST /alerts", s.protected(s.alertsPost))
-	s.mux.HandleFunc("GET /history", s.protected(s.history))
-	s.mux.HandleFunc("GET /audit", s.protected(s.auditPage))
 	s.mux.HandleFunc("GET /settings", s.protected(s.settings))
 	s.mux.HandleFunc("POST /settings", s.protected(s.settingsPost))
 	s.mux.HandleFunc("GET /settings/pushtest", s.protected(s.pushTest))
+	s.registerBookmarkRoutes()
 	s.registerPatchRoutes()
 	s.registerDockerRoutes()
 	s.registerGuestRoutes()
 	s.registerTaskRoutes()
 	s.registerScriptRoutes()
 	s.registerJobRoutes()
-	s.registerStatusRoutes()
+}
+
+// moved redirects a GET on an old address to its new home, keeping the one-off message.
+func (s *Server) moved(from, to string) {
+	s.mux.HandleFunc("GET "+from, s.protected(func(w http.ResponseWriter, r *http.Request, ses *Sess) {
+		dest := to
+		if m := r.URL.Query().Get("m"); m != "" {
+			frag := ""
+			if i := strings.Index(to, "#"); i >= 0 {
+				dest, frag = to[:i], to[i:]
+			}
+			sep := flashParam(m)
+			if strings.Contains(dest, "?") {
+				sep = "&" + sep[1:]
+			}
+			dest += sep + frag
+		}
+		http.Redirect(w, r, dest, http.StatusSeeOther)
+	}))
 }
 
 // ---- session handling
@@ -326,13 +357,13 @@ func (s *Server) clientIP(r *http.Request) string {
 type navItem struct{ Path, Label string }
 
 // nav is the short row in the header; menu is everything else, behind the account button.
-var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/automation", "Automation"}, {"/alerts", "Alerts"}}
-var menu = []navItem{{"/credentials", "Credentials"}, {"/audit", "Audit"}, {"/settings", "Settings"}}
+var nav = []navItem{{"/", "Overview"}, {"/systems", "Systems"}, {"/automation", "Automation"}, {"/settings", "Settings"}}
 
 // navHome maps pages that live inside another section to the section's own path, so its tab stays lit.
 var navHome = map[string]string{
-	"/apps": "/", "/widgets": "/", "/board": "/", "/patch": "/", "/status": "/", "/history": "/",
+	"/apps": "/", "/widgets": "/", "/board": "/", "/arrange": "/",
 	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation", "/jobs": "/automation",
+	"/credentials": "/settings", "/alerts": "/settings", "/audit": "/settings",
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page string, status int, data map[string]any) {
@@ -364,16 +395,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	data["Board"] = s.board()
 	if ses != nil && ses.S.Stage == "full" {
 		data["Nav"] = nav
-		data["Menu"] = menu
 		data["User"] = ses.User.Name
 		data["Initial"] = initial(ses.User.Name)
 		data["ThemeSym"] = themeSym[ap.Theme]
 		data["ThemeNext"] = nextTheme(ap.Theme)
-		for _, m := range menu {
-			if m.Path == r.URL.Path {
-				data["InMenu"] = true
-			}
-		}
 	}
 	if ses != nil {
 		data["CSRF"] = ses.S.CSRF
@@ -396,11 +421,13 @@ func redirect(w http.ResponseWriter, r *http.Request, to string) {
 }
 
 func flashParam(code string) string { return "?m=" + url.QueryEscape(code) }
+func flashCode(code string) string  { return url.QueryEscape(code) }
 
 var flashes = map[string]string{
 	"scan-started":     "Check started. This page refreshes while it runs.",
 	"scan-busy":        "A check is already running.",
 	"saved":            "Saved.",
+	"imported":         "Layout imported.",
 	"deleted":          "Removed.",
 	"settings":         "Settings saved.",
 	"pushok":           "Phone approval works. You can now choose it as the second check.",

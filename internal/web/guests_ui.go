@@ -17,7 +17,6 @@ import (
 // used once and never stored, plus the signed-in person's password and a fresh authenticator code.
 
 func (s *Server) registerGuestRoutes() {
-	s.mux.HandleFunc("GET /guests", s.protected(s.guestsPage))
 	s.mux.HandleFunc("POST /guests/{id}/{node}/{kind}/{vmid}/{action}", s.protected(s.guestAct))
 }
 
@@ -50,27 +49,8 @@ func (s *Server) guestList(ctx context.Context, t *store.Target) ([]checks.Guest
 	return checks.ProxmoxGuests(ctx, pveClient(t.Config), t.Config["url"], t.Config["token_id"], string(secret))
 }
 
-func (s *Server) guestsPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.renderGuests(w, r, ses, "", 200)
-}
-
 func (s *Server) renderGuests(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
-	var groups []guestGroup
-	for _, t := range s.guestTargets() {
-		g := guestGroup{T: t}
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		items, err := s.guestList(ctx, t)
-		cancel()
-		if err != nil {
-			g.Err = err.Error()
-		}
-		g.Items = items
-		groups = append(groups, g)
-	}
-	s.render(w, r, ses, "guests", status, map[string]any{
-		"Title": "VMs and LXCs", "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
-		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"),
-	})
+	s.renderSystems(w, r, ses, errMsg, status)
 }
 
 func (s *Server) guestAct(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -120,5 +100,5 @@ func (s *Server) guestAct(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Store.Audit(s.actor(ses), "guest-"+action, label)
-	redirect(w, r, "/guests"+flashParam("guest-"+action))
+	redirect(w, r, "/systems"+flashParam("guest-"+action))
 }

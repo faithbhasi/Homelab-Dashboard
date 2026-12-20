@@ -87,7 +87,6 @@ func runState(j *jobs.Job) string {
 func (p *PatchUI) Reconcile() { jobs.Reconcile(p.st, time.Now()) }
 
 func (s *Server) registerPatchRoutes() {
-	s.mux.HandleFunc("GET /patch", s.protected(s.patchHome))
 	s.mux.HandleFunc("POST /patch/{id}/enable", s.protected(s.patchEnable))
 	s.mux.HandleFunc("GET /patch/{id}", s.protected(s.patchJobForm))
 	s.mux.HandleFunc("POST /patch/{id}", s.protected(s.patchJobPost))
@@ -95,12 +94,6 @@ func (s *Server) registerPatchRoutes() {
 }
 
 var patchable = map[string]bool{"linux": true, "proxmox": true, "docker": true}
-
-func (s *Server) patchHome(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	d := s.patchData(nil)
-	d["Title"], d["Flash"] = "Patching", flashFrom(r)
-	s.render(w, r, ses, "patch", 200, d)
-}
 
 // patchData is the per-system patching switches and recent jobs, shown on the Overview.
 func (s *Server) patchData(skip map[int64]bool) map[string]any {

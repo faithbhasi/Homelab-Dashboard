@@ -1,0 +1,28 @@
+{{define "content"}}
+<p class="backlink"><a href="/">← Back to the overview</a></p>
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+<details class="tip"><summary>About this page</summary>
+<p>Bookmarks are plain links, grouped under a heading, for sites you open but do not need a tile for. They open in a new tab and nothing is sent to them.</p></details>
+<form method="post" action="/bookmarks" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <h2 class="group">Your bookmarks</h2>
+  <ol class="arrange edit">
+  {{range $i, $b := .Marks}}{{$p := printf "%d" $b.ID}}
+    <li>
+      <span class="moves"><button name="act" value="up:{{$b.ID}}" class="secondary" aria-label="Move {{$b.Name}} up" {{if eq $i 0}}disabled{{end}}>↑</button><button name="act" value="down:{{$b.ID}}" class="secondary" aria-label="Move {{$b.Name}} down" {{if eq (add1 $i) (len $.Marks)}}disabled{{end}}>↓</button></span>
+      <label>Name <input name="name_{{$p}}" value="{{$b.Name}}" maxlength="40" required></label>
+      <label>Address <input name="url_{{$p}}" value="{{$b.URL}}" inputmode="url" required></label>
+      <label>Group <input name="group_{{$p}}" value="{{$b.Group}}" maxlength="40" placeholder="Docs"></label>
+      <button name="act" value="delete:{{$b.ID}}" class="secondary" aria-label="Remove {{$b.Name}}">Remove</button>
+    </li>
+  {{else}}<li class="help">No bookmarks yet. Add one below.</li>{{end}}
+  </ol>
+  <h2 class="group">Add a bookmark</h2>
+  <ol class="arrange edit"><li>
+    <label>Name <input name="name_new" maxlength="40" placeholder="Proxmox docs"></label>
+    <label>Address <input name="url_new" inputmode="url" placeholder="https://pve.proxmox.com/wiki"></label>
+    <label>Group <input name="group_new" maxlength="40" placeholder="Docs"></label>
+  </li></ol>
+  <div class="actions"><button name="act" value="done">Save and view overview</button><button name="act" value="save" class="secondary">Save</button><a href="/">Cancel</a></div>
+</form>
+{{end}}

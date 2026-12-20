@@ -18,7 +18,6 @@ import (
 // of days chosen when arming; a restart of Lighthouse or its expiry pauses them until they are armed again.
 
 func (s *Server) registerTaskRoutes() {
-	s.mux.HandleFunc("GET /schedules", s.protected(s.tasksPage))
 	s.mux.HandleFunc("GET /automation", s.protected(s.tasksPage))
 	s.mux.HandleFunc("POST /schedules", s.protected(s.taskCreate))
 	s.mux.HandleFunc("POST /schedules/storage", s.protected(s.taskStorage))
@@ -115,6 +114,11 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *S
 		}
 	}
 	data := s.scriptData()
+	view := "schedules"
+	if r.URL.Query().Get("view") == "scripts" || strings.HasPrefix(r.URL.Path, "/scripts") {
+		view = "scripts"
+	}
+	data["View"] = view
 	for k, v := range map[string]any{
 		"Title": "Automation", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
 		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "Days": dayNames, "Max": store.MaxTasks, "StoreCred": s.Store.Setting(sched.SettingStoreCred, "0") == "1",

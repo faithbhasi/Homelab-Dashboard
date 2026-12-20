@@ -13,6 +13,7 @@
       <span class="moves"><button name="act" value="up:{{$a.ID}}" class="secondary" aria-label="Move {{$a.Name}} up" {{if eq $i 0}}disabled{{end}}>↑</button><button name="act" value="down:{{$a.ID}}" class="secondary" aria-label="Move {{$a.Name}} down" {{if eq (add1 $i) (len $.Apps)}}disabled{{end}}>↓</button></span>
       <label>Name <input name="name_{{$p}}" value="{{$a.Name}}" maxlength="40" required></label>
       <label>Address <input name="url_{{$p}}" value="{{$a.URL}}" inputmode="url" required></label>
+      <label>Subtitle <input name="sub_{{$p}}" value="{{$a.Sub}}" maxlength="60" placeholder="Media server"></label>
       <label>Icon <input name="icon_{{$p}}" value="{{$a.Icon}}" maxlength="4" size="4" placeholder="🎬"></label>
       <label>Group <input name="group_{{$p}}" value="{{$a.Group}}" maxlength="40" placeholder="Media"></label>
       <label>System <select name="sys_{{$p}}"><option value="0">None</option>{{range $sys}}<option value="{{.ID}}" {{if eq .ID $a.System}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
@@ -25,6 +26,7 @@
   <ol class="arrange edit"><li>
       <label>Name <input name="name_new" maxlength="40" placeholder="Plex"></label>
       <label>Address <input name="url_new" inputmode="url" placeholder="http://10.0.3.20:32400"></label>
+      <label>Subtitle <input name="sub_new" maxlength="60" placeholder="Media server"></label>
       <label>Icon <input name="icon_new" maxlength="4" size="4" placeholder="🎬"></label>
       <label>Group <input name="group_new" maxlength="40" placeholder="Media"></label>
       <label>System <select name="sys_new"><option value="0">None</option>{{range $sys}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>

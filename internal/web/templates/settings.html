@@ -1,6 +1,7 @@
 {{define "content"}}
+{{template "setnav" .}}
 {{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
-<h2>Appearance</h2>
+{{if eq .Tab "appearance"}}
 <form method="post" action="/settings" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="appearance">
   <label>Name in the header <span class="help">Shown in the header and the browser tab. Up to 30 characters.</span><input name="title" value="{{.Ap.Brand}}" maxlength="30" placeholder="Lighthouse"></label>
@@ -11,7 +12,33 @@
   <fieldset class="seg"><legend>Corners</legend><div>{{range .CornerSet}}<label class="check"><input type="radio" name="corners" value="{{.}}" {{if eq . $.Ap.Corners}}checked{{end}}> {{if eq . "round"}}Rounded{{else}}Square{{end}}</label>{{end}}</div></fieldset>
   <button>Save appearance</button>
 </form>
-<h2>Schedule and alerts</h2>
+<p class="help">Apps, widgets, background and layout export are under <a href="/board">Board look</a>.</p>
+{{else if eq .Tab "backup"}}
+{{if not .SSO}}
+<h2>Backup codes</h2>
+<form method="post" action="/settings" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="backup">
+  <p>{{plural .BackupLeft "code" "codes"}} left. Making new ones cancels the old ones.</p>
+  <label>Your password <input type="password" name="current" required autocomplete="current-password"></label>
+  <button>Make new backup codes</button>
+</form>
+<h2>Backup</h2>
+<form method="post" action="/settings" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="download">
+  <p>A snapshot of every system, alert channel and setting is saved each day under <code>{{.About.DataDir}}/backups</code> (the newest 7 are kept). It sits on the same data volume, so your settings survive updating or recreating the container as long as that volume is kept. Download a copy to keep elsewhere. Stored credentials stay encrypted, so a restore also needs your <code>master.key</code>.</p>
+  <label>Your password <input type="password" name="current" required autocomplete="current-password"></label>
+  <button class="secondary">Download a snapshot</button>
+</form>
+{{end}}
+<h2>About</h2>
+<dl class="card about">
+  <dt>Version</dt><dd>{{.Version}}</dd>
+  <dt>Memory in use</dt><dd>{{.About.Memory}}</dd>
+  <dt>Data folder</dt><dd><code>{{.About.DataDir}}</code>{{if .About.DBSize}} · database {{.About.DBSize}}{{end}}</dd>
+  <dt>Daily snapshots</dt><dd>{{if .About.Backups}}{{len .About.Backups}} kept, newest {{(index .About.Backups 0).Name}}{{else}}none yet{{end}}</dd>
+</dl>
+{{else}}
+<h2>Refresh and alerts</h2>
 <form method="post" action="/settings" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general">
   <fieldset><legend>How often data is refreshed</legend>
@@ -34,13 +61,6 @@
   <button>Save</button>
 </form>
 {{if .PushAvailable}}<form method="post" action="/settings" class="card"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="pushtest"><p>{{if .PushTested}}Phone approval has been tested.{{else}}Phone approval is configured but untested.{{end}} Send a test prompt to your phone and tap the number shown.</p><button class="secondary">Send a test prompt</button></form>{{end}}
-<h2>Backup codes</h2>
-<form method="post" action="/settings" class="card" autocomplete="off">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="backup">
-  <p>{{plural .BackupLeft "code" "codes"}} left. Making new ones cancels the old ones.</p>
-  <label>Your password <input type="password" name="current" required autocomplete="current-password"></label>
-  <button>Make new backup codes</button>
-</form>
 <h2>Change password</h2>
 <form method="post" action="/settings" class="card" autocomplete="off">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="password">
@@ -49,19 +69,6 @@
   <label>Repeat new password <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
   <button>Change password and sign out everywhere</button>
 </form>
-<h2>Backup</h2>
-<form method="post" action="/settings" class="card" autocomplete="off">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="download">
-  <p>A snapshot of every system, alert channel and setting is saved each day under <code>{{.About.DataDir}}/backups</code> (the newest 7 are kept). It sits on the same data volume, so your settings survive updating or recreating the container as long as that volume is kept. Download a copy to keep elsewhere. Stored credentials stay encrypted, so a restore also needs your <code>master.key</code>.</p>
-  <label>Your password <input type="password" name="current" required autocomplete="current-password"></label>
-  <button class="secondary">Download a snapshot</button>
-</form>
 {{end}}
-<h2>About</h2>
-<dl class="card about">
-  <dt>Version</dt><dd>{{.Version}}</dd>
-  <dt>Memory in use</dt><dd>{{.About.Memory}}</dd>
-  <dt>Data folder</dt><dd><code>{{.About.DataDir}}</code>{{if .About.DBSize}} · database {{.About.DBSize}}{{end}}</dd>
-  <dt>Daily snapshots</dt><dd>{{if .About.Backups}}{{len .About.Backups}} kept, newest {{(index .About.Backups 0).Name}}{{else}}none yet{{end}}</dd>
-</dl>
+{{end}}
 {{end}}

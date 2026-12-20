@@ -64,7 +64,7 @@ func TestPatchFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := "/patch/" + itoa(id)
-	tok = h.csrf("/patch")
+	tok = h.csrf("/")
 
 	// off by default: cannot even open the job form
 	if code, _, _ := h.get(path); code != 403 {
@@ -179,7 +179,7 @@ func TestPatchFlow(t *testing.T) {
 		t.Fatalf("closed too early: %s", r.State)
 	}
 	_ = time.Now
-	if _, body, _ := h.get("/audit"); !strings.Contains(body, "patch-armed") {
+	if _, body, _ := h.get("/settings/audit"); !strings.Contains(body, "patch-armed") {
 		t.Fatal("arming not in the audit log")
 	}
 }
@@ -206,7 +206,7 @@ func TestPatchPreviewScansWhenNoKeyAndExplainsContainerNames(t *testing.T) {
 	}
 	id, _ := h.st.CreateTarget("Docker-VM", "docker", map[string]string{"url": "http://docker-proxy:2375"})
 	path := "/patch/" + itoa(id)
-	tok = h.csrf("/patch")
+	tok = h.csrf("/")
 	h.post(path+"/enable", url.Values{"csrf": {tok}, "on": {"1"}})
 	_, body, _ := h.get(path)
 	if strings.Contains(body, `value="docker-proxy"`) {

@@ -14,29 +14,33 @@
 </head>
 <body class="{{if eq .Path "/"}}wide{{end}}{{if not .Nav}} bare{{end}}">
 {{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
+{{if .Nav}}<script src="/static/filter.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
 <div class="shell">
-<aside class="side">
-  <a class="brand" href="/">{{if and .Board.Logo .Nav}}<img src="/board/img/logo?v={{.Board.Logo}}" alt="" class="logo" height="24">{{else}}<img src="/static/icon.svg" alt="" width="24" height="24">{{end}}<span>{{.Ap.Brand}}</span></a>
+<aside class="rail" aria-label="Main">
+  <a class="brand" href="/" aria-label="{{.Ap.Brand}} overview">{{if and .Board.Logo .Nav}}<img src="/board/img/logo?v={{.Board.Logo}}" alt="" class="logo" height="24">{{else}}<img src="/static/icon.svg" alt="" width="28" height="28">{{end}}<span>{{.Ap.Brand}}</span></a>
   <nav aria-label="Main">
     {{range .Nav}}<a href="{{.Path}}"{{if or (eq .Path $p) (and (ne .Path "/") (hasPrefix $p (printf "%s/" .Path)))}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span></a>{{end}}
   </nav>
-  <nav class="general" aria-label="General">
-    {{range .Menu}}<a href="{{.Path}}"{{if or (eq .Path $p) (hasPrefix $p (printf "%s/" .Path))}} aria-current="page"{{end}}>{{template "icon" .Path}}<span>{{.Label}}</span></a>{{end}}
-  </nav>
-  <div class="tools">
-    <details class="menu">
-      <summary aria-label="Account"><span class="avatar">{{.Initial}}</span><span class="who-name">{{.User}}<small>Lighthouse {{.Version}}</small></span></summary>
-      <div class="pop">
-        <p class="who">Signed in as <b>{{.User}}</b></p>
-        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
-      </div>
-    </details>
-  </div>
+  <div class="railuser">{{template "usermenu" .}}</div>
 </aside>
 <div class="stage">
+<header class="topbar">
+  <h1>{{.Title}}</h1>
+  <div class="topact">
+    <button type="button" class="find" popovertarget="jump" aria-label="Search and go to"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search or jump to</span></button>
+    <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.Ap.Theme}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.Ap.Theme}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
+    <div class="topuser">{{template "usermenu" .}}</div>
+  </div>
+</header>
+<div id="jump" popover class="modal small palette"><form method="get" action="/" role="search"><input type="search" name="q" placeholder="Find an app…" aria-label="Find an app" autocomplete="off"></form>
+  <nav aria-label="Go to"><b>Go to</b>
+    <a href="/">Overview</a><a href="/#attention">Needs attention</a><a href="/#patching">Patching</a><a href="/#history">History</a>
+    <a href="/systems">Systems</a><a href="/automation">Automation</a>
+    <a href="/settings">Settings</a><a href="/settings/alerts">Alerts</a><a href="/settings/credentials">Credentials</a><a href="/settings/audit">Audit log</a><a href="/settings/backup">Backup</a>
+    <a href="/apps">Edit apps</a><a href="/board">Board look</a>
+  </nav></div>
 <main>
-<div class="pagehead"><h1>{{.Title}}</h1><form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.Ap.Theme}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.Ap.Theme}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form></div>
 {{template "content" .}}
 </main>
 <footer>Lighthouse {{.Version}} · MIT licence · read-only by default</footer>
@@ -70,10 +74,22 @@
 {{else if eq . "/settings"}}<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>
 {{else}}<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/>{{end}}</svg>{{end}}
 
-{{define "systabs"}}<nav class="subtabs" aria-label="Systems">
-<a href="/systems"{{if or (eq .Path "/systems") (hasPrefix .Path "/systems/")}} aria-current="page"{{end}}>Hosts</a>
-<a href="/guests"{{if hasPrefix .Path "/guests"}} aria-current="page"{{end}}>VMs and LXCs</a>
-<a href="/containers"{{if hasPrefix .Path "/containers"}} aria-current="page"{{end}}>Containers</a>
+
+{{define "usermenu"}}<details class="menu">
+  <summary aria-label="Account"><span class="avatar">{{.Initial}}</span><span class="who-name">{{.User}}<small>Lighthouse {{.Version}}</small></span></summary>
+  <div class="pop">
+    <p class="who">Signed in as <b>{{.User}}</b></p>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
+  </div>
+</details>{{end}}
+
+{{define "setnav"}}<nav class="setnav" aria-label="Settings">
+<a href="/settings"{{if eq .Tab "general"}} aria-current="page"{{end}}>General</a>
+<a href="/settings/appearance"{{if eq .Tab "appearance"}} aria-current="page"{{end}}>Appearance</a>
+<a href="/settings/alerts"{{if eq .Tab "alerts"}} aria-current="page"{{end}}>Alerts</a>
+<a href="/settings/credentials"{{if eq .Tab "credentials"}} aria-current="page"{{end}}>Credentials</a>
+<a href="/settings/audit"{{if eq .Tab "audit"}} aria-current="page"{{end}}>Audit</a>
+<a href="/settings/backup"{{if eq .Tab "backup"}} aria-current="page"{{end}}>Backup</a>
 </nav>{{end}}
 
 {{define "autotabs"}}<nav class="subtabs" aria-label="Automation">
