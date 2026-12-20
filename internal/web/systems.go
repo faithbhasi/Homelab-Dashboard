@@ -39,18 +39,20 @@ type sysRow struct {
 	Patchable bool
 	PatchOn   bool
 	// for filters and sort
-	Pending   int
-	Checked   time.Time
-	Mode      string
-	ModeLabel string
-	Policy    string // containers: auto, manual, never (shown once the policy lookup exists)
-	Sel       string // the value a checkbox sends: 12, 12:c:web or 12:g:pve1:qemu:100
-	Attn      int    // 0 needs the most attention
-	StateKind string // running, stopped, down or ""
-	UpdKind   string // pending, current, failed or "" (a host's; its guests inherit it)
-	Log       []AuditLine
-	Items     []string // this container's own pending image updates
-	Issues    []string // this container's own check problems (registry denied, and so on)
+	Pending             int
+	Checked             time.Time
+	Mode                string
+	ModeLabel           string
+	Policy              string // containers: auto, manual, never (shown once the policy lookup exists)
+	Sel                 string // the value a checkbox sends: 12, 12:c:web or 12:g:pve1:qemu:100
+	Attn                int    // 0 needs the most attention
+	StateKind           string // running, stopped, down or ""
+	UpdKind             string // pending, current, failed or "" (a host's; its guests inherit it)
+	Log                 []AuditLine
+	Items               []string // this container's own pending image updates
+	Issues              []string
+	HState, HUpd, HMode HC // hover cards
+	// this container's own check problems (registry denied, and so on)
 }
 
 // AuditLine is one recent entry about a system, shown in its drawer.
