@@ -24,11 +24,18 @@ type autoItem struct {
 	Last   time.Time
 	State  string // running, failed, ok, paused, never
 	Armed  string // "", armed, not-armed
+	When   string // for an armed update: "Armed for Mon 2 Jan 15:04 (in 2 h)" or "Every Mon at 03:00"
+	Job    *jobRow
 }
 
 var (
-	autoFilters = []struct{ Key, Label string }{{"all", "All"}, {"scripts", "Scripts"}, {"schedules", "Schedules"}, {"running", "Running"}, {"failed", "Failed"}}
-	autoSorts   = []struct{ Key, Label string }{{"next", "Next run"}, {"last", "Last run"}, {"name", "Name"}}
+	// the filters of each of the three views
+	autoFilters = map[string][]struct{ Key, Label string }{
+		"schedules": {{"all", "All"}, {"running", "Running"}, {"paused", "Paused"}, {"failed", "Failed"}},
+		"scripts":   {{"all", "All"}, {"scripts", "Scripts"}, {"pending", "Pending updates"}, {"failed", "Failed"}},
+		"jobs":      {{"all", "All"}, {"running", "Running"}, {"failed", "Failed"}, {"done", "Done"}},
+	}
+	autoSorts = []struct{ Key, Label string }{{"next", "Next run"}, {"last", "Last run"}, {"name", "Name"}}
 )
 
 func autoKeys(l []struct{ Key, Label string }) []string {
@@ -88,7 +95,7 @@ func filterAuto(items []autoItem, f, sortBy, q string) []autoItem {
 	for _, it := range items {
 		switch {
 		case f == "scripts" && it.Kind != "script", f == "schedules" && it.Kind != "schedule",
-			f == "running" && it.State != "running", f == "failed" && it.State != "failed":
+			f == "running" && it.State != "running", f == "failed" && it.State != "failed", f == "paused" && it.State != "paused":
 			continue
 		}
 		if q != "" && !strings.Contains(strings.ToLower(it.Name+" "+it.Detail+" "+it.Target), strings.ToLower(q)) {
@@ -158,9 +165,13 @@ type jobRow struct {
 }
 
 // updatesData is the "Patching & updates" view: every system's update status, then the recent jobs.
-func (s *Server) updatesData(r *http.Request) map[string]any {
+func (s *Server) updatesData(r *http.Request, f, query string) map[string]any {
 	q := r.URL.Query()
-	fq, fu, fm, fs := strings.TrimSpace(lastValue(q, "q")), oneOf(lastValue(q, "updates"), sysUpdates, ""), oneOf(lastValue(q, "mode"), sysModes, ""), oneOf(lastValue(q, "sort"), []string{"attention", "name", "checked"}, "attention")
+	fu0 := lastValue(q, "updates")
+	if fu0 == "" && (f == "pending" || f == "failed") {
+		fu0 = f
+	}
+	fq, fu, fm, fs := query, oneOf(fu0, sysUpdates, ""), oneOf(lastValue(q, "mode"), sysModes, ""), oneOf(lastValue(q, "sort"), []string{"attention", "name", "checked"}, "attention")
 	cs, _ := s.cards()
 	tasks, _ := s.Store.Tasks()
 	next := map[int64]time.Time{}

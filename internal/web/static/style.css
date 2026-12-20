@@ -825,3 +825,22 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .updtbl td.name{max-width:26rem}
 .updtbl tr.child td.name .help{overflow-wrap:anywhere}
 .updtbl td.acts{white-space:nowrap}
+
+/* Automation: one segmented control, one New menu, the jobs table */
+.seg{display:inline-flex;gap:.2rem;padding:.25rem;background:var(--soft);border-radius:11px;max-width:100%;overflow-x:auto}
+.seg a{padding:.4rem .95rem;border-radius:8px;color:var(--mut);text-decoration:none;font-weight:560;font-size:.92rem;white-space:nowrap}
+.seg a:hover{color:var(--fg)}
+.seg a[aria-current]{background:var(--card);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.autobar{align-items:center;gap:.6rem;flex-wrap:wrap}
+.autobar .seg{margin:0}
+[popover].menu{position:fixed;inset:auto;margin:0;padding:.3rem;min-width:15rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);box-shadow:0 12px 32px rgba(0,0,0,.22)}
+[popover].menu:popover-open{display:flex;flex-direction:column;gap:.1rem}
+[popover].menu{top:9rem;right:1.5rem}
+.newbtn{anchor-name:--newbtn}
+@supports (top:anchor(bottom)){[popover].menu{position-anchor:--newbtn;top:calc(anchor(bottom) + .35rem);right:anchor(right)}}
+[popover].menu button,[popover].menu a{display:flex;flex-direction:column;align-items:flex-start;gap:0;width:100%;padding:.55rem .75rem;border:0;border-radius:8px;background:none!important;color:var(--fg)!important;box-shadow:none;font:inherit;font-weight:560;text-align:left;text-decoration:none;cursor:pointer}
+[popover].menu button:hover,[popover].menu a:hover,[popover].menu button:focus-visible,[popover].menu a:focus-visible{background:var(--soft)!important}
+[popover].menu .help{font-weight:400}
+.jobtbl td{vertical-align:top}
+.jobtbl td:nth-child(6){max-width:24rem;overflow-wrap:anywhere}
+.systools input[type=search]{width:auto;flex:1 1 14rem;max-width:26rem}

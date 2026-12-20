@@ -94,7 +94,8 @@
 </nav>{{end}}
 
 {{define "hcard"}}<span role="tooltip" id="{{.ID}}" class="hcard"><b>{{.Title}}</b>{{range .Rows}}<span class="hrow"><i>{{.K}}</i><span>{{.V}}</span></span>{{end}}{{if .Items}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{if .More}}<small>+{{.More}} more</small>{{end}}{{end}}{{if .Foot}}<small>{{.Foot}}</small>{{end}}</span>{{end}}
-{{define "autotabs"}}<nav class="subtabs" aria-label="Automation">
-<a href="/jobs"{{if hasPrefix .Path "/jobs"}} aria-current="page"{{end}}>Jobs</a>
-<a href="/automation"{{if or (eq .Path "/automation") (hasPrefix .Path "/schedules") (hasPrefix .Path "/scripts")}} aria-current="page"{{end}}>Schedules and scripts</a>
+{{define "autotabs"}}<nav class="seg autoseg" aria-label="Automation views">
+<a href="/automation"{{if eq .View "schedules"}} aria-current="page"{{end}}>Schedules</a>
+<a href="/automation?view=scripts"{{if eq .View "scripts"}} aria-current="page"{{end}}>Scripts &amp; patching</a>
+<a href="/automation?view=jobs"{{if eq .View "jobs"}} aria-current="page"{{end}}>Jobs</a>
 </nav>{{end}}

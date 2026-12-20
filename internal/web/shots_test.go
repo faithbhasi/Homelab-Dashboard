@@ -81,7 +81,7 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	}
 
 	type shot struct{ name, path string }
-	pages := []shot{{"overview", "/"}, {"overview-edit", "/?edit=1"}, {"systems", "/systems"}, {"automation", "/automation"}, {"automation-updates", "/automation?view=updates"}, {"settings", "/settings"}, {"settings-appearance", "/settings/appearance"},
+	pages := []shot{{"overview", "/"}, {"overview-edit", "/?edit=1"}, {"systems", "/systems"}, {"automation", "/automation"}, {"automation-scripts", "/automation?view=scripts"}, {"automation-jobs", "/automation?view=jobs"}, {"settings", "/settings"}, {"settings-appearance", "/settings/appearance"},
 		{"settings-alerts", "/settings/alerts"}, {"settings-credentials", "/settings/credentials"}, {"settings-audit", "/settings/audit"}, {"settings-backup", "/settings/backup"},
 		{"board", "/board"}, {"apps", "/apps"}, {"bookmarks", "/bookmarks"}, {"arrange", "/arrange"}, {"form-docker", "/systems/new?kind=docker"}}
 	if _, _, loc := h.get("/updates/start?sel=1"); strings.HasPrefix(loc, "/updates/") {

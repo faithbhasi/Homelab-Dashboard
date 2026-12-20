@@ -63,8 +63,8 @@ func TestAutomationListAndUpdatesViews(t *testing.T) {
 			t.Errorf("%s: %d", p, c)
 		}
 	}
-	if _, body, _ := h.get("/automation?view=updates"); !strings.Contains(body, "Recent patch and update jobs") {
-		t.Error("updates view lacks the recent jobs")
+	if _, body, _ := h.get("/automation?view=jobs"); !strings.Contains(body, "Nothing has run yet") {
+		t.Error("jobs view lacks its empty state")
 	}
 }
 

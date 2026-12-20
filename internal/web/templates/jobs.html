@@ -3,8 +3,7 @@
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
 <details class="tip"><summary>How jobs work</summary>
-<p>Everything Lighthouse does to a system is a <b>job</b>: a patch hand-off, a container update, a restart or power action, a script. A job is first shown to you as a <b>preview</b> with the exact commands, then <b>armed</b> or started only after you confirm with your password and a fresh authenticator code. It then goes <b>running</b>, <b>verifying</b> and <b>done</b>, or <b>failed</b> or <b>rolled back</b>. Only one job runs at a time. Every step is in the audit log.</p>
-<p>Nothing runs by itself unless you gave that system the <i>Scheduled</i> trust level and a maintenance window.</p>
+<p>Everything Lighthouse does to a system is a <b>job</b>: an update, a restart or power action, a script. It is shown as a <b>preview</b> with the exact commands first. Running it now needs only your signed-in session; arming it for later, or setting up a schedule or window, also asks for your password and a fresh authenticator code. A job then goes <b>running</b>, <b>verifying</b> and <b>done</b>, or <b>failed</b> or <b>rolled back</b>. Only one job runs at a time, and every step is in the audit log.</p>
 </details>
 {{if .Rows}}
 <table class="plain"><thead><tr><th>Job</th><th>System</th><th>When</th><th>State</th><th></th></tr></thead><tbody>

@@ -114,29 +114,44 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *S
 		}
 	}
 	data := s.scriptData()
-	view := "list"
-	switch {
-	case r.URL.Query().Get("view") == "updates":
-		view = "updates"
-	case strings.HasPrefix(r.URL.Path, "/scripts"):
-		data["F"] = "scripts"
+	// three views: Schedules, Scripts & patching, Jobs. The old names still work as links.
+	q := r.URL.Query()
+	view := "schedules"
+	switch q.Get("view") {
+	case "scripts", "updates":
+		view = "scripts"
+	case "jobs":
+		view = "jobs"
 	}
-	if v := r.URL.Query().Get("view"); v == "scripts" || v == "schedules" {
-		data["F"] = v
+	if strings.HasPrefix(r.URL.Path, "/scripts") {
+		view = "scripts"
 	}
-	if view == "updates" {
-		for k, v := range s.updatesData(r) {
+	filters := autoFilters[view]
+	f := oneOf(q.Get("f"), autoKeys(filters), "all")
+	srt := oneOf(q.Get("sort"), autoKeys(autoSorts), "next")
+	aq := strings.TrimSpace(q.Get("q"))
+	sr, _ := data["ScriptRows"].([]scriptRow)
+	all := s.autoItems(rows, sr)
+	switch view {
+	case "schedules":
+		all = append(s.armedItems(), keepKind(all, "schedule")...)
+		data["Items"] = filterAuto(all, f, srt, aq)
+	case "scripts":
+		for k, v := range s.updatesData(r, f, aq) {
 			data[k] = v
 		}
+		data["Items"] = filterAuto(keepKind(all, "script"), "all", "name", aq)
+		data["ShowScripts"] = f == "all" || f == "scripts" || f == "failed"
+		data["ShowPatching"] = f != "scripts"
+		if f == "failed" {
+			data["Items"] = filterAuto(keepKind(all, "script"), "failed", "name", aq)
+		}
+	case "jobs":
+		data["JobRows"], data["Refresh"] = s.jobTable(f)
 	}
-	f, _ := data["F"].(string)
-	f = oneOf(firstNonEmpty(r.URL.Query().Get("f"), f), autoKeys(autoFilters), "all")
-	srt := oneOf(r.URL.Query().Get("sort"), autoKeys(autoSorts), "next")
-	aq := strings.TrimSpace(r.URL.Query().Get("q"))
-	sr, _ := data["ScriptRows"].([]scriptRow)
-	data["Items"] = filterAuto(s.autoItems(rows, sr), f, srt, aq)
-	data["F"], data["Sort"], data["AQ"], data["Filters"], data["AutoSorts"] = f, srt, aq, autoFilters, autoSorts
+	data["F"], data["Sort"], data["AQ"], data["Filters"], data["AutoSorts"] = f, srt, aq, filters, autoSorts
 	data["View"] = view
+	data["HoldDays"] = s.holdDays()
 	for k, v := range map[string]any{
 		"Title": "Automation", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
 		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "Days": dayNames, "Max": store.MaxTasks, "StoreCred": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
@@ -199,7 +214,7 @@ func (s *Server) armCredential(w http.ResponseWriter, r *http.Request, ses *Sess
 		}
 		days, _ := strconv.Atoi(r.FormValue("valid_days"))
 		if days < 1 || days > 30 {
-			days = 7
+			days = s.holdDays()
 		}
 		b := sched.EncodeCred(c)
 		zeroCred(&c)
@@ -212,7 +227,7 @@ func (s *Server) armCredential(w http.ResponseWriter, r *http.Request, ses *Sess
 		return "", 0, false
 	}
 	if days < 1 || days > 30 {
-		days = 7
+		days = s.holdDays()
 	}
 	return id + "\n" + sec, time.Duration(days) * 24 * time.Hour, true
 }
