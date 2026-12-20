@@ -24,12 +24,7 @@
   <button type="button" popovertarget="addsys">Add system</button>
 </form>
 {{if .Shown}}
-{{if .ApplyOn}}<form method="post" action="/systems/apply" id="selform" class="selbar"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}">
-  <b>Apply to selected</b>
-  <button name="op" value="update">Update now</button>
-  <label>Mode <select name="mode">{{range .Modes}}<option value="{{.}}">{{index $.ModeLabels .}}</option>{{end}}</select></label><button class="secondary" name="op" value="mode">Set mode</button>
-  <label>Container policy <select name="policy"><option value="auto">Auto</option><option value="manual">Manual</option><option value="never">Never</option></select></label><button class="secondary" name="op" value="policy">Set policy</button>
-</form>{{end}}
+
 <div class="sysbody{{if .V.Compact}} compact{{end}}">
 {{if .V.Group}}
 {{range .Groups}}<details class="hostgroup" open><summary>{{template "sysline" (pair .Host $)}}</summary>
@@ -53,26 +48,19 @@
 {{end}}
 {{end}}
 {{define "sysline"}}{{$p := .P}}{{with .R}}<div class="sysln {{.Kind}}">
-<span class="nm">{{if $p.ApplyOn}}<input type="checkbox" name="sel" value="{{.Sel}}" form="selform" aria-label="Select {{.Name}}"> {{end}}<button type="button" class="rowopen" popovertarget="d{{.N}}">{{.Name}}</button></span>
+<span class="nm"><button type="button" class="rowopen" popovertarget="d{{.N}}">{{.Name}}</button></span>
 <span class="kind">{{.KindLabel}}{{if and .Group (eq .Kind "host")}} · {{.Group}}{{end}}</span>
 <span class="st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span>
 <span class="num">{{if eq .Kind "host"}}{{if .C.HasCPU}}{{pct .C.AvgCPU}}{{end}}{{else if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}</span>
 <span class="num">{{if .R.MemMax}}{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}{{end}}</span>
 <span class="upd">{{if .Pending}}<span class="hc" tabindex="0" aria-describedby="{{.HUpd.ID}}"><span class="pill updates">{{if eq .Kind "host"}}{{.Pending}}{{else}}update{{end}}</span>{{template "hcard" .HUpd}}</span>{{end}}{{if and (eq .UpdKind "failed") (ne .Kind "host")}}<span class="hc" tabindex="0" aria-describedby="{{.HUpd.ID}}"><span class="pill bad">check failed</span>{{template "hcard" .HUpd}}</span>{{end}}</span>
-<span class="mode">{{if $p.ModesOn}}{{if eq .Kind "host"}}<span class="hc" tabindex="0" aria-describedby="{{.HMode.ID}}"><span class="pill">{{.ModeLabel}}</span>{{template "hcard" .HMode}}</span>{{end}}{{end}}</span>
+<span class="mode">{{if eq .Kind "host"}}<span class="hc" tabindex="0" aria-describedby="{{.HMode.ID}}"><span class="pill">{{.ModeLabel}}</span>{{template "hcard" .HMode}}</span>{{end}}</span>
 </div>{{end}}{{end}}
 {{define "sysdrawer"}}{{with .R}}{{$p := $.P}}
 <div id="d{{.N}}" popover class="modal drawer"><header><h3>{{.Name}} <span class="help">{{.KindLabel}}{{if and .Host (ne .Kind "host")}} on {{.Host}}{{end}}</span></h3><button type="button" class="icon" popovertarget="d{{.N}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <div class="pad">
 <p class="statusline"><span class="dot {{.State}}"></span><b>{{.StateText}}</b>{{if .Sub}} <span class="help">{{.Sub}}</span>{{end}}</p>
-{{if $p.ApplyOn}}<p class="actions"><button type="button"{{if not .Pending}} class="secondary"{{end}} popovertarget="u{{.N}}">Update {{.Name}}{{if .Pending}} ({{.Pending}}){{end}}…</button>{{if eq .Kind "host"}} <a class="btn secondary sm" href="/systems/{{.HostID}}/updates">Update settings</a>{{end}}</p>
-<div id="u{{.N}}" popover class="modal updmodal"><header><h3>Update {{.Name}}</h3><button type="button" class="icon" popovertarget="u{{.N}}" popovertargetaction="hide" aria-label="Close">×</button></header>
-<form method="post" action="/systems/apply" class="pad"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><input type="hidden" name="next" value="{{$p.Next}}"><input type="hidden" name="op" value="update"><input type="hidden" name="sel" value="{{.Sel}}">
-{{if .Pending}}<h4>Pending</h4><ul class="list">{{range $i, $x := .Items}}{{if lt $i 5}}<li>{{$x}}</li>{{end}}{{end}}{{if gt (len .Items) 5}}<li class="help">and {{sub (len .Items) 5}} more</li>{{end}}</ul>{{else}}<p class="help">No update is waiting. You can still run one.</p>{{end}}
-<p class="help">Next you see <b>exactly which commands will run</b> and give the SSH login (or use the stored one). Nothing runs until you confirm there. You need only be signed in; no password or code, unless you switched that on in Settings.</p>
-{{if eq .Kind "host"}}<details><summary>Options</summary><label>After the update <select name="reboot"><option value="never">Never reboot</option><option value="if-needed">Reboot only if the system needs it</option></select></label></details>{{end}}
-<p class="help">To update later or on a schedule, use <a href="/systems/{{.HostID}}/updates">the update settings</a> (Armed or Scheduled mode; these ask for your password and a code).</p>
-<div class="actions"><button>Show the commands</button></div></form></div>{{end}}
+
 {{if eq .Kind "host"}}{{with .C}}
   {{if .R}}
     {{if not .R.OK}}<p class="msg bad">{{.R.Err}}</p>{{end}}
