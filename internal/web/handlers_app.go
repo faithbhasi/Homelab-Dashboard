@@ -701,7 +701,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	}
 	switch r.FormValue("action") {
 	case "general":
-		t, mode, day := r.FormValue("scan_time"), r.FormValue("alert_mode"), r.FormValue("weekly_day")
+		t, mode, day := strings.TrimSpace(r.FormValue("scan_time")), r.FormValue("alert_mode"), r.FormValue("weekly_day")
 		arm, _ := strconv.Atoi(r.FormValue("arm_hours"))
 		switch {
 		case !hhmm.MatchString(t):
@@ -748,6 +748,9 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		}
 		s.Store.SetSetting("scan_every", every)
 		s.Store.SetSetting("scan_time", t)
+		if c := r.FormValue("clock"); c == "12" || c == "24" {
+			s.Store.SetSetting("clock", c)
+		}
 		s.Store.SetSetting("alert_mode", mode)
 		s.Store.SetSetting("weekly_day", day)
 		s.Store.SetSetting("arm_hours", strconv.Itoa(arm))

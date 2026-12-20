@@ -83,9 +83,9 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	var horizon time.Duration
 	switch when {
 	case "at":
-		at, err := time.ParseInLocation("2006-01-02T15:04", strings.TrimSpace(r.FormValue("at")), time.Local)
-		if err != nil || !at.After(time.Now().Add(time.Minute)) {
-			show(400, "Choose a date and time in the future.", nil)
+		at, err := formWhen(r, "at", time.Now().Add(time.Minute))
+		if err != nil {
+			show(400, "Choose a date and time in the future: "+err.Error()+".", nil)
 			return
 		}
 		tm = jobs.When{Mode: jobs.ModeAt, At: at}

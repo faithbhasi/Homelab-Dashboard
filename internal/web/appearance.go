@@ -21,6 +21,7 @@ type Appearance struct {
 	Corners   string // round | square
 	Nav       string // full (icons and names) | rail (icons only)
 	NavHover  bool   // in rail mode, expand while hovered or focused
+	Clock     string // 24 | 12: how clock times are shown and picked (Settings, General)
 }
 
 var (
@@ -58,6 +59,7 @@ func (s *Server) appearance() Appearance {
 		Corners:  oneOf(s.Store.Setting("ui_corners", "round"), cornerSet, "round"),
 		Nav:      oneOf(s.Store.Setting("ui_nav", "full"), navModes, "full"),
 		NavHover: s.Store.Setting("ui_nav_hover", "0") == "1",
+		Clock:    oneOf(s.Store.Setting("clock", "24"), []string{"24", "12"}, "24"),
 	}
 	if match {
 		a.Theme = "auto"

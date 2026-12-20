@@ -7,6 +7,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 ### v3 rework
 - **P0** quick fixes: midnight-proof backup test, no repeated one-of-a-kind widgets, slim search box (#56); e2e and stale-scan fixes (#58, #59).
 - **Check for updates without a reload**: Overview, Systems and Automation no longer reload themselves. "Check now" shows a "Checking for updates…" animation, then the page swaps in the new time, badges and widgets in place (`livepage.js`, `/live/events`). The meta refresh remains only inside `<noscript>`.
+- **P6** clock picker: one calendar and clock component (`clockpick.js`) for the Arm popup, schedules, maintenance windows and the nightly check time, with a 12/24-hour setting and the time zone shown. Times in the past and times the clocks skip (summer time) are refused with a clear message.
 - **P1** live job log: the page no longer reloads. A job's log streams line by line (`/jobs/{id}/stream`, `livelog.js`), resumes after a dropped connection, and secrets are redacted when stored and when sent. CSP gains `connect-src 'self'`.
 
 ### Added
