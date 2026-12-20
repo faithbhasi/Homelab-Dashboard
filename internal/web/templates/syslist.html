@@ -1,0 +1,99 @@
+{{/* The systems list: one component, used by the Systems page and the Overview widget "Systems list".
+     It is drawn from a dictionary L (see sysListData). A row opens in place; a host group collapses. */}}
+{{define "syslist"}}{{with .L}}{{$L := .}}
+<div class="syslist{{if .V.Compact}} compact{{end}}">
+<div class="sysln syshead" aria-hidden="true"><span class="nm">Name</span>{{if .V.Has "state"}}<span class="c-state">State</span>{{end}}{{if .V.Has "host"}}<span class="c-host">Host</span>{{end}}{{if .V.Has "cpu"}}<span class="c-num">CPU</span>{{end}}{{if .V.Has "ram"}}<span class="c-ram">RAM</span>{{end}}{{if .V.Has "updates"}}<span class="c-upd">Updates</span>{{end}}{{if .V.Has "checked"}}<span class="c-chk">Last checked</span>{{end}}</div>
+{{if .V.Group}}
+{{range .Groups}}<details class="hostgroup" open><summary>{{template "sysline" (pair .Host $L)}}</summary>
+<details class="sysrow hostdetail"><summary class="help">Details of {{.Host.Name}}</summary>{{template "sysdetail" (pair .Host $.P)}}</details>
+{{if .Children}}<div class="syskids">{{range .Children}}<details class="sysrow {{.Kind}}"><summary>{{template "sysline" (pair . $L)}}</summary>{{template "sysdetail" (pair . $.P)}}</details>{{end}}</div>{{else}}<p class="help pad">No containers, VMs or LXCs match.</p>{{end}}
+</details>{{end}}
+{{else}}
+<div class="syskids card">{{range .Flat}}<details class="sysrow {{.Kind}}"><summary>{{template "sysline" (pair . $L)}}</summary>{{template "sysdetail" (pair . $.P)}}</details>{{end}}</div>
+{{end}}
+</div>
+{{end}}{{end}}
+
+{{/* the filters, sort and column chooser. Everything is a link or a plain GET form, so a view is bookmarkable. */}}
+{{define "systools"}}{{with .L}}{{$V := .V}}
+<form method="get" action="{{.Base}}" class="systools" role="search">
+  {{range .Keep}}<input type="hidden" name="{{.K}}" value="{{.V}}">{{end}}
+  <input type="search" name="{{.P}}q" value="{{$V.Q}}" placeholder="Search systems" aria-label="Search systems">
+  <label>Type <select name="{{.P}}type"><option value="">All</option>{{range .Types}}<option value="{{.}}"{{if eq . $V.Type}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>State <select name="{{.P}}state"><option value="">All</option>{{range .States}}<option value="{{.}}"{{if eq . $V.State}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Updates <select name="{{.P}}updates"><option value="">All</option>{{range .UpdatesOpts}}<option value="{{.}}"{{if eq . $V.Updates}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Host <select name="{{.P}}host"><option value="">All</option>{{range .Hosts}}<option value="{{.ID}}"{{if eq .ID $V.Host}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label>Sort <select name="{{.P}}sort">{{range .Sorts}}<option value="{{.Key}}"{{if eq .Key $V.Sort}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <input type="hidden" name="{{.P}}group" value="0"><label class="chk"><input type="checkbox" name="{{.P}}group" value="1"{{if $V.Group}} checked{{end}}> Group by host</label>
+  <input type="hidden" name="{{.P}}compact" value="0"><label class="chk"><input type="checkbox" name="{{.P}}compact" value="1"{{if $V.Compact}} checked{{end}}> Compact</label>
+  <details class="colpick"><summary class="btn secondary">Columns</summary><div class="colbox">{{range .ColDefs}}<label class="chk"><input type="checkbox" name="{{$.L.P}}col" value="{{.Key}}"{{if $V.Has .Key}} checked{{end}}> {{.Label}}</label>{{end}}</div></details>
+  <button class="secondary">Apply</button>{{if $V.Active}} <a href="{{.Base}}">Clear</a>{{end}}
+</form>
+{{end}}{{end}}
+
+{{define "sysline"}}{{$L := .P}}{{with .R}}{{$V := $L.V}}<div class="sysln {{.Kind}}">
+<span class="nm"><i class="ti ti-{{.Kind}}" aria-hidden="true">{{if eq .Kind "host"}}▣{{else if eq .Kind "container"}}◧{{else if eq .Kind "vm"}}▢{{else}}◫{{end}}</i><b class="nmt">{{.Name}}</b></span>
+{{if $V.Has "state"}}<span class="c-state st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span>{{end}}
+{{if $V.Has "host"}}<span class="c-host">{{if eq .Kind "host"}}<span class="help">{{.KindLabel}}{{if .Group}} · {{.Group}}{{end}}</span>{{else}}{{.Host}}{{end}}</span>{{end}}
+{{if $V.Has "cpu"}}<span class="c-num num">{{if eq .Kind "host"}}{{if .C.HasCPU}}{{pct .C.AvgCPU}}{{end}}{{else if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}</span>{{end}}
+{{if $V.Has "ram"}}<span class="c-ram num">{{if .R.MemMax}}{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}{{end}}</span>{{end}}
+{{if $V.Has "updates"}}<span class="c-upd upd">{{if .Checking}}<span class="pill">Checking…</span>{{else if eq .UpdKind "failed"}}<a class="pill bad" href="/updates/start?sel={{.Sel}}" aria-label="Check failed on {{.Name}}: open the update dialog">check failed</a>{{else if .Pending}}<a class="pill {{if .Sec}}bad{{else}}updates{{end}}" href="/updates/start?sel={{.Sel}}" aria-label="{{plural .Pending "update" "updates"}}{{if .Sec}}, including security{{end}} for {{.Name}}: open the update dialog">{{.Pending}}{{if .Sec}} security{{end}}</a>{{else if eq .UpdKind "current"}}<span class="help">current</span>{{end}}</span>{{end}}
+{{if $V.Has "checked"}}<span class="c-chk help">{{if .Checked.IsZero}}-{{else}}{{ago .Checked}}{{end}}</span>{{end}}
+</div>{{end}}{{end}}
+
+{{define "sysdetail"}}{{with .R}}{{$p := $.P}}<div class="sysx">
+<p class="statusline"><span class="dot {{.State}}"></span><b>{{.StateText}}</b>{{if .Sub}} <span class="help">{{.Sub}}</span>{{end}}</p>
+
+{{if eq .Kind "host"}}{{with .C}}
+  {{if .R}}
+    {{if not .R.OK}}<p class="msg bad">{{.R.Err}}</p>{{end}}
+    <dl class="facts">
+      {{if .R.Installed}}<dt>Installed</dt><dd>{{.R.Installed}}</dd>{{end}}
+      {{if .R.Available}}<dt>Available</dt><dd><b>{{.R.Available}}</b></dd>{{end}}
+      <dt>Last checked</dt><dd>{{ago .R.Checked}}</dd>
+      <dt>Refreshes</dt><dd>{{.Every}}</dd>
+      {{if .Group}}<dt>Group</dt><dd>{{.Group}}</dd>{{end}}
+      {{if .R.Resources}}<dt>Running</dt><dd>{{.Up}} up{{if .Down}}, {{.Down}} down{{end}}{{if .HasCPU}} · CPU {{pct .AvgCPU}}{{end}}</dd>{{end}}
+    </dl>
+    {{if .R.Pending}}<h3 class="sub">{{len .R.Pending}} pending</h3><ul class="list">{{range .R.Pending}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if .R.Notes}}<ul class="notes">{{range .R.Notes}}<li class="{{noteTone .}}">{{.}}</li>{{end}}</ul>{{end}}
+    {{$c := .}}
+    {{if .R.Resources}}<h3 class="sub">Resources</h3><div class="scroll"><table class="res"><thead><tr><th>Name</th><th>State</th>{{if $c.HasCPU}}<th>CPU</th>{{end}}{{if $c.HasMem}}<th>Memory</th>{{end}}{{if $c.HasDisk}}<th>Storage</th>{{end}}</tr></thead><tbody>
+    {{range .R.Resources}}<tr><td class="name">{{.Name}}<br><span class="help">{{.Type}}</span></td><td><span class="dot {{.Status}}"></span>{{.Status}}</td>
+    {{if $c.HasCPU}}<td>{{if .CPUPct}}{{pct .CPUPct}}{{else}}-{{end}}</td>{{end}}
+    {{if $c.HasMem}}<td>{{if .MemMax}}{{bytes .MemUsed}} / {{bytes .MemMax}}{{else}}-{{end}}</td>{{end}}
+    {{if $c.HasDisk}}<td>{{if .DiskMax}}{{bytes .DiskUsed}} / {{bytes .DiskMax}}{{else}}-{{end}}</td>{{end}}</tr>{{end}}
+    </tbody></table></div>{{end}}
+  {{else}}<p class="help">Not checked yet.</p>{{end}}
+{{end}}
+{{if .Log}}<h3 class="sub">Recent activity</h3><ul class="list">{{range .Log}}<li>{{ago .When}} · {{.Action}} · {{.Detail}}</li>{{end}}</ul>{{end}}
+<div class="actions drawact">
+  <form method="post" action="/scan/{{.HostID}}"><input type="hidden" name="csrf" value="{{$p.CSRF}}"><button class="sm">Check now</button></form>
+  {{if .Patchable}}<a class="btn secondary sm" href="/systems/{{.HostID}}/updates">Update settings</a>{{end}}
+  <a class="btn secondary sm" href="/systems/{{.HostID}}">Edit</a>
+</div>
+{{else}}
+<dl class="facts">
+  <dt>Runs on</dt><dd><a href="/systems?q={{.Host}}">{{.Host}}</a></dd>
+  {{if .R.CPUPct}}<dt>CPU</dt><dd>{{pct .R.CPUPct}}</dd>{{end}}
+  {{if .R.MemMax}}<dt>Memory</dt><dd>{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}</dd>{{end}}
+  {{if .R.DiskMax}}<dt>Storage</dt><dd>{{bytes .R.DiskUsed}} / {{bytes .R.DiskMax}}</dd>{{end}}
+  {{if .R.Uptime}}<dt>Up for</dt><dd>{{uptime .R.Uptime}}</dd>{{end}}
+</dl>
+{{if .Items}}<h3 class="sub">Update available</h3><ul class="list">{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Issues}}<h3 class="sub">Update check problem</h3>{{range .Issues}}<p class="msg warn">{{.}}</p>{{end}}{{end}}
+<h3 class="sub">Actions</h3>
+{{if .Ctl}}
+<form method="post" autocomplete="off" action="{{if .Ctl.Docker}}/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/{{if .Ctl.Running}}restart{{else}}start{{end}}{{else}}{{.Ctl.Base}}/{{if .Ctl.Running}}shutdown{{else}}start{{end}}{{end}}">
+<input type="hidden" name="csrf" value="{{$p.CSRF}}">
+{{if not .Ctl.Docker}}<label>Proxmox token ID <span class="help">user@realm!tokenname, with VM.PowerMgmt on this guest.</span> <input name="token_id" required autocomplete="off"></label>
+<label>Proxmox token secret <input type="password" name="token_secret" required autocomplete="off"></label>{{end}}
+<div class="actions">
+{{if .Ctl.Docker}}{{if .Ctl.Running}}<button>Restart {{.Name}}</button><button class="bad" formaction="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/stop">Stop {{.Name}}</button>{{else}}<button>Start {{.Name}}</button>{{end}}
+{{else}}{{if .Ctl.Running}}<button>Shut down {{.Name}}</button><button class="secondary" formaction="{{.Ctl.Base}}/reboot">Reboot {{.Name}}</button><button class="bad" formaction="{{.Ctl.Base}}/stop">Force stop {{.Name}}</button>{{else}}<button>Start {{.Name}}</button>{{end}}{{end}}
+</div>
+{{if not .Ctl.Docker}}<p class="help">Shut down and reboot ask the guest to do it cleanly. Force stop cuts the power and can lose unsaved data.</p>{{end}}
+</form>
+{{else}}<p class="help">Control is off for this system. Tick <i>{{if eq .Kind "container"}}Allow start and stop{{else}}Allow power actions{{end}}</i> in its <a href="/systems/{{.HostID}}">settings</a> to start, stop or restart it here. Each action then asks for your password and a fresh authenticator code.</p>{{end}}
+{{end}}
+</div>{{end}}{{end}}

@@ -174,6 +174,7 @@ type widgetView struct {
 	BM    []bookmarkGroup
 	MD    []mdBlock
 	Q     string
+	SL    map[string]any // the systems list widget
 	Def   wdef
 	CSRF  string
 }

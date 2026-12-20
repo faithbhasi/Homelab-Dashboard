@@ -169,6 +169,9 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		items[i].Edit, items[i].Locked = edit, locked
 		if items[i].Kind == "widget" {
 			items[i].Widget.CSRF = ses.S.CSRF
+			if items[i].Widget.Type == "syslist" {
+				items[i].Widget.SL = s.sysListData(r, "sl_", "/", false)
+			}
 			clock = clock || items[i].Widget.Type == "clock"
 			if n, _ := strconv.Atoi(items[i].Widget.Opt["refresh"]); n > 0 && (refresh == 0 || n < refresh) {
 				refresh = n

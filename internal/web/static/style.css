@@ -698,16 +698,37 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .hostgroup>summary::-webkit-details-marker{display:none}
 .hostgroup>summary .sysln{font-weight:600}
 .hostgroup .systable{margin:0}
-.sysln{padding-left:.75rem;padding-right:.75rem;display:grid;grid-template-columns:minmax(10rem,2.2fr) 9rem 8rem 4rem 9rem 7rem 6rem;gap:.6rem;align-items:center;padding:.55rem .75rem}
-.sysln>.num{font-variant-numeric:tabular-nums;color:var(--mut);font-size:.85rem}
-.sysln .kind{color:var(--mut);font-size:.85rem}
-.hostgroup .sysln.container .nm,.hostgroup .sysln.vm .nm,.hostgroup .sysln.lxc .nm{padding-left:1.2rem}.hostgroup .sysln.container,.hostgroup .sysln.vm,.hostgroup .sysln.lxc{border-top:1px solid var(--line)}
-.sysln input[type=checkbox]{margin:0}
-.systable td{padding:0 .75rem}
-.sysbody.compact .sysln{padding:.2rem .75rem;font-size:.88rem}
+/* the systems list: one flex row per system, fixed column widths so the columns line up */
+.sysln{display:flex;align-items:center;gap:.6rem;padding:.55rem .75rem;min-width:0}
+.sysln>*{min-width:0}
+.sysln .nm{flex:1 1 11rem;display:flex;align-items:center;gap:.45rem;overflow:hidden}
+.sysln .nmt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:520}.sysln.host .nmt{font-weight:650}
+.sysln .ti{font-style:normal;color:var(--mut);width:1.1rem;text-align:center;flex:none}
+.sysln .c-state{flex:0 0 8.5rem}.sysln .c-host{flex:0 0 8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sysln .c-num{flex:0 0 3.6rem;text-align:right}.sysln .c-ram{flex:0 0 9rem}.sysln .c-upd{flex:0 0 7.5rem}.sysln .c-chk{flex:0 0 6.5rem}
+.sysln .num{font-variant-numeric:tabular-nums;color:var(--mut);font-size:.85rem}
+.syshead{color:var(--mut);font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;padding-bottom:.2rem}
+.syslist>.sysln.syshead{padding-left:1.9rem}
+.upd a.pill{text-decoration:none}.upd a.pill:hover{filter:brightness(.95);text-decoration:underline}
+.sysrow>summary,.hostgroup>summary{list-style:none;cursor:pointer}
+.sysrow>summary::-webkit-details-marker,.hostgroup>summary::-webkit-details-marker{display:none}
+.sysrow>summary:hover,.hostgroup>summary:hover{background:var(--soft)}
+.hostgroup .sysrow.container>summary .nm,.hostgroup .sysrow.vm>summary .nm,.hostgroup .sysrow.lxc>summary .nm{padding-left:1.2rem}
+.sysrow{border-top:1px solid var(--line)}
+.sysrow[open]>summary{background:var(--soft)}
+.sysx{padding:.5rem 1rem 1rem 2.2rem;border-top:1px dashed var(--line)}
+.sysx .facts{margin:.4rem 0}
+.hostdetail>summary{padding:.35rem .75rem .35rem 2.2rem}
+.syslist.compact .sysln{padding:.2rem .75rem;font-size:.88rem}
+.syslist>.syskids.card{padding:0}
+.colpick{position:relative;align-self:end}
+.colpick>summary{list-style:none;cursor:pointer}
+.colbox{position:absolute;z-index:5;top:100%;left:0;margin-top:.3rem;padding:.6rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 12px 32px rgba(0,0,0,.2);display:flex;flex-direction:column;gap:.4rem;white-space:nowrap}
 .pill.bad{background:color-mix(in srgb,var(--bad,#c0392b) 18%,transparent);color:var(--bad,#c0392b)}
-@media (max-width:720px){.sysln{grid-template-columns:1fr auto}.sysln>.num,.sysln>.kind{display:none}}
-.sysln .nm{display:flex;align-items:center;gap:.4rem}.hostgroup>summary{padding:0}.hostgroup>.help.pad{margin:.4rem .75rem}
+@media (max-width:900px){.sysln .c-host,.sysln .c-ram,.sysln .c-chk,.sysln .c-num{display:none}}
+@media (max-width:560px){.sysln .c-state{flex-basis:5.5rem}.syshead{display:none}}
+.hostgroup>summary{padding:0}.hostgroup>.help.pad{margin:.4rem .75rem}
+.hostgroup>summary .sysln{font-weight:600}
 
 /* ---- Menu: icons and names (default) or icons only, saved on the server (data-nav on <html>) ---- */
 .navtoggle{margin:0}
@@ -844,3 +865,12 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .jobtbl td{vertical-align:top}
 .jobtbl td:nth-child(6){max-width:24rem;overflow-wrap:anywhere}
 .systools input[type=search]{width:auto;flex:1 1 14rem;max-width:26rem}
+
+/* app tiles: the name is never squeezed out by the update badge, and the Search box does not stretch */
+.agrid .app{flex-wrap:wrap}
+.agrid .app .open{flex:1 1 3rem}
+.agrid .app .st{order:2}
+.agrid .app .patchlink{order:5;flex:1 0 100%;text-align:center;overflow:hidden;text-overflow:ellipsis}
+.search{align-items:center;width:100%}.search input,.search button{align-self:center;height:auto}
+.search input[type=search]{flex:1 1 12rem;min-width:0}
+.wg .search{max-width:none}

@@ -20,6 +20,20 @@ type sysView struct {
 	Host                                int64
 	Group                               bool // under their host (default) or one flat list
 	Compact                             bool
+	Cols                                []string // the columns shown, in order; all of sysCols when not chosen
+	P                                   string   // prefix of the query parameters, so the Overview list and the search box do not clash
+}
+
+// sysCols are the columns a list can show besides the name, in order. The column chooser picks from them.
+var sysCols = []struct{ Key, Label string }{{"state", "State"}, {"host", "Host"}, {"cpu", "CPU"}, {"ram", "RAM"}, {"updates", "Updates"}, {"checked", "Last checked"}}
+
+func (v sysView) Has(col string) bool {
+	for _, c := range v.Cols {
+		if c == col {
+			return true
+		}
+	}
+	return false
 }
 
 var (
@@ -37,22 +51,38 @@ func lastValue(q url.Values, k string) string {
 	return ""
 }
 
-func parseSysView(r *http.Request) sysView {
+func parseSysView(r *http.Request) sysView { return parseSysViewP(r, "") }
+
+// parseSysViewP reads a view whose parameters all start with prefix (the Overview list uses "sl_").
+func parseSysViewP(r *http.Request, p string) sysView {
 	q := r.URL.Query()
 	v := sysView{
-		Q:       strings.TrimSpace(lastValue(q, "q")),
-		Type:    oneOf(lastValue(q, "type"), sysTypes, ""),
-		State:   oneOf(lastValue(q, "state"), sysStates, ""),
-		Updates: oneOf(lastValue(q, "updates"), sysUpdates, ""),
-		Mode:    oneOf(lastValue(q, "mode"), sysModes, ""),
-		Sort:    oneOf(lastValue(q, "sort"), sysSorts, "attention"),
-		Group:   lastValue(q, "group") != "0",
-		Compact: lastValue(q, "compact") == "1",
+		P:       p,
+		Q:       strings.TrimSpace(lastValue(q, p+"q")),
+		Type:    oneOf(lastValue(q, p+"type"), sysTypes, ""),
+		State:   oneOf(lastValue(q, p+"state"), sysStates, ""),
+		Updates: oneOf(lastValue(q, p+"updates"), sysUpdates, ""),
+		Mode:    oneOf(lastValue(q, p+"mode"), sysModes, ""),
+		Sort:    oneOf(lastValue(q, p+"sort"), sysSorts, "attention"),
+		Group:   lastValue(q, p+"group") != "0",
+		Compact: lastValue(q, p+"compact") == "1",
+	}
+	for _, c := range q[p+"col"] {
+		for _, d := range sysCols {
+			if c == d.Key && !v.Has(c) {
+				v.Cols = append(v.Cols, c)
+			}
+		}
+	}
+	if len(v.Cols) == 0 {
+		for _, d := range sysCols {
+			v.Cols = append(v.Cols, d.Key)
+		}
 	}
 	if len(v.Q) > 60 {
 		v.Q = v.Q[:60]
 	}
-	v.Host, _ = strconv.ParseInt(lastValue(q, "host"), 10, 64)
+	v.Host, _ = strconv.ParseInt(lastValue(q, p+"host"), 10, 64)
 	return v
 }
 
@@ -60,24 +90,27 @@ func parseSysView(r *http.Request) sysView {
 func (v sysView) Query() string {
 	q := url.Values{}
 	if v.Q != "" {
-		q.Set("q", v.Q)
+		q.Set(v.P+"q", v.Q)
 	}
 	for k, x := range map[string]string{"type": v.Type, "state": v.State, "updates": v.Updates, "mode": v.Mode} {
 		if x != "" {
-			q.Set(k, x)
+			q.Set(v.P+k, x)
 		}
 	}
 	if v.Host != 0 {
-		q.Set("host", strconv.FormatInt(v.Host, 10))
+		q.Set(v.P+"host", strconv.FormatInt(v.Host, 10))
 	}
 	if v.Sort != "attention" {
-		q.Set("sort", v.Sort)
+		q.Set(v.P+"sort", v.Sort)
 	}
 	if !v.Group {
-		q.Set("group", "0")
+		q.Set(v.P+"group", "0")
 	}
 	if v.Compact {
-		q.Set("compact", "1")
+		q.Set(v.P+"compact", "1")
+	}
+	if len(v.Cols) > 0 && len(v.Cols) != len(sysCols) {
+		q[v.P+"col"] = v.Cols
 	}
 	return q.Encode()
 }
@@ -181,6 +214,9 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 				host.R.CPUPct = cpu / float64(n)
 			}
 		}
+		if c.R != nil {
+			host.Sec = hasSecurity(c.R.Pending)
+		}
 		g := sysGroup{Host: host}
 		child := func(kind, label string, res checks.Resource, ci *ctrlInfo, sel string) {
 			sk := stateKind(res.Status)
@@ -215,7 +251,7 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 			npend := len(items)
 			g.Children = append(g.Children, sysRow{Kind: kind, KindLabel: label, Name: res.Name, Sub: res.Detail, Host: c.T.Name, HostID: c.T.ID, Group: c.Group,
 				State: res.Status, StateText: res.Status, R: res, HasRes: true, Ctl: ci, C: &c, Checked: checked, Mode: mode, ModeLabel: modeLabels[mode],
-				Sel: sel, Attn: attn, StateKind: sk, UpdKind: cupd, Pending: npend, Items: items, Issues: issues, Checking: c.Checking})
+				Sel: sel, Attn: attn, StateKind: sk, UpdKind: cupd, Pending: npend, Items: items, Issues: issues, Checking: c.Checking, Sec: hasSecurity(items)})
 		}
 		used := map[*ctrlInfo]bool{}
 		if c.R != nil {
@@ -314,55 +350,12 @@ func (s *Server) systemsPage(w http.ResponseWriter, r *http.Request, ses *Sess) 
 }
 
 func (s *Server) renderSystems(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
-	cs, err := s.cards()
-	if err != nil {
-		s.fail(w, r, ses, 500, err.Error())
-		return
-	}
-	sortCards(cs)
-	v := parseSysView(r)
-	live, ctlErrs := s.liveControls(r.Context())
-	groups, flat := v.apply(s.buildSystems(cs, live))
-
-	// number every drawer in the order the page draws it
-	n := 0
-	number := func(r *sysRow) { n++; r.N = n }
-	var drawers []*sysRow
-	if v.Group {
-		for gi := range groups {
-			number(&groups[gi].Host)
-			drawers = append(drawers, &groups[gi].Host)
-			for ci := range groups[gi].Children {
-				number(&groups[gi].Children[ci])
-				drawers = append(drawers, &groups[gi].Children[ci])
-			}
-		}
-	} else {
-		for i := range flat {
-			number(&flat[i])
-			drawers = append(drawers, &flat[i])
-		}
-	}
-	var dr []sysRow
-	for _, d := range drawers {
-		dr = append(dr, *d)
-	}
-	hosts := make([]map[string]any, 0, len(cs))
-	for _, c := range cs {
-		hosts = append(hosts, map[string]any{"ID": c.T.ID, "Name": c.T.Name})
-	}
-	total := 0
-	for _, c := range cs {
-		total++
-		if c.R != nil {
-			total += len(c.R.Resources)
-		}
-	}
+	L := s.sysListData(r, "", "/systems", true)
+	v := L["V"].(sysView)
 	s.render(w, r, ses, "systems", status, map[string]any{
-		"Title": "Systems", "V": v, "Groups": groups, "Flat": flat, "Drawers": dr, "Hosts": hosts, "CtlErrs": ctlErrs,
-		"Specs": specList, "Host": r.URL.Query().Get("add") == "host", "Flash": flashFrom(r), "Error": errMsg, "Next": "/systems" + qmark(v.Query()),
-		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "AnyHosts": len(cs) > 0, "Shown": len(dr),
-		"Types": sysTypes, "States": sysStates, "UpdatesOpts": sysUpdates, "Modes": sysModes, "ModeLabels": modeLabels, "Sorts": sortLabels,
+		"Title": "Systems", "L": L, "V": v, "CtlErrs": L["CtlErrs"],
+		"Specs": specList, "Host": r.URL.Query().Get("add") == "host", "Flash": flashFrom(r), "Error": errMsg, "Next": L["Next"],
+		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "AnyHosts": L["AnyHosts"], "Shown": L["Shown"],
 		"ApplyOn": applyEnabled, "ModesOn": modesEnabled,
 	})
 }
@@ -375,3 +368,14 @@ func qmark(q string) string {
 }
 
 var sortLabels = []struct{ Key, Label string }{{"attention", "Needs attention first"}, {"name", "Name"}, {"state", "State"}, {"cpu", "CPU"}, {"memory", "Memory"}, {"checked", "Last checked"}}
+
+// hasSecurity says whether any pending update is marked as a security update (apt lists them from the
+// security archive, and the reports say so).
+func hasSecurity(items []string) bool {
+	for _, it := range items {
+		if strings.Contains(strings.ToLower(it), "security") {
+			return true
+		}
+	}
+	return false
+}

@@ -54,6 +54,7 @@ type sysRow struct {
 	HState, HUpd, HMode HC // hover cards
 	// this container's own check problems (registry denied, and so on)
 	Checking bool // its system is being checked again after a change
+	Sec      bool // one of its pending updates is a security update
 }
 
 // AuditLine is one recent entry about a system, shown in its drawer.
