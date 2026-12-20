@@ -52,7 +52,7 @@
 <span class="st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span>
 <span class="num">{{if eq .Kind "host"}}{{if .C.HasCPU}}{{pct .C.AvgCPU}}{{end}}{{else if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}</span>
 <span class="num">{{if .R.MemMax}}{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}{{end}}</span>
-<span class="upd">{{if .Checking}}<span class="pill">Checking…</span>{{else if .Pending}}<span class="hc" tabindex="0" aria-describedby="{{.HUpd.ID}}"><span class="pill updates">{{if eq .Kind "host"}}{{.Pending}}{{else}}update{{end}}</span>{{template "hcard" .HUpd}}</span>{{end}}{{if and (eq .UpdKind "failed") (ne .Kind "host")}}<span class="hc" tabindex="0" aria-describedby="{{.HUpd.ID}}"><span class="pill bad">check failed</span>{{template "hcard" .HUpd}}</span>{{end}}</span>
+<span class="upd">{{if .Checking}}<span class="pill">Checking…</span>{{else if .Pending}}<span class="hc" tabindex="0" aria-describedby="{{.HUpd.ID}}"><span class="pill updates">{{if eq .Kind "host"}}{{.Pending}}{{else}}update{{end}}</span>{{template "hcard" .HUpd}}</span>{{end}}{{if eq .UpdKind "local"}}<span class="pill">built locally</span>{{end}}{{if and (eq .UpdKind "failed") (ne .Kind "host")}}<span class="hc" tabindex="0" aria-describedby="{{.HUpd.ID}}"><span class="pill bad">check failed</span>{{template "hcard" .HUpd}}</span>{{end}}</span>
 
 </div>{{end}}{{end}}
 {{define "sysdrawer"}}{{with .R}}{{$p := $.P}}
