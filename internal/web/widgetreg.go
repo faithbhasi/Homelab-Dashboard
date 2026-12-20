@@ -35,7 +35,7 @@ var widgetDefs = []wdef{
 	{Key: "gauges", Label: "Resource gauges", Desc: "CPU, memory and storage per host, with a week of trend, average and peak.", W: 6, H: 3, Multi: true, Sys: true, Figs: []string{"cpu", "mem", "disk"}, Prev: "gauge", Cat: "Systems"},
 	{Key: "apps", Label: "Apps", Desc: "Your apps in groups, with icon, subtitle and a status dot.", W: 12, H: 3, Prev: "tiles", Cat: "Launcher"},
 	{Key: "bookmarks", Label: "Bookmarks", Desc: "Your link lists, grouped.", W: 6, H: 3, Prev: "list", Cat: "Launcher"},
-	{Key: "search", Label: "Search box", Desc: "Filters your apps and bookmarks by name.", W: 6, H: 2, Prev: "bar", Cat: "Launcher"},
+	{Key: "search", Label: "Search box", Desc: "Filters your apps and bookmarks by name.", W: 6, H: 1, Prev: "bar", Cat: "Launcher"},
 	{Key: "clock", Label: "Clock and date", Desc: "The time and date, in the time zone you choose.", W: 3, H: 2, Multi: true, Prev: "clock", Cat: "Extras"},
 	{Key: "weather", Label: "Weather", Desc: "Temperature and outlook for a place you set.", W: 3, H: 2, Multi: true, Prev: "clock", Cat: "Extras"},
 	{Key: "note", Label: "Note", Desc: "A short plain-text note.", W: 3, H: 2, Multi: true, Prev: "text", Cat: "Extras"},
@@ -92,7 +92,7 @@ var presets = []preset{
 	{"wall", "Monitoring wall", "Gauges, containers, VMs and history for a screen on the wall.", []presetItem{
 		{"strip", 0, 0, 12, 1}, {"gauges", 0, 1, 6, 4}, {"containers", 6, 1, 6, 4}, {"guests", 0, 5, 6, 4}, {"attention", 6, 5, 6, 4}, {"history", 0, 9, 12, 3}}},
 	{"apps", "Apps first", "Search and your apps on top, health below.", []presetItem{
-		{"search", 0, 0, 12, 2}, {"apps", 0, 2, 12, 4}, {"health", 0, 6, 12, 2}, {"attention", 0, 8, 12, 3}}},
+		{"search", 0, 0, 12, 1}, {"apps", 0, 1, 12, 4}, {"health", 0, 5, 12, 2}, {"attention", 0, 7, 12, 3}}},
 }
 
 func presetFor(key string) (preset, bool) {
@@ -149,8 +149,8 @@ func (s *Server) migrateBoard() {
 			s.Store.SetSetting("board_apptiles", "0")
 		}
 		y := def.Items[len(def.Items)-1].Y
-		items = append(items, presetItem{"search", 0, y, 12, 2}, presetItem{"apps", 0, y + 2, 12, 3})
-		y += 5
+		items = append(items, presetItem{"search", 0, y, 12, 1}, presetItem{"apps", 0, y + 1, 12, 3})
+		y += 4
 		items = append(items, presetItem{"bookmarks", 0, y, 12, 2})
 	}
 	top := 0
@@ -167,8 +167,16 @@ func (s *Server) migrateBoard() {
 	}
 	id := nextWidgetID(ws)
 	var fresh []Widget
+	have := map[string]bool{} // a kind that may only be on the board once is not added again
+	for _, x := range ws {
+		have[x.Type] = true
+	}
 	use := items
 	for _, it := range use {
+		if d, ok := widgetDef(it.Type); ok && !d.Multi && have[it.Type] {
+			continue
+		}
+		have[it.Type] = true
 		fresh = append(fresh, Widget{ID: id, Type: it.Type})
 		saved["w"+strconv.Itoa(id)] = Place{it.X, it.Y, it.W, it.H}
 		id++
