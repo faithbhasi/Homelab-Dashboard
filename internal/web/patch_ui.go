@@ -15,7 +15,6 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
@@ -406,16 +405,10 @@ func credFromForm(r *http.Request) (patch.Cred, error) {
 	case pw != "" && key != "":
 		return c, fmt.Errorf("enter either a password or a key, not both")
 	case pw != "":
-		if err := auth.CheckLength(pw); err != nil {
-			return c, fmt.Errorf("admin password: %w", err)
-		}
 		c.Password = []byte(pw)
 	case key != "":
 		c.Key = []byte(key)
 		if pass != "" {
-			if err := auth.CheckLength(pass); err != nil {
-				return c, fmt.Errorf("key passphrase: %w", err)
-			}
 			c.Passphrase = []byte(pass)
 		}
 	default:

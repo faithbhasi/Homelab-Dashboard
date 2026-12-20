@@ -262,12 +262,7 @@ func TestSystemsAlertsSettings(t *testing.T) {
 	if code != 200 || !strings.Contains(body, "Connected successfully") {
 		t.Fatalf("add docker: %d %.400s", code, body)
 	}
-	// a too-short secret is refused
-	code, body, _ = h.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"truenas"}, "name": {"NAS"}, "host": {"10.0.0.2"}, "secret": {"tooshort"}, "action": {"save"}})
-	if code != 400 || !strings.Contains(body, "25") {
-		t.Fatalf("short secret should be refused with the 25-character rule: %d %.300s", code, body)
-	}
-	// a long one is stored sealed, and never echoed back
+	// the secret is stored sealed, and never echoed back
 	long := "this is a long truenas api key 1234567890"
 	code, body, _ = h.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"truenas"}, "name": {"NAS"}, "host": {"10.0.0.2"}, "secret": {long}, "action": {"save"}})
 	if code != 200 || strings.Contains(body, long) {

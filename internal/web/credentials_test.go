@@ -60,8 +60,8 @@ func TestCredentialsPage(t *testing.T) {
 	if p, _ := h.box.Open(tg.SecretSealed, tg.AAD()); string(p) != oldKey {
 		t.Fatal("old credential was replaced by one that failed its test")
 	}
-	if code, _, _ := h.post("/credentials/"+itoa(id)+"/rotate", url.Values{"csrf": {tok}, "secret": {"short"}}); code != 400 {
-		t.Fatalf("short secret accepted: %d", code)
+	if code, _, _ := h.post("/credentials/"+itoa(id)+"/rotate", url.Values{"csrf": {tok}, "secret": {""}}); code != 400 {
+		t.Fatalf("empty secret accepted: %d", code)
 	}
 	if code, _, _ := h.post("/credentials/"+itoa(id)+"/rotate", url.Values{"secret": {newKey}}); code != 403 {
 		t.Fatalf("rotate without csrf: %d", code)
