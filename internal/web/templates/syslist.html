@@ -2,8 +2,10 @@
      It is drawn from a dictionary L (see sysListData). A row opens in place; a host group collapses. */}}
 {{define "syslist"}}{{with .L}}{{$L := .}}
 <div class="syslist{{if .V.Compact}} compact{{end}}">
-<div class="sysln syshead" aria-hidden="true"><span class="nm">Name</span>{{if .V.Has "state"}}<span class="c-state">State</span>{{end}}{{if .V.Has "host"}}<span class="c-host">Host</span>{{end}}{{if .V.Has "cpu"}}<span class="c-num">CPU</span>{{end}}{{if .V.Has "ram"}}<span class="c-ram">RAM</span>{{end}}{{if .V.Has "updates"}}<span class="c-upd">Updates</span>{{end}}{{if .V.Has "checked"}}<span class="c-chk">Last checked</span>{{end}}</div>
-{{if .V.Group}}
+<div class="sysln syshead" aria-hidden="true"><span class="nm">Name</span>{{if .V.Has "type"}}<span class="c-type">Type</span>{{end}}{{if .V.Has "host"}}<span class="c-host">Where</span>{{end}}{{if .V.Has "state"}}<span class="c-state">Status</span>{{end}}{{if .V.Has "cpu"}}<span class="c-num">CPU</span>{{end}}{{if .V.Has "ram"}}<span class="c-ram">RAM</span>{{end}}{{if .V.Has "updates"}}<span class="c-upd">Updates</span>{{end}}{{if .V.Has "checked"}}<span class="c-chk">Last checked</span>{{end}}{{if .V.Has "reboot"}}<span class="c-reb">Last reboot</span>{{end}}<span class="c-menu"></span></div>
+{{if .V.ByType}}
+{{range .Cats}}<section class="cat"><h3 class="sub">{{.Title}} <span class="help">{{len .Rows}}</span></h3><div class="syskids card">{{range .Rows}}<details class="sysrow {{.Kind}}"><summary>{{template "sysline" (pair . $L)}}</summary>{{template "sysdetail" (pair . $.P)}}</details>{{end}}</div></section>{{end}}
+{{else if .V.Group}}
 {{range .Groups}}<details class="hostgroup" open><summary>{{template "sysline" (pair .Host $L)}}</summary>
 <details class="sysrow hostdetail"><summary class="help">Details of {{.Host.Name}}</summary>{{template "sysdetail" (pair .Host $.P)}}</details>
 {{if .Children}}<div class="syskids">{{range .Children}}<details class="sysrow {{.Kind}}"><summary>{{template "sysline" (pair . $L)}}</summary>{{template "sysdetail" (pair . $.P)}}</details>{{end}}</div>{{else}}<p class="help pad">No containers, VMs or LXCs match.</p>{{end}}
@@ -24,7 +26,7 @@
   <label>Updates <select name="{{.P}}updates"><option value="">All</option>{{range .UpdatesOpts}}<option value="{{.}}"{{if eq . $V.Updates}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label>Host <select name="{{.P}}host"><option value="">All</option>{{range .Hosts}}<option value="{{.ID}}"{{if eq .ID $V.Host}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
   <label>Sort <select name="{{.P}}sort">{{range .Sorts}}<option value="{{.Key}}"{{if eq .Key $V.Sort}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <input type="hidden" name="{{.P}}group" value="0"><label class="chk"><input type="checkbox" name="{{.P}}group" value="1"{{if $V.Group}} checked{{end}}> Group by host</label>
+  <label>Group by <select name="{{.P}}group"><option value="type"{{if $V.ByType}} selected{{end}}>Type</option><option value="1"{{if $V.Group}} selected{{end}}>Host</option><option value="0"{{if not (or $V.Group $V.ByType)}} selected{{end}}>Nothing</option></select></label>
   <input type="hidden" name="{{.P}}compact" value="0"><label class="chk"><input type="checkbox" name="{{.P}}compact" value="1"{{if $V.Compact}} checked{{end}}> Compact</label>
   <details class="colpick"><summary class="btn secondary">Columns</summary><div class="colbox">{{range .ColDefs}}<label class="chk"><input type="checkbox" name="{{$.L.P}}col" value="{{.Key}}"{{if $V.Has .Key}} checked{{end}}> {{.Label}}</label>{{end}}</div></details>
   <button class="secondary">Apply</button>{{if $V.Active}} <a href="{{.Base}}">Clear</a>{{end}}
@@ -38,12 +40,20 @@
 
 {{define "sysline"}}{{$L := .P}}{{with .R}}{{$V := $L.V}}<div class="sysln {{.Kind}}">
 <span class="nm"><i class="ti ti-{{.Kind}}" aria-hidden="true">{{if eq .Kind "host"}}▣{{else if eq .Kind "container"}}◧{{else if eq .Kind "vm"}}▢{{else}}◫{{end}}</i><b class="nmt">{{.Name}}</b></span>
-{{if $V.Has "state"}}<span class="c-state st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span>{{end}}
+{{if $V.Has "type"}}<span class="c-type"><span class="help">{{.KindLabel}}</span></span>{{end}}
 {{if $V.Has "host"}}<span class="c-host">{{if eq .Kind "host"}}<span class="help">{{.KindLabel}}{{if .Group}} · {{.Group}}{{end}}</span>{{else}}{{.Host}}{{end}}</span>{{end}}
+{{if $V.Has "state"}}<span class="c-state st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span>{{end}}
 {{if $V.Has "cpu"}}<span class="c-num num">{{if eq .Kind "host"}}{{if .C.HasCPU}}{{pct .C.AvgCPU}}{{end}}{{else if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}</span>{{end}}
 {{if $V.Has "ram"}}<span class="c-ram num">{{if .R.MemMax}}{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}{{end}}</span>{{end}}
 {{if $V.Has "updates"}}<span class="c-upd upd">{{if .Checking}}<span class="pill">Checking…</span>{{else if eq .UpdKind "failed"}}<a class="pill bad" href="/updates/start?sel={{.Sel}}" aria-label="Check failed on {{.Name}}: open the update dialog">check failed</a>{{else if .Pending}}<a class="pill {{if .Sec}}bad{{else}}updates{{end}}" href="/updates/start?sel={{.Sel}}" aria-label="{{plural .Pending "update" "updates"}}{{if .Sec}}, including security{{end}} for {{.Name}}: open the update dialog">{{.Pending}}{{if .Sec}} security{{end}}</a>{{else if eq .UpdKind "local"}}<span class="pill">built locally</span>{{else if eq .UpdKind "current"}}<span class="help">current</span>{{end}}</span>{{end}}
 {{if $V.Has "checked"}}<span class="c-chk help">{{if .Checked.IsZero}}-{{else}}{{ago .Checked}}{{end}}</span>{{end}}
+{{if $V.Has "reboot"}}<span class="c-reb help">{{if .R.Uptime}}{{uptime .R.Uptime}} ago{{else}}-{{end}}</span>{{end}}
+<span class="c-menu"><details class="rowmenu"><summary class="btn secondary sm" aria-label="Actions for {{.Name}}">⋯</summary><div class="menubox" role="menu">
+<a role="menuitem" href="/systems/{{.HostID}}">{{if eq .Kind "host"}}Open system{{else}}Open its host{{end}}</a>
+{{if .Pending}}<a role="menuitem" href="/updates/start?sel={{.Sel}}">Update…</a>{{end}}
+{{if eq .Kind "host"}}<a role="menuitem" href="/systems/{{.HostID}}/updates">Update settings</a><a role="menuitem" href="/systems/{{.HostID}}/power/reboot">Reboot…</a><a role="menuitem" href="/systems/{{.HostID}}/power/shutdown">Shut down…</a>
+<form method="post" action="/scan/{{.HostID}}" data-live-form><input type="hidden" name="csrf" value="{{$L.CSRF}}"><button role="menuitem" class="link">Check now</button></form>{{end}}
+</div></details></span>
 </div>{{end}}{{end}}
 
 {{define "sysdetail"}}{{with .R}}{{$p := $.P}}<div class="sysx">
