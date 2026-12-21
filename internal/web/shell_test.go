@@ -63,7 +63,7 @@ func TestSettingsOrderAndCurrentPage(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
 	paths := []string{"/settings", "/settings/alerts", "/settings/credentials", "/settings/audit", "/settings/backup", "/settings/appearance"}
-	names := []string{"General", "Alerts", "Credentials", "Audit", "Backup", "Appearance"}
+	names := []string{"General", "Alerts", "Logins &amp; credentials", "Audit", "Backup", "Appearance"}
 	for n, p := range paths {
 		_, body, _ := h.get(p)
 		a := strings.Index(body, `class="setnav"`)
@@ -76,7 +76,7 @@ func TestSettingsOrderAndCurrentPage(t *testing.T) {
 			}
 			last = at
 		}
-		cur := regexp.MustCompile(`aria-current="page">([A-Za-z]+)</a>`).FindAllStringSubmatch(nav, -1)
+		cur := regexp.MustCompile(`aria-current="page">([^<]+)</a>`).FindAllStringSubmatch(nav, -1)
 		if len(cur) != 1 || cur[0][1] != names[n] {
 			t.Errorf("%s: aria-current %v, want %s", p, cur, names[n])
 		}
@@ -97,10 +97,25 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 		t.Fatalf("save: %d", c)
 	}
 	_, body, _ := h.get("/settings")
-	for _, want := range []string{`name="live_every" min="15" max="3600" value="30"`, `value="3"`, `value="8"`, `value="https://lighthouse.example.net"`, "Keep stored logins encrypted", "Also require my password"} {
+	for _, want := range []string{`name="live_every" min="15" max="3600" value="30"`, `value="3"`, `value="8"`, `value="https://lighthouse.example.net"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("General lacks %s", want)
 		}
+	}
+	_, logins, _ := h.get("/settings/credentials")
+	for _, want := range []string{"Keep stored logins encrypted", "Also require my password", "Registry logins", "Change password"} {
+		if !strings.Contains(logins, want) {
+			t.Errorf("Logins & credentials lacks %s", want)
+		}
+	}
+	// each card saves on its own: saving one group leaves the others as they were
+	one := url.Values{"csrf": {tok}, "action": {"general"}, "group": {"url"}, "external_url": {"https://other.example.net"}}
+	if c, _, _ := h.post("/settings", one); c != 303 {
+		t.Fatalf("save one card: %d", c)
+	}
+	_, body, _ = h.get("/settings")
+	if !strings.Contains(body, `value="https://other.example.net"`) || !strings.Contains(body, `name="live_every" min="15" max="3600" value="30"`) {
+		t.Error("saving the URL card must not change the limits")
 	}
 	for k, v := range map[string]string{"live_every": "5", "hold_days": "99", "session_hours": "0", "external_url": "https://x.example/path"} {
 		f := base()
