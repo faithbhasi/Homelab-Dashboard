@@ -2,13 +2,18 @@
 <div class="updscrim">
 <dialog open class="updlg" aria-labelledby="updt">
 <header class="updhead"><h2 id="updt">{{if .Status}}Update{{else}}Update now{{end}}</h2><a class="icon" href="{{.Next}}" aria-label="Close">×</a></header>
-<div class="updbody">
+<div class="updbody"{{if .Status}} data-batch="{{.Batch}}"{{end}}>
 {{if .Status}}
-{{range .Status}}<article class="card"><header class="bar-row"><b>{{.J.Name}}</b> <span class="help">{{.System}}</span> <span class="pill {{.Pill}}">{{.J.State}}</span></header>
+{{range .Status}}<article class="card jobcard"><header class="bar-row"><b>{{.J.Name}}</b> <span class="help">{{.System}}</span> <span class="pill {{.Pill}}" id="jp{{.J.ID}}">{{.J.State}}</span> <span class="help logstatus" id="ls{{.J.ID}}" aria-live="polite">{{if .Stream}}(live){{end}}</span></header>
 {{if .Summary}}<p><b>{{.Summary}}</b></p>{{end}}
 {{if .J.LastMsg}}<p class="help">{{.J.LastMsg}}</p>{{end}}
-{{if .Log}}<ul class="list loglist">{{range .Log}}<li>{{.}}</li>{{end}}</ul>{{end}}
-<p class="help"><a href="/jobs/{{.J.ID}}">Full log</a>{{if eq (print .J.State) "armed"}} · <a href="/automation">Schedules</a>{{end}}</p></article>{{end}}
+{{if .Commands}}<h4>Commands</h4><pre class="script">{{.Commands}}</pre>{{end}}
+<h4>Log</h4>
+<div class="logwrap"><pre class="joblog" aria-label="Log of {{.J.Name}}"{{if .Stream}} data-stream="/jobs/{{.J.ID}}/stream?after={{.After}}" data-pill="jp{{.J.ID}}" data-status="ls{{.J.ID}}"{{end}}>{{range .Log}}<span class="l-{{.Level}}">{{.Time}} {{.Line}}</span>
+{{end}}</pre>{{if .Stream}}<button type="button" class="jumplatest secondary sm" hidden>Jump to latest</button>{{end}}</div>
+{{if and .Stream (not .Log)}}<p class="help lognone">Waiting for the first line…</p>{{end}}
+<p class="help"><a href="/jobs/{{.J.ID}}">Open as a page</a>{{if eq (print .J.State) "armed"}} · <a href="/automation">Armed and schedules</a>{{end}}</p></article>{{end}}
+{{if .NeedsReboot}}<p class="msg ok" role="status"><b>Reboot needed.</b> {{.NeedsReboot}} needs a restart to finish. Restarting asks for your password and a code.</p>{{end}}
 <div class="actions"><a class="btn secondary" href="{{.Next}}">Close</a></div>
 {{else}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
@@ -18,12 +23,14 @@
 {{else}}
 <form method="post" action="/updates/{{.Batch}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}">
 <input type="hidden" name="incs" value="1">
+<div class="updgrid">
+<section class="updleft" aria-label="What and how to connect">
 <h3>What to update</h3>
 {{$u := .Unticked}}
 {{range $pass := .Groups}}{{if $pass.Rows}}<h4>{{$pass.Title}}</h4>
 {{range $pass.Rows}}<article class="card updrow"><label class="check"><input type="checkbox" name="inc_{{.ID}}" value="1"{{if not (index $u .ID)}} checked{{end}}> <b>{{.J.Name}}</b> <span class="help">{{.System}}</span></label>
 {{if .Items}}<ul class="list">{{range .Items}}<li>{{.}}</li>{{end}}{{if .More}}<li class="help">and {{.More}} more</li>{{end}}</ul>{{end}}
-<details><summary>What will run</summary><pre class="script">{{.Commands}}</pre></details>
+<details open><summary>Commands</summary><pre class="script">{{.Commands}}</pre></details>
 {{if .Policy}}<p class="help">{{.Policy}}</p>{{end}}</article>{{end}}{{end}}{{end}}
 {{if .AlsoOS}}<p class="help">The operating system is not in this update.{{range .AlsoOS}} <a href="{{.URL}}">Also update the operating system of {{.Name}}</a>{{end}}</p>{{end}}
 {{range .Scan}}<article class="card"><b>New host key for {{.Name}} ({{.Addr}})</b>
@@ -33,7 +40,7 @@
 <label class="check"><input type="checkbox" name="trust_{{.TID}}" value="{{.Fingerprint}}" required> This is the right machine: pin this key</label></article>{{end}}
 {{if .Warns}}<article class="card"><b>Preflight warnings</b><ul class="list">{{range .Warns}}<li>{{.}}</li>{{end}}</ul>
 <label class="check"><input type="checkbox" name="confirm_warn" value="1" required> I understand and want to go on</label></article>{{end}}
-<h3>Login</h3>
+<h3>Connect</h3>
 {{range .Needs}}<article class="card"><b>{{.Name}}</b>
 {{if .Locked}}<p class="msg bad">Locked to Notify only. Unlock it in its <a href="/systems/{{.TID}}/updates">update settings</a>.</p>{{end}}
 {{if and .NoAddr .Cand}}<p class="help">Machine <code>{{.Addr}}</code>, address taken from the system's own. Its SSH host key was read when the system was added: compare the fingerprint with <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on the machine.</p>
@@ -50,24 +57,27 @@
 {{if and .HasOS (not .Helper)}}<p class="help">A stored login can run operating system updates only through the helper script on the machine. Install it from the <a href="/systems/{{.TID}}/updates">update settings</a> first.</p>{{end}}
 </article>{{end}}
 <label class="check"><input type="checkbox" name="remember" value="1"{{if eq .Remember "1"}} checked{{end}}> Remember this login <span class="help">encrypted on disk, so a later update or a schedule needs no typing</span></label>
+</section>
+<section class="updright" aria-label="When">
 <h3>When</h3>
 <fieldset class="whenbox">
-<label class="check"><input type="radio" name="when" value="now"{{if eq .When "now"}} checked{{end}}> Update now <span class="help">starts in about a minute, with a live log here</span></label>
-<label class="check"><input type="radio" name="when" value="at"{{if eq .When "at"}} checked{{end}}> At a set time</label>
-<div class="whenat"><label>Date and time {{template "tpick" (dateTimePick "at" .At "Date and time")}}</label>
-<p class="help">A typed login waits in memory until then (at most the hours set in Settings). With Remember this login ticked there is no limit.</p></div>
-<label class="check"><input type="radio" name="when" value="window"{{if eq .When "window"}} checked{{end}}> Schedule</label>
-<div class="whenwin"><fieldset class="seg"><legend>Days</legend><div>{{range .Days}}<label class="check"><input type="checkbox" name="day_{{.Name}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}</div></fieldset>
-<label>Start {{template "tpick" (timePick "start" .Start "Start time")}}</label>
-<label>Skip if it cannot start within <input name="late" value="{{.Late}}" size="4" inputmode="numeric"> minutes</label>
-<p class="help">A schedule runs by itself, so it uses a stored login (tick Remember this login). Containers on the Manual policy are set to Auto; Never ones cannot be scheduled.</p></div>
+<legend class="sr">When to update</legend>
+<label class="check"><input type="radio" name="pane" value="now"{{if ne .When "at"}} checked{{end}}> <b>Update now</b> <span class="help">starts straight away and the output appears here</span></label>
+<p class="help nowhint">Nothing else to set. Updating now needs only your signed-in session.</p>
+<label class="check"><input type="radio" name="pane" value="at"{{if eq .When "at"}} checked{{end}}> <b>Arm an update</b> <span class="help">once, at a date and time you choose</span></label>
+<fieldset class="armpane" id="armpane"><legend class="sr">Arm an update</legend>
+<label>Date and time {{template "tpick" (dateTimePick "at" .At "Date and time")}}</label>
+<p class="help">A typed login waits in memory until then (at most the hours set in Settings). With Remember this login ticked there is no limit.</p>
 </fieldset>
 <div class="mfa{{if .MFA}} always{{end}}">
 <p class="help">{{if .MFA}}Update now also asks for your password and a code because a login is stored or you turned that on in Settings.{{else}}Arming for a time, scheduling and remembering a login let Lighthouse act without being asked, so they need your password and a fresh code.{{end}}</p>
 {{if .SSO}}<p class="msg bad">Single sign-on account: <a href="/reauth">confirm with your identity provider</a> first, then press the button.</p>
 {{else}}<label>Your Lighthouse password <input type="password" name="lh_password" autocomplete="current-password"></label>
 <label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>{{end}}</div>
-<div class="actions"><button{{if .Busy}} disabled{{end}}>Confirm</button>
+</fieldset>
+</section>
+</div>
+<div class="actions"><button class="donow" name="when" value="now"{{if .Busy}} disabled{{end}}>Update now</button><button class="doarm" name="when" value="at"{{if .Busy}} disabled{{end}}>Arm the update</button>
 <button class="secondary" formaction="/updates/{{.Batch}}/test" formnovalidate>Test connection</button>
 <button class="secondary" formaction="/updates/{{.Batch}}/cancel" formnovalidate>Cancel</button></div>
 {{if .TestLines}}<ul class="list testlines" role="status">{{range .TestLines}}<li>{{.}}</li>{{end}}</ul>{{end}}

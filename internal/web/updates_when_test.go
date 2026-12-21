@@ -244,14 +244,14 @@ func TestSheetHidesPasswordFieldsWithHasAndAppBadgeOpensIt(t *testing.T) {
 	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
 	_, page, _ := e.h.get(loc)
-	for _, want := range []string{`name="when" value="now"`, `name="when" value="at"`, `name="when" value="window"`, `class="mfa"`} {
+	for _, want := range []string{`name="pane" value="now"`, `name="pane" value="at"`, `name="when" value="now"`, `name="when" value="at"`, `class="mfa`, `Arm an update`, `Commands`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("sheet lacks %s", want)
 		}
 	}
 	_, css, _ := e.h.get("/static/style.css")
-	if !strings.Contains(css, ".updlg:has(input[name=when][value=now]:checked)") {
-		t.Error("the CSS must show the password and code fields only for Arm and Schedule")
+	if !strings.Contains(css, ".updlg:has(input[name=pane][value=at]:checked) .mfa") {
+		t.Error("the CSS must show the password and code fields only for Arm")
 	}
 	// the app tile badge link opens the sheet for just that container
 	c, _, to := e.h.get("/updates/start?sel=" + url.QueryEscape(itoa(e.id)+":c:web"))
@@ -285,5 +285,35 @@ func TestScheduleFromTheDialogArmsARecurringJobWithTheStoredLogin(t *testing.T) 
 	js, _ := e.h.st.ActiveJobs()
 	if len(js) != 1 || !js[0].When.Recurring() || js[0].Trust != jobs.TrustScheduled || js[0].State != jobs.Armed || js[0].Next.IsZero() {
 		t.Fatalf("jobs: %+v", js)
+	}
+}
+
+func TestUpdatePopupHasTwoPanesAndTheStatusShowsCommandsThenLog(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	loc := e.preview(t, url.Values{"item": {"c:web"}})
+	_, page, _ := e.h.get(loc)
+	for _, want := range []string{`class="updgrid"`, `class="doarm"`, `class="donow"`, "Test connection", "Arm an update", "<summary>Commands</summary>"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("popup lacks %s", want)
+		}
+	}
+	if strings.Contains(page, `value="window"`) || strings.Contains(page, "Schedule") {
+		t.Error("the popup must not offer a recurring schedule; that lives in Automation")
+	}
+	// Update now needs no code
+	c, _, to := e.h.post(strings.TrimSuffix(loc, "/")+"/run", url.Values{"csrf": {e.tok}, "when": {"now"}, "ssh_user_" + itoa(e.id): {"faith"}, "ssh_password_" + itoa(e.id): {"pw"}})
+	if c != 303 {
+		t.Fatalf("update now: %d", c)
+	}
+	var body string
+	for i := 0; i < 50; i++ {
+		_, body, _ = e.h.get(to)
+		if strings.Contains(body, "Finished") {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !strings.Contains(body, "<h4>Commands</h4>") || !strings.Contains(body, "<h4>Log</h4>") || strings.Index(body, "<h4>Commands</h4>") > strings.Index(body, "<h4>Log</h4>") {
+		t.Error("the status must show Commands, then Log")
 	}
 }

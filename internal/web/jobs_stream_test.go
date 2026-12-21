@@ -199,7 +199,7 @@ func TestJobPageStreamsInsteadOfReloading(t *testing.T) {
 	j.State = jobs.Done
 	h.st.SaveJob(j)
 	_, body, _ = h.get("/jobs/" + itoa(j.ID))
-	if strings.Contains(body, "livelog.js") || strings.Contains(body, "http-equiv") {
+	if strings.Contains(body, "data-stream") || strings.Contains(body, "http-equiv") {
 		t.Fatal("a finished job is a plain page")
 	}
 }

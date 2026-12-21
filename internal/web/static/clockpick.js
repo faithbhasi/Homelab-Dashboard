@@ -155,5 +155,7 @@
       (calWrap.querySelector('.sel:not(:disabled)') || calWrap.querySelector('.today:not(:disabled)') || calWrap.querySelector('.tpday:not(:disabled)') || ok).focus();
     }
   }
-  document.querySelectorAll('.tpick').forEach(enhance);
+  var LH = (window.LH = window.LH || {});
+  LH.pickers = function (root) { (root || document).querySelectorAll('.tpick').forEach(enhance); };
+  LH.pickers(document);
 })();
