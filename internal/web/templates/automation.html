@@ -175,10 +175,10 @@
 <td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
 <td>{{if .Last}}{{.Last}}{{else}}<span class="help">-</span>{{end}}</td>
 <td class="acts"><a class="help" href="/systems/{{.ID}}/updates">settings</a> {{if .TopSel}}<form method="post" action="/systems/apply" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=scripts"><input type="hidden" name="op" value="update">{{range .TopSel}}<input type="hidden" name="sel" value="{{.}}">{{end}}<button class="sm">{{if .Children}}Update…{{else}}Update now{{end}}</button></form> {{end}}</td></tr>
-{{range .Children}}<tr class="child"><td><input type="checkbox" name="sel" value="{{.Sel}}" form="selform" aria-label="Select {{.Name}} on {{$r.System}}"></td><td class="name">{{if .OS}}<b>{{.Name}}</b>{{else}}{{.Name}}{{end}}<br><span class="help">{{.Detail}}</span></td>
+{{range .Children}}<tr class="child"><td>{{if not .Current}}<input type="checkbox" name="sel" value="{{.Sel}}" form="selform" aria-label="Select {{.Name}} on {{$r.System}}">{{end}}</td><td class="name">{{if .OS}}<b>{{.Name}}</b>{{else}}{{.Name}}{{end}}<br><span class="help">{{.Detail}}</span></td>
 <td>{{if .Pending}}<span class="pill updates">{{.Pending}}</span>{{else}}<span class="help">-</span>{{end}}</td><td></td>
 <td>{{if .Policy}}<span class="help">policy {{.Policy}}</span>{{end}}</td><td></td>
-<td class="acts"><form method="post" action="/systems/apply" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=scripts"><input type="hidden" name="op" value="update"><input type="hidden" name="sel" value="{{.Sel}}"><button class="sm secondary">{{if .OS}}Update the operating system{{else}}Update {{.Name}}{{end}}</button></form></td></tr>{{end}}
+<td class="acts">{{if not .Current}}<form method="post" action="/systems/apply" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=scripts"><input type="hidden" name="op" value="update"><input type="hidden" name="sel" value="{{.Sel}}"><button class="sm secondary">{{if .OS}}Update the operating system{{else}}Update {{.Name}}{{end}}</button></form>{{end}}</td></tr>{{end}}
 </tbody>{{end}}
 </table></div>
 {{else}}<p class="help">No system matches. <a href="/automation?view=scripts">Show everything</a>.</p>{{end}}
