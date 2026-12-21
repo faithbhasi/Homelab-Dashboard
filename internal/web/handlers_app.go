@@ -664,10 +664,12 @@ func (s *Server) about() aboutInfo {
 }
 
 // Settings has one page per tab; the sub-navigation links them.
-var settingsTabPath = map[string]string{"general": "", "appearance": "/appearance", "backup": "/backup"}
+var settingsTabPath = map[string]string{"general": "", "credentials": "/credentials", "appearance": "/appearance", "backup": "/backup"}
 
 func settingsTabFor(action string) string {
 	switch action {
+	case "updatemfa", "registryadd", "registrydel", "second", "pushtest", "password":
+		return "credentials"
 	case "appearance":
 		return "appearance"
 	case "backup", "download":
@@ -694,6 +696,11 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	show := func(status int, ok, bad string) {
 		d := s.settingsData(ses, ok, bad)
 		d["Tab"] = tab
+		if tab == "credentials" {
+			d["Rows"], d["Days"] = s.credRows(), int(rotateAfter.Hours()/24)
+			s.render(w, r, ses, "credentials", status, d)
+			return
+		}
 		s.render(w, r, ses, "settings", status, d)
 	}
 	checkPW := func() bool {
@@ -701,6 +708,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	}
 	switch r.FormValue("action") {
 	case "general":
+		s.fillGeneral(r)
 		t, mode, day := strings.TrimSpace(r.FormValue("scan_time")), r.FormValue("alert_mode"), r.FormValue("weekly_day")
 		arm, _ := strconv.Atoi(r.FormValue("arm_hours"))
 		switch {
@@ -994,4 +1002,40 @@ func (s *Server) holdDays() int {
 		return 7
 	}
 	return n
+}
+
+// generalGroups are the cards of the General tab. Each card saves on its own: the group field says which one was
+// sent, and the fields of the others are filled in from what is stored, so one card never changes another.
+var generalGroups = map[string][]string{
+	"refresh": {"refresh", "every_n", "every_unit", "scan_time", "clock"},
+	"alerts":  {"alert_mode", "weekly_day"},
+	"limits":  {"live_every", "arm_hours", "hold_days", "session_hours"},
+	"url":     {"external_url"},
+}
+
+func (s *Server) fillGeneral(r *http.Request) {
+	r.ParseForm()
+	g := r.FormValue("group")
+	if g == "" {
+		return // the old single form sends everything
+	}
+	mine := map[string]bool{}
+	for _, f := range generalGroups[g] {
+		mine[f] = true
+	}
+	cur := map[string]string{
+		"scan_time": s.Store.Setting("scan_time", "00:00"), "clock": s.Store.Setting("clock", "24"), "alert_mode": s.Store.Setting("alert_mode", "daily"),
+		"weekly_day": s.Store.Setting("weekly_day", "Monday"), "arm_hours": s.Store.Setting("arm_hours", "24"), "live_every": s.Store.Setting("live_every", "60"),
+		"hold_days": s.Store.Setting("hold_days", "7"), "session_hours": s.Store.Setting("session_hours", "12"), "external_url": s.Store.Setting("external_url", ""),
+	}
+	if on, n, unit := splitEvery(s.Store.Setting("scan_every", "0")); on {
+		cur["refresh"], cur["every_n"], cur["every_unit"] = "every", strconv.Itoa(n), unit
+	} else {
+		cur["refresh"] = "daily"
+	}
+	for k, v := range cur {
+		if !mine[k] {
+			r.Form.Set(k, v)
+		}
+	}
 }

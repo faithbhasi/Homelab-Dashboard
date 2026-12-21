@@ -17,6 +17,7 @@
 {{if .Nav}}<script src="/static/filter.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/clockpick.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/livelog.js" defer></script>{{end}}
+{{if .Nav}}<script src="/static/toast.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/updlg.js" defer></script>{{end}}
 {{if .Live}}<script src="/static/livepage.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
@@ -99,7 +100,7 @@
 {{define "setnav"}}<nav class="setnav" aria-label="Settings">
 <a href="/settings"{{if eq .Tab "general"}} aria-current="page"{{end}}>General</a>
 <a href="/settings/alerts"{{if eq .Tab "alerts"}} aria-current="page"{{end}}>Alerts</a>
-<a href="/settings/credentials"{{if eq .Tab "credentials"}} aria-current="page"{{end}}>Credentials</a>
+<a href="/settings/credentials"{{if eq .Tab "credentials"}} aria-current="page"{{end}}>Logins &amp; credentials</a>
 <a href="/settings/audit"{{if eq .Tab "audit"}} aria-current="page"{{end}}>Audit</a>
 <a href="/settings/backup"{{if eq .Tab "backup"}} aria-current="page"{{end}}>Backup</a>
 <a href="/settings/appearance"{{if eq .Tab "appearance"}} aria-current="page"{{end}}>Appearance</a>

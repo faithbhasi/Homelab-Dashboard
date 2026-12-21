@@ -300,7 +300,7 @@ func TestRegistryLoginStoredEncryptedAndUsed(t *testing.T) {
 	if raw := h.st.Cred(registryKey("ghcr.io")); raw == "" || strings.Contains(raw, "ghp_supersecret") {
 		t.Fatal("the token must be stored sealed")
 	}
-	_, page, _ := h.get("/settings")
+	_, page, _ := h.get("/settings/credentials")
 	if !strings.Contains(page, "ghcr.io") || strings.Contains(page, "ghp_supersecret") {
 		t.Fatal("the page lists the registry but never the token")
 	}

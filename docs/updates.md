@@ -75,11 +75,11 @@ The update settings page prints these for the exact user you choose.
 
 A scheduled restart, stop, shutdown or reboot carries proof of who armed it and when (`armed_by`, `armed_at`, `mfa_verified`). The job engine refuses to run one without that proof, so a job created any other way (or by an older version) is skipped with a message until it is created again from Automation.
 
-CSRF protection, rate limiting and the audit log apply to every action, including those that need no password. In **Settings > Update now** you can switch on *Also require my password and an authenticator code for Update now* (off by default). Single sign-on accounts have no password: they confirm with their identity provider again (a new sign-in that must be less than 5 minutes old, used once), or use a local account.
+CSRF protection, rate limiting and the audit log apply to every action, including those that need no password. In **Settings > Logins & credentials > Update now** you can switch on *Also require my password and an authenticator code for Update now* (off by default). Single sign-on accounts have no password: they confirm with their identity provider again (a new sign-in that must be less than 5 minutes old, used once), or use a local account.
 
 ## Registry logins
 
-Optional. **Settings > Registry logins** stores a read-only token for GHCR or Docker Hub, encrypted, so digest checks for private images stop failing with DENIED or UNAUTHORIZED. The token is only sent to its own registry and is never shown again. Storing one needs your password and a code. Nothing is stored unless you add it.
+Optional. **Settings > Logins & credentials > Registry logins** stores a read-only token for GHCR or Docker Hub, encrypted, so digest checks for private images stop failing with DENIED or UNAUTHORIZED. The token is only sent to its own registry and is never shown again. Storing one needs your password and a code. Nothing is stored unless you add it.
 
 ## Rollback
 

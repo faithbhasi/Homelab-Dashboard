@@ -47,7 +47,11 @@ func (s *Server) renderCreds(w http.ResponseWriter, r *http.Request, ses *Sess, 
 			mark(&rows[i])
 		}
 	}
-	s.render(w, r, ses, "credentials", status, map[string]any{"Title": "Settings", "Tab": "credentials", "Rows": rows, "Flash": flashFrom(r), "Days": int(rotateAfter.Hours() / 24)})
+	d := s.settingsData(ses, "", "")
+	for k, v := range map[string]any{"Title": "Settings", "Tab": "credentials", "Rows": rows, "Flash": flashFrom(r), "Days": int(rotateAfter.Hours() / 24)} {
+		d[k] = v
+	}
+	s.render(w, r, ses, "credentials", status, d)
 }
 
 func (s *Server) credTarget(w http.ResponseWriter, r *http.Request, ses *Sess) *store.Target {
