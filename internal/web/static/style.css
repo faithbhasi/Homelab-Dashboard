@@ -965,3 +965,20 @@ button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(-
 .newflow fieldset{border:1px solid var(--line);border-radius:10px;margin:.6rem 0;padding:.5rem .8rem}
 .newflow .reviewline{font-size:1.02rem}
 a.btn.newbtn{text-decoration:none}
+
+/* Settings: theme cards and the "Saved" toast */
+.thgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem;margin:.4rem 0}
+.thcard{position:relative;display:flex;flex-direction:column;gap:.35rem;padding:.5rem;border:2px solid var(--line);border-radius:12px;cursor:pointer}
+.thcard input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.thcard:has(input:checked){border-color:var(--acc)}
+.thcard:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:2px}
+.thprev{display:grid;grid-template:auto 1fr/2.2rem 1fr;gap:.25rem;height:4.6rem;padding:.3rem;border-radius:8px;background:var(--pbg)}
+.thprev i{grid-row:1/3;border-radius:5px;background:var(--prail)}
+.thprev b{height:.55rem;border-radius:4px;background:var(--pacc)}
+.thprev u{border-radius:5px;background:var(--pcard)}
+.thprev[data-t=light]{--pbg:#f4f6fa;--prail:#fff;--pcard:#fff;--pacc:#0b6cf0}
+.thprev[data-t=dark]{--pbg:#0b1220;--prail:#0e1626;--pcard:#111a2b;--pacc:#4f9dff}
+.thprev[data-t=dev]{--pbg:#0a0f0d;--prail:#080c0a;--pcard:#0d1411;--pacc:#39ff88}
+.thname{font-weight:600;font-size:.9rem}
+.toast{position:fixed;right:1rem;bottom:1rem;z-index:80;padding:.6rem 1rem;border-radius:10px;background:var(--card);color:var(--fg);border:1px solid var(--acc);box-shadow:0 10px 30px rgb(0 0 0/.25);transition:opacity .4s}
+.toast.gone{opacity:0}

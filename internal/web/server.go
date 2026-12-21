@@ -95,10 +95,10 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	}
 	for _, e := range entries {
 		name := strings.TrimSuffix(strings.TrimPrefix(e, "templates/"), ".html")
-		if name == "layout" || name == "syslist" { // shared by every page
+		if name == "layout" || name == "syslist" || name == "logincards" { // shared by every page
 			continue
 		}
-		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/syslist.html", e)
+		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/syslist.html", "templates/logincards.html", e)
 		if err != nil {
 			return nil, fmt.Errorf("template %s: %w", name, err)
 		}
@@ -468,7 +468,7 @@ var flashes = map[string]string{
 	"saved":            "Saved.",
 	"imported":         "Layout imported.",
 	"deleted":          "Removed.",
-	"settings":         "Settings saved.",
+	"settings":         "Saved.",
 	"pushok":           "Phone approval works. You can now choose it as the second check.",
 	"rotated":          "Rotated. The new credential was tested before the old one was replaced.",
 	"armed":            "Armed. The machine will run the update by itself at the time shown. You can close this page.",

@@ -1,11 +1,11 @@
 {{define "content"}}
 {{template "setnav" .}}
-{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
+{{if .OK}}<p class="msg ok" role="status" data-toast>{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
 {{if eq .Tab "appearance"}}
 <form method="post" action="/settings" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="appearance">
   <label>Name in the header <span class="help">Shown in the header and the browser tab. Up to 30 characters.</span><input name="title" value="{{.Ap.Brand}}" maxlength="30" placeholder="Lighthouse"></label>
-  <fieldset class="seg"><legend>Theme</legend><div>{{range .Themes}}<label class="check"><input type="radio" name="theme" value="{{.}}" {{if eq . $.Ap.Pick}}checked{{end}}> {{index $.ThemeName .}}</label>{{end}}<label class="check"><input type="checkbox" name="match" value="1" {{if .Ap.Match}}checked{{end}}> Match my device <span class="help">Dark or Light, whichever your device uses</span></label></div></fieldset>
+  <fieldset class="thcards"><legend>Theme</legend><div class="thgrid">{{range .Themes}}<label class="thcard"><input type="radio" name="theme" value="{{.}}" {{if eq . $.Ap.Pick}}checked{{end}}><span class="thprev" data-t="{{.}}" aria-hidden="true"><i></i><b></b><u></u></span><span class="thname">{{index $.ThemeName .}}</span></label>{{end}}</div><div><label class="check"><input type="checkbox" name="match" value="1" {{if .Ap.Match}}checked{{end}}> Match my device <span class="help">Dark or Light, whichever your device uses</span></label></div></fieldset>
   <fieldset class="seg"><legend>Dev theme accent</legend><div>{{range .DevAccents}}<label class="check"><input type="radio" name="devaccent" value="{{.}}" {{if eq . $.Ap.DevAccent}}checked{{end}}> {{if eq . "green"}}Neon green{{else}}Amber{{end}}</label>{{end}}</div></fieldset>
   <fieldset><legend>Accent colour</legend><div class="swatches">{{range .Accents}}<label class="swatch {{.}}"><input type="radio" name="accent" value="{{.}}" {{if eq . $.AccentNow}}checked{{end}}><span>{{title .}}</span></label>{{end}}</div></fieldset>
   <fieldset class="seg"><legend>Density</legend><div>{{range .Densities}}<label class="check"><input type="radio" name="density" value="{{.}}" {{if eq . $.Ap.Density}}checked{{end}}> {{if eq . "cozy"}}Roomy{{else}}Compact: more on screen{{end}}</label>{{end}}</div></fieldset>
@@ -42,7 +42,8 @@
 {{else}}
 <h2>General</h2>
 <form method="post" action="/settings" class="card">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general">
+  <h3>Refresh and clock</h3>
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="refresh">
   <fieldset><legend>How often data is refreshed</legend>
     <label class="check"><input type="radio" name="refresh" value="daily" {{if not .EveryOn}}checked{{end}}> Once a day, at the nightly check time below</label>
     <label class="check"><input type="radio" name="refresh" value="every" {{if .EveryOn}}checked{{end}}> Every <input name="every_n" inputmode="numeric" size="4" value="{{.EveryN}}" aria-label="Refresh every" class="inl num"><select name="every_unit" aria-label="Unit" class="inl"><option value="minutes" {{if ne .EveryUnit "hours"}}selected{{end}}>minutes</option><option value="hours" {{if eq .EveryUnit "hours"}}selected{{end}}>hours</option></select></label>
@@ -51,62 +52,31 @@
   <fieldset><legend>Clock</legend>
     <label class="check"><input type="radio" name="clock" value="24" {{if ne .Ap.Clock "12"}}checked{{end}}> 24-hour (15:30)</label>
     <label class="check"><input type="radio" name="clock" value="12" {{if eq .Ap.Clock "12"}}checked{{end}}> 12-hour (3:30 PM)</label></fieldset>
+  <button>Save refresh and clock</button>
+</form>
+<form method="post" action="/settings" class="card">
+  <h3>Alerts</h3>
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="alerts">
   <label>Alerts
     <select name="alert_mode"><option value="daily" {{if eq .AlertMode "daily"}}selected{{end}}>Daily, only when something is new</option><option value="weekly" {{if eq .AlertMode "weekly"}}selected{{end}}>One weekly summary</option></select></label>
   <label>Weekly summary day <select name="weekly_day">{{range .Days}}<option {{if eq . $.WeeklyDay}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <button>Save alerts</button>
+</form>
+<form method="post" action="/settings" class="card">
+  <h3>Limits and sessions</h3>
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="limits">
   <label>Live status every, seconds <span class="help">State, CPU, memory and uptime. Cheap: no registry lookups. 15 to 3600.</span><input type="number" name="live_every" min="15" max="3600" value="{{.LiveSecs}}"></label>
   <label>Longest time ahead for arming, hours <span class="help">How far in the future you can arm an update or a job. 1 to 72.</span><input type="number" name="arm_hours" min="1" max="72" value="{{.ArmHours}}"></label>
   <label>Default time to hold a typed login, days <span class="help">How long an armed task keeps its login in memory. 1 to 30.</span><input type="number" name="hold_days" min="1" max="30" value="{{.HoldDays}}"></label>
   <label>Sign out after, hours <span class="help">How long a sign-in lasts. 1 to 168. Applies to your next sign-in.</span><input type="number" name="session_hours" min="1" max="168" value="{{.SessionHours}}"></label>
-  <label>External URL <span class="help">The address you use to open Lighthouse, such as https://lighthouse.example.net. Alert links use it. Leave empty for none.</span><input type="url" name="external_url" value="{{.ExternalURL}}" placeholder="https://lighthouse.example.net" maxlength="200"></label>
-  <button>Save</button>
+  <button>Save limits and sessions</button>
 </form>
-<h2>Stored logins</h2>
-<form method="post" action="/schedules/storage" class="card">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="store" value="{{if .StoreLogins}}off{{else}}on{{end}}">
-  <p>Keep stored logins encrypted: <b>{{if .StoreLogins}}on{{else}}off. Logins are held in memory only.{{end}}</b></p>
-  <span class="help">On means armed tasks survive a restart. Turning it on asks for your password and a code. Turning it off erases every stored login.</span>
-  <button class="secondary">{{if .StoreLogins}}Turn off and erase{{else}}Turn on{{end}}</button>
-</form>
-<h2>Update now</h2>
-<form method="post" action="/settings" class="card" autocomplete="off">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="updatemfa">
-  <label class="check"><input type="checkbox" name="mfa" value="1" {{if .MFAUpdateNow}}checked{{end}}> Also require my password and an authenticator code for Update now</label>
-  <span class="help">Off by default: Update now, restarts, VM power and Run now only need you to be signed in. Arming and scheduling always ask for both. Turning this off asks for them once.</span>
-  {{if and .MFAUpdateNow (not .SSO)}}<label>Password <input type="password" name="lh_password" autocomplete="current-password"></label><label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>{{end}}
-  <button>Save</button>
-</form>
-<h2>Registry logins</h2>
-<div class="card">
-  <p class="help">Optional. With a read-only access token for GHCR or Docker Hub, update checks work for private images instead of failing with DENIED or UNAUTHORIZED. The token is stored encrypted, is sent only to its own registry, and is never shown again. Use a token that can only read packages.</p>
-  {{range .Registries}}<form method="post" action="/settings" class="row"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="registrydel"><input type="hidden" name="host" value="{{.Host}}"><span><b>{{.Host}}</b> as {{.User}}</span> <button class="secondary">Remove</button></form>{{else}}<p class="help">No registry logins stored.</p>{{end}}
-  <form method="post" action="/settings" autocomplete="off">
-    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="registryadd">
-    <label>Registry <input name="host" placeholder="ghcr.io" required></label>
-    <label>User name <input name="reg_user" required autocomplete="off"></label>
-    <label>Access token <input type="password" name="reg_secret" required autocomplete="new-password"></label>
-    {{if not .SSO}}<label>Your password <input type="password" name="lh_password" required autocomplete="current-password"></label>
-    <label>Authenticator code <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{else}}<p class="help">You signed in with single sign-on: <a href="/reauth?next=/settings">confirm with your identity provider</a> first, then save within 5 minutes.</p>{{end}}
-    <button>Store registry login</button>
-  </form>
-</div>
-{{if not .SSO}}
-<h2>Second check at sign-in</h2>
 <form method="post" action="/settings" class="card">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="second">
-  <label class="check"><input type="radio" name="second" value="totp" {{if ne .Second "push"}}checked{{end}}> Authenticator app code</label>
-  {{if .PushAvailable}}<label class="check"><input type="radio" name="second" value="push" {{if eq .Second "push"}}checked{{end}} {{if not .PushTested}}disabled{{end}}> Approval prompt on my phone (Home Assistant){{if not .PushTested}} <span class="help">Off until a test prompt has worked.</span>{{end}}</label>{{else}}<p class="help">Phone approval is off. It needs the Home Assistant webhook settings in the container configuration.</p>{{end}}
-  <button>Save</button>
-</form>
-{{if .PushAvailable}}<form method="post" action="/settings" class="card"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="pushtest"><p>{{if .PushTested}}Phone approval has been tested.{{else}}Phone approval is configured but untested.{{end}} Send a test prompt to your phone and tap the number shown.</p><button class="secondary">Send a test prompt</button></form>{{end}}
-<h2>Change password</h2>
-<form method="post" action="/settings" class="card" autocomplete="off">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="password">
-  <label>Current password <input type="password" name="current" required autocomplete="current-password"></label>
-  <label>New password <span class="help">At least 12 characters.</span><input type="password" name="new" required minlength="12" autocomplete="new-password"></label>
-  <label>Repeat new password <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
-  <button>Change password and sign out everywhere</button>
+  <h3>External URL</h3>
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="url">
+  <label>External URL <span class="help">The address you use to open Lighthouse, such as https://lighthouse.example.net. Alert links use it. Leave empty for none.</span><input type="url" name="external_url" value="{{.ExternalURL}}" placeholder="https://lighthouse.example.net" maxlength="200"></label>
+  <button>Save external url</button>
 </form>
 {{end}}
 {{end}}
-{{end}}
+
