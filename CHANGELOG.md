@@ -2,6 +2,10 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2026-12-21
+
+- **Paste an icon from a website**: the Apps page has a visible paste box. Right-click an image on any site, choose *Copy image*, press Ctrl+V anywhere on the page (or in the box, or in a Logo field) and it is uploaded and chosen. JPEG works as well as PNG, copied HTML or a link on the clipboard no longer gets in the way, you can drop a file on the box, and a clipboard with only a link says to use *Copy image*.
+
 ## 2026-12-20
 
 ### v3 rework

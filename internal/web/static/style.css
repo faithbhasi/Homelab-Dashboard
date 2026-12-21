@@ -1003,3 +1003,7 @@ section.cat{margin:1rem 0}
 .logolist img{object-fit:contain;border-radius:6px}
 .logorow:focus-within{outline:2px solid var(--acc);outline-offset:2px;border-radius:8px}
 .logorow.pasted{outline:2px solid var(--acc)}
+.pastezone{display:flex;flex-direction:column;gap:.25rem;padding:1rem;margin:0 0 .75rem;border:2px dashed var(--line,#8886);border-radius:10px;cursor:text}
+.pastezone:focus,.pastezone.over{outline:none;border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent)}
+.pastezone.busy{opacity:.6}
+.pastezone .bad{color:var(--bad,#c0392b)}

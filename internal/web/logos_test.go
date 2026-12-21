@@ -78,7 +78,7 @@ func TestLogoUploadPasteServeAndUseOnATile(t *testing.T) {
 	}
 	// the Apps page offers the upload form and the paste script
 	_, apps, _ := h.get("/apps")
-	if !strings.Contains(apps, `enctype="multipart/form-data"`) || !strings.Contains(apps, "/static/logopaste.js") || !strings.Contains(apps, `data-logorow`) {
+	if !strings.Contains(apps, `enctype="multipart/form-data"`) || !strings.Contains(apps, "/static/logopaste.js") || !strings.Contains(apps, `data-logorow`) || !strings.Contains(apps, `id="pastezone"`) {
 		t.Fatal("the Apps page lacks the upload form, the paste script or the logo row")
 	}
 }
