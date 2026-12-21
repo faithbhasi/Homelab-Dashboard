@@ -279,3 +279,24 @@ func TestAfterChangeRechecksThatSystem(t *testing.T) {
 		t.Fatalf("scans: %d, want one", len(r.fresh))
 	}
 }
+
+// The operating system row offers an update only when one may be pending: a Docker host is not
+// read, so it counts as current for a while after Lighthouse's own OS update finished.
+func TestOSButtonHiddenWhenCurrent(t *testing.T) {
+	h := newHarness(t)
+	h.signedIn()
+	id, _ := h.st.CreateTarget("Docker-VM", "docker", map[string]string{"url": "http://10.0.0.1:2375"})
+	_, body, _ := h.get("/automation?view=scripts")
+	if !strings.Contains(body, "Update the operating system") {
+		t.Fatal("an unchecked Docker host should offer the OS update")
+	}
+	h.srv.markOSUpdated(id)
+	_, body, _ = h.get("/automation?view=scripts")
+	if strings.Contains(body, "Update the operating system") || !strings.Contains(body, "up to date since the update") {
+		t.Fatalf("after the update the button should be gone and the row say it is up to date")
+	}
+	h.st.SetSetting(osUpdatedKey(id), time.Now().Add(-osUpdatedTTL-time.Hour).Format(time.RFC3339))
+	if _, body, _ = h.get("/automation?view=scripts"); !strings.Contains(body, "Update the operating system") {
+		t.Fatal("the button should come back once the old result is too old to trust")
+	}
+}

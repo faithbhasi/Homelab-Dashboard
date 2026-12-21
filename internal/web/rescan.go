@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -84,8 +85,31 @@ func (s *Server) afterJob(j jobs.Job) {
 	if j.TargetID == 0 {
 		return
 	}
+	if j.Kind == jobs.KindOS && j.Action == "update" && j.State == jobs.Done {
+		s.markOSUpdated(j.TargetID)
+	}
 	s.beginRescan(j.TargetID)
 	go s.recheckAfter(j)
+}
+
+// osUpdatedTTL is how long a finished OS update counts as "up to date" for a system whose packages
+// Lighthouse does not read (a Docker host). After that the update button comes back.
+const osUpdatedTTL = 7 * 24 * time.Hour
+
+func osUpdatedKey(tid int64) string { return "os_updated:" + strconv.FormatInt(tid, 10) }
+
+// markOSUpdated remembers that an OS update finished on a system.
+func (s *Server) markOSUpdated(tid int64) {
+	s.Store.SetSetting(osUpdatedKey(tid), time.Now().Format(time.RFC3339))
+}
+
+// osUpdatedAt says when the last OS update finished, if that is recent enough to trust.
+func (s *Server) osUpdatedAt(tid int64) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339, s.Store.Setting(osUpdatedKey(tid), ""))
+	if err != nil || time.Since(t) > osUpdatedTTL {
+		return time.Time{}, false
+	}
+	return t, true
 }
 
 // afterChange re-checks one system after a change made from a page (a container or VM power action).
