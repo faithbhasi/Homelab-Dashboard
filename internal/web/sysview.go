@@ -18,14 +18,15 @@ import (
 type sysView struct {
 	Q, Type, State, Updates, Mode, Sort string
 	Host                                int64
-	Group                               bool // under their host (default) or one flat list
+	Group                               bool // under their host or one flat list
+	ByType                              bool // under Hosts, VMs, LXCs and Containers (the Systems page default)
 	Compact                             bool
 	Cols                                []string // the columns shown, in order; all of sysCols when not chosen
 	P                                   string   // prefix of the query parameters, so the Overview list and the search box do not clash
 }
 
 // sysCols are the columns a list can show besides the name, in order. The column chooser picks from them.
-var sysCols = []struct{ Key, Label string }{{"state", "State"}, {"host", "Host"}, {"cpu", "CPU"}, {"ram", "RAM"}, {"updates", "Updates"}, {"checked", "Last checked"}}
+var sysCols = []struct{ Key, Label string }{{"type", "Type"}, {"host", "Where"}, {"state", "Status"}, {"cpu", "CPU"}, {"ram", "RAM"}, {"updates", "Updates"}, {"checked", "Last checked"}, {"reboot", "Last reboot"}}
 
 func (v sysView) Has(col string) bool {
 	for _, c := range v.Cols {
@@ -64,8 +65,14 @@ func parseSysViewP(r *http.Request, p string) sysView {
 		Updates: oneOf(lastValue(q, p+"updates"), sysUpdates, ""),
 		Mode:    oneOf(lastValue(q, p+"mode"), sysModes, ""),
 		Sort:    oneOf(lastValue(q, p+"sort"), sysSorts, "attention"),
-		Group:   lastValue(q, p+"group") != "0",
 		Compact: lastValue(q, p+"compact") == "1",
+	}
+	switch g := lastValue(q, p+"group"); {
+	case g == "0":
+	case g == "type" || (g == "" && p == ""):
+		v.ByType = true
+	default:
+		v.Group = true
 	}
 	for _, c := range q[p+"col"] {
 		for _, d := range sysCols {
@@ -103,7 +110,12 @@ func (v sysView) Query() string {
 	if v.Sort != "attention" {
 		q.Set(v.P+"sort", v.Sort)
 	}
-	if !v.Group {
+	switch {
+	case v.ByType && v.P != "":
+		q.Set(v.P+"group", "type")
+	case v.Group && v.P == "":
+		q.Set(v.P+"group", "1")
+	case !v.ByType && !v.Group:
 		q.Set(v.P+"group", "0")
 	}
 	if v.Compact {
@@ -359,6 +371,7 @@ func (s *Server) systemsPage(w http.ResponseWriter, r *http.Request, ses *Sess) 
 
 func (s *Server) renderSystems(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
 	L := s.sysListData(r, "", "/systems", true)
+	L["CSRF"] = ses.S.CSRF
 	v := L["V"].(sysView)
 	s.render(w, r, ses, "systems", status, map[string]any{
 		"Title": "Systems", "L": L, "V": v, "CtlErrs": L["CtlErrs"],
@@ -386,4 +399,28 @@ func hasSecurity(items []string) bool {
 		}
 	}
 	return false
+}
+
+// catGroup is one section of the Systems page: all the hosts, all the VMs, and so on.
+type catGroup struct {
+	Title string
+	Rows  []sysRow
+}
+
+var catOrder = []struct{ Kind, Title string }{{"host", "Hosts"}, {"vm", "VMs"}, {"lxc", "LXCs"}, {"container", "Containers"}}
+
+func categorise(flat []sysRow) []catGroup {
+	var out []catGroup
+	for _, c := range catOrder {
+		g := catGroup{Title: c.Title}
+		for _, r := range flat {
+			if r.Kind == c.Kind {
+				g.Rows = append(g.Rows, r)
+			}
+		}
+		if len(g.Rows) > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
 }

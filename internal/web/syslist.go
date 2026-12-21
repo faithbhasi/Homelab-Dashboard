@@ -18,12 +18,16 @@ func (s *Server) sysListData(r *http.Request, prefix, base string, live bool) ma
 		liveMap, ctlErrs = s.liveControls(r.Context())
 	}
 	groups, flat := v.apply(s.buildSystems(cs, liveMap))
+	var cats []catGroup
+	if v.ByType {
+		cats = categorise(flat)
+	}
 	hosts := make([]map[string]any, 0, len(cs))
 	shown := 0
 	for _, c := range cs {
 		hosts = append(hosts, map[string]any{"ID": c.T.ID, "Name": c.T.Name})
 	}
-	if v.Group {
+	if v.Group && !v.ByType {
 		for _, g := range groups {
 			shown += 1 + len(g.Children)
 		}
@@ -41,7 +45,7 @@ func (s *Server) sysListData(r *http.Request, prefix, base string, live bool) ma
 		}
 	}
 	return map[string]any{
-		"V": v, "P": prefix, "Base": base, "Groups": groups, "Flat": flat, "Shown": shown, "AnyHosts": len(cs) > 0,
+		"V": v, "Cats": cats, "P": prefix, "Base": base, "Groups": groups, "Flat": flat, "Shown": shown, "AnyHosts": len(cs) > 0,
 		"Hosts": hosts, "Keep": keep, "CtlErrs": ctlErrs, "Next": base + qmark(v.Query()),
 		"Views": s.viewsFor(base), "CurQ": r.URL.RawQuery, "ViewPath": base, "Types": sysTypes, "States": sysStates, "UpdatesOpts": sysUpdates, "Sorts": sortLabels, "ColDefs": sysCols,
 	}

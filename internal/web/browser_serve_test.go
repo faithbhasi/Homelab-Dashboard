@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"net/url"
 	"os"
 	"strconv"
 	"testing"
@@ -67,5 +68,35 @@ func TestServeUpdateDialogForBrowser(t *testing.T) {
 		cookie += c.Name + "=" + c.Value + "\n"
 	}
 	os.WriteFile(info, []byte(e.h.ts.URL+"\n"+itoa(e.id)+"\n"+cookie), 0o600)
+	time.Sleep(time.Duration(n) * time.Second)
+}
+
+// TestServeSystemsForBrowser serves the Systems page with a host, a VM, an LXC and containers, for
+// e2e/browser/systems.js. Same switches as TestServeForBrowser.
+func TestServeSystemsForBrowser(t *testing.T) {
+	info, secs := os.Getenv("UPDMON_BROWSER_INFO"), os.Getenv("UPDMON_BROWSER_SECS")
+	if info == "" || secs == "" {
+		t.Skip("set UPDMON_BROWSER_INFO and UPDMON_BROWSER_SECS to serve the app for a browser")
+	}
+	n, _ := strconv.Atoi(secs)
+	h, _ := listHarness(t)
+	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
+		return checks.Result{Checked: time.Now().Add(-time.Hour), System: kind, Installed: "Docker 29",
+			Pending: []string{"web: newer image behind ghcr.io/x/web:latest"},
+			Resources: []checks.Resource{
+				{Name: "web", Type: "container", Status: "running", CPUPct: 12, MemUsed: 100 << 20, MemMax: 512 << 20, Uptime: 3 * 86400},
+				{Name: "db", Type: "container", Status: "exited"},
+				{Name: "plex", Type: "qemu", Status: "running", CPUPct: 30, MemUsed: 2 << 30, MemMax: 4 << 30, Uptime: 9 * 3600},
+				{Name: "dns", Type: "lxc", Status: "running", CPUPct: 2, MemUsed: 64 << 20, MemMax: 256 << 20, Uptime: 14 * 86400}}}
+	}
+	h.post("/scan", url.Values{"csrf": {h.csrf("/systems")}})
+	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	var cookie string
+	for _, c := range h.c.Jar.Cookies(mustURL(h.ts.URL)) {
+		cookie += c.Name + "=" + c.Value + "\n"
+	}
+	os.WriteFile(info, []byte(h.ts.URL+"\n1\n"+cookie), 0o600)
 	time.Sleep(time.Duration(n) * time.Second)
 }

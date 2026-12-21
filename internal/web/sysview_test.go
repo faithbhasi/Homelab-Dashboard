@@ -23,7 +23,7 @@ func TestSystemsViewParsesAndFilters(t *testing.T) {
 	if v.match(row) {
 		t.Error("type filter ignored")
 	}
-	if got := (sysView{Sort: "attention", Group: true}).Query(); got != "" {
+	if got := (sysView{Sort: "attention", ByType: true}).Query(); got != "" {
 		t.Errorf("defaults must leave the query empty, got %q", got)
 	}
 }

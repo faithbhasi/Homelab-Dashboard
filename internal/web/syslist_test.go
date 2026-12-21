@@ -40,7 +40,7 @@ func listHarnessSec(t *testing.T) (*harness, string, []byte) {
 func TestSystemsListRowsOpenInPlaceAndHaveTheColumns(t *testing.T) {
 	h, _ := listHarness(t)
 	_, body, _ := h.get("/systems")
-	for _, want := range []string{`class="syslist`, `class="hostgroup"`, `<details class="sysrow container">`, "<span>Name</span>", ">State<", ">Host<", ">CPU<", ">RAM<", ">Updates<", "Last checked", `class="colpick"`} {
+	for _, want := range []string{`class="syslist`, `class="cat"`, `<details class="sysrow container">`, "<span>Name</span>", ">Type<", ">Where<", ">Status<", ">CPU<", ">RAM<", ">Updates<", "Last checked", "Last reboot", `class="rowmenu"`, `class="colpick"`} {
 		if !strings.Contains(body, want) && !strings.Contains(body, strings.ReplaceAll(want, "<span>Name</span>", `class="nm">Name`)) {
 			t.Errorf("systems page lacks %q", want)
 		}
@@ -123,5 +123,18 @@ func TestAppTileNameAndSearchBoxCSS(t *testing.T) {
 		if !strings.Contains(css, want) {
 			t.Errorf("css lacks %q", want)
 		}
+	}
+}
+
+func TestSystemsPageGroupsByCategoryAndHostGroupingStaysAvailable(t *testing.T) {
+	h, _ := listHarness(t)
+	_, body, _ := h.get("/systems")
+	i, j := strings.Index(body, ">Hosts <"), strings.Index(body, ">Containers <")
+	if i < 0 || j < 0 || i > j {
+		t.Fatalf("the Systems page must show Hosts then Containers sections (%d %d)", i, j)
+	}
+	_, byHost, _ := h.get("/systems?group=1")
+	if !strings.Contains(byHost, `class="hostgroup"`) || strings.Contains(byHost, `class="cat"`) {
+		t.Error("group=1 must group under the host")
 	}
 }

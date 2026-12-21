@@ -704,7 +704,7 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .colpick>summary{list-style:none;cursor:pointer}
 .colbox{position:absolute;z-index:5;top:100%;left:0;margin-top:.3rem;padding:.6rem .8rem;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:0 12px 32px rgba(0,0,0,.2);display:flex;flex-direction:column;gap:.4rem;white-space:nowrap}
 .pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
-@media (max-width:900px){.sysln .c-host,.sysln .c-ram,.sysln .c-chk,.sysln .c-num{display:none}}
+@media (max-width:900px){.sysln .c-host,.sysln .c-ram,.sysln .c-chk,.sysln .c-num,.sysln .c-reb,.sysln .c-type{display:none}}
 @media (max-width:560px){.sysln .c-state{flex-basis:5.5rem}.syshead{display:none}}
 .hostgroup>summary{padding:0}.hostgroup>.help.pad{margin:.4rem .75rem}
 .hostgroup>summary .sysln{font-weight:600}
@@ -982,3 +982,15 @@ a.btn.newbtn{text-decoration:none}
 .thname{font-weight:600;font-size:.9rem}
 .toast{position:fixed;right:1rem;bottom:1rem;z-index:80;padding:.6rem 1rem;border-radius:10px;background:var(--card);color:var(--fg);border:1px solid var(--acc);box-shadow:0 10px 30px rgb(0 0 0/.25);transition:opacity .4s}
 .toast.gone{opacity:0}
+
+/* Systems table: type and reboot columns, category sections and the row menu */
+.sysln .c-type{flex:0 0 5.2rem}.sysln .c-reb{flex:0 0 5.8rem}.sysln .c-host{flex-basis:7rem}.sysln .c-ram{flex-basis:8rem}.sysln .c-state{flex-basis:7.5rem}
+.sysln .c-menu{flex:0 0 3rem;text-align:right;position:relative}
+.syshead .c-reb,.syshead .c-chk{font-size:.7rem}
+.rowmenu{position:relative}
+.rowmenu summary{list-style:none;cursor:pointer}
+.rowmenu summary::-webkit-details-marker{display:none}
+.rowmenu .menubox{position:absolute;right:0;top:calc(100% + .25rem);z-index:40;display:flex;flex-direction:column;min-width:12rem;padding:.3rem;border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:0 10px 30px rgb(0 0 0/.25)}
+.rowmenu .menubox a,.rowmenu .menubox button{display:block;padding:.4rem .6rem;border-radius:6px;text-align:left;text-decoration:none;color:var(--fg);background:none;border:0;font:inherit;width:100%}
+.rowmenu .menubox a:hover,.rowmenu .menubox button:hover{background:var(--soft)}
+section.cat{margin:1rem 0}
