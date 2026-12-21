@@ -223,6 +223,7 @@ func (s *Server) routes() {
 	s.registerGuestRoutes()
 	s.registerHostPowerRoutes()
 	s.registerNewRoutes()
+	s.registerLogoRoutes()
 	s.registerTaskRoutes()
 	s.registerScriptRoutes()
 	s.registerJobRoutes()
@@ -477,6 +478,8 @@ var flashes = map[string]string{
 	"ctr-restart":      "Restarted.",
 	"guest-start":      "Start sent. Proxmox runs it in the background.",
 	"guest-shutdown":   "Shutdown sent. The guest is asked to power off cleanly.",
+	"logo-added":       "Logo added. Choose it on an app below.",
+	"logo-removed":     "Logo removed.",
 	"guest-reboot":     "Reboot sent. The guest is asked to restart cleanly.",
 	"host-reboot":      "Reboot sent. The machine is restarting.",
 	"host-shutdown":    "Shut down sent. The machine is powering off.",

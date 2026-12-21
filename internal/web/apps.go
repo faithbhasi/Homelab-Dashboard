@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -24,6 +25,8 @@ type App struct {
 	URL       string `json:"url"`
 	Sub       string `json:"sub,omitempty"` // a short line under the name
 	Icon      string `json:"icon,omitempty"`
+	Logo      int64  `json:"logo,omitempty"`    // an uploaded or pasted image (the logos table)
+	Builtin   string `json:"builtin,omitempty"` // a key of the built-in icon set
 	Group     string `json:"group,omitempty"`
 	Container string `json:"container,omitempty"` // a container (name or image) on that Docker system; the update badge follows it
 	System    int64  `json:"system,omitempty"`    // a monitored system this app runs on or is, 0 for none
@@ -129,6 +132,8 @@ func probeAll(urls []string) map[string]bool {
 type appTile struct {
 	App
 	Glyph    string
+	LogoID   int64         // draw this uploaded image instead of the glyph
+	IconSVG  template.HTML // or this built-in icon
 	Hue      int
 	State    string // up, down, or "" when not checked
 	SysName  string
@@ -169,6 +174,11 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		t := appTile{App: a, Glyph: a.Icon, Hue: hue(a.Name)}
 		if t.Glyph == "" {
 			t.Glyph = strings.ToUpper(clipRunes(a.Name, 1))
+		}
+		if a.Logo > 0 {
+			t.LogoID = a.Logo
+		} else if svg, ok := builtinIcon(a.Builtin); ok {
+			t.IconSVG = svg
 		}
 		if a.Check && !statusOff {
 			t.State = "down"
@@ -224,7 +234,8 @@ func (s *Server) sysOptions() []sysOpt {
 }
 
 func (s *Server) appsForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.render(w, r, ses, "apps", 200, map[string]any{"Title": "Apps", "Apps": s.loadApps(), "Systems": s.sysOptions(), "Flash": flashFrom(r), "Err": r.URL.Query().Get("e")})
+	logos, _ := s.Store.Logos()
+	s.render(w, r, ses, "apps", 200, map[string]any{"Title": "Apps", "PasteJS": true, "Logos": logos, "Builtins": builtinIcons, "Apps": s.loadApps(), "Systems": s.sysOptions(), "Flash": flashFrom(r), "Err": r.URL.Query().Get("e")})
 }
 
 func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -236,6 +247,19 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	read := func(p string, a App) (App, string) {
 		a.Name = clipRunes(r.FormValue("name_"+p), 40)
 		a.Icon = clipRunes(r.FormValue("icon_"+p), 4)
+		a.Logo, a.Builtin = 0, ""
+		switch v := r.FormValue("logo_" + p); {
+		case strings.HasPrefix(v, "l:"):
+			if id, _ := strconv.ParseInt(v[2:], 10, 64); id > 0 {
+				if _, err := s.Store.Logo(id); err == nil {
+					a.Logo = id
+				}
+			}
+		case strings.HasPrefix(v, "i:"):
+			if _, ok := builtinIcon(v[2:]); ok {
+				a.Builtin = v[2:]
+			}
+		}
 		a.Sub = clipRunes(r.FormValue("sub_"+p), 60)
 		a.Group = clipRunes(r.FormValue("group_"+p), 40)
 		a.Check = r.FormValue("check_"+p) == "1"

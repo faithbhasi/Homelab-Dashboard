@@ -60,14 +60,14 @@
 </form></div>{{end}}{{end}}
 
 {{define "grouptile"}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-name="{{.Name}} {{.Sub}} {{.Group}}">
-  <span class="glyph hue{{.Hue}}" aria-hidden="true">{{.Glyph}}</span>
+  <span class="glyph hue{{.Hue}}" aria-hidden="true">{{if .LogoID}}<img class="glyphimg" src="/logos/{{.LogoID}}" alt="" width="28" height="28" loading="lazy">{{else if .IconSVG}}{{.IconSVG}}{{else}}{{.Glyph}}{{end}}</span>
   <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b>{{if .Sub}}<span class="subline">{{.Sub}}</span>{{end}}<span class="sr"> (opens in a new tab)</span></a>
   {{if .State}}<span class="st {{.State}}" title="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}" role="img" aria-label="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}"></span>{{end}}
   {{if and (eq .SysState "updates") .Pending}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>
   {{else if eq .SysState "failed"}}<a class="patchlink bad" href="/systems/{{.System}}" title="The check on {{.SysName}} failed">check failed</a>{{end}}
 </div>{{end}}
 {{define "apptile"}}{{with .Tile}}<div class="app{{if eq .SysState "updates"}} upd{{end}}" data-i="a{{.ID}}" data-x="{{$.P.X}}" data-y="{{$.P.Y}}" data-w="{{$.P.W}}" data-h="{{$.P.H}}" data-name="{{.Name}}">
-  <span class="glyph" aria-hidden="true">{{.Glyph}}</span>
+  <span class="glyph" aria-hidden="true">{{if .LogoID}}<img class="glyphimg" src="/logos/{{.LogoID}}" alt="" width="28" height="28" loading="lazy">{{else if .IconSVG}}{{.IconSVG}}{{else}}{{.Glyph}}{{end}}</span>
   <a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><b>{{.Name}}</b>{{if .Sub}}<span class="subline">{{.Sub}}</span>{{end}}<span class="sr"> (opens in a new tab)</span></a>
   {{if .State}}<span class="st {{.State}}" title="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}" role="img" aria-label="{{if eq .State "up"}}Answering{{else}}Not answering{{end}}"></span>{{end}}
   {{if and (eq .SysState "updates") .Pending}}<a class="patchlink" href="{{.PatchURL}}" title="{{.SysName}} has updates waiting">Patch ({{.Pending}})</a>

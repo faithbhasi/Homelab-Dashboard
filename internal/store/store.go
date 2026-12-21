@@ -83,6 +83,9 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(`ALTER TABLE results ADD COLUMN live_checked INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if _, err := db.Exec(logoSchema); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	if _, err := db.Exec(jobSchema); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
