@@ -395,6 +395,15 @@ func TestQueuedScanOfADeletedSystemDoesNotTouchTheNewOne(t *testing.T) {
 	if !r.StartScanAll("a") {
 		t.Fatal("scan must start")
 	}
+	for i := 0; i < 300; i++ { // the first scan is inside its check before anything is deleted
+		mu.Lock()
+		n := calls
+		mu.Unlock()
+		if n == 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	r.QueueScanOne("b", id)
 	if err := r.Store.DeleteTarget(id); err != nil {
 		t.Fatal(err)

@@ -60,59 +60,7 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *S
 		}
 		rows = append(rows, row)
 	}
-	// what can be scheduled: only systems whose opt-in is on
-	type group struct {
-		System string
-		Opts   []subjectOpt
-		Err    string
-	}
-	var groups []group
-	for _, t := range s.controlTargets() {
-		g := group{System: t.Name}
-		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-		items, err := checks.DockerContainers(ctx, dockerClient(), t.Config["url"])
-		cancel()
-		if err != nil {
-			g.Err = err.Error()
-		}
-		for _, c := range items {
-			if !isSelf(c) && !isProxy(c) {
-				g.Opts = append(g.Opts, subjectOpt{Value: "d|" + strconv.FormatInt(t.ID, 10) + "|" + c.Name, Label: c.Name, Kind: "Container"})
-			}
-		}
-		groups = append(groups, g)
-	}
-	for _, t := range s.guestTargets() {
-		g := group{System: t.Name}
-		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-		items, err := s.guestList(ctx, t)
-		cancel()
-		if err != nil {
-			g.Err = err.Error()
-		}
-		for _, gu := range items {
-			if gu.Template {
-				continue
-			}
-			k := "VM"
-			if gu.Type == "lxc" {
-				k = "LXC"
-			}
-			g.Opts = append(g.Opts, subjectOpt{Value: "g|" + strconv.FormatInt(t.ID, 10) + "|" + gu.Node + "|" + gu.Type + "|" + strconv.Itoa(gu.VMID),
-				Label: gu.Name + " (" + strconv.Itoa(gu.VMID) + ")", Kind: k})
-		}
-		groups = append(groups, g)
-	}
-	scripts, _ := s.Store.Scripts()
-	if len(scripts) > 0 {
-		for _, t := range s.scriptSystems() {
-			g := group{System: t.Name + " (scripts)"}
-			for _, sc := range scripts {
-				g.Opts = append(g.Opts, subjectOpt{Value: "s|" + strconv.FormatInt(sc.ID, 10) + "|" + strconv.FormatInt(t.ID, 10), Label: sc.Name, Kind: "Script"})
-			}
-			groups = append(groups, g)
-		}
-	}
+	groups := s.scheduleGroups(r.Context())
 	data := s.scriptData()
 	// three views: Schedules, Scripts & patching, Jobs. The old names still work as links.
 	q := r.URL.Query()
@@ -319,6 +267,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderAutomation(w, r, ses, err.Error(), 400)
 		return
 	}
+	s.Store.ProveTask(id, s.actor(ses)) // a person confirmed it with password and code (confirm above)
 	if t.Kind == "guest" || t.Kind == "script" {
 		s.Vault.Put(sched.VaultKey(id), []byte(cred), ttl)
 		s.keepCred(id, cred)
@@ -457,4 +406,64 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
+}
+
+type optGroup struct {
+	System string
+	Opts   []subjectOpt
+	Err    string
+}
+
+// scheduleGroups lists what can be scheduled: only systems whose opt-in is on, plus every saved script on
+// every system that can run one.
+func (s *Server) scheduleGroups(rctx context.Context) []optGroup {
+	// what can be scheduled: only systems whose opt-in is on
+	var groups []optGroup
+	for _, t := range s.controlTargets() {
+		g := optGroup{System: t.Name}
+		ctx, cancel := context.WithTimeout(rctx, 15*time.Second)
+		items, err := checks.DockerContainers(ctx, dockerClient(), t.Config["url"])
+		cancel()
+		if err != nil {
+			g.Err = err.Error()
+		}
+		for _, c := range items {
+			if !isSelf(c) && !isProxy(c) {
+				g.Opts = append(g.Opts, subjectOpt{Value: "d|" + strconv.FormatInt(t.ID, 10) + "|" + c.Name, Label: c.Name, Kind: "Container"})
+			}
+		}
+		groups = append(groups, g)
+	}
+	for _, t := range s.guestTargets() {
+		g := optGroup{System: t.Name}
+		ctx, cancel := context.WithTimeout(rctx, 15*time.Second)
+		items, err := s.guestList(ctx, t)
+		cancel()
+		if err != nil {
+			g.Err = err.Error()
+		}
+		for _, gu := range items {
+			if gu.Template {
+				continue
+			}
+			k := "VM"
+			if gu.Type == "lxc" {
+				k = "LXC"
+			}
+			g.Opts = append(g.Opts, subjectOpt{Value: "g|" + strconv.FormatInt(t.ID, 10) + "|" + gu.Node + "|" + gu.Type + "|" + strconv.Itoa(gu.VMID),
+				Label: gu.Name + " (" + strconv.Itoa(gu.VMID) + ")", Kind: k})
+		}
+		groups = append(groups, g)
+	}
+	scripts, _ := s.Store.Scripts()
+	if len(scripts) > 0 {
+		for _, t := range s.scriptSystems() {
+			g := optGroup{System: t.Name + " (scripts)"}
+			for _, sc := range scripts {
+				g.Opts = append(g.Opts, subjectOpt{Value: "s|" + strconv.FormatInt(sc.ID, 10) + "|" + strconv.FormatInt(t.ID, 10), Label: sc.Name, Kind: "Script"})
+			}
+			groups = append(groups, g)
+		}
+	}
+	return groups
 }

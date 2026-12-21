@@ -60,7 +60,7 @@ func TestServeUpdateDialogForBrowser(t *testing.T) {
 		t.Skip("set UPDMON_BROWSER_INFO and UPDMON_BROWSER_SECS to serve the app for a browser")
 	}
 	n, _ := strconv.Atoi(secs)
-	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "control": "1"})
 	e.reply = func(string) string { time.Sleep(700 * time.Millisecond); return "done\n" }
 	var cookie string
 	for _, c := range e.h.c.Jar.Cookies(mustURL(e.h.ts.URL)) {

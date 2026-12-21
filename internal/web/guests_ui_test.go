@@ -84,6 +84,9 @@ func TestProxmoxGuestPower(t *testing.T) {
 	if len(posts)+len(auths) != 0 {
 		t.Fatalf("something was sent without valid input: %v", posts)
 	}
+	if c, _, _ := h.post(base+"/reboot", url.Values{"csrf": {tok}, "token_id": {"x"}, "token_secret": {"y"}}); c != 401 || len(posts) != 0 {
+		t.Fatalf("reboot without a password and code must be refused: %d", c)
+	}
 	if c, _ := send(nil, base+"/reboot"); c != 303 {
 		t.Fatalf("reboot: %d", c)
 	}

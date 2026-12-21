@@ -32,7 +32,7 @@ CREATE INDEX IF NOT EXISTS job_log_job ON job_log(job_id, id);
 CREATE TABLE IF NOT EXISTS creds(key TEXT PRIMARY KEY, sealed TEXT NOT NULL, changed INTEGER NOT NULL);
 `
 
-const jobCols = `id,name,kind,target_id,action,subject,node,ctype,label,params,when_json,guard_json,trust,state,paused,actor,batch,rank,next_run,last_run,last_ok,last_msg,created,updated,finished`
+const jobCols = `id,name,kind,target_id,target_kind,action,subject,node,ctype,label,params,when_json,guard_json,trust,state,paused,actor,batch,rank,next_run,last_run,last_ok,last_msg,created,updated,finished`
 
 // tsz is ts, but a zero time is stored as 0.
 func tsz(t time.Time) int64 {
@@ -54,11 +54,14 @@ func scanJob(sc rowScanner) (*jobs.Job, error) {
 	var params, when, guard, kind, trust, state string
 	var paused, ok int
 	var next, last, created, updated, fin int64
-	if err := sc.Scan(&j.ID, &j.Name, &kind, &j.TargetID, &j.Action, &j.Subject, &j.Node, &j.CType, &j.Label, &params, &when, &guard, &trust, &state,
+	if err := sc.Scan(&j.ID, &j.Name, &kind, &j.TargetID, &j.TargetKind, &j.Action, &j.Subject, &j.Node, &j.CType, &j.Label, &params, &when, &guard, &trust, &state,
 		&paused, &j.Actor, &j.Batch, &j.Rank, &next, &last, &ok, &j.LastMsg, &created, &updated, &fin); err != nil {
 		return nil, err
 	}
 	j.Kind, j.Trust, j.State = jobs.Kind(kind), jobs.Trust(trust), jobs.State(state)
+	if j.TargetKind == "" { // a job from before the target picker
+		j.TargetKind = j.DefaultTargetKind()
+	}
 	j.Params = map[string]string{}
 	json.Unmarshal([]byte(params), &j.Params)
 	json.Unmarshal([]byte(when), &j.When)
@@ -85,14 +88,17 @@ func (s *Store) SaveJob(j *jobs.Job) error {
 		j.Created = now
 	}
 	j.Updated = now
+	if j.TargetKind == "" {
+		j.TargetKind = j.DefaultTargetKind()
+	}
 	msg := j.LastMsg
 	if len(msg) > 300 {
 		msg = msg[:300]
 	}
 	if j.ID == 0 {
-		r, err := s.db.Exec(`INSERT INTO jobs(name,kind,target_id,action,subject,node,ctype,label,params,when_json,guard_json,trust,state,paused,actor,batch,rank,next_run,last_run,last_ok,last_msg,created,updated,finished)
-VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			j.Name, string(j.Kind), j.TargetID, j.Action, j.Subject, j.Node, j.CType, j.Label, string(params), string(when), string(guard), string(j.Trust), string(j.State),
+		r, err := s.db.Exec(`INSERT INTO jobs(name,kind,target_id,target_kind,action,subject,node,ctype,label,params,when_json,guard_json,trust,state,paused,actor,batch,rank,next_run,last_run,last_ok,last_msg,created,updated,finished)
+VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			j.Name, string(j.Kind), j.TargetID, j.TargetKind, j.Action, j.Subject, j.Node, j.CType, j.Label, string(params), string(when), string(guard), string(j.Trust), string(j.State),
 			b2i(j.Paused), j.Actor, j.Batch, j.Rank, tsz(j.Next), tsz(j.LastRun), b2i(j.LastOK), msg, tsz(j.Created), tsz(j.Updated), tsz(j.Finished))
 		if err != nil {
 			return err
@@ -100,8 +106,8 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		j.ID, err = r.LastInsertId()
 		return err
 	}
-	_, err := s.db.Exec(`UPDATE jobs SET name=?,kind=?,target_id=?,action=?,subject=?,node=?,ctype=?,label=?,params=?,when_json=?,guard_json=?,trust=?,state=?,paused=?,actor=?,batch=?,rank=?,next_run=?,last_run=?,last_ok=?,last_msg=?,updated=?,finished=? WHERE id=?`,
-		j.Name, string(j.Kind), j.TargetID, j.Action, j.Subject, j.Node, j.CType, j.Label, string(params), string(when), string(guard), string(j.Trust), string(j.State),
+	_, err := s.db.Exec(`UPDATE jobs SET name=?,kind=?,target_id=?,target_kind=?,action=?,subject=?,node=?,ctype=?,label=?,params=?,when_json=?,guard_json=?,trust=?,state=?,paused=?,actor=?,batch=?,rank=?,next_run=?,last_run=?,last_ok=?,last_msg=?,updated=?,finished=? WHERE id=?`,
+		j.Name, string(j.Kind), j.TargetID, j.TargetKind, j.Action, j.Subject, j.Node, j.CType, j.Label, string(params), string(when), string(guard), string(j.Trust), string(j.State),
 		b2i(j.Paused), j.Actor, j.Batch, j.Rank, tsz(j.Next), tsz(j.LastRun), b2i(j.LastOK), msg, tsz(j.Updated), tsz(j.Finished), j.ID)
 	return err
 }

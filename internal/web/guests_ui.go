@@ -74,6 +74,17 @@ func (s *Server) guestAct(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderGuests(w, r, ses, msg, code)
 		return
 	}
+	// shutting down, rebooting or cutting the power of a VM or LXC needs the password and a fresh code
+	if action != "start" {
+		class := "power_shutdown"
+		if action == "reboot" {
+			class = "power_reboot"
+		}
+		if code, msg := s.stepUp(r, ses, class); code != 0 {
+			s.renderGuests(w, r, ses, msg, code)
+			return
+		}
+	}
 	tokID, tokSecret := strings.TrimSpace(r.FormValue("token_id")), strings.TrimSpace(r.FormValue("token_secret"))
 	if tokID == "" || tokSecret == "" {
 		s.renderGuests(w, r, ses, "Type the Proxmox API token ID and secret for this action. Nothing was changed.", 400)

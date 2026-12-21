@@ -154,3 +154,13 @@ func (s *Store) ClearTaskCreds() error {
 	_, err := s.db.Exec(`UPDATE jobs SET cred_sealed=''`)
 	return err
 }
+
+// ProveTask records that a person confirmed the task with a password and an authenticator code.
+func (s *Store) ProveTask(id int64, by string) error {
+	j, err := s.Job(id)
+	if err != nil {
+		return err
+	}
+	j.Prove(by, time.Now())
+	return s.SaveJob(j)
+}

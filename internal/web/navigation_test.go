@@ -49,7 +49,7 @@ func TestNavigationLayout(t *testing.T) {
 	}
 	for _, p := range []string{"/automation"} {
 		_, body, _ := h.get(p)
-		for _, want := range []string{`id="new-task"`, `id="new-script"`, `id="storage"`} {
+		for _, want := range []string{`id="new-script"`, `id="storage"`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s lacks %s", p, want)
 			}

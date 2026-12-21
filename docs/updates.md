@@ -69,8 +69,11 @@ The update settings page prints these for the exact user you choose.
 
 | Action | Needs |
 |---|---|
-| Update now, start, restart, stop, VM and LXC power, Run now, pause, resume, cancel, switch to Notify only or Manual | being signed in |
+| Update now, start (container, VM, LXC), Run now, pause, resume, cancel, switch to Notify only or Manual | being signed in |
+| Reboot, shut down, restart or stop a host, VM, LXC or container (**power actions**) | your password **and** a fresh authenticator code, typed for that action |
 | Switch to Armed or Scheduled, store or replace a stored login or token, arm a one-off future job, create or edit a schedule or maintenance window, set a container policy to Auto, store a registry login, turn on any option that lets Lighthouse act without being asked | your password **and** a fresh authenticator code |
+
+A scheduled restart, stop, shutdown or reboot carries proof of who armed it and when (`armed_by`, `armed_at`, `mfa_verified`). The job engine refuses to run one without that proof, so a job created any other way (or by an older version) is skipped with a message until it is created again from Automation.
 
 CSRF protection, rate limiting and the audit log apply to every action, including those that need no password. In **Settings > Update now** you can switch on *Also require my password and an authenticator code for Update now* (off by default). Single sign-on accounts have no password: they confirm with their identity provider again (a new sign-in that must be less than 5 minutes old, used once), or use a local account.
 
