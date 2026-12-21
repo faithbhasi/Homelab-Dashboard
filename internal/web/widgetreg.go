@@ -42,6 +42,28 @@ var widgetDefs = []wdef{
 	{Key: "text", Label: "Text or Markdown", Desc: "A note with headings, bold, lists and links.", W: 4, H: 3, Multi: true, Prev: "text", Cat: "Extras"},
 }
 
+// MinH is the fewest rows a widget can have before its content spills out of the box. One-line widgets
+// (search, the dot strip, a note or text block, the clock) can be one row; everything with a heading and
+// figures or a list needs two.
+func (d wdef) MinH() int {
+	switch d.Key {
+	case "search", "strip", "note", "text", "clock":
+		return 1
+	}
+	return 2
+}
+
+// minRows is MinH for a board item: apps are one cell, widgets follow their type.
+func minRows(kind, typ string) int {
+	if kind != "widget" {
+		return 1
+	}
+	if d, ok := widgetDef(typ); ok {
+		return d.MinH()
+	}
+	return 1
+}
+
 func widgetDef(key string) (wdef, bool) {
 	for _, d := range widgetDefs {
 		if d.Key == key {

@@ -34,7 +34,7 @@ func sizeFor(typ, preset string, cols int) (int, int) {
 	if w > cols {
 		w = cols
 	}
-	return w, h
+	return w, max(h, minRows("widget", typ))
 }
 
 func (s *Server) editBack(w http.ResponseWriter, r *http.Request) {

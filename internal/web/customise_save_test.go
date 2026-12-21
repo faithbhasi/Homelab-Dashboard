@@ -157,3 +157,33 @@ func TestUnsavedMovesRideAlongWithOtherEdits(t *testing.T) {
 	post("/board/widget/"+other+"/remove", url.Values{})
 	check("remove")
 }
+
+// A widget saved (or resized) shorter than its content needs is made tall enough, so figures never spill
+// out of the box onto the row below.
+func TestWidgetsKeepTheirMinimumHeight(t *testing.T) {
+	h := newHarness(t)
+	tok := h.signedIn()
+	_, body, _ := h.get("/?edit=1")
+	before := placesOnPage(t, body)
+	if !strings.Contains(body, `data-minh="2"`) {
+		t.Fatalf("widgets should tell board.js their minimum height")
+	}
+	short := map[string]Place{}
+	for k, p := range before {
+		p.H = 1
+		short[k] = p
+	}
+	lay, _ := json.Marshal(short)
+	if code, _, _ := h.post("/board/layout", url.Values{"csrf": {tok}, "layout": {string(lay)}}); code != 303 {
+		t.Fatalf("save: %d", code)
+	}
+	_, body, _ = h.get("/?edit=1")
+	for _, m := range regexp.MustCompile(`class="card wg wg-(\w+)" data-i="(w\d+)" data-x="\d+" data-y="\d+" data-w="\d+" data-h="(\d+)" data-minh="(\d+)"`).FindAllStringSubmatch(body, -1) {
+		if m[3] < m[4] {
+			t.Errorf("%s is %s rows tall, needs %s", m[1], m[3], m[4])
+		}
+	}
+	if a, b, bad := overlaps(placesOnPage(t, body)); bad {
+		t.Errorf("%s and %s overlap after the heights were raised", a, b)
+	}
+}

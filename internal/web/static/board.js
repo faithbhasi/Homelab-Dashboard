@@ -12,6 +12,8 @@
   var narrow = window.matchMedia && window.matchMedia("(max-width:640px)").matches;
   var locked = board.getAttribute("data-locked") === "1" || narrow;
   var dirty = false;
+  var note = document.querySelector(".editnarrow");
+  if (note && narrow) note.hidden = false;
   var cols = parseInt(board.getAttribute("data-cols"), 10) || 12;
   var MAXROWS = 200, MAXH = 24;
   var items = [];
@@ -20,7 +22,7 @@
     var el = kids[i], key = el.getAttribute("data-i");
     if (!key) continue;
     items.push({ el: el, key: key, name: el.getAttribute("data-name") || key,
-      x: +el.getAttribute("data-x"), y: +el.getAttribute("data-y"), w: +el.getAttribute("data-w"), h: +el.getAttribute("data-h") });
+      minh: +el.getAttribute("data-minh") || 1, x: +el.getAttribute("data-x"), y: +el.getAttribute("data-y"), w: +el.getAttribute("data-w"), h: +el.getAttribute("data-h") });
   }
   var flag = document.getElementById("editdirty");
   function markDirty() { dirty = true; if (flag) flag.hidden = false; }
@@ -50,10 +52,11 @@
       }
       fixed.push(o);
     });
-    // then let everything the moved tile did not cover fall back up into the gaps it left
-    rest.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
-    var placed = [moved];
-    rest.forEach(function (o) {
+    // then let every tile fall back up into the gaps, so a move never leaves empty rows behind
+    var all = items.slice();
+    all.sort(function (a, b) { return a.y - b.y || a.x - b.x || (a === moved ? -1 : 0); });
+    var placed = [];
+    all.forEach(function (o) {
       while (o.y > 0) {
         o.y--;
         if (placed.some(function (f) { return hit(f, o); })) { o.y++; break; }
@@ -63,7 +66,7 @@
   }
   function clamp(it) {
     it.w = Math.max(1, Math.min(it.w, cols));
-    it.h = Math.max(1, Math.min(it.h, MAXH));
+    it.h = Math.max(it.minh, Math.min(it.h, MAXH));
     it.x = Math.max(0, Math.min(it.x, cols - it.w));
     it.y = Math.max(0, Math.min(it.y, MAXROWS - it.h));
   }
@@ -122,7 +125,7 @@
     var g = drag.g, it = drag.it, f = drag.from, t = drag.to;
     if (drag.resize) {
       t.w = Math.max(1, Math.min(cols - f.x, f.w + Math.round((e.clientX - drag.sx) / g.gx)));
-      t.h = Math.max(1, Math.min(MAXH, f.h + Math.round((e.clientY - drag.sy) / g.gy)));
+      t.h = Math.max(it.minh, Math.min(MAXH, f.h + Math.round((e.clientY - drag.sy) / g.gy)));
       it.el.style.gridColumn = f.x + 1 + " / span " + t.w;
       it.el.style.gridRow = f.y + 1 + " / span " + t.h;
     } else {

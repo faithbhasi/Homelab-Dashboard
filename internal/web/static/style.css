@@ -900,8 +900,7 @@ html[data-theme=dev] pre.joblog>:last-child::after{content:"\2588";margin-left:.
 @keyframes devblink{50%{opacity:0}}
 @media(prefers-reduced-motion:reduce){html[data-theme=dev] pre.joblog>:last-child::after{animation:none}}
 html[data-theme=dev] .help,html[data-theme=dev] label .help{text-transform:none;letter-spacing:0;font-size:.8rem}
-.editnarrow{display:none}
-@media(max-width:640px){.editnarrow{display:block}}
+.editnarrow[hidden]{display:none}
 .editdirty[hidden]{display:none}
 /* Secondary and icon buttons (Close, theme switch) keep a visible edge in every theme. */
 button.secondary,.btn.secondary,button.icon{border:1px solid var(--ctl)}
@@ -913,6 +912,15 @@ button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(-
 .checking{display:inline-flex;align-items:center;font-weight:600}
 @keyframes lhspin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none;border-top-color:var(--line);border-right-color:var(--acc)}}
+/* the Health summary has to fit two rows even with its "nothing watched" line */
+.board>.wg-health{padding:.6rem .9rem}
+.board>.wg .inw{height:auto;flex:1;min-height:0}
+.board>.wg .inw .big{padding:.35rem .7rem;gap:0}
+.board>.wg .inw .big b{font-size:1.6rem}
+.board>.wg .inw .big .spark{height:1.2rem;margin:.1rem 0}
+.board>.wg-health>.help{margin:.25rem 0 0;font-size:.75rem}
+/* one-row widgets keep their settings gear out of the way instead of adding a header row in edit mode */
+.board.editing>.wg-search .wghead,.board.editing>.wg-strip .wghead,.board.editing>.wg-note .wghead,.board.editing>.wg-text .wghead,.board.editing>.wg-clock .wghead{position:absolute;top:.3rem;right:2rem;z-index:6}
 /* clock picker (clockpick.js); without JavaScript the plain date and time inputs show */
 .tpick{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap}
 .tpick .tz{margin-left:.15rem}
