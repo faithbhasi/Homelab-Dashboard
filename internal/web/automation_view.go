@@ -145,6 +145,9 @@ type updChild struct {
 	Name, Detail, Policy, Sel string
 	Pending                   int
 	OS                        bool
+	// Current is true when the operating system is known to be up to date, so there is nothing to
+	// update and the row shows no button or checkbox.
+	Current bool
 }
 
 type jobRow struct {
@@ -301,7 +304,14 @@ func (s *Server) updChildren(c card, linked map[int64][]*store.Target) (kids []u
 	if c.T.Kind != "docker" {
 		os.Pending = c.Pending
 		os.Detail = "packages"
-		top = append(top, id)
+		if c.Status == "ok" && c.Pending == 0 {
+			os.Current, os.Detail = true, "up to date"
+		} else {
+			top = append(top, id)
+		}
+	} else if at, ok := s.osUpdatedAt(c.T.ID); ok {
+		// Lighthouse does not read a Docker host's packages, but it knows its own update finished
+		os.Current, os.Detail = true, "up to date since the update "+fmtAgo(at)
 	} else {
 		os.Detail = "not checked by Lighthouse; update it on request"
 	}
