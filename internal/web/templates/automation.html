@@ -11,12 +11,7 @@
   {{template "autotabs" .}}
   <span class="grow"></span>
   <button type="button" class="secondary" popovertarget="storage">Credentials: {{if .StoreCred}}encrypted{{else}}memory only{{end}}</button>
-  <button type="button" class="newbtn" popovertarget="newmenu" aria-haspopup="menu">New ▾</button>
-  <div id="newmenu" popover class="menu" role="menu">
-    <button type="button" role="menuitem" popovertarget="new-task">Schedule<span class="help"> restart, start, stop or power action</span></button>
-    <button type="button" role="menuitem" popovertarget="new-script">Script<span class="help"> saved shell commands</span></button>
-    <a role="menuitem" href="/automation?view=scripts">Update<span class="help"> pick one in Scripts &amp; patching</span></a>
-  </div>
+  <a class="btn newbtn" href="/automation/new">+ New</a>
 </div>
 
 {{template "savedviews" (lp .SV .)}}
@@ -45,6 +40,7 @@
 {{if .ShowPatching}}{{template "updatesview" .}}{{end}}
 {{if .ShowScripts}}
 <h3 class="sub">Scripts</h3>
+<p><button type="button" class="secondary sm" popovertarget="new-script">New script</button></p>
 {{if not .ScriptSystems}}<p class="help">No system can run scripts yet. Open an update dialog for a Linux or Proxmox system once, so Lighthouse has its SSH address and host key. See <a href="/automation?view=scripts&amp;f=pending">Pending updates</a>.</p>{{end}}
 {{if .Items}}
 <div class="scroll"><table class="plain autolist"><thead><tr><th>Name</th><th>State</th><th>Last run</th><th></th></tr></thead><tbody>
@@ -142,31 +138,6 @@
 {{end}}
 {{end}}
 
-
-<div id="new-task" popover class="modal"><header><h3>New schedule</h3><button type="button" class="icon" popovertarget="new-task" popovertargetaction="hide" aria-label="Close">×</button></header>
-{{if .Groups}}
-<form method="post" action="/schedules" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<label>Name <input name="name" required maxlength="60" placeholder="Restart Plex weekly"></label>
-<label>What <select name="subject" required>{{range .Groups}}<optgroup label="{{.System}}">{{range .Opts}}<option value="{{.Value}}">{{.Kind}}: {{.Label}}</option>{{end}}</optgroup>{{end}}</select></label>
-{{range .Groups}}{{if .Err}}<p class="msg bad" role="alert">{{.System}}: {{.Err}}</p>{{end}}{{end}}
-<label>Action <select name="action"><option value="restart">Restart (containers)</option><option value="start">Start</option><option value="stop">Stop (containers)</option><option value="shutdown">Shut down (VMs, LXCs)</option><option value="reboot">Reboot (VMs, LXCs)</option><option value="run">Run (scripts)</option></select></label>
-<fieldset><legend>Days</legend>{{range $i, $d := .Days}}<label class="inline"><input type="checkbox" name="day" value="{{$i}}" {{if or (eq $i 0) (eq $i 6)}}checked{{end}}> {{$d}}</label> {{end}}</fieldset>
-<label>Time {{template "tpick" (timePick "at" "03:00" "Time")}}</label>
-<details class="tip"><summary>Credentials for VMs, LXCs and scripts</summary>
-<p>Containers need nothing here. For a VM or LXC, type the Proxmox token it will use (role PVEVMUser, see docs/proxmox-control.md). For a script, type the SSH login instead (it runs as root on the system).</p></details>
-<label>Proxmox token ID <input name="token_id" autocomplete="off"></label>
-<label>Proxmox token secret <input type="password" name="token_secret" autocomplete="off"></label>
-<label>SSH user <input name="ssh_user" value="root" autocomplete="off"></label>
-<label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
-<label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>
-<label>Hold the token or login for (days, 1 to 30) <input name="valid_days" value="{{$.HoldDays}}" inputmode="numeric"></label>
-<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
-<label>Authenticator code <span class="help">A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
-<button>Schedule it</button></form>
-{{else}}
-<p class="help">Nothing can be scheduled yet. Tick <i>Allow start and stop</i> on a Docker system, or <i>Allow power actions</i> on a Proxmox system, under <a href="/systems">Systems</a>.</p>
-{{end}}</div>
 
 <div id="new-script" popover class="modal"><header><h3>New script</h3><button type="button" class="icon" popovertarget="new-script" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/scripts" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">

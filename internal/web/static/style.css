@@ -956,3 +956,12 @@ button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(-
 .tppop input{display:inline-block;width:auto;margin-top:0}
 
 @media (max-width:760px){.updgrid{grid-template-columns:1fr}}
+
+/* Automation "+ New": a stepper over five plain pages */
+.steps ol{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;margin:0 0 1rem;padding:0}
+.steps li{padding:.25rem .7rem;border:1px solid var(--line);border-radius:999px;font-size:.82rem;color:var(--muted,inherit)}
+.steps li[aria-current=step]{background:var(--acc);border-color:var(--acc);color:var(--acc-fg,#fff);font-weight:600}
+.newflow{max-width:46rem}
+.newflow fieldset{border:1px solid var(--line);border-radius:10px;margin:.6rem 0;padding:.5rem .8rem}
+.newflow .reviewline{font-size:1.02rem}
+a.btn.newbtn{text-decoration:none}

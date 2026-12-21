@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
@@ -14,12 +15,12 @@ func TestAutomationHasThreeViewsAndOneNewButton(t *testing.T) {
 	h.signedIn()
 	for _, p := range []string{"/automation", "/automation?view=scripts", "/automation?view=jobs", "/automation?view=updates", "/automation?view=list"} {
 		_, body, _ := h.get(p)
-		for _, want := range []string{">Schedules</a>", "Scripts &amp; patching</a>", ">Jobs</a>", `popovertarget="newmenu"`, `popovertarget="new-task"`, `popovertarget="new-script"`} {
+		for _, want := range []string{">Armed &amp; schedules</a>", "Scripts &amp; patching</a>", ">Jobs</a>", `href="/automation/new"`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s lacks %q", p, want)
 			}
 		}
-		if strings.Count(body, ">New") != 1 && !strings.Contains(body, "New ▾") {
+		if strings.Count(body, ">+ New</a>") != 1 {
 			t.Errorf("%s: expected a single New button", p)
 		}
 	}
@@ -105,5 +106,65 @@ func TestHoldTimeSettingIsTheDefaultForArming(t *testing.T) {
 	}
 	if _, body, _ := h.get("/automation"); !strings.Contains(body, "for 3 days by default") {
 		t.Error("the explanation must state the configured hold time")
+	}
+}
+
+func TestNewFlowWalksWhatWhereWhenReviewConfirmAndCreatesTheSchedule(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "control": "1"})
+	get := func(q string) string {
+		c, b, _ := e.h.get("/automation/new?" + q)
+		if c != 200 {
+			t.Fatalf("%s: %d", q, c)
+		}
+		return b
+	}
+	if b := get(""); !strings.Contains(b, "What do you want to automate") {
+		t.Fatal("step 1 missing")
+	}
+	// asking for a later step before an earlier one is answered goes back to the earlier one
+	if b := get("step=when"); !strings.Contains(b, "What do you want to automate") {
+		t.Fatal("a later step must send you back to What")
+	}
+	if b := get("step=when&what=power"); !strings.Contains(b, "Where should it run") {
+		t.Fatal("When without Where must send you back to Where")
+	}
+	where := "d|" + itoa(e.id) + "|web"
+	if b := get("step=where&what=power"); !strings.Contains(b, "web") && !strings.Contains(b, "Where should it run") {
+		t.Fatal("step 2")
+	}
+	b := get("step=review&what=power&where=" + url.QueryEscape(where) + "&name=Restart+web&action=restart&day=1&at=03:00")
+	if !strings.Contains(b, "Restart container web") || !strings.Contains(b, "<h4>Commands</h4>") || !strings.Contains(b, "docker restart web") {
+		t.Fatalf("review step lacks the sentence or the commands: %s", b)
+	}
+	b = get("step=confirm&what=power&where=" + url.QueryEscape(where) + "&name=Restart+web&action=restart&day=1&at=03:00")
+	if !strings.Contains(b, `action="/schedules"`) || !strings.Contains(b, `name="lh_code"`) {
+		t.Fatal("the last step must ask for the password and code and post to /schedules")
+	}
+	// the final post, with the password and code, makes exactly one schedule that carries the proof
+	form := url.Values{"csrf": {e.tok}, "name": {"Restart web"}, "subject": {where}, "action": {"restart"}, "at": {"03:00"}, "day": {"1"},
+		"lh_password": {goodPW}, "lh_code": {auth.TOTP(e.sec, time.Now().Unix(), 6)}}
+	if c, _, _ := e.h.post("/schedules", form); c != 303 {
+		t.Fatalf("create: %d", c)
+	}
+	ts, _ := e.h.st.Tasks()
+	if len(ts) != 1 {
+		t.Fatalf("tasks: %d", len(ts))
+	}
+	j, _ := e.h.st.Job(ts[0].ID)
+	if !j.HasProof() || j.TargetKind != "container" {
+		t.Fatalf("proof %v kind %q", j.HasProof(), j.TargetKind)
+	}
+}
+
+func TestNewFlowLinksDoNotRepeatTheStep(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "control": "1"})
+	_, b, _ := e.h.get("/automation/new?step=review&what=power&where=" + url.QueryEscape("d|"+itoa(e.id)+"|web") + "&name=x&action=restart&day=1&at=03:00")
+	i := strings.Index(b, "Next: confirm")
+	if i < 0 {
+		t.Fatal("no confirm link")
+	}
+	link := b[strings.LastIndex(b[:i], `href="`):i]
+	if strings.Count(link, "step=") != 1 || !strings.Contains(link, "step=confirm") {
+		t.Fatalf("the link must carry exactly one step: %s", link)
 	}
 }

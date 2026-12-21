@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
@@ -315,5 +316,33 @@ func TestUpdatePopupHasTwoPanesAndTheStatusShowsCommandsThenLog(t *testing.T) {
 	}
 	if !strings.Contains(body, "<h4>Commands</h4>") || !strings.Contains(body, "<h4>Log</h4>") || strings.Index(body, "<h4>Commands</h4>") > strings.Index(body, "<h4>Log</h4>") {
 		t.Error("the status must show Commands, then Log")
+	}
+}
+
+func TestHostRebootNeedsPasswordAndCodeAndSendsTheCommand(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	base := "/systems/" + itoa(e.id) + "/power/reboot"
+	if c, body, _ := e.h.get(base); c != 200 || !strings.Contains(body, "lh_code") {
+		t.Fatalf("the reboot page must ask for a code: %d", c)
+	}
+	form := url.Values{"csrf": {e.tok}, "ssh_user": {"root"}, "ssh_password": {"pw"}}
+	if c, _, _ := e.h.post(base, form); c != 401 {
+		t.Fatalf("a reboot without password and code must be refused: %d", c)
+	}
+	e.mu.Lock()
+	n := len(e.cmds)
+	e.mu.Unlock()
+	if n != 0 {
+		t.Fatal("nothing may run without the code")
+	}
+	form.Set("lh_password", goodPW)
+	form.Set("lh_code", auth.TOTP(e.sec, time.Now().Unix(), 6))
+	if c, _, _ := e.h.post(base, form); c != 303 {
+		t.Fatalf("reboot: %d", c)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if len(e.cmds) != 1 || e.cmds[0] != "systemctl reboot" {
+		t.Fatalf("commands: %v", e.cmds)
 	}
 }

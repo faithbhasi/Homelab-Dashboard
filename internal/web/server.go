@@ -221,6 +221,8 @@ func (s *Server) routes() {
 	s.registerPatchRoutes()
 	s.registerDockerRoutes()
 	s.registerGuestRoutes()
+	s.registerHostPowerRoutes()
+	s.registerNewRoutes()
 	s.registerTaskRoutes()
 	s.registerScriptRoutes()
 	s.registerJobRoutes()
@@ -476,6 +478,8 @@ var flashes = map[string]string{
 	"guest-start":      "Start sent. Proxmox runs it in the background.",
 	"guest-shutdown":   "Shutdown sent. The guest is asked to power off cleanly.",
 	"guest-reboot":     "Reboot sent. The guest is asked to restart cleanly.",
+	"host-reboot":      "Reboot sent. The machine is restarting.",
+	"host-shutdown":    "Shut down sent. The machine is powering off.",
 	"guest-stop":       "Stop sent. The guest was powered off immediately.",
 	"task-created":     "Scheduled. It runs by itself at the time shown.",
 	"task-armed":       "Armed. The credential is held in memory only.",

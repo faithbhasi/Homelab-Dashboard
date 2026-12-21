@@ -244,20 +244,23 @@ type Job struct {
 	Name     string
 	Kind     Kind
 	TargetID int64
-	Action   string // update, restart, start, stop, shutdown, reboot, run ...
-	Subject  string // container name, VMID, script name ...
-	Node     string // Proxmox node (guest jobs)
-	CType    string // qemu or lxc (guest jobs)
-	Label    string // one line a person can read
-	Params   map[string]string
-	When     When
-	Trust    Trust
-	Guard    Guardrails
-	State    State
-	Paused   bool // a recurring job that a person paused
-	Actor    string
-	Batch    string // jobs confirmed together share one batch id
-	Rank     int    // run order inside a batch or a window (databases last)
+	// TargetKind says what the job runs on: host, vm, lxc or container (or "system" for older jobs); TargetID is the
+	// system that holds it.
+	TargetKind string
+	Action     string // update, restart, start, stop, shutdown, reboot, run ...
+	Subject    string // container name, VMID, script name ...
+	Node       string // Proxmox node (guest jobs)
+	CType      string // qemu or lxc (guest jobs)
+	Label      string // one line a person can read
+	Params     map[string]string
+	When       When
+	Trust      Trust
+	Guard      Guardrails
+	State      State
+	Paused     bool // a recurring job that a person paused
+	Actor      string
+	Batch      string // jobs confirmed together share one batch id
+	Rank       int    // run order inside a batch or a window (databases last)
 
 	Next     time.Time
 	LastRun  time.Time
@@ -444,4 +447,18 @@ func (p Policy) Allows() string {
 		return "Never: Lighthouse will not update this container, not even from Update now, until you change the policy. It still reports pending updates."
 	}
 	return "Manual: it is updated only when you press Update now on it."
+}
+
+// DefaultTargetKind says what a job of this kind runs on, for jobs created before the target picker.
+func (j *Job) DefaultTargetKind() string {
+	switch j.Kind {
+	case KindDocker, KindContainer:
+		return "container"
+	case KindGuest:
+		if j.CType == "lxc" {
+			return "lxc"
+		}
+		return "vm"
+	}
+	return "host"
 }

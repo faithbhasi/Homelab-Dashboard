@@ -174,6 +174,9 @@ func (e *Engine) Run(ctx context.Context, id int64, actor string) error {
 	if err := j.Validate(); err != nil {
 		return err
 	}
+	if actor == "" && j.NeedsPowerProof() && !j.HasProof() { // started by the clock, not by a person
+		return ErrNoProof
+	}
 	if err := j.Move(Running); err != nil {
 		return err
 	}

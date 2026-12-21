@@ -86,6 +86,9 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(jobSchema); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if _, err := db.Exec(`ALTER TABLE jobs ADD COLUMN target_kind TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	st := &Store{db: db}
 	if err := st.migrateLegacy(); err != nil {
 		return nil, fmt.Errorf("migrate jobs: %w", err)

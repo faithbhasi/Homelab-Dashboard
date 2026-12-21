@@ -65,6 +65,13 @@ func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.renderContainers(w, r, ses, msg, code)
 		return
 	}
+	// stopping or restarting a container needs the password and a fresh code
+	if action != "start" {
+		if code, msg := s.stepUp(r, ses, "container_"+action); code != 0 {
+			s.renderContainers(w, r, ses, msg, code)
+			return
+		}
+	}
 	// look the container up again: the name in the audit log must be the real one
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()

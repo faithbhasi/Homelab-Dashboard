@@ -73,6 +73,14 @@ func TestDockerStartStop(t *testing.T) {
 	if len(posts) != 0 {
 		t.Fatalf("something was sent without a valid credential: %v", posts)
 	}
+	// restart and stop need the password and a fresh code
+	if c, _, _ := h.post(base+"/restart", url.Values{"csrf": {tok}}); c != 401 || len(posts) != 0 {
+		t.Fatalf("restart without a password or code must be refused: %d %v", c, posts)
+	}
+	if c, _ := code(url.Values{"password": {"wrong"}}, "stop"); c != 401 || len(posts) != 0 {
+		t.Fatalf("stop with a wrong password must be refused: %d %v", c, posts)
+	}
+	h.st.SetUserTOTPStep(u.ID, 0)
 	// restart works the same way and is audited
 	if c, _ := code(nil, "restart"); c != 303 {
 		t.Fatalf("restart: %d", c)
@@ -88,10 +96,10 @@ func TestDockerStartStop(t *testing.T) {
 	if len(posts) != 1 || posts[0] != "/containers/"+ctrID+"/stop" {
 		t.Fatalf("posts: %v", posts)
 	}
-	// start, stop and restart need no password and no code: the signed-in person is enough
+	// start needs no password and no code: the signed-in person is enough
 	posts = nil
-	if c, _, _ := h.post(base+"/restart", url.Values{"csrf": {tok}}); c != 303 || len(posts) != 1 {
-		t.Fatalf("restart without a password or code: %d %v", c, posts)
+	if c, _, _ := h.post(base+"/start", url.Values{"csrf": {tok}}); c != 303 || len(posts) != 1 {
+		t.Fatalf("start without a password or code: %d %v", c, posts)
 	}
 	// proxy still read-only: a clear message
 	allow = false

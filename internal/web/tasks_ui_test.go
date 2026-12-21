@@ -40,7 +40,7 @@ func TestScheduleTasks(t *testing.T) {
 		t.Fatalf("opt-in off must refuse, got %d", c)
 	}
 	h.st.UpdateTarget(id, "VM", map[string]string{"url": proxy.URL, "control": "1"})
-	if _, body, _ := h.get("/automation"); !strings.Contains(body, "Container: web") {
+	if _, body, _ := h.get("/automation/new?step=where&what=power"); !strings.Contains(body, "web") {
 		t.Fatal("container not offered")
 	}
 	for name, extra := range map[string]url.Values{

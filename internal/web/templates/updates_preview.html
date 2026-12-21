@@ -13,7 +13,7 @@
 {{end}}</pre>{{if .Stream}}<button type="button" class="jumplatest secondary sm" hidden>Jump to latest</button>{{end}}</div>
 {{if and .Stream (not .Log)}}<p class="help lognone">Waiting for the first line…</p>{{end}}
 <p class="help"><a href="/jobs/{{.J.ID}}">Open as a page</a>{{if eq (print .J.State) "armed"}} · <a href="/automation">Armed and schedules</a>{{end}}</p></article>{{end}}
-{{if .NeedsReboot}}<p class="msg ok" role="status"><b>Reboot needed.</b> {{.NeedsReboot}} needs a restart to finish. Restarting asks for your password and a code.</p>{{end}}
+{{if .NeedsReboot}}<p class="msg ok" role="status"><b>Reboot needed.</b> The machine needs a restart to finish. <a class="btn secondary" href="/systems/{{.J.TargetID}}/power/reboot">Reboot (asks for password and code)</a></p>{{end}}
 <div class="actions"><a class="btn secondary" href="{{.Next}}">Close</a></div>
 {{else}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
