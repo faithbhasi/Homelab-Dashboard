@@ -3,7 +3,12 @@
 // Without JavaScript the same panel still works: "choose a file" is part of the form and is stored when you save.
 (function () {
   'use strict';
-  var form = document.getElementById('appsform');
+  var LH = (window.LH = window.LH || {});
+  // LH.logoctl(root) sets up the Logo controls under root: the popup that shows the Apps form calls it after filling.
+  LH.logoctl = function (root) { boot(root || document); };
+  boot(document);
+  function boot(scope) {
+  var form = scope.querySelector('#appsform') || (scope.id === 'appsform' ? scope : null);
   if (!form) return;
   var csrf = form.getAttribute('data-csrf');
   var types = /^image\/(png|jpe?g|gif|webp)$/;
@@ -92,5 +97,6 @@
       panel.addEventListener('toggle', function (e) { if (e.newState === 'open') zone.focus(); });
     }
   }
-  document.querySelectorAll('[data-logoctl]').forEach(setup);
+  scope.querySelectorAll('[data-logoctl]').forEach(setup);
+  }
 })();

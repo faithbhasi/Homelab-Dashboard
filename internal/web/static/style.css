@@ -1143,3 +1143,6 @@ body.dragtiles{user-select:none;cursor:grabbing}
 .toplist meter{width:100%}
 @container (max-width:30rem){.toplist li{grid-template-columns:1fr}}
 .sysln .c-ram{flex-basis:8rem;white-space:nowrap}
+.poplg .popbody{padding:1rem 1.25rem 1.25rem;max-height:calc(100vh - 8rem);overflow:auto}
+.poplg .popbody .newflow{max-width:none}
+.poplg .popbody>:first-child{margin-top:0}
