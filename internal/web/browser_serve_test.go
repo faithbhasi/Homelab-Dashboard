@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/url"
 	"os"
 	"strconv"
@@ -136,6 +138,24 @@ func TestServeAppsForBrowser(t *testing.T) {
 	for _, a := range [][3]string{{"Plex", "Media", "http://10.0.0.2:32400"}, {"Home Assistant", "Home", "http://10.0.0.3:8123"}, {"Jellyfin", "Media", "http://10.0.0.4:8096"},
 		{"Pi-hole", "Home", "http://10.0.0.5/admin"}, {"Grafana", "Home", "http://10.0.0.6:3000"}, {"Nextcloud", "Media", "http://10.0.0.7"}} {
 		h.post("/apps", url.Values{"csrf": {tok}, "name_new": {a[0]}, "group_new": {a[1]}, "url_new": {a[2]}})
+	}
+	// one app with a picture, and one system whose check failed, for e2e/browser/overview2.js
+	if lid, err := h.st.AddLogo("pic", "image/png", tinyPNG); err == nil {
+		var apps []App
+		json.Unmarshal([]byte(h.st.Setting("apps", "[]")), &apps)
+		if len(apps) > 0 {
+			apps[0].Logo = lid
+			b, _ := json.Marshal(apps)
+			h.st.SetSetting("apps", string(b))
+		}
+	}
+	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
+		return checks.Result{Err: errors.New("lighthouse: could not check ghcr.io/faithbhasi/lighthouse:latest: the registry refused access. The image may be private.")}
+	}
+	h.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"docker"}, "name": {"Docker-VM"}, "url": {"http://docker-proxy:2375"}, "action": {"save"}})
+	h.post("/scan", url.Values{"csrf": {tok}})
+	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
+		time.Sleep(50 * time.Millisecond)
 	}
 	var cookie string
 	for _, c := range h.c.Jar.Cookies(mustURL(h.ts.URL)) {

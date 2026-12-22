@@ -168,7 +168,7 @@ type ctrRow struct {
 }
 
 // quietHead types show no heading unless one is asked for, as they always have.
-var quietHead = map[string]bool{"clock": true, "weather": true, "note": true, "text": true, "search": true, "systile": true}
+var quietHead = map[string]bool{"clock": true, "weather": true, "note": true, "text": true, "search": true, "systile": true, "check": true}
 
 type widgetView struct {
 	Widget
@@ -241,7 +241,7 @@ func (s *Server) widgetViewsQ(cs []card, q string) ([]widgetView, bool) {
 			v.HeadH = hcd(uid(), t, "About", def.Desc, "Refreshes", map[string]string{"": "with the page", "30": "every 30 seconds", "60": "every minute", "300": "every 5 minutes"}[w.Opt["refresh"]])
 		}
 		switch w.Type {
-		case "health", "attention", "pending", "check":
+		case "health", "attention", "check":
 			v.Ov = s.overviewData(cs, skip, sys)
 		case "systile":
 			for i := range cs {

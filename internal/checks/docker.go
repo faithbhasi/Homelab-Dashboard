@@ -188,7 +188,7 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 		if !ok {
 			continue
 		}
-		if v.res.Err != nil && looksLocal(ct.Image, v.res.Err) {
+		if v.res.Err != nil && (looksLocal(ct.Image, v.res.Err) || (IsSelf(Container{Name: n, ID: ct.ID}) && refused(v.res.Err))) {
 			// The registry does not know this image: it was built on this host (it may carry a
 			// leftover digest from an old pull or push), so there is nothing to compare.
 			noteBuiltLocally(&r, ct)
@@ -196,7 +196,7 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 		}
 		if v.res.Err != nil {
 			r.Partial = true // this container's updates are unknown, not gone
-			r.Notes = append(r.Notes, fmt.Sprintf("%s: could not check %s: %v", n, ct.Image, v.res.Err))
+			r.Notes = append(r.Notes, fmt.Sprintf("%s: could not check %s: %s", n, ct.Image, PlainRegistryError(v.res.Err)))
 			continue
 		}
 		if v.res.Available == "" {
@@ -235,6 +235,30 @@ const BuiltLocallyMark = "built locally"
 
 func noteBuiltLocally(r *Result, ct dockerContainer) {
 	r.Notes = append(r.Notes, fmt.Sprintf("%s: %s is %s (no registry image to compare), so it is not checked", ctName(ct), ct.Image, BuiltLocallyMark))
+}
+
+// refused is true when a registry answered "no" (denied, unauthorized): for Lighthouse's own image that
+// means it was built here and never published, which is not a failed check.
+func refused(err error) bool {
+	m := strings.ToUpper(err.Error())
+	return strings.Contains(m, "DENIED") || strings.Contains(m, "UNAUTHORIZED")
+}
+
+// PlainRegistryError turns what a registry answered into one short sentence a person can act on: no
+// addresses, no tokens, no raw protocol text.
+func PlainRegistryError(err error) string {
+	m := strings.ToUpper(err.Error())
+	switch {
+	case strings.Contains(m, "DENIED") || strings.Contains(m, "UNAUTHORIZED") || strings.Contains(m, "FORBIDDEN"):
+		return "the registry refused access. The image may be private: add a login under Settings, Logins and credentials, Registry logins."
+	case strings.Contains(m, "TOOMANYREQUESTS") || strings.Contains(m, "RATE LIMIT") || strings.Contains(m, "429"):
+		return "the registry's rate limit was reached. It will be tried again at the next check."
+	case strings.Contains(m, "NO SUCH HOST") || strings.Contains(m, "TIMEOUT") || strings.Contains(m, "DEADLINE") || strings.Contains(m, "CONNECTION REFUSED") || strings.Contains(m, "EOF") || strings.Contains(m, "TLS"):
+		return "the registry could not be reached. Check the network and try again."
+	case strings.Contains(m, "NOT FOUND") || strings.Contains(m, "404") || strings.Contains(m, "MANIFEST_UNKNOWN"):
+		return "the registry does not have this image or tag."
+	}
+	return "the registry gave an answer Lighthouse could not use. Try Check again."
 }
 
 // looksLocal reports whether a registry error means the image simply is not there. Docker Hub
