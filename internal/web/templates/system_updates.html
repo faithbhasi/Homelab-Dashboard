@@ -42,11 +42,12 @@
 <h2>Containers</h2>
 {{if .CtrErr}}<p class="msg bad">{{.CtrErr}}</p>{{end}}
 {{if .Ctrs}}
-<table class="plain"><thead><tr><th>Container</th><th>Image</th><th>Policy</th><th></th></tr></thead><tbody>
+<table class="plain"><thead><tr><th>Container</th><th>Image</th><th>Lighthouse may update it</th><th></th></tr></thead><tbody>
 {{range .Ctrs}}<tr><td><b>{{.Name}}</b>{{if .Pending}} <span class="pill updates">update pending</span>{{end}}</td><td>{{.Image}}</td>
-<td>{{.Policy}}{{if not .Explicit}} <span class="help">default{{if ne .Class "app"}}: {{.Class}}{{end}}</span>{{end}}{{if .Manual}}<br><span class="help">Update manually: {{.Manual}}</span>{{end}}</td>
-<td class="acts"><form method="post" action="/systems/{{$.T.ID}}/policy"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/systems/{{$.T.ID}}/updates"><input type="hidden" name="item" value="c:{{.Name}}">
-<select name="policy" aria-label="Policy for {{.Name}}"><option value="auto"{{if eq .Policy "auto"}} selected{{end}}>Auto</option><option value="manual"{{if eq .Policy "manual"}} selected{{end}}>Manual</option><option value="never"{{if eq .Policy "never"}} selected{{end}}>Never</option><option value="default">Default</option></select>
+<td colspan="2"><form method="post" action="/systems/{{$.T.ID}}/policy" class="allowrow"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/systems/{{$.T.ID}}/updates"><input type="hidden" name="item" value="c:{{.Name}}"><input type="hidden" name="allow_set" value="1">
+<label class="check"><input type="checkbox" name="allow" value="1"{{if ne .Policy "never"}} checked{{end}}> Allow Lighthouse to update this container</label>
+<label class="check"><input type="checkbox" name="window" value="1"{{if eq .Policy "auto"}} checked{{end}}> Also by itself in the maintenance window <span class="help">asks for your password and a code</span></label>
+{{if .Manual}}<span class="help">Update manually: {{.Manual}}</span>{{end}}
 <button class="secondary sm">Review</button></form></td></tr>{{end}}
 </tbody></table>
 {{else}}<p class="help">No containers found.</p>{{end}}
@@ -65,7 +66,7 @@
 <label>Skip the run if it cannot start within <input name="late" value="{{.Win.Late}}" size="4" inputmode="numeric"> minutes of the start <span class="help">A run that is later than this (for example Lighthouse was off) is skipped, not fired at a surprising moment. 1 to 180.</span></label>
 <fieldset><legend>What it updates</legend>
 <label class="check"><input type="checkbox" name="os" value="1"{{if .Win.OS}} checked{{end}}> Operating system packages</label>
-<label class="check"><input type="checkbox" name="ctr" value="1"{{if .Win.Containers}} checked{{end}}> Containers whose policy is Auto (databases last)</label></fieldset>
+<label class="check"><input type="checkbox" name="ctr" value="1"{{if .Win.Containers}} checked{{end}}> Containers you allowed to update by themselves (databases last)</label></fieldset>
 <fieldset><legend>Guardrails</legend>
 <p class="help">Always on: one update at a time, disk space check, health check after each container, stop at the first failure, an alert when something fails, and one-click rollback to the previous image.</p>
 <label>Require a Proxmox backup newer than <input name="backup" value="{{.Win.BackupHours}}" size="4" inputmode="numeric"> hours <span class="help">0 switches it off. Needs this system linked to its Proxmox guest.</span></label>

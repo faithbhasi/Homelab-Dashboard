@@ -49,7 +49,7 @@ For a trusted certificate, run it behind your reverse proxy with `UPDMON_TLS=off
 
 - Stored credentials are encrypted with AES-256-GCM using a key file in `/data` that is never in the database. Back up `master.key` separately.
 - Every stored secret needs at least 25 characters (spaces allowed), and the monitoring credentials are read-only.
-- Nothing powerful is stored unless you opt in. Admin credentials for patching are typed per job, held in memory for minutes, used once and wiped. Armed and Scheduled modes store a dedicated, low-privilege SSH login encrypted, and need your password and an authenticator code to switch on. See [docs/patching.md](docs/patching.md).
+- Nothing powerful is stored unless you opt in. Admin credentials for patching are typed per job, held in memory for minutes, used once and wiped. A stored login (needed for armed updates and maintenance windows) is a dedicated, low-privilege SSH login kept encrypted, and needs your password and an authenticator code. See [docs/patching.md](docs/patching.md).
 - Sign-in is a password plus a second check: an authenticator app, or an approval tap on your phone through Home Assistant (off until you test it). Optional OIDC single sign-on.
 - Strict Content-Security-Policy (see [Scripts](#scripts)), no external assets, CSRF tokens, rate limits, hashed session tokens, an audit log of every change.
 

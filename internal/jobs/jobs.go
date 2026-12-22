@@ -442,11 +442,11 @@ func (t Trust) NeedsStepUp() bool { return t == TrustArmed || t == TrustSchedule
 func (p Policy) Allows() string {
 	switch p {
 	case PolicyAuto:
-		return "Auto: Update all pending and maintenance windows may update this container without you pressing anything for it."
+		return "Lighthouse may update this container, including by itself in a maintenance window you set up."
 	case PolicyNever:
-		return "Never: Lighthouse will not update this container, not even from Update now, until you change the policy. It still reports pending updates."
+		return "Lighthouse will not update this container, not even from Update now, until you allow it again. It still reports pending updates."
 	}
-	return "Manual: it is updated only when you press Update now on it."
+	return "Lighthouse updates this container only when you press Update now on it."
 }
 
 // DefaultTargetKind says what a job of this kind runs on, for jobs created before the target picker.

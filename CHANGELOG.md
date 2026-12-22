@@ -4,6 +4,8 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-21
 
+- **P10** No update modes in the UI: Notify only, Manual, Armed and Scheduled are gone from the screens. What Lighthouse may do per system is the Notify only switch plus what you arm or schedule (each asks for your password and a code). Containers have two switches, **Allow Lighthouse to update this container** and **Also by itself in the maintenance window** (the second needs a password and a code). Docs rewritten to match. The stored mode and policy values are unchanged, so upgrading needs no migration.
+
 - **Paste an icon from a website**: the Apps page has a visible paste box. Right-click an image on any site, choose *Copy image*, press Ctrl+V anywhere on the page (or in the box, or in a Logo field) and it is uploaded and chosen. JPEG works as well as PNG, copied HTML or a link on the clipboard no longer gets in the way, you can drop a file on the box, and a clipboard with only a link says to use *Copy image*.
 
 ## 2026-12-20

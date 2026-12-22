@@ -478,7 +478,7 @@ func (s *Server) policyNote(j *jobs.Job) string {
 		return ""
 	}
 	p := s.Store.ContainerPolicy(j.TargetID, j.Subject, j.P("image"))
-	return j.Subject + " policy: " + p.Allows()
+	return j.Subject + ": " + p.Allows()
 }
 
 // storedUser is the user name of the stored encrypted SSH login of a system, or "".
