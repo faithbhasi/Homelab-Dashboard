@@ -121,3 +121,26 @@ func TestServeUpdateOpenersForBrowser(t *testing.T) {
 	os.WriteFile(info, []byte(e.h.ts.URL+"\n"+itoa(e.id)+"\n"+cookie), 0o600)
 	time.Sleep(time.Duration(n) * time.Second)
 }
+
+// TestServeAppsForBrowser serves the Overview with six apps in two groups, for e2e/browser/logos2.js and
+// e2e/browser/rearrange.js. Same switches as TestServeForBrowser.
+func TestServeAppsForBrowser(t *testing.T) {
+	info, secs := os.Getenv("UPDMON_BROWSER_INFO"), os.Getenv("UPDMON_BROWSER_SECS")
+	if info == "" || secs == "" {
+		t.Skip("set UPDMON_BROWSER_INFO and UPDMON_BROWSER_SECS to serve the app for a browser")
+	}
+	n, _ := strconv.Atoi(secs)
+	h := newHarness(t)
+	h.login()
+	tok := h.csrf("/apps")
+	for _, a := range [][3]string{{"Plex", "Media", "http://10.0.0.2:32400"}, {"Home Assistant", "Home", "http://10.0.0.3:8123"}, {"Jellyfin", "Media", "http://10.0.0.4:8096"},
+		{"Pi-hole", "Home", "http://10.0.0.5/admin"}, {"Grafana", "Home", "http://10.0.0.6:3000"}, {"Nextcloud", "Media", "http://10.0.0.7"}} {
+		h.post("/apps", url.Values{"csrf": {tok}, "name_new": {a[0]}, "group_new": {a[1]}, "url_new": {a[2]}})
+	}
+	var cookie string
+	for _, c := range h.c.Jar.Cookies(mustURL(h.ts.URL)) {
+		cookie += c.Name + "=" + c.Value + "\n"
+	}
+	os.WriteFile(info, []byte(h.ts.URL+"\n1\n"+cookie), 0o600)
+	time.Sleep(time.Duration(n) * time.Second)
+}

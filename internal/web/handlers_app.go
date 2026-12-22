@@ -168,7 +168,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	for i := range items {
 		items[i].Edit, items[i].Locked = edit, locked
 		if items[i].Kind == "widget" {
-			items[i].Widget.CSRF = ses.S.CSRF
+			items[i].Widget.CSRF, items[i].Widget.EditMode = ses.S.CSRF, edit
 			if items[i].Widget.Type == "syslist" {
 				items[i].Widget.SL = s.sysListData(r, "sl_", "/", false)
 				items[i].Widget.SL["CSRF"] = ses.S.CSRF

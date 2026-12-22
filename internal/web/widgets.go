@@ -185,22 +185,23 @@ type widgetView struct {
 	Missing bool
 	Hist    []histRow
 	// the system-backed widgets
-	Head  bool
-	HeadH HC
-	Figs  map[string]bool
-	Ov    *ovData
-	Card  *card
-	Dots  []dotRow
-	Gauge []gaugeRow
-	Stat  []statusSys
-	Apps  []appGroup
-	BM    []bookmarkGroup
-	MD    []mdBlock
-	Q     string
-	SL    map[string]any // the systems list widget
-	HL    []healthRow    // the Lighthouse health widget
-	Def   wdef
-	CSRF  string
+	Head     bool
+	HeadH    HC
+	Figs     map[string]bool
+	Ov       *ovData
+	Card     *card
+	Dots     []dotRow
+	Gauge    []gaugeRow
+	Stat     []statusSys
+	Apps     []appGroup
+	BM       []bookmarkGroup
+	MD       []mdBlock
+	Q        string
+	SL       map[string]any // the systems list widget
+	HL       []healthRow    // the Lighthouse health widget
+	Def      wdef
+	CSRF     string
+	EditMode bool // the Overview is being customised
 }
 
 // histRow is one system's last week of nightly checks, oldest day first, for the history widget.

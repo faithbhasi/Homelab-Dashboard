@@ -13,12 +13,12 @@
 {{if .Nav}}<link rel="stylesheet" href="/board.css">{{end}}
 </head>
 <body class="{{if eq .Path "/"}}wide{{end}}{{if not .Nav}} bare{{end}}">
-{{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
+{{if .Edit}}<script src="/static/board.js" defer></script><script src="/static/apptiles.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/filter.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/clockpick.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/livelog.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/toast.js" defer></script>{{end}}
-{{if .PasteJS}}<script src="/static/logopaste.js" defer></script>{{end}}
+{{if .PasteJS}}<script src="/static/logoctl.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/updlg.js" defer></script><script src="/static/dropmenu.js" defer></script>{{end}}
 {{if .Live}}<script src="/static/livepage.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
@@ -108,6 +108,7 @@
 </nav>{{end}}
 
 {{define "hcard"}}<span role="tooltip" id="{{.ID}}" class="hcard"><b>{{.Title}}</b>{{range .Rows}}<span class="hrow"><i>{{.K}}</i><span>{{.V}}</span></span>{{end}}{{if .Items}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{if .More}}<small>+{{.More}} more</small>{{end}}{{end}}{{if .Foot}}<small>{{.Foot}}</small>{{end}}</span>{{end}}
+{{define "logotile"}}<span class="lt hb{{.Hue}}" aria-hidden="true">{{if .LogoID}}<img class="ltimg" src="/logos/{{.LogoID}}" alt="" width="32" height="32" loading="lazy">{{else if .SVG}}{{.SVG}}{{else}}{{.Glyph}}{{end}}</span>{{end}}
 {{define "autotabs"}}<nav class="seg autoseg" aria-label="Automation views">
 <a href="/automation"{{if eq .View "scripts"}} aria-current="page"{{end}}>Scripts &amp; patching</a>
 <a href="/automation?view=schedules"{{if eq .View "schedules"}} aria-current="page"{{end}}>Armed &amp; schedules</a>

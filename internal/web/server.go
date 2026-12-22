@@ -87,7 +87,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "since": fmtSince, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix, "timePick": timePick, "dateTimePick": dateTimePick,
-		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun,
+		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun, "tileOf": tileOf, "logoCtl": logoCtl,
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
@@ -182,7 +182,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /scan", s.protected(s.scanAll))
 	s.mux.HandleFunc("POST /scan/{id}", s.protected(s.scanOne))
 	s.mux.HandleFunc("GET /apps", s.protected(s.appsForm))
-	s.mux.HandleFunc("POST /apps", s.protected(s.appsPost))
+	s.mux.HandleFunc("POST /apps", s.protectedMax(4<<20, s.appsPost))
+	s.mux.HandleFunc("POST /apps/order", s.protected(s.appsOrder))
 	s.mux.HandleFunc("GET /widgets", s.protected(s.widgetsForm))
 	s.mux.HandleFunc("POST /widgets", s.protected(s.widgetsPost))
 	s.registerBoardRoutes()

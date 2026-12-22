@@ -1069,3 +1069,34 @@ form:not(:has(input[name=control]:checked)) .ctlmfa{display:none}
 }
 .updtbl td.acts{white-space:normal}
 .seg{flex-wrap:wrap;max-width:100%}
+
+/* the one logo tile, and the Logo control of an app */
+.lt{display:inline-grid;place-items:center;flex:none;width:2.4rem;height:2.4rem;border-radius:10px;font-size:1rem;font-weight:700;overflow:hidden;color:hsl(var(--h) var(--gfg));background:hsl(var(--h) var(--gbg))}
+.lt .ltimg{width:100%;height:100%;object-fit:contain;display:block}.lt svg{display:block;width:62%;height:62%}
+.lt.hb0{--h:0}.lt.hb1{--h:30}.lt.hb2{--h:60}.lt.hb3{--h:90}.lt.hb4{--h:120}.lt.hb5{--h:150}.lt.hb6{--h:180}.lt.hb7{--h:210}.lt.hb8{--h:240}.lt.hb9{--h:270}.lt.hb10{--h:300}.lt.hb11{--h:330}
+.logoctl{position:relative;display:inline-block}
+.ltbtn{padding:0;border:2px solid var(--line);border-radius:12px;background:none;cursor:pointer}.ltbtn:hover,.ltbtn:focus-visible{border-color:var(--acc)}
+.ltbtn .lt{width:3rem;height:3rem;font-size:1.2rem}
+.logopanel{position:fixed;inset:auto;margin:0;top:4rem;left:1rem;width:min(22rem,calc(100vw - 2rem));padding:.8rem;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);box-shadow:0 12px 32px -8px rgb(0 0 0/.35)}
+.logopanel:popover-open{display:grid;gap:.6rem}
+.lzone{display:grid;gap:.3rem;justify-items:center;text-align:center;padding:1rem .6rem;border:2px dashed var(--line);border-radius:10px}
+.lzone.over,.lzone:focus-visible{border-color:var(--acc);background:var(--soft)}
+.lzone .lfile{position:relative;overflow:hidden;cursor:pointer}.lzone .lfile input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.lnote.bad{color:var(--bad)}
+.logoctl.changed .ltbtn{border-color:var(--ok)}
+/* app tiles on the Overview: the logo on top, the name below, the status dot and the update badge on the corners */
+.agrid .app{flex-direction:column;justify-content:flex-start;text-align:center;gap:.4rem;padding:.9rem .6rem .7rem}
+.agrid .app .open{flex:none;width:100%;align-items:center}
+.agrid .app .st{position:absolute;top:.55rem;right:.55rem}
+.agrid .app .patchlink{position:absolute;top:.4rem;left:.4rem;right:auto;bottom:auto;max-width:60%}
+.agrid .app .subline{max-width:100%}
+
+.sysln .lt{width:1.7rem;height:1.7rem;font-size:.72rem;border-radius:7px}
+.bm li a{display:flex;align-items:center;gap:.5rem}.bm li .lt{width:1.5rem;height:1.5rem;font-size:.65rem;border-radius:6px}
+.updbody .lt{width:1.6rem;height:1.6rem;font-size:.65rem;border-radius:6px;vertical-align:middle}
+.agroups[data-rearrange] .app{cursor:grab;touch-action:pan-y}
+.agroups[data-rearrange] .app a.open{cursor:inherit}
+.app.lifted,.app.dragging{outline:2px solid var(--acc);box-shadow:0 8px 24px -8px rgb(0 0 0/.4);opacity:.92;cursor:grabbing}
+body.dragtiles{user-select:none;cursor:grabbing}
+.agroups[data-rearrange] .agrid:empty,.agroups[data-rearrange] .agrid{min-height:3rem}
+.rearrange-note.bad{color:var(--bad)}

@@ -78,8 +78,11 @@ func TestLogoUploadPasteServeAndUseOnATile(t *testing.T) {
 	}
 	// the Apps page offers the upload form and the paste script
 	_, apps, _ := h.get("/apps")
-	if !strings.Contains(apps, `enctype="multipart/form-data"`) || !strings.Contains(apps, "/static/logopaste.js") || !strings.Contains(apps, `data-logorow`) || !strings.Contains(apps, `id="pastezone"`) {
-		t.Fatal("the Apps page lacks the upload form, the paste script or the logo row")
+	if !strings.Contains(apps, `enctype="multipart/form-data"`) || !strings.Contains(apps, "/static/logoctl.js") || !strings.Contains(apps, `data-logoctl`) || !strings.Contains(apps, `data-lzone`) {
+		t.Fatal("the Apps page lacks the one Logo control")
+	}
+	if strings.Contains(apps, `id="pastezone"`) || strings.Contains(apps, `action="/logos"`) || strings.Contains(apps, ">Logos</h2>") {
+		t.Fatal("the separate paste box, upload form and Logos section must be gone")
 	}
 }
 
@@ -91,5 +94,69 @@ func TestLogosNeedASession(t *testing.T) {
 	h2 := newHarness(t) // a different, signed-out client
 	if c, _, _ := h2.get("/logos/1"); c == 200 {
 		t.Fatal("a logo must not be served to a signed-out client")
+	}
+}
+
+func TestInitialsFallback(t *testing.T) {
+	for in, want := range map[string]string{"Plex": "PX", "Home Assistant": "HA", "Nextcloud AIO Server": "NS", "x": "X", "": "?", "  ": "?", "élan": "ÉN", "日本語": "日語", "Pi-hole": "PE", "my app": "MA"} {
+		if got := initials(in); got != want {
+			t.Errorf("initials(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSamePictureIsStoredOnce(t *testing.T) {
+	h := newHarness(t)
+	h.signedIn()
+	a, _ := h.st.AddLogo("one", "image/png", tinyPNG)
+	b, _ := h.st.AddLogo("two", "image/png", tinyPNG)
+	if a != b {
+		t.Fatalf("the same bytes got two ids: %d %d", a, b)
+	}
+	if ls, _ := h.st.Logos(); len(ls) != 1 {
+		t.Fatalf("%d logos stored", len(ls))
+	}
+}
+
+// A picture chosen in the Logo control travels with the Apps form (no JavaScript needed), and a file that is not a
+// picture is refused with a reason.
+func TestLogoFileInTheAppsForm(t *testing.T) {
+	h := newHarness(t)
+	h.signedIn()
+	tok := h.csrf("/apps")
+	post := func(file []byte) (int, string) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		mw.WriteField("csrf", tok)
+		mw.WriteField("name_new", "Plex")
+		mw.WriteField("url_new", "http://10.0.0.2:32400")
+		fw, _ := mw.CreateFormFile("file_new", "plex.png")
+		fw.Write(file)
+		mw.Close()
+		req, _ := http.NewRequest("POST", h.ts.URL+"/apps", &buf)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		resp, err := h.c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var b bytes.Buffer
+		b.ReadFrom(resp.Body)
+		return resp.StatusCode, b.String()
+	}
+	if c, body := post([]byte("not a picture")); c != 400 || !strings.Contains(body, "not a PNG, JPEG, GIF or WebP") {
+		t.Fatalf("a non-picture must be refused with a reason: %d", c)
+	}
+	if len(h.srv.loadApps()) != 0 {
+		t.Fatal("nothing may be saved when the picture is refused")
+	}
+	post(tinyPNG)
+	apps := h.srv.loadApps()
+	if len(apps) != 1 || apps[0].Logo == 0 {
+		t.Fatalf("the picture was not chosen: %+v", apps)
+	}
+	_, page, _ := h.get("/")
+	if !strings.Contains(page, `src="/logos/`) {
+		t.Error("the tile must show the picture")
 	}
 }

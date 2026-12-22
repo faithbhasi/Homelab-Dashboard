@@ -173,7 +173,7 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		}
 		t := appTile{App: a, Glyph: a.Icon, Hue: hue(a.Name)}
 		if t.Glyph == "" {
-			t.Glyph = strings.ToUpper(clipRunes(a.Name, 1))
+			t.Glyph = initials(a.Name)
 		}
 		if a.Logo > 0 {
 			t.LogoID = a.Logo
@@ -207,6 +207,47 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		out[i].Tiles = append(out[i].Tiles, t)
 	}
 	return out
+}
+
+// initials is what a tile shows when it has no picture or icon: the first and last letter of a one-word
+// name ("Plex" is PX), the first letters of the first and last word of a longer one ("Home Assistant" is
+// HA), and the one letter of a one-letter name. It works on characters, not bytes, so it suits any script.
+func initials(name string) string {
+	f := strings.Fields(name)
+	up := func(r rune) string { return strings.ToUpper(string(r)) }
+	switch len(f) {
+	case 0:
+		return "?"
+	case 1:
+		r := []rune(f[0])
+		if len(r) == 1 {
+			return up(r[0])
+		}
+		return up(r[0]) + up(r[len(r)-1])
+	}
+	a, b := []rune(f[0]), []rune(f[len(f)-1])
+	return up(a[0]) + up(b[0])
+}
+
+// logoTile is the one small square every named thing wears: its picture, its built-in icon or its initials.
+type logoTile struct {
+	Hue    int // 0..11, a static class, so no inline style is needed
+	Glyph  string
+	LogoID int64
+	SVG    template.HTML
+}
+
+func tileOf(name string, logo int64, builtin, icon string) logoTile {
+	t := logoTile{Hue: hue(name) % 12, Glyph: strings.TrimSpace(icon), LogoID: logo}
+	if t.Glyph == "" {
+		t.Glyph = initials(name)
+	}
+	if logo == 0 {
+		if svg, ok := builtinIcon(builtin); ok {
+			t.SVG = svg
+		}
+	}
+	return t
 }
 
 func hue(s string) int {
@@ -259,6 +300,14 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			if _, ok := builtinIcon(v[2:]); ok {
 				a.Builtin = v[2:]
 			}
+		}
+		if f, hdr, err := r.FormFile("file_" + p); err == nil {
+			id, msg := s.storeLogoFile(f, hdr.Filename)
+			f.Close()
+			if msg != "" {
+				return a, a.Name + ": " + msg
+			}
+			a.Logo, a.Builtin = id, ""
 		}
 		a.Sub = clipRunes(r.FormValue("sub_"+p), 60)
 		a.Group = clipRunes(r.FormValue("group_"+p), 40)
@@ -358,4 +407,51 @@ func appPending(ctr string, r *store.ResultRow) int {
 		}
 	}
 	return 0
+}
+
+// appsOrder saves a new order and grouping of the apps from the Overview in edit mode. The body is a list of
+// {id, group} in the order wanted; apps it does not name keep their place after those it does.
+func (s *Server) appsOrder(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	reply := func(code int, msg string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(map[string]any{"ok": code == 200, "error": msg})
+	}
+	if c, m := s.act(r, ses); c != 0 {
+		reply(c, m)
+		return
+	}
+	var want []struct {
+		ID    int    `json:"id"`
+		Group string `json:"group"`
+	}
+	if err := json.Unmarshal([]byte(r.FormValue("order")), &want); err != nil || len(want) > 200 {
+		reply(400, "That order could not be read.")
+		return
+	}
+	apps := s.loadApps()
+	byID := map[int]App{}
+	for _, a := range apps {
+		byID[a.ID] = a
+	}
+	var out []App
+	seen := map[int]bool{}
+	for _, w := range want {
+		if a, ok := byID[w.ID]; ok && !seen[w.ID] {
+			seen[w.ID] = true
+			a.Group = clipRunes(w.Group, 40)
+			out = append(out, a)
+		}
+	}
+	for _, a := range apps {
+		if !seen[a.ID] {
+			out = append(out, a)
+		}
+	}
+	if err := s.saveApps(out); err != nil {
+		reply(500, err.Error())
+		return
+	}
+	s.Store.Audit(s.actor(ses), "apps-reordered", "")
+	reply(200, "")
 }

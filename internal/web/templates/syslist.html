@@ -39,7 +39,7 @@
 <details class="saveview"><summary class="btn secondary sm">Save this view</summary><form method="post" action="/views/save" class="inl"><input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="path" value="{{.ViewPath}}"><input type="hidden" name="query" value="{{.CurQ}}"><input name="name" required maxlength="40" placeholder="Name this view" aria-label="Name of the view"><button class="sm">Save</button></form></details></div>{{end}}{{end}}
 
 {{define "sysline"}}{{$L := .P}}{{with .R}}{{$V := $L.V}}<div class="sysln {{.Kind}}">
-<span class="nm"><i class="ti ti-{{.Kind}}" aria-hidden="true">{{if eq .Kind "host"}}▣{{else if eq .Kind "container"}}◧{{else if eq .Kind "vm"}}▢{{else}}◫{{end}}</i><b class="nmt">{{.Name}}</b></span>
+<span class="nm">{{template "logotile" (tileOf .Name 0 "" "")}}<b class="nmt">{{.Name}}</b></span>
 {{if $V.Has "type"}}<span class="c-type"><span class="help">{{.KindLabel}}</span></span>{{end}}
 {{if $V.Has "host"}}<span class="c-host">{{if eq .Kind "host"}}<span class="help">{{.KindLabel}}{{if .Group}} · {{.Group}}{{end}}</span>{{else}}{{.Host}}{{end}}</span>{{end}}
 {{if $V.Has "state"}}<span class="c-state st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span>{{end}}

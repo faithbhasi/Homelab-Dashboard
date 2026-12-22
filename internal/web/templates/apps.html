@@ -2,30 +2,20 @@
 <p class="backlink"><a href="/?edit=1">← Back to the overview</a></p>
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 <details class="tip"><summary>About this page</summary>
-<p>Each app becomes a tile on the overview that opens in a new tab. Link an app to a system you monitor to see its updates on the tile with a Patch button. The status dot asks the address for an answer every 30 seconds at most, and nothing else is sent. Icons are an emoji or up to four letters.</p></details>
-<section class="card logos" id="logos" data-csrf="{{.CSRF}}">
-  <h2 class="group">Logos</h2>
-  <div id="pastezone" class="pastezone" tabindex="0" role="group" aria-label="Paste a picture"><strong>Paste a picture here</strong><span>Right-click any image on a website, choose <em>Copy image</em>, then click this box and press Ctrl+V (⌘V on a Mac). PNG and JPEG both work. You can also drop a file on it.</span><span id="pastenote" class="help" role="status" aria-live="polite"></span></div>
-  <form method="post" action="/logos" enctype="multipart/form-data" class="inl-form">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>Upload an image <span class="help">PNG, JPEG, GIF or WebP, up to 512 KB. Or use the paste box above.</span><input type="file" name="file" accept="image/png,image/jpeg,image/gif,image/webp" required></label>
-    <button class="secondary">Upload</button>
-  </form>
-  {{if .Logos}}<ul class="logolist">{{range .Logos}}<li><img src="/logos/{{.ID}}" alt="" width="32" height="32"> <span>{{.Name}}</span><form method="post" action="/logos/{{.ID}}/delete" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm" aria-label="Remove logo {{.Name}}">Remove</button></form></li>{{end}}</ul>{{end}}
-</section>
-<form method="post" action="/apps" class="card">
+<p>Each app becomes a tile on the overview that opens in a new tab. Link an app to a system you monitor to see its updates on the tile with a Patch button. The status dot asks the address for an answer every 30 seconds at most, and nothing else is sent. Click the square at the left of an app to change its logo: drop, paste or choose a picture, or use letters or an icon.</p></details>
+
+<form method="post" action="/apps" enctype="multipart/form-data" class="card" data-csrf="{{.CSRF}}" id="appsform">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{$sys := .Systems}}
   <h2 class="group">Your apps</h2>
   <ol class="arrange edit">
   {{range $i, $a := .Apps}}{{$p := printf "%d" $a.ID}}
     <li>
+      {{template "logoctl" (logoCtl $p $a.Name $a.Logo $a.Builtin $a.Icon)}}
       <span class="moves"><button name="act" value="up:{{$a.ID}}" class="secondary" aria-label="Move {{$a.Name}} up" {{if eq $i 0}}disabled{{end}}>↑</button><button name="act" value="down:{{$a.ID}}" class="secondary" aria-label="Move {{$a.Name}} down" {{if eq (add1 $i) (len $.Apps)}}disabled{{end}}>↓</button></span>
       <label>Name <input name="name_{{$p}}" value="{{$a.Name}}" maxlength="40" required></label>
       <label>Address <input name="url_{{$p}}" value="{{$a.URL}}" inputmode="url" required></label>
       <label>Subtitle <input name="sub_{{$p}}" value="{{$a.Sub}}" maxlength="60" placeholder="Media server"></label>
-      <label>Icon <input name="icon_{{$p}}" value="{{$a.Icon}}" maxlength="4" size="4" placeholder="🎬"></label>
-      <label class="logorow" data-logorow>Logo <span class="help">Letter by default. Copy an image and press Ctrl+V while this field is selected.</span><select name="logo_{{$p}}"><option value="">Letter or text icon</option><optgroup label="Uploaded" data-uploaded>{{range $.Logos}}<option value="l:{{.ID}}"{{if eq $a.Logo .ID}} selected{{end}}>{{.Name}}</option>{{end}}</optgroup><optgroup label="Built-in">{{range $.Builtins}}<option value="i:{{.Key}}"{{if eq $a.Builtin .Key}} selected{{end}}>{{.Label}}</option>{{end}}</optgroup></select></label>
       <label>Group <input name="group_{{$p}}" value="{{$a.Group}}" maxlength="40" placeholder="Media"></label>
       <label>System <select name="sys_{{$p}}"><option value="0">None</option>{{range $sys}}<option value="{{.ID}}" {{if eq .ID $a.System}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
       <label>Container <span class="help">Optional. Container name or image on that Docker system: the Update badge then shows only when this one has an update.</span><input name="ctr_{{$p}}" value="{{$a.Container}}" maxlength="80"></label>
@@ -36,11 +26,10 @@
   </ol>
   <h2 class="group">Add an app</h2>
   <ol class="arrange edit"><li>
+      {{template "logoctl" (logoCtl "new" "" 0 "" "")}}
       <label>Name <input name="name_new" maxlength="40" placeholder="Plex"></label>
       <label>Address <input name="url_new" inputmode="url" placeholder="http://10.0.3.20:32400"></label>
       <label>Subtitle <input name="sub_new" maxlength="60" placeholder="Media server"></label>
-      <label>Icon <input name="icon_new" maxlength="4" size="4" placeholder="🎬"></label>
-      <label class="logorow" data-logorow data-newrow>Logo <span class="help">Letter by default. Copy an image and press Ctrl+V on this page to use it.</span><select name="logo_new"><option value="">Letter or text icon</option><optgroup label="Uploaded" data-uploaded>{{range $.Logos}}<option value="l:{{.ID}}">{{.Name}}</option>{{end}}</optgroup><optgroup label="Built-in">{{range $.Builtins}}<option value="i:{{.Key}}">{{.Label}}</option>{{end}}</optgroup></select></label>
       <label>Group <input name="group_new" maxlength="40" placeholder="Media"></label>
       <label>System <select name="sys_new"><option value="0">None</option>{{range $sys}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
       <label>Container <input name="ctr_new" maxlength="80" placeholder="optional name or image"></label>
@@ -49,3 +38,14 @@
   <div class="actions"><button name="act" value="done">Save and view overview</button><button name="act" value="save" class="secondary">Save</button><a href="/">Cancel</a></div>
 </form>
 {{end}}
+
+{{define "logoctl"}}<div class="logoctl" data-logoctl data-p="{{.P}}">
+  <button type="button" class="ltbtn" popovertarget="lp-{{.P}}" aria-label="Change the logo{{if .Name}} of {{.Name}}{{end}}">{{template "logotile" (tileOf .Name .Logo .Builtin .Icon)}}</button>
+  <div id="lp-{{.P}}" popover class="logopanel" role="dialog" aria-label="Logo{{if .Name}} for {{.Name}}{{end}}">
+    <div class="lzone" tabindex="0" data-lzone><b>Drop a picture here</b><span>or press Ctrl+V to paste one, or</span>
+      <label class="btn secondary sm lfile">choose a file<input type="file" name="file_{{.P}}" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+      <span class="help lnote" data-lnote role="status" aria-live="polite"></span></div>
+    <label>Or use <select name="logo_{{.P}}" data-lsel><option value="">Letters from the name</option>{{if .Logo}}<option value="l:{{.Logo}}" selected>The current picture</option>{{end}}<optgroup label="Icons">{{range .Icons}}<option value="i:{{.Key}}"{{if eq $.Builtin .Key}} selected{{end}} data-svg="{{.SVG}}">{{.Label}}</option>{{end}}</optgroup></select></label>
+    <label>Or an emoji or short text <input name="icon_{{.P}}" value="{{.Icon}}" maxlength="4" size="6" placeholder="🎬"></label>
+    <button type="button" class="secondary sm" data-lclear>Use letters, remove the picture</button>
+  </div></div>{{end}}
