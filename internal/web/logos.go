@@ -71,6 +71,27 @@ func wantsJSON(r *http.Request) bool {
 	return r.Header.Get("X-Requested-With") == "lh" || strings.Contains(r.Header.Get("Accept"), "application/json")
 }
 
+// storeLogoFile reads, checks and stores one picture. The message is for the person and is empty on success.
+func (s *Server) storeLogoFile(f io.Reader, filename string) (int64, string) {
+	b, err := io.ReadAll(io.LimitReader(f, maxLogoBytes+1))
+	if err != nil || len(b) > maxLogoBytes {
+		return 0, fmt.Sprintf("That picture is bigger than %d KB. Use a smaller one.", maxLogoBytes>>10)
+	}
+	mime, err := sniffImage(b, "logo")
+	if err != nil {
+		return 0, "That is not a PNG, JPEG, GIF or WebP picture."
+	}
+	name := strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename))
+	if name == "" || name == "." || name == "image" || name == "blob" || name == "pasted" {
+		name = "picture " + time.Now().Format("2006-01-02 15:04")
+	}
+	id, err := s.Store.AddLogo(clipRunes(name, 40), mime, b)
+	if err != nil {
+		return 0, err.Error()
+	}
+	return id, ""
+}
+
 func (s *Server) logoAdd(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	fail := func(code int, msg string) {
 		if wantsJSON(r) {
@@ -136,4 +157,19 @@ func (s *Server) logoDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	s.saveApps(apps)
 	s.Store.Audit(s.actor(ses), "logo-removed", strconv.FormatInt(id, 10))
 	redirect(w, r, "/apps"+flashParam("logo-removed"))
+}
+
+type iconOpt struct {
+	Key, Label string
+	SVG        string
+}
+
+// logoCtl is the data of one Logo control: who it is for, what it shows now and the built-in icons to pick from.
+func logoCtl(p, name string, logo int64, builtin, icon string) map[string]any {
+	icons := make([]iconOpt, 0, len(builtinIcons))
+	for _, i := range builtinIcons {
+		svg, _ := builtinIcon(i.Key)
+		icons = append(icons, iconOpt{i.Key, i.Label, string(svg)})
+	}
+	return map[string]any{"P": p, "Name": name, "Logo": logo, "Builtin": builtin, "Icon": icon, "Icons": icons}
 }

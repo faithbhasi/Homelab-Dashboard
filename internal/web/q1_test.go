@@ -115,3 +115,29 @@ func TestBoardFitsItsContentOutsideEditMode(t *testing.T) {
 		t.Error("edit mode keeps the fixed grid")
 	}
 }
+
+// Dropping a tile in a new place or group saves the new order on the server.
+func TestAppsOrderSavesOrderAndGroup(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	tok := h.csrf("/apps")
+	for _, n := range []string{"One", "Two", "Three"} {
+		h.post("/apps", url.Values{"csrf": {tok}, "name_new": {n}, "url_new": {"http://10.0.0.1"}, "group_new": {"A"}})
+	}
+	apps := h.srv.loadApps()
+	if len(apps) != 3 {
+		t.Fatalf("%d apps", len(apps))
+	}
+	order := `[{"id":` + itoa(int64(apps[2].ID)) + `,"group":"B"},{"id":` + itoa(int64(apps[0].ID)) + `,"group":"A"},{"id":9999,"group":"A"}]`
+	c, body, _ := h.post("/apps/order", url.Values{"csrf": {tok}, "order": {order}})
+	if c != 200 || !strings.Contains(body, `"ok":true`) {
+		t.Fatalf("order: %d %s", c, body)
+	}
+	got := h.srv.loadApps()
+	if got[0].Name != "Three" || got[0].Group != "B" || got[1].Name != "One" || got[2].Name != "Two" || len(got) != 3 {
+		t.Fatalf("order not applied: %+v", got)
+	}
+	if c, _, _ := h.post("/apps/order", url.Values{"csrf": {"bad"}, "order": {order}}); c == 200 {
+		t.Fatal("the order needs the CSRF token")
+	}
+}
