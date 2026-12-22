@@ -495,8 +495,8 @@ main{background:radial-gradient(60rem 22rem at 85% -6rem,color-mix(in srgb,var(-
 .modal .tip{margin:0 0 1rem}
 .toolbar{display:flex;flex-wrap:wrap;gap:.6rem;margin:0 0 .5rem}
 .sm{padding:.3rem .75rem;font-size:.85rem;border-radius:8px}
-td.acts{display:flex;gap:.4rem;justify-content:flex-end;align-items:center;flex-wrap:wrap}
-td.acts form{margin:0}
+td.acts{text-align:right}
+td.acts>*{vertical-align:middle}td.acts form,td.acts>a,td.acts>button,td.acts>details{display:inline-block;margin:0 0 0 .4rem}
 .subtabs{display:inline-flex;gap:.2rem;padding:.25rem;margin:0 0 1.4rem;background:var(--soft);border-radius:11px;max-width:100%;overflow-x:auto}
 .subtabs a{padding:.4rem .95rem;border-radius:8px;color:var(--mut);text-decoration:none;font-weight:560;font-size:.92rem;white-space:nowrap}
 .subtabs a:hover{color:var(--fg)}
@@ -552,8 +552,8 @@ button.find:hover{filter:none;border-color:var(--acc)}
 .palette nav a{padding:.45rem .6rem;border-radius:8px;color:var(--fg);text-decoration:none;font-size:.92rem}
 .palette nav a:hover,.palette nav a:focus-visible{background:var(--accbg);color:var(--acc)}
 main{background:none;max-width:var(--w);padding:1.6rem var(--px) 2.5rem}
-.setnav{display:flex;gap:.2rem;margin:0 0 1.5rem;border-bottom:1px solid var(--line);overflow-x:auto}
-.setnav a{padding:.55rem .9rem;color:var(--mut);text-decoration:none;font-weight:560;font-size:.93rem;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.setnav{display:flex;gap:.2rem;margin:0 0 1.5rem;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.setnav a{padding:.5rem .7rem;color:var(--mut);text-decoration:none;font-weight:560;font-size:.93rem;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:normal}
 .setnav a:hover{color:var(--fg)}
 .setnav a[aria-current]{color:var(--acc);border-bottom-color:var(--acc)}
 /* flat blue accent, no gradients */
@@ -832,7 +832,7 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .twisty span::before{content:"";display:block;width:.45rem;height:.45rem;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .12s}
 .twisty:has(.exp:checked) span::before{transform:rotate(45deg)}
 .twisty:has(.exp:focus-visible){outline:2px solid var(--acc);border-radius:4px}
-.updtbl td.name{max-width:26rem}
+.updtbl{width:100%}.updtbl td.name{width:100%;min-width:12rem}.updtbl td.acts .inl{display:inline-block}
 .updtbl tr.child td.name .help{overflow-wrap:anywhere}
 .updtbl td.acts{white-space:nowrap}
 
@@ -1032,3 +1032,40 @@ section.cat{margin:1rem 0}
 
 .autonew:has(input[name=repeat][value=daily]:checked) .daysset,form:has(input[name=repeat][value=daily]:checked) .daysset{display:none}
 form:not(:has(input[name=control]:checked)) .ctlmfa{display:none}
+
+/* compact layout (Faith, 2026-12-22): nothing may need sideways scrolling. The list drops its least useful
+   columns as its own width shrinks, and keeps the name readable. */
+.syslist{container-type:inline-size}
+.sysln .nm{flex:1 1 12rem;min-width:9rem}
+@container (max-width:68rem){.sysln .c-reb,.sysln .c-type{display:none}}
+@container (max-width:56rem){.sysln .c-chk,.sysln .c-host{display:none}}
+@container (max-width:44rem){.sysln .c-ram{display:none}}
+@container (max-width:34rem){.sysln .c-num{display:none}}
+.systools{gap:.4rem .6rem;margin-bottom:.6rem}
+.systools select,.systools input[type=search],.systools .colpick>summary,.systools>button{padding:.3rem .6rem;font-size:.88rem;min-height:2rem}
+.systools label{font-size:.75rem}
+
+/* the Overview outside edit mode: every block is as tall as its content, so empty widgets take one line and
+   tall ones show everything. Columns stay where the layout put them; edit mode keeps the fixed grid. */
+.board.fit{grid-auto-rows:auto;align-items:start}
+.board.fit>*{grid-row:auto!important}
+.board.fit>.wg,.board.fit>.wg-health{overflow:visible;min-height:0}
+.board.fit>.wg .scroll,.board.fit>.wg .hist-strip,.board.fit>.wg .lhealth{overflow:visible;flex:none}
+.board.fit>.app{align-self:stretch}
+@container (max-width:30rem){.sysln{gap:.4rem;padding:.5rem .4rem}.sysln .c-state,.sysln .c-upd{flex:0 0 auto}.sysln .c-menu{flex:0 0 2.4rem}.sysln .nm{flex-basis:5rem;min-width:4rem}.sysln .nmt{white-space:normal;overflow-wrap:anywhere}}
+.scroll{max-width:100%}
+@media(max-width:900px){
+.updtbl,.updtbl tbody{display:block;width:100%}
+.updtbl thead{display:none}
+.updtbl tr.sysrow,.updtbl tr.child{display:grid;grid-template-columns:1.8rem minmax(0,1fr) auto;gap:.2rem .5rem;align-items:center;padding:.5rem .6rem}
+.updtbl tr.child{display:none}.updtbl tbody:has(.exp:checked) tr.child{display:grid}
+.updtbl td{display:block;padding:0;border:0;background:none!important}
+.updtbl td.name{grid-column:2;min-width:0;width:auto}
+.updtbl tr>td:nth-child(3){grid-column:3;grid-row:1}
+.updtbl tr>td:nth-child(4){display:none}
+.updtbl td.acts{grid-column:2/-1;text-align:left;white-space:normal}
+.updtbl td.acts>*{margin:0 .4rem .2rem 0}
+.autoseg{flex-wrap:wrap;max-width:100%}
+}
+.updtbl td.acts{white-space:normal}
+.seg{flex-wrap:wrap;max-width:100%}
