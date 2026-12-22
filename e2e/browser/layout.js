@@ -1,0 +1,47 @@
+// No page needs sideways scrolling, and the main pages stay compact (Faith, 2026-12-22). Serve with:
+//   UPDMON_BROWSER_INFO=/tmp/ly.txt UPDMON_BROWSER_SECS=300 go test ./internal/web -run ServeSystemsForBrowser &
+//   node e2e/browser/layout.js /tmp/ly.txt docs/screenshots/layout
+const { chromium } = require('playwright');
+const fs = require('fs');
+(async () => {
+  const [, , infoFile, outDir] = process.argv;
+  const [base, , ...cookies] = fs.readFileSync(infoFile, 'utf8').trim().split('\n');
+  fs.mkdirSync(outDir, { recursive: true });
+  const pages = { overview: '/', systems: '/systems', automation: '/automation', schedules: '/automation?view=schedules', jobs: '/automation?view=jobs',
+    apps: '/apps', bookmarks: '/bookmarks', widgets: '/widgets', settings: '/settings', credentials: '/settings/credentials', backup: '/settings/backup', arrange: '/arrange', board: '/board' };
+  const browser = await chromium.launch();
+  let failed = false;
+  for (const W of [1440, 1100, 820, 390]) {
+    const ctx = await browser.newContext({ viewport: { width: W, height: W < 600 ? 844 : 900 } });
+    await ctx.addCookies(cookies.filter(Boolean).map(c => { const [name, ...v] = c.split('='); return { name, value: v.join('='), url: base }; }));
+    const page = await ctx.newPage();
+    for (const [name, url] of Object.entries(pages)) {
+      await page.goto(base + url);
+      const o = await page.evaluate(() => {
+        const out = { page: document.documentElement.scrollWidth - innerWidth, wide: [], scrolls: [] };
+        document.querySelectorAll('main *').forEach(e => {
+          const r = e.getBoundingClientRect();
+          if (r.width > 0 && r.right > innerWidth + 1 && !e.closest('[popover],.sr,.skip,details:not([open]) > :not(summary)')) out.wide.push(e.tagName + '.' + String(e.className).slice(0, 24));
+        });
+        document.querySelectorAll('main .scroll, main table').forEach(e => { if (e.closest('details:not([open]) > :not(summary)')) return; if (e.scrollWidth > e.clientWidth + 1) out.scrolls.push(e.className || e.tagName); });
+        return out;
+      });
+      if (o.page > 0 || o.wide.length || o.scrolls.length) { console.error(`${W} ${url}: ${JSON.stringify(o)}`); failed = true; }
+      if (['overview', 'systems', 'automation'].includes(name) && (W === 1440 || W === 390)) {
+        for (const th of ['light', 'dark', 'dev']) {
+          await page.evaluate(x => { document.documentElement.dataset.theme = x; }, th);
+          await page.screenshot({ path: `${outDir}/${name}-${th}-${W}.png`, fullPage: true });
+        }
+      }
+    }
+    if (W === 1440) {
+      await page.goto(base + '/');
+      const h = await page.evaluate(() => document.documentElement.scrollHeight);
+      if (h > 1500) { console.error(`overview is ${h}px tall at 1440: blank blocks are back`); failed = true; }
+    }
+    await ctx.close();
+  }
+  console.log(failed ? 'layout: FAILED' : 'layout ok');
+  await browser.close();
+  process.exit(failed ? 1 : 0);
+})();

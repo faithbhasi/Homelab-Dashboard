@@ -22,7 +22,7 @@
 </div>
 {{end}}
 {{if .Items}}
-<div class="boardwrap"><div class="board{{if .Edit}} editing{{end}}{{if .Locked}} locked{{end}}" id="board" data-cols="{{.BoardCols}}"{{if .Locked}} data-locked="1"{{end}}>
+<div class="boardwrap"><div class="board{{if .Edit}} editing{{else}} fit{{end}}{{if .Locked}} locked{{end}}" id="board" data-cols="{{.BoardCols}}"{{if .Locked}} data-locked="1"{{end}}>
 {{range .Items}}{{if eq .Kind "app"}}{{template "apptile" .}}{{else}}{{template "widget" .}}{{end}}{{end}}
 </div></div>
 {{else}}<div class="card empty"><h2>The board is empty</h2><p class="help">Add widgets to see your systems, updates and apps here.</p><p><a class="btn" href="/?edit=1">Customize</a></p></div>{{end}}

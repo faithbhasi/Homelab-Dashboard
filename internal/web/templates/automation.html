@@ -167,17 +167,14 @@
   <b>Apply to selected</b>
   <button name="op" value="update">Update now</button>
 </form>
-<div class="scroll"><table class="plain autolist updtbl"><thead><tr><th></th><th>System</th><th>Pending</th><th>Last checked</th><th>Next scheduled run</th><th>Last result</th><th></th></tr></thead>
+<div class="scroll"><table class="plain autolist updtbl"><thead><tr><th><span class="sr">Choose</span></th><th>System</th><th>Pending</th><th>Last checked</th><th><span class="sr">Actions</span></th></tr></thead>
 {{range .UpdRows}}{{$r := .}}<tbody>
-<tr class="sysrow"><td>{{if .Children}}<label class="twisty"><input type="checkbox" class="exp" aria-label="Show what can be updated in {{.System}}"{{if .Pending}} checked{{end}}><span aria-hidden="true"></span></label>{{end}}</td><td class="name"><b>{{.System}}</b><br><span class="help">{{.Kind}}</span></td>
+<tr class="sysrow"><td>{{if .Children}}<label class="twisty"><input type="checkbox" class="exp" aria-label="Show what can be updated in {{.System}}"{{if .Pending}} checked{{end}}><span aria-hidden="true"></span></label>{{end}}</td><td class="name"><b>{{.System}}</b><br><span class="help">{{.Kind}}{{if not .Next.IsZero}} · next run {{.Next.Format "Mon 2 Jan 15:04"}}{{end}}{{if .Last}} · last: {{.Last}}{{end}}</span></td>
 <td>{{if .Checking}}<span class="pill">Checking…</span>{{else if eq .Status "failed"}}<span class="pill bad">check failed</span>{{else if .Pending}}<span class="pill updates">{{.Pending}}</span>{{else if eq .Status "ok"}}<span class="pill ok">current</span>{{else}}<span class="help">not checked</span>{{end}}</td>
 <td>{{if .Checked.IsZero}}<span class="help">-</span>{{else}}{{ago .Checked}}{{end}}</td>
-<td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
-<td>{{if .Last}}{{.Last}}{{else}}<span class="help">-</span>{{end}}</td>
 <td class="acts"><a class="help" href="/systems/{{.ID}}/updates">settings</a> {{if .TopSel}}<form method="post" action="/systems/apply" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=scripts"><input type="hidden" name="op" value="update">{{range .TopSel}}<input type="hidden" name="sel" value="{{.}}">{{end}}<button class="sm">{{if .Children}}Update…{{else}}Update now{{end}}</button></form> {{end}}</td></tr>
-{{range .Children}}<tr class="child"><td>{{if not .Current}}<input type="checkbox" name="sel" value="{{.Sel}}" form="selform" aria-label="Select {{.Name}} on {{$r.System}}">{{end}}</td><td class="name">{{if .OS}}<b>{{.Name}}</b>{{else}}{{.Name}}{{end}}<br><span class="help">{{.Detail}}</span></td>
+{{range .Children}}<tr class="child"><td>{{if not .Current}}<input type="checkbox" name="sel" value="{{.Sel}}" form="selform" aria-label="Select {{.Name}} on {{$r.System}}">{{end}}</td><td class="name">{{if .OS}}<b>{{.Name}}</b>{{else}}{{.Name}}{{end}}<br><span class="help">{{.Detail}}{{if eq .Policy "never"}} · updates off{{else if eq .Policy "auto"}} · by itself{{end}}</span></td>
 <td>{{if .Pending}}<span class="pill updates">{{.Pending}}</span>{{else}}<span class="help">-</span>{{end}}</td><td></td>
-<td>{{if eq .Policy "never"}}<span class="help">updates off</span>{{else if eq .Policy "auto"}}<span class="help">by itself</span>{{end}}</td><td></td>
 <td class="acts">{{if not .Current}}<form method="post" action="/systems/apply" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=scripts"><input type="hidden" name="op" value="update"><input type="hidden" name="sel" value="{{.Sel}}"><button class="sm secondary">{{if .OS}}Update the operating system{{else}}Update {{.Name}}{{end}}</button></form>{{end}}</td></tr>{{end}}
 </tbody>{{end}}
 </table></div>

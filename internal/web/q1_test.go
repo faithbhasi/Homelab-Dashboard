@@ -101,3 +101,17 @@ func TestEnablingPowerControlAsksForPasswordAndCode(t *testing.T) {
 		t.Fatal("the step-up passed but nothing was audited")
 	}
 }
+
+// Outside edit mode the board is content-sized (no tall blank widgets); edit mode keeps the fixed grid.
+func TestBoardFitsItsContentOutsideEditMode(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	_, body, _ := h.get("/")
+	if !strings.Contains(body, `class="board fit"`) {
+		t.Error("the Overview board must be content-sized")
+	}
+	_, body, _ = h.get("/?edit=1")
+	if strings.Contains(body, `class="board fit"`) || !strings.Contains(body, `board editing`) {
+		t.Error("edit mode keeps the fixed grid")
+	}
+}
