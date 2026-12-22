@@ -1,7 +1,7 @@
 {{define "content"}}
 <div class="updscrim">
 <dialog open class="updlg" aria-labelledby="updt">
-<header class="updhead"><h2 id="updt">{{if .Status}}Update{{else}}Update now{{end}}</h2><a class="icon" href="{{.Next}}" aria-label="Close">×</a></header>
+<header class="updhead"><h2 id="updt">{{if .Status}}Update{{else}}Update now{{end}}</h2><a class="icon" href="{{.Back}}" aria-label="Close">×</a></header>
 <div class="updbody"{{if .Status}} data-batch="{{.Batch}}"{{end}}>
 {{if .Status}}
 {{range .Status}}<article class="card jobcard"><header class="bar-row"><b>{{.J.Name}}</b> <span class="help">{{.System}}</span> <span class="pill {{.Pill}}" id="jp{{.J.ID}}">{{.J.State}}</span> <span class="help logstatus" id="ls{{.J.ID}}" aria-live="polite">{{if .Stream}}(live){{end}}</span></header>
@@ -9,17 +9,20 @@
 {{if .J.LastMsg}}<p class="help">{{.J.LastMsg}}</p>{{end}}
 {{if .Commands}}<h4>Commands</h4><pre class="script">{{.Commands}}</pre>{{end}}
 <h4>Log</h4>
+<details class="logfold"{{if or .Stream (not .J.LastOK) (eq (len $.Status) 1)}} open{{end}}><summary>Show or hide the log</summary>
 <div class="logwrap"><pre class="joblog" aria-label="Log of {{.J.Name}}"{{if .Stream}} data-stream="/jobs/{{.J.ID}}/stream?after={{.After}}" data-pill="jp{{.J.ID}}" data-status="ls{{.J.ID}}"{{end}}>{{range .Log}}<span class="l-{{.Level}}">{{.Time}} {{.Line}}</span>
 {{end}}</pre>{{if .Stream}}<button type="button" class="jumplatest secondary sm" hidden>Jump to latest</button>{{end}}</div>
 {{if and .Stream (not .Log)}}<p class="help lognone">Waiting for the first line…</p>{{end}}
-<p class="help"><a href="/jobs/{{.J.ID}}">Open as a page</a>{{if eq (print .J.State) "armed"}} · <a href="/automation">Armed and schedules</a>{{end}}</p></article>{{end}}
-{{if .NeedsReboot}}<p class="msg ok" role="status"><b>Reboot needed.</b> The machine needs a restart to finish. <a class="btn secondary" href="/systems/{{.J.TargetID}}/power/reboot">Reboot (asks for password and code)</a></p>{{end}}
-<div class="actions"><a class="btn secondary" href="{{.Next}}">Close</a></div>
+</details></article>{{end}}
+{{if .NoscriptRefresh}}<p class="help">Closing this window does not stop the update. It keeps running and you can come back to it under Jobs.</p>{{end}}
+{{if .RebootTID}}<p class="msg ok" role="status"><b>Reboot needed.</b> The machine needs a restart to finish. <a class="btn secondary" href="/systems/{{.RebootTID}}/power/reboot">Reboot (asks for password and code)</a></p>{{end}}
+<div class="actions"><a class="btn secondary" href="{{.Back}}">Close</a><span class="updfoot help"><a href="/updates/{{.Batch}}?page=1">Open as a page</a>{{range .Status}}{{if eq (print .J.State) "armed"}} · <a href="/automation">Armed and schedules</a>{{end}}{{end}}</span></div>
 {{else}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+{{if .Asked}}<p class="updcount" role="status"><b>Updating {{.Included}} of {{.Asked}}</b> selected{{if .Skipped}}. {{len .Skipped}} left out, see below{{end}}.</p>{{end}}
 {{if .Busy}}<p class="msg bad">Another job is running. Lighthouse runs one job at a time: wait for it on the <a href="/automation?view=jobs">Jobs page</a>.</p>{{end}}
-{{if .Skipped}}<details open class="tip"><summary>{{len .Skipped}} not included</summary><ul class="list">{{range .Skipped}}<li><b>{{.What}}</b>: {{.Why}}{{if .TID}} <form method="post" action="/systems/{{.TID}}/policy" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="item" value="c:{{.CName}}"><input type="hidden" name="allow_set" value="1"><input type="hidden" name="allow" value="1"><input type="hidden" name="next" value="{{.Override}}"><button class="secondary sm">Allow Lighthouse to update it</button></form>{{end}}</li>{{end}}</ul></details>{{end}}
-{{if not .Rows}}<p class="help">Nothing to update. <a href="{{.Next}}">Back</a></p>
+{{if .Skipped}}<details open class="tip"><summary>{{len .Skipped}} not included</summary><ul class="list">{{range .Skipped}}<li><b>{{.What}}</b>: {{.Why}}{{if .Link}} <a href="{{.Link}}">Open</a>{{end}}{{if .TID}} <form method="post" action="/systems/{{.TID}}/policy" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="item" value="c:{{.CName}}"><input type="hidden" name="allow_set" value="1"><input type="hidden" name="allow" value="1"><input type="hidden" name="next" value="{{.Override}}"><button class="secondary sm">Allow Lighthouse to update it</button></form>{{end}}</li>{{end}}</ul></details>{{end}}
+{{if not .Rows}}<p class="help">Nothing to update. <a href="{{.Back}}">Back</a></p>
 {{else}}
 <form method="post" action="/updates/{{.Batch}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}">
 <input type="hidden" name="incs" value="1">
@@ -41,7 +44,7 @@
 {{if .Warns}}<article class="card"><b>Preflight warnings</b><ul class="list">{{range .Warns}}<li>{{.}}</li>{{end}}</ul>
 <label class="check"><input type="checkbox" name="confirm_warn" value="1" required> I understand and want to go on</label></article>{{end}}
 <h3>Connect</h3>
-{{range .Needs}}<article class="card"><b>{{.Name}}</b>
+{{range .Needs}}<article class="card"><details class="needlogin"{{if or (not .Stored) .NoAddr .Cand .Locked}} open{{end}}><summary><b>{{.Name}}</b>{{if .Stored}} <span class="pill ok">stored login: {{.Stored}}</span>{{end}}</summary>
 {{if .Locked}}<p class="msg bad">Locked to Notify only. Unlock it in its <a href="/systems/{{.TID}}/updates">update settings</a>.</p>{{end}}
 {{if and .NoAddr .Cand}}<p class="help">Machine <code>{{.Addr}}</code>, address taken from the system's own. Its SSH host key was read when the system was added: compare the fingerprint with <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on the machine.</p>
 <p><code>{{.Cand}}</code></p><input type="hidden" name="addr_{{.TID}}" value="{{.Addr}}">
@@ -55,7 +58,7 @@
 <label>Key passphrase <input type="password" name="ssh_passphrase_{{.TID}}" autocomplete="new-password"></label></details>
 {{if .Stored}}<p class="help">A login is stored (user <b>{{.Stored}}</b>). Leave the password empty to use it.</p>{{else}}<p class="help">Typed for this update, kept in memory, wiped when it ends.</p>{{end}}
 {{if and .HasOS (not .Helper)}}<p class="help">A stored login can run operating system updates only through the helper script on the machine. Install it from the <a href="/systems/{{.TID}}/updates">update settings</a> first.</p>{{end}}
-</article>{{end}}
+</details></article>{{end}}
 <label class="check"><input type="checkbox" name="remember" value="1"{{if eq .Remember "1"}} checked{{end}}> Remember this login <span class="help">encrypted on disk, so a later update or a schedule needs no typing</span></label>
 </section>
 <section class="updright" aria-label="When">

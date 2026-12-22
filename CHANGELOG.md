@@ -2,6 +2,10 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2026-12-22
+
+- **D1** The update dialog opens in place from every Update button (Overview, Systems, Automation → Scripts & patching, app tiles, row menus): no page change, no history entry. The dialog says "Updating N of M selected", lists every system left out with the reason and an Open link (so the Overview count and the dialog agree), and an empty bulk **Update now** is disabled with "Tick at least one system", and a forced empty post is answered inside the dialog instead of a silent redirect. Each machine's login is one collapsible card (collapsed when a login is stored), required fields show an inline message instead of the browser bubble, the body scrolls under an opaque header, finished logs fold away, **Open as a page** moved to the footer, and the Reboot needed button now appears. Without JavaScript the same pages work as before.
+
 ## 2026-12-21
 
 - **P10** No update modes in the UI: Notify only, Manual, Armed and Scheduled are gone from the screens. What Lighthouse may do per system is the Notify only switch plus what you arm or schedule (each asks for your password and a code). Containers have two switches, **Allow Lighthouse to update this container** and **Also by itself in the maintenance window** (the second needs a password and a code). A container with updates switched off is left out of Update now before anything starts, with an **Allow Lighthouse to update it** button right there (the old "update it anyway, just this once" link is gone, because the job started and then failed its checks). No message says "policy" any more. Docs rewritten to match. The stored mode and policy values are unchanged, so upgrading needs no migration.

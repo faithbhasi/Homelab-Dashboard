@@ -751,11 +751,13 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .jobcard h4{margin:.6rem 0 .2rem}
 /* the update dialog: one popover over a dimmed page, the same everywhere */
 .updscrim{position:fixed;inset:0;z-index:60;display:grid;place-items:start center;overflow:auto;padding:2rem 1rem;background:rgb(8 12 20/.55);backdrop-filter:blur(3px)}
-.updlg{position:static;display:block;width:min(60rem,100%);margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);box-shadow:0 24px 60px -12px rgb(0 0 0/.45)}
-.updhead{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:.8rem 1.25rem;background:var(--card);border-bottom:1px solid var(--line);border-radius:14px 14px 0 0}
+.updlg{position:static;display:flex;flex-direction:column;max-height:calc(100dvh - 4rem);overflow:hidden;width:min(60rem,100%);margin:0;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);box-shadow:0 24px 60px -12px rgb(0 0 0/.45)}
+.updhead{flex:none;display:flex;align-items:center;justify-content:space-between;padding:.8rem 1.25rem;background:var(--card);border-bottom:1px solid var(--line);border-radius:14px 14px 0 0}
 .updhead h2{margin:0;font-size:1.1rem}
 .updhead .icon{font-size:1.4rem;line-height:1;text-decoration:none;color:var(--fg)}
-.updbody{padding:1rem 1.25rem 1.25rem}
+.updbody{flex:1;min-height:0;overflow:auto;padding:1rem 1.25rem 1.25rem}
+.updcount{margin:0 0 .6rem}.updfoot{margin-left:auto;align-self:center}.fielderr{margin:.25rem 0}.needlogin>summary{cursor:pointer}.selhint{align-self:center}
+.updbody .actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .updbody h3{margin:1.1rem 0 .4rem;font-size:1rem}.updbody h3:first-child{margin-top:0}
 .updbody h4{margin:.7rem 0 .25rem;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,inherit)}
 .updrow{margin:.3rem 0}

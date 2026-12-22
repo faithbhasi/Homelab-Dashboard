@@ -100,3 +100,24 @@ func TestServeSystemsForBrowser(t *testing.T) {
 	os.WriteFile(info, []byte(h.ts.URL+"\n1\n"+cookie), 0o600)
 	time.Sleep(time.Duration(n) * time.Second)
 }
+
+// TestServeUpdateOpenersForBrowser serves the update dialog world plus a TrueNAS box with an update, so
+// every Update button of the Overview, Systems and Automation pages can be pressed, for
+// e2e/browser/updateopeners.js. Same switches as TestServeForBrowser.
+func TestServeUpdateOpenersForBrowser(t *testing.T) {
+	info, secs := os.Getenv("UPDMON_BROWSER_INFO"), os.Getenv("UPDMON_BROWSER_SECS")
+	if info == "" || secs == "" {
+		t.Skip("set UPDMON_BROWSER_INFO and UPDMON_BROWSER_SECS to serve the app for a browser")
+	}
+	n, _ := strconv.Atoi(secs)
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "control": "1"})
+	e.reply = func(string) string { time.Sleep(700 * time.Millisecond); return "done\n" }
+	nas, _ := e.h.st.CreateTarget("NAS", "truenas", map[string]string{"host": "10.0.0.2"})
+	e.h.st.SaveResult(nas, checks.Result{Checked: time.Now(), Pending: []string{"TrueNAS 24.10.1"}})
+	var cookie string
+	for _, c := range e.h.c.Jar.Cookies(mustURL(e.h.ts.URL)) {
+		cookie += c.Name + "=" + c.Value + "\n"
+	}
+	os.WriteFile(info, []byte(e.h.ts.URL+"\n"+itoa(e.id)+"\n"+cookie), 0o600)
+	time.Sleep(time.Duration(n) * time.Second)
+}

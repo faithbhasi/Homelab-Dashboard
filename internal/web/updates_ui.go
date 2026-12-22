@@ -109,6 +109,7 @@ type skipNote struct {
 	What, Why, Override string
 	TID                 int64 // set when the container is switched off: the dialog then offers to allow it right there
 	CName               string
+	Link                string // where to go instead (a system's own page)
 }
 
 func newBatch() string {
@@ -243,7 +244,7 @@ func (s *Server) pendingSelection() []selItem {
 }
 
 // store the skip notes with the batch, so the preview page can show them
-func (s *Server) startPreview(w http.ResponseWriter, r *http.Request, ses *Sess, sel []selItem) {
+func (s *Server) startPreview(w http.ResponseWriter, r *http.Request, ses *Sess, sel []selItem, extra ...skipNote) {
 	if code, msg := s.act(r, ses); code != 0 {
 		s.fail(w, r, ses, code, msg)
 		return
@@ -251,6 +252,7 @@ func (s *Server) startPreview(w http.ResponseWriter, r *http.Request, ses *Sess,
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
 	batch, js, skipped := s.buildUpdates(ctx, sel, r.FormValue("force") == "1", s.actor(ses), r.FormValue("reboot"))
+	skipped = append(skipped, extra...)
 	if len(js) == 0 {
 		s.renderPreview(w, r, ses, batch, nil, skipped, "", 200)
 		return
@@ -258,7 +260,7 @@ func (s *Server) startPreview(w http.ResponseWriter, r *http.Request, ses *Sess,
 	s.Store.Audit(s.actor(ses), "update-preview", fmt.Sprintf("%d job(s) previewed", len(js)))
 	notes := ""
 	for _, k := range skipped {
-		notes += k.What + "\x1f" + k.Why + "\x1f" + k.Override + "\x1f" + strconv.FormatInt(k.TID, 10) + "\x1f" + k.CName + "\x1e"
+		notes += k.What + "\x1f" + k.Why + "\x1f" + k.Override + "\x1f" + strconv.FormatInt(k.TID, 10) + "\x1f" + k.CName + "\x1f" + k.Link + "\x1e"
 	}
 	if notes != "" {
 		s.Store.SetSetting("preview_skips:"+batch, notes)
@@ -269,6 +271,8 @@ func (s *Server) startPreview(w http.ResponseWriter, r *http.Request, ses *Sess,
 	}
 	redirect(w, r, to)
 }
+
+const noSelection = "Nothing is ticked. Tick the systems or containers you want to update, then press Update now."
 
 func urlQuery(v string) string {
 	return strings.NewReplacer("%", "%25", "&", "%26", "#", "%23", "+", "%2B", " ", "%20", "?", "%3F").Replace(v)
@@ -297,7 +301,7 @@ func (s *Server) updateOne(w http.ResponseWriter, r *http.Request, ses *Sess) {
 func (s *Server) updateStart(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	sel := s.selections(r)
 	if len(sel) == 0 {
-		redirect(w, r, "/systems")
+		s.renderPreview(w, r, ses, "", nil, nil, noSelection, 200)
 		return
 	}
 	s.cancelPreview(r.FormValue("from"), s.actor(ses)) // "also update the operating system" replaces the preview it came from
@@ -315,8 +319,36 @@ func (s *Server) cancelPreview(batch, actor string) {
 	}
 }
 
+// pendingLeftOut lists the systems the Overview shows as having updates that the dialog cannot install
+// by itself, each with why and where to go. The widget count and the dialog must agree.
+func (s *Server) pendingLeftOut(sel []selItem) []skipNote {
+	in := map[int64]bool{}
+	for _, it := range sel {
+		in[it.TID] = true
+	}
+	ts, _ := s.Store.Targets()
+	rs, _ := s.Store.Results()
+	var out []skipNote
+	for _, t := range ts {
+		r := rs[t.ID]
+		if r == nil || len(r.Pending) == 0 || in[t.ID] {
+			continue
+		}
+		why := "it updates from its own page"
+		switch {
+		case t.NotifyOnly() && patchable[t.Kind]:
+			why = "it is locked to Notify only. Unlock it in its update settings first"
+		case patchable[t.Kind]:
+			why = "its updates are not something the dialog can install"
+		}
+		out = append(out, skipNote{What: t.Name, Why: why, Link: "/systems/" + strconv.FormatInt(t.ID, 10)})
+	}
+	return out
+}
+
 func (s *Server) updatePending(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.startPreview(w, r, ses, s.pendingSelection())
+	sel := s.pendingSelection()
+	s.startPreview(w, r, ses, sel, s.pendingLeftOut(sel)...)
 }
 
 // ---- preview and run
@@ -416,6 +448,9 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 					n.TID, _ = strconv.ParseInt(f[3], 10, 64)
 					n.CName = f[4]
 				}
+				if len(f) > 5 {
+					n.Link = f[5]
+				}
 				skipped = append(skipped, n)
 			}
 		}
@@ -467,8 +502,8 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 		}
 	}
 	groups := []previewGroup{{"Containers", cont}, {"Operating system", osr}}
-	data := map[string]any{"Unticked": map[int64]bool{}, "Groups": groups, "Remember": r.FormValue("remember"), "AlsoOS": also, "Title": "Update now: check the commands", "Batch": batch, "Rows": rows, "Skipped": skipped,
-		"Needs": nl, "Error": errMsg, "Busy": busy, "MFA": s.mfaUpdateNow(), "Next": localPath(r.URL.Query().Get("next"), "/systems"),
+	data := map[string]any{"Included": len(rows), "Asked": len(rows) + len(skipped), "Unticked": map[int64]bool{}, "Groups": groups, "Remember": r.FormValue("remember"), "AlsoOS": also, "Title": "Update now: check the commands", "Batch": batch, "Rows": rows, "Skipped": skipped,
+		"Needs": nl, "Error": errMsg, "Busy": busy, "MFA": s.mfaUpdateNow(), "Back": localPath(r.FormValue("next"), "/systems"),
 		"SSO": strings.HasPrefix(ses.User.Name, "oidc:"), "When": "now", "Days": dayBoxes(0x3e), "Start": "03:00", "Late": 10, "At": time.Now().Add(2 * time.Hour).Truncate(time.Hour).Format("2006-01-02T15:04")}
 	for _, e := range extra {
 		for k, v := range e {
@@ -601,7 +636,13 @@ func (s *Server) renderBatchStatus(w http.ResponseWriter, r *http.Request, ses *
 		}
 		rows = append(rows, row)
 	}
-	data := map[string]any{"Title": "Update", "Batch": batch, "Status": rows, "Next": localPath(r.URL.Query().Get("next"), "/systems"), "NoscriptRefresh": live || s.rescanPending()}
+	var rebootTID int64
+	for _, r := range rows {
+		if r.NeedsReboot && rebootTID == 0 {
+			rebootTID = r.J.TargetID
+		}
+	}
+	data := map[string]any{"RebootTID": rebootTID, "Title": "Update", "Batch": batch, "Status": rows, "Back": localPath(r.FormValue("next"), "/systems"), "NoscriptRefresh": live || s.rescanPending()}
 	s.render(w, r, ses, "updates_preview", 200, data)
 }
 
