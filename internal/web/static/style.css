@@ -792,7 +792,8 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .board>.wg-health,.board>.wg-strip,.board>.wg-search{overflow:visible}
 .board>.wg .attn,.board>.wg .pendlist{overflow:auto;min-height:0}
 .pendlist{list-style:none;margin:0 0 .6rem;padding:0;display:grid;gap:.35rem}
-.pendlist li{display:flex;align-items:center;gap:.6rem}.pendlist li .help{margin-left:auto}
+.pendlist li{display:flex;align-items:center;gap:.6rem}
+.pendlist li{flex-wrap:wrap}.pendlist li .pi{order:3;flex-basis:100%;margin:0;padding-left:.2rem;overflow-wrap:anywhere}.pendlist li .hc{margin-left:auto}
 .dotstrip{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.35rem .9rem;align-items:center}
 .dotstrip a{display:inline-flex;align-items:center;gap:.35rem;text-decoration:none;color:var(--fg);font-size:.85rem}
 .dotstrip .dot.none{background:var(--mut)}

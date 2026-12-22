@@ -20,6 +20,7 @@ type pendRow struct {
 	Mode     string
 	HC       HC
 	Checking bool // being checked again after a change: the count is about to change
+	Items    []string
 }
 
 type dotRow struct {
@@ -74,6 +75,7 @@ func (s *Server) overviewData(cs []card, skip map[int64]bool, sys int64) *ovData
 			o.Healthy++
 		}
 		o.Pending += c.Pending
+		o.Failing += len(containerIssues(c))
 		if c.R != nil && c.R.Checked.After(o.Last) {
 			o.Last = c.R.Checked
 		}
@@ -107,7 +109,11 @@ func (s *Server) overviewData(cs []card, skip map[int64]bool, sys int64) *ovData
 		if c.R != nil {
 			h = h.withItems(c.R.Pending).withFoot("From the " + c.Spec.Title + " check, " + clockWord(c.R.Checked))
 		}
-		o.PendRows = append(o.PendRows, pendRow{c.T.ID, c.T.Name, c.Pending, modeLabels[mode], h, c.Checking})
+		var items []string
+		if c.R != nil {
+			items = c.R.Pending
+		}
+		o.PendRows = append(o.PendRows, pendRow{c.T.ID, c.T.Name, c.Pending, modeLabels[mode], h, c.Checking, items})
 	}
 	return o
 }
