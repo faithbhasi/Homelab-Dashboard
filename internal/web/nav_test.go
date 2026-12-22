@@ -86,6 +86,9 @@ func TestShellLandmarksAndOverviewCustomise(t *testing.T) {
 	if strings.Count(body, `popovertarget="editmenu">`) != 1 || strings.Contains(body, ">Edit layout</a><button") {
 		t.Error("the overview has one Customise button")
 	}
+	if strings.Contains(body, "Customise the overview</h3>") || !strings.Contains(body, `class="dropmenu"`) {
+		t.Error("Customise is a drop-down with no title")
+	}
 	for _, want := range []string{">Edit layout<", ">Apps<", ">Bookmarks<", ">Widgets<", ">Which systems show<", ">Look and CSS<", ">Export layout<"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Customise lacks %s", want)

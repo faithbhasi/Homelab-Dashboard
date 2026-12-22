@@ -1,0 +1,103 @@
+package web
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+)
+
+// Customise is a drop-down under its button: no title, no close button, every action is a link.
+func TestCustomiseIsADropDown(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	_, body, _ := h.get("/")
+	if !strings.Contains(body, `id="editmenu" popover class="dropmenu"`) || strings.Contains(body, "<h3>Customise the overview") {
+		t.Fatalf("Customise must be an untitled drop-down")
+	}
+}
+
+// /automation lands on Scripts & patching, with that tab first; the old links still work.
+func TestAutomationTabOrderAndLanding(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	_, body, _ := h.get("/automation")
+	body = body[strings.Index(body, `aria-label="Automation views"`):]
+	a, b, c := strings.Index(body, ">Scripts &amp; patching<"), strings.Index(body, ">Armed &amp; schedules<"), strings.Index(body, ">Jobs<")
+	if !(a > 0 && a < b && b < c) {
+		t.Fatalf("tab order wrong: %d %d %d", a, b, c)
+	}
+	if !strings.Contains(body, `aria-current="page">Scripts &amp; patching`) {
+		t.Error("Scripts & patching must be the landing tab")
+	}
+	_, body, _ = h.get("/automation?view=schedules")
+	if !strings.Contains(body, `aria-current="page">Armed &amp; schedules`) || !strings.Contains(body, "Update schedule") {
+		t.Error("the schedules view and its empty-state text")
+	}
+	for _, old := range []string{"/automation?view=updates", "/automation?view=scripts", "/automation?view=jobs"} {
+		if c, _, _ := h.get(old); c != 200 {
+			t.Errorf("%s: %d", old, c)
+		}
+	}
+}
+
+// Updates that are merely waiting never count on the Automation badge.
+func TestAutomationBadgeIgnoresPendingUpdates(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
+	h.st.SaveResult(id, checks.Result{Checked: time.Now(), Pending: []string{"a", "b", "c"}})
+	if n := h.srv.navBadges()["/automation"]; n != 0 {
+		t.Fatalf("badge %d, want 0", n)
+	}
+}
+
+// Removing a system asks first, naming it.
+func TestRemoveSystemAsksFirst(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	id, _ := h.st.CreateTarget("Plex box", "docker", map[string]string{"url": "http://proxy"})
+	tok := h.csrf("/systems")
+	c, body, _ := h.post("/systems/"+itoa(id)+"/delete", url.Values{"csrf": {tok}})
+	if c != 200 || !strings.Contains(body, "Remove Plex box?") {
+		t.Fatalf("want a confirmation naming the system, got %d", c)
+	}
+	if _, err := h.st.Target(id); err != nil {
+		t.Fatal("removed without confirmation")
+	}
+	if c, _, _ := h.post("/systems/"+itoa(id)+"/delete", url.Values{"csrf": {tok}, "confirm": {"1"}}); c != 303 {
+		t.Fatalf("confirmed removal: %d", c)
+	}
+	if _, err := h.st.Target(id); err == nil {
+		t.Fatal("still there after confirming")
+	}
+}
+
+// Turning on "Allow power actions" needs the password and a fresh code; leaving it as it is does not.
+func TestEnablingPowerControlAsksForPasswordAndCode(t *testing.T) {
+	h := newHarness(t)
+	sec := h.login()
+	id, _ := h.st.CreateTarget("Rack", "proxmox", map[string]string{"url": "http://127.0.0.1:1", "node": "pve1", "token_id": "ro@pve!mon", "control": "0"})
+	tok := h.csrf("/systems")
+	form := url.Values{"csrf": {tok}, "name": {"Rack"}, "url": {"http://127.0.0.1:1"}, "node": {"pve1"}, "token_id": {"ro@pve!mon"}, "control": {"1"}, "action": {"save"}}
+	c, body, _ := h.post("/systems/"+itoa(id), form)
+	if c != 401 || !strings.Contains(body, "password or the authenticator code") {
+		t.Fatalf("turning on power control without a code: %d", c)
+	}
+	if tg, _ := h.st.Target(id); tg.Config["control"] == "1" {
+		t.Fatal("power control was switched on without a code")
+	}
+	h.post("/systems/"+itoa(id), h.stepVals(sec, tok, 30, form))
+	audit, _ := h.st.AuditList(50)
+	found := false
+	for _, a := range audit {
+		if a.Action == "control-enabled" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the step-up passed but nothing was audited")
+	}
+}

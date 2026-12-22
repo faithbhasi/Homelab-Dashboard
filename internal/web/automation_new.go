@@ -1,10 +1,12 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The "+ New" flow of Automation: What, Where, When, Review, then the password and code. Every step is a
@@ -84,7 +86,13 @@ func pickKind(v string) string {
 func (s *Server) newFlow(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	q := r.URL.Query()
 	what := oneOf(q.Get("what"), []string{"update", "power", "script"}, "")
-	where := q.Get("where")
+	where := s.withNode(r.Context(), q.Get("where"))
+	if where != q.Get("where") {
+		q.Set("where", where)
+	}
+	if q.Get("repeat") == "daily" {
+		q["day"] = []string{"0", "1", "2", "3", "4", "5", "6"}
+	}
 	step := oneOf(q.Get("step"), newSteps, "what")
 	data := map[string]any{"Title": "New automation", "What": what, "Where": where, "Name": clean(q.Get("name"), 60), "Action": q.Get("action"),
 		"At": q.Get("at"), "Late": q.Get("late"), "Days": dayNames, "Local": !strings.HasPrefix(ses.User.Name, "oidc:")}
@@ -253,4 +261,32 @@ func (s *Server) newSummary(what, where, action, at string, mask int) (summary, 
 		return "Run " + name + " on " + target + " " + when + ".", body, target
 	}
 	return "", "", ""
+}
+
+// withNode fills in the Proxmox node of a VM or LXC pick when it is missing, from the live guest list, so
+// the preview never shows "/nodes//qemu/102".
+func (s *Server) withNode(ctx context.Context, where string) string {
+	p := strings.Split(where, "|")
+	if len(p) != 5 || p[0] != "g" || p[2] != "" {
+		return where
+	}
+	id, _ := strconv.ParseInt(p[1], 10, 64)
+	vmid, _ := strconv.Atoi(p[4])
+	t, err := s.Store.Target(id)
+	if err != nil {
+		return where
+	}
+	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	gs, err := s.guestList(cctx, t)
+	if err != nil {
+		return where
+	}
+	for _, g := range gs {
+		if g.VMID == vmid && g.Type == p[3] && g.Node != "" {
+			p[2] = g.Node
+			return strings.Join(p, "|")
+		}
+	}
+	return where
 }

@@ -4,6 +4,8 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-22
 
+- **Q1** Customise is a small drop-down right under its button (a bottom sheet on phones): no backdrop, title or close button, arrow keys move through it, Esc or a click outside closes it and the focus goes back to the button. Automation opens on **Scripts & patching**, then **Armed & schedules**, then **Jobs** (old `?view=` links still work). The Automation badge counts only scheduled items that failed or are not armed, never updates that are merely waiting. The New flow offers Every day or On chosen days, and fills in the Proxmox node when the command preview would have shown `/nodes//qemu/…`. Removing a system now asks first and names it. Turning on **Allow power actions** asks for your password and a fresh code. "Systems watched" reads "5 · 3 up to date · 2 need updates".
+
 - **D1** The update dialog opens in place from every Update button (Overview, Systems, Automation → Scripts & patching, app tiles, row menus): no page change, no history entry. The dialog says "Updating N of M selected", lists every system left out with the reason and an Open link (so the Overview count and the dialog agree), and an empty bulk **Update now** is disabled with "Tick at least one system", and a forced empty post is answered inside the dialog instead of a silent redirect. Each machine's login is one collapsible card (collapsed when a login is stored), required fields show an inline message instead of the browser bubble, the body scrolls under an opaque header, finished logs fold away, **Open as a page** moved to the footer, and the Reboot needed button now appears. Without JavaScript the same pages work as before.
 
 ## 2026-12-21

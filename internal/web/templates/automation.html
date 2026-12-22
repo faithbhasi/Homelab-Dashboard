@@ -78,7 +78,7 @@
 <label>Admin password <input type="password" name="password" autocomplete="off"></label>
 <label>or private key <textarea name="key" rows="4" spellcheck="false"></textarea></label>
 <button class="bad">Cancel the timer</button></form></div>{{end}}{{end}}
-{{else}}<p class="help">{{if or .AQ (ne .F "all")}}Nothing matches. <a href="/automation">Show everything</a>.{{else}}Nothing is scheduled. Press <b>New</b> and pick <b>Schedule</b> to restart a container or start and stop a VM on a day and time, or open an update from <a href="/automation?view=scripts">Scripts &amp; patching</a> and choose a time.{{end}}</p>{{end}}
+{{else}}<p class="help">{{if or .AQ (ne .F "all")}}Nothing matches. <a href="/automation?view=schedules">Show everything</a>.{{else}}Nothing is scheduled. Press <b>+ New</b> and pick <b>Update schedule</b>, <b>Restart, start or stop</b>, <b>Run a script</b> or <b>Power action</b>, or open an update from <a href="/automation?view=scripts">Scripts &amp; patching</a> and choose a time.{{end}}</p>{{end}}
 {{end}}
 {{if .Rows}}
 {{range .Rows}}{{$id := .T.ID}}
