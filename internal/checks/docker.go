@@ -3,9 +3,11 @@ package checks
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -348,3 +350,30 @@ func dockerLive(ctx context.Context, c *http.Client, base string, list []dockerC
 	}
 	return r
 }
+
+var oldCouldNot = regexp.MustCompile(`^(.+?): could not check (\S+): (.*)$`)
+
+// NormalizeNotes rewrites notes stored by an older version so they read like new ones: a registry error
+// in plain words, and Lighthouse's own unpublished image as built locally rather than a failed check.
+// Notes already in the new wording pass through unchanged.
+func NormalizeNotes(notes []string) []string {
+	out := make([]string, len(notes))
+	for i, n := range notes {
+		out[i] = n
+		m := oldCouldNot.FindStringSubmatch(n)
+		if m == nil || strings.HasPrefix(m[3], "the registry ") {
+			continue
+		}
+		raw := errors.New(m[3])
+		if refused(raw) && ownImage.MatchString(m[2]) {
+			out[i] = fmt.Sprintf("%s: %s is %s (no registry image to compare), so it is not checked", m[1], m[2], BuiltLocallyMark)
+			continue
+		}
+		if strings.Contains(strings.ToUpper(m[3]), "HTTP") || refused(raw) || len(m[3]) > 140 {
+			out[i] = fmt.Sprintf("%s: could not check %s: %s", m[1], m[2], PlainRegistryError(raw))
+		}
+	}
+	return out
+}
+
+var ownImage = regexp.MustCompile(`(^|/)lighthouse(:|@|$)`)

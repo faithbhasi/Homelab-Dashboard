@@ -463,6 +463,15 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		fmt.Fprintf(&o, ".board>[data-i=%q]{%s--rh:%d;grid-column:%d/span %d;grid-row:%d/span %d}\n", it.Key, hv, it.P.H, it.P.X+1, it.P.W, it.P.Y+1, it.P.H)
 	}
+	// outside edit mode every row reaches both edges and its widgets share one height
+	o.WriteString("@media(min-width:641px){\n")
+	fits := fitPlaces(items, b.Cols)
+	for _, it := range items {
+		if f, ok := fits[it.Key]; ok {
+			fmt.Fprintf(&o, ".board.fit>[data-i=%q]{--rh:%d;grid-column:%d/span %d}\n", it.Key, f.RH, f.X+1, f.W)
+		}
+	}
+	o.WriteString("}\n")
 	o.WriteString("@media(max-width:640px){.board{--cols:" + strconv.Itoa(b.MobileCols) + "}\n")
 	for _, it := range items {
 		w := it.P.W

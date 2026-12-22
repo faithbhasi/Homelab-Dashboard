@@ -437,6 +437,7 @@ func (s *Store) Results() (map[int64]*ResultRow, error) {
 		}
 		json.Unmarshal([]byte(pj), &r.Pending)
 		json.Unmarshal([]byte(nj), &r.Notes)
+		r.Notes = checks.NormalizeNotes(r.Notes)
 		json.Unmarshal([]byte(rj), &r.Resources)
 		out[r.TargetID] = &r
 	}

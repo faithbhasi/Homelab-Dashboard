@@ -54,3 +54,22 @@ func TestLighthousesOwnUnpublishedImageIsBuiltLocally(t *testing.T) {
 		t.Errorf("another denied image is a failed check, in plain words:\n%s", joined)
 	}
 }
+
+func TestOldStoredNotesAreShownInPlainWords(t *testing.T) {
+	raw := "could not check ghcr.io/faithbhasi/lighthouse:latest: digest: GET https://ghcr.io/token?scope=x: DENIED: requested access to the resource is denied"
+	got := NormalizeNotes([]string{
+		"lighthouse: " + raw,
+		"other: could not check ghcr.io/someone/private:1: digest: GET https://ghcr.io/token?scope=x: DENIED: requested access",
+		"web: could not check nginx:latest: the registry refused access. The image may be private.",
+		"db: runs an image that is no longer tagged",
+	})
+	if !strings.Contains(got[0], "is "+BuiltLocallyMark) || strings.Contains(got[0], "DENIED") {
+		t.Errorf("own image: %q", got[0])
+	}
+	if !strings.Contains(got[1], "the registry refused access") || strings.Contains(got[1], "http") {
+		t.Errorf("other image: %q", got[1])
+	}
+	if got[2] != "web: could not check nginx:latest: the registry refused access. The image may be private." || got[3] != "db: runs an image that is no longer tagged" {
+		t.Errorf("new notes changed: %q %q", got[2], got[3])
+	}
+}

@@ -1047,7 +1047,7 @@ form:not(:has(input[name=control]:checked)) .ctlmfa{display:none}
 
 /* the Overview outside edit mode: every block is as tall as its content, so empty widgets take one line and
    tall ones show everything. Columns stay where the layout put them; edit mode keeps the fixed grid. */
-.board.fit{grid-auto-rows:auto;align-items:start}
+.board.fit{grid-auto-rows:auto;align-items:stretch}
 .board.fit>*{grid-row:auto!important}
 /* ...but never taller than the size set in Customise: longer content scrolls inside the widget */
 .board.fit>.wg,.board.fit>.wg-health{min-height:0;max-height:calc(var(--rh,6)*var(--row) + (var(--rh,6) - 1)*var(--gap));overflow:auto}
@@ -1106,4 +1106,10 @@ body.dragtiles{user-select:none;cursor:grabbing}
 .lt.pic,.glyph.pic{background:none}
 .glyph.pic .glyphimg{width:100%;height:100%;border-radius:0}
 .checkbtn{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0}
-.wg-check{align-self:start}
+.board.fit>.wg .attn,.board.fit>.wg .pendlist{overflow:visible}
+
+/* narrow widgets: the buttons of a notification drop under its text instead of squeezing it */
+.board .attn li{flex-wrap:wrap}
+.board .attn .at{flex:1 1 11rem}
+.board .attn .actions{flex:0 1 auto;display:flex;flex-wrap:wrap;gap:.4rem}
+.board>.wg .inw{grid-template-columns:repeat(auto-fit,minmax(7rem,1fr))}

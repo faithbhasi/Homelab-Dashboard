@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/url"
 	"os"
 	"strconv"
@@ -149,9 +148,18 @@ func TestServeAppsForBrowser(t *testing.T) {
 			h.st.SetSetting("apps", string(b))
 		}
 	}
+	// what an older version stored: a raw registry error about Lighthouse's own image and about another one
 	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
-		return checks.Result{Err: errors.New("lighthouse: could not check ghcr.io/faithbhasi/lighthouse:latest: the registry refused access. The image may be private.")}
+		return checks.Result{Checked: time.Now().Add(-time.Hour), System: kind, Installed: "Docker 29",
+			Resources: []checks.Resource{{Name: "lighthouse", Type: "container", Status: "running"}, {Name: "private", Type: "container", Status: "running"}},
+			Notes: []string{"lighthouse: could not check ghcr.io/faithbhasi/lighthouse:latest: digest: GET https://ghcr.io/token?scope=repository%3Afaithbhasi%2Flighthouse%3Apull&service=ghcr.io: DENIED: requested access to the resource is denied",
+				"private: could not check ghcr.io/someone/private:1: digest: GET https://ghcr.io/token?scope=x: DENIED: requested access to the resource is denied"}}
 	}
+	// a board saved before the merge: three widgets of different heights that stop short of the right edge
+	h.st.SetSetting("board_v", "2")
+	h.st.SetSetting("board_syslist", "1")
+	h.st.SetSetting("widgets", `[{"id":1,"type":"health"},{"id":2,"type":"attention"},{"id":3,"type":"check"},{"id":4,"type":"apps"},{"id":5,"type":"bookmarks"},{"id":6,"type":"history"}]`)
+	h.st.SetSetting("board_layout", `{"w1":{"x":0,"y":0,"w":5,"h":2},"w2":{"x":5,"y":0,"w":4,"h":4},"w3":{"x":9,"y":0,"w":2,"h":2},"w4":{"x":0,"y":4,"w":12,"h":3},"w5":{"x":0,"y":7,"w":12,"h":2},"w6":{"x":0,"y":9,"w":12,"h":3}}`)
 	h.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"docker"}, "name": {"Docker-VM"}, "url": {"http://docker-proxy:2375"}, "action": {"save"}})
 	h.post("/scan", url.Values{"csrf": {tok}})
 	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
