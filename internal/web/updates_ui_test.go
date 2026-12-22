@@ -439,3 +439,38 @@ func TestSystemsPageHasNoUpdateControlsAndPatchingTabHasThem(t *testing.T) {
 		}
 	}
 }
+
+func TestContainerSwitchesMapToThePolicyAndOnlyTheWindowNeedsACode(t *testing.T) {
+	h, tok, sec := listHarnessSec(t)
+	ts, _ := h.st.Targets()
+	id := ts[0].ID
+	post := func(extra url.Values) int {
+		v := url.Values{"csrf": {tok}, "item": {"c:web"}, "allow_set": {"1"}, "confirm": {"1"}}
+		for k, x := range extra {
+			v[k] = x
+		}
+		c, _, _ := h.post("/systems/"+itoa(id)+"/policy", v)
+		return c
+	}
+	pol := func() string { return string(h.st.ContainerPolicy(id, "web", "")) }
+	// off: Lighthouse will not update it
+	if c := post(nil); c != 303 || pol() != "never" {
+		t.Fatalf("allow off: %d %s", c, pol())
+	}
+	// allowed, not in the window: no password or code needed
+	if c := post(url.Values{"allow": {"1"}}); c != 303 || pol() != "manual" {
+		t.Fatalf("allow on: %d %s", c, pol())
+	}
+	// in the window by itself: refused without the code, accepted with it
+	if c := post(url.Values{"allow": {"1"}, "window": {"1"}}); c == 303 || pol() == "auto" {
+		t.Fatalf("the window switch must ask for a password and code: %d %s", c, pol())
+	}
+	if c := post(h.stepVals(sec, tok, 30, url.Values{"allow": {"1"}, "window": {"1"}, "item": {"c:web"}, "allow_set": {"1"}, "confirm": {"1"}})); c != 303 || pol() != "auto" {
+		t.Fatalf("window on: %d %s", c, pol())
+	}
+	// the old three-way choice and mode names are gone from the page
+	_, page, _ := h.get("/systems/" + itoa(id) + "/updates")
+	if strings.Contains(page, `<option value="manual"`) || strings.Contains(page, ">Armed<") || strings.Contains(page, "Scheduled mode") {
+		t.Fatal("the page must not show the old modes or the Auto, Manual, Never choice")
+	}
+}

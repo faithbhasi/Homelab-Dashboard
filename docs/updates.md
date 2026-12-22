@@ -2,28 +2,32 @@
 
 Lighthouse can run updates for you, not only tell you about them. Everything is **off by default**: a system starts in **Notify only**, which is the read-only monitoring Lighthouse has always done.
 
-## Update modes (per system)
+## What Lighthouse may do, per system
 
-Open **Systems**, pick a system, then **Update settings**. Every mode change first shows what the new mode allows, and is saved only after a second press. Every change is in the audit log.
+Lighthouse never updates anything unless you ask. The only per-system setting is one switch:
 
-| Mode | What Lighthouse may do | Login | Needs your password and a code to switch on |
-|---|---|---|---|
-| **Notify only** (default) | Only look and alert. | none | no |
-| **Manual** | Run an update when you press **Update now** and have seen the exact commands. | typed for that update, kept in memory, wiped afterwards | no |
-| **Armed** | Same, but with an SSH login stored encrypted so you do not type it each time. Also allows arming a one-off update for later. | stored, AES-256-GCM under `master.key` | **yes** |
-| **Scheduled** | Run updates by itself in a maintenance window you set. | stored | **yes** |
+- **Notify only** (Systems > a system > Update settings): Lighthouse watches the system and tells you about updates, and refuses to update it, whatever else is set. Switching it on also erases a stored login and pauses the system's window. Switching it off needs no password.
 
-Going down a mode never needs a password. Leaving Armed erases the stored login. Leaving Scheduled pauses the system's window.
+Everything else is something you do, not a mode you pick:
+
+| You do this | What Lighthouse then does | Needs your password and a code |
+|---|---|---|
+| Press **Update now** and type a login | Runs the update once, shows the commands and the live log, wipes the login afterwards. | no |
+| **Arm an update** for a time | Runs it once at that time. | **yes** |
+| **Store a login** (encrypted, AES-256-GCM under `master.key`) | Can sign in by itself for armed updates and windows. | **yes** |
+| Set up a **maintenance window** or an **Update schedule** in Automation | Updates by itself on chosen days at a start time. | **yes** |
+| Turn on **Allow Lighthouse to update this container** and **Also by itself in the maintenance window** | Includes that container in the window. | **yes** (the second one) |
+
+Older versions called these Notify, Manual, Armed and Scheduled modes. They still exist inside the database so nothing breaks on upgrade, and are now worked out from what you set up; they are no longer shown or chosen.
 
 ## The update dialog
 
-Every **Update now** or update badge opens the same sheet. It lists what is pending, shows the exact commands, and asks for the SSH login typed for this run. Choose **when**:
+Every **Update now** or update badge opens one dialog over the page you are on. The left side lists what will update with its exact commands and asks for the SSH login. The right side offers two choices:
 
-- **Update now**: starts in about a minute and shows a live log.
-- **Arm for a time**: runs once at a date and time you pick, within the maximum hours ahead set in Settings. Needs your password and a fresh authenticator code.
-- **Schedule**: repeats on chosen days at a start time, using a maintenance window. Needs your password and a code, and a Scheduled system.
+- **Update now** (the default): starts at once and shows the commands and a live log in the dialog.
+- **Arm an update**: runs once at a date and time you pick, within the maximum hours ahead set in Settings. Needs your password and a fresh authenticator code.
 
-Ticking *remember this login* also needs your password and a code. Only the first choice is a plain signed-in action (unless you turned on *Also require MFA for Update now*).
+Recurring updates are not in the dialog: create an **Update schedule** under Automation, **+ New**. Ticking *remember this login* also needs your password and a code.
 
 ## Live status and update checks
 
@@ -40,17 +44,16 @@ Live status is polled in the background every `live_every` seconds (15 to 3600, 
 - Commands run as plain arguments (never through a shell) and every value is validated.
 - Only one update runs at a time. Databases are updated last.
 
-## Container policy
+## Containers
 
-Auto, Manual or Never, per container. Defaults: **Never** for databases and DNS servers (postgres, mariadb, redis, adguard, pihole), **Manual** for everything else.
+Each container has two switches under Systems > a system > Update settings > Containers:
 
-- **Auto**: updated by itself inside a maintenance window. Setting a container to Auto needs your password and a code.
-- **Manual**: updated only when you press its own Update now.
-- **Never**: Lighthouse will not update it, even from Update now.
+- **Allow Lighthouse to update this container**: on lets you update it with its own Update now. Off means Lighthouse will not update it, even from Update now. Defaults: **off** for databases and DNS servers (postgres, mariadb, redis, adguard, pihole), **on** for everything else.
+- **Also by itself in the maintenance window**: on includes it in the window. Turning it on needs your password and a code.
 
-## Maintenance windows (Scheduled mode)
+## Maintenance windows
 
-On the update settings of a Scheduled system choose recurring weekdays and a start time, or a single date and time. Choose what it updates (OS packages, Auto containers, or both).
+On the update settings of a system (or in Automation, + New, Update schedule) choose recurring weekdays and a start time, or a single date and time. Choose what it updates (OS packages, containers you allowed to update by themselves, or both).
 
 - A run that cannot start within the allowed lateness (10 minutes by default) is **skipped**, not fired at a surprising moment.
 - Guardrails, always on: one job at a time, a disk space check, a health check after each container, stop at the first failure, an alert on failure, and a kept copy of the previous image digest for **one-click rollback**.

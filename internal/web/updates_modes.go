@@ -124,7 +124,19 @@ func (s *Server) policyChange(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.fail(w, r, ses, 400, "Pick a container.")
 		return
 	}
-	s.changePolicies(w, r, ses, []policyItem{{id, it.Name}}, r.FormValue("policy"), "/systems/"+itoa(id)+"/policy", [][2]string{{"item", "c:" + it.Name}})
+	policy := r.FormValue("policy")
+	if policy == "" && r.FormValue("allow_set") == "1" {
+		// two switches in place of the three-way choice: allowed or not, and whether windows may also do it
+		switch {
+		case r.FormValue("allow") != "1":
+			policy = "never"
+		case r.FormValue("window") == "1":
+			policy = "auto"
+		default:
+			policy = "manual"
+		}
+	}
+	s.changePolicies(w, r, ses, []policyItem{{id, it.Name}}, policy, "/systems/"+itoa(id)+"/policy", [][2]string{{"item", "c:" + it.Name}})
 }
 
 func (s *Server) changePolicies(w http.ResponseWriter, r *http.Request, ses *Sess, items []policyItem, policy, action string, hidden [][2]string) {
@@ -142,7 +154,7 @@ func (s *Server) changePolicies(w http.ResponseWriter, r *http.Request, ses *Ses
 	lines := []string{"Back to the default: Never for databases and DNS servers, Manual for everything else."}
 	title := "Use the default policy?"
 	if policy != "default" {
-		lines, title = []string{p.Allows()}, "Set the policy to "+strings.Title(policy)+"?"
+		lines, title = []string{p.Allows()}, map[string]string{"auto": "Let Lighthouse update this container by itself?", "manual": "Allow updates only when you press Update now?", "never": "Stop Lighthouse updating this container?"}[policy]
 	}
 	c := confirmPage{Title: title, Action: action, Next: next, Lines: lines, Targets: list, StepUp: p == jobs.PolicyAuto, Button: "Save",
 		Hidden: append([][2]string{{"policy", policy}}, hidden...)}
