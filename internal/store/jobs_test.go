@@ -134,29 +134,3 @@ VALUES(41,'Nightly reboot','guest',?,'pve1','qemu','100','pve/vm reboot','reboot
 		t.Fatalf("second open duplicated jobs: %d", len(all))
 	}
 }
-
-func TestLastUpdatesNamesTheNewestSuccess(t *testing.T) {
-	st, _ := openTmp(t)
-	tid, _ := st.CreateTarget("host", "docker", map[string]string{"url": "http://x"})
-	now := time.Now().Truncate(time.Second)
-	mk := func(subject string, ok bool, ago time.Duration) {
-		j := &jobs.Job{Name: subject, Kind: jobs.KindContainer, TargetID: tid, Action: "update", Subject: subject, Trust: jobs.TrustManual, State: jobs.Preview,
-			LastRun: now.Add(-ago), LastOK: ok, Finished: now.Add(-ago)}
-		if err := st.SaveJob(j); err != nil {
-			t.Fatal(err)
-		}
-	}
-	mk("web", true, 5*time.Hour)
-	mk("web", true, 2*time.Hour)
-	mk("db", false, time.Hour) // a failed run is not an installed update
-	got := st.LastUpdates()
-	if d := now.Sub(got[itoa(tid)+"/web"]); d < 119*time.Minute || d > 121*time.Minute {
-		t.Fatalf("web: %v", got)
-	}
-	if _, ok := got[itoa(tid)+"/db"]; ok {
-		t.Fatalf("a failed update must not count: %v", got)
-	}
-	if got[itoa(tid)].IsZero() {
-		t.Fatal("the host has no last update")
-	}
-}

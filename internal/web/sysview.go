@@ -10,7 +10,6 @@ import (
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
 // The Systems page filters and sorts on the server from query parameters, so a view is a link you can
@@ -27,7 +26,7 @@ type sysView struct {
 }
 
 // sysCols are the columns a list can show besides the name, in order. The column chooser picks from them.
-var sysCols = []struct{ Key, Label string }{{"type", "Type"}, {"host", "Where"}, {"state", "Status"}, {"cpu", "CPU"}, {"ram", "RAM"}, {"disk", "Disk"}, {"updates", "Updates"}, {"lastupd", "Last updated"}, {"checked", "Last checked"}, {"reboot", "Uptime"}}
+var sysCols = []struct{ Key, Label string }{{"type", "Type"}, {"host", "Where"}, {"state", "Status"}, {"cpu", "CPU"}, {"ram", "RAM"}, {"updates", "Updates"}, {"checked", "Last checked"}, {"reboot", "Last reboot"}}
 
 func (v sysView) Has(col string) bool {
 	for _, c := range v.Cols {
@@ -198,15 +197,9 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 			}
 		}
 	}
-	lastUpd := s.Store.LastUpdates()
 	var out []sysGroup
 	for i := range cs {
 		c := cs[i]
-		_, byName := s.Store.Samples(c.T.ID, time.Now().Add(-24*time.Hour))
-		trendOf := func(name string) string {
-			pts, _ := spark(byName[name], func(p store.Sample) int { return p.CPU })
-			return pts
-		}
 		st := map[string]string{"ok": "ok", "updates": "warn", "failed": "bad", "unchecked": ""}[c.Status]
 		txt := map[string]string{"ok": "up to date", "updates": plural(c.Pending, "update", "updates"), "failed": "check failed", "unchecked": "not checked"}[c.Status]
 		mode := s.modeOf(c.T)
@@ -235,15 +228,6 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 		}
 		if c.R != nil {
 			host.Sec = hasSecurity(c.R.Pending)
-		}
-		host.LastUpd = lastUpd[id]
-		if c.R != nil {
-			for _, x := range c.R.Resources {
-				if x.Type == "node" {
-					host.Trend = trendOf(x.Name)
-					break
-				}
-			}
 		}
 		g := sysGroup{Host: host}
 		child := func(kind, label string, res checks.Resource, ci *ctrlInfo, sel string) {
@@ -287,8 +271,7 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 			npend := len(items)
 			g.Children = append(g.Children, sysRow{Kind: kind, KindLabel: label, Name: res.Name, Sub: res.Detail, Host: c.T.Name, HostID: c.T.ID, Group: c.Group,
 				State: res.Status, StateText: res.Status, R: res, HasRes: true, Ctl: ci, C: &c, Checked: checked, Mode: mode, ModeLabel: modeLabels[mode],
-				Sel: sel, Attn: attn, StateKind: sk, UpdKind: cupd, Pending: npend, Items: items, Issues: issues, Checking: c.Checking, Sec: hasSecurity(items),
-				LastUpd: lastUpd[id+"/"+res.Name], Trend: trendOf(res.Name)})
+				Sel: sel, Attn: attn, StateKind: sk, UpdKind: cupd, Pending: npend, Items: items, Issues: issues, Checking: c.Checking, Sec: hasSecurity(items)})
 		}
 		used := map[*ctrlInfo]bool{}
 		if c.R != nil {

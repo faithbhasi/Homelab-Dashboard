@@ -65,10 +65,7 @@
 <form method="post" action="/settings" class="card">
   <h3>Limits and sessions</h3>
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="limits">
-  <label>Refresh usage every <span class="help">State, CPU, memory and uptime, and the history behind the small graphs. Cheap: no registry lookups. Off means only Check now reads it.</span>
-    <select name="live_every">{{range .LiveOpts}}<option value="{{.Secs}}"{{if eq .Secs $.LiveSecs}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <label>Keep usage history for <span class="help">Older readings are deleted. Longer history uses a little more disk.</span>
-    <select name="sample_days">{{range .KeepOpts}}<option value="{{.Secs}}"{{if eq .Secs $.KeepDays}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <label>Live status every, seconds <span class="help">State, CPU, memory and uptime. Cheap: no registry lookups. 15 to 3600.</span><input type="number" name="live_every" min="15" max="3600" value="{{.LiveSecs}}"></label>
   <label>Longest time ahead for arming, hours <span class="help">How far in the future you can arm an update or a job. 1 to 72.</span><input type="number" name="arm_hours" min="1" max="72" value="{{.ArmHours}}"></label>
   <label>Default time to hold a typed login, days <span class="help">How long an armed task keeps its login in memory. 1 to 30.</span><input type="number" name="hold_days" min="1" max="30" value="{{.HoldDays}}"></label>
   <label>Sign out after, hours <span class="help">How long a sign-in lasts. 1 to 168. Applies to your next sign-in.</span><input type="number" name="session_hours" min="1" max="168" value="{{.SessionHours}}"></label>

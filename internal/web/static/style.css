@@ -1037,9 +1037,8 @@ form:not(:has(input[name=control]:checked)) .ctlmfa{display:none}
    columns as its own width shrinks, and keeps the name readable. */
 .syslist{container-type:inline-size}
 .sysln .nm{flex:1 1 12rem;min-width:9rem}
-@container (max-width:62rem){.sysln .c-reb,.sysln .c-type{display:none}}
-@container (max-width:54rem){.sysln .c-host{display:none}}
-@container (max-width:76rem){.sysln .c-chk{display:none}}
+@container (max-width:68rem){.sysln .c-reb,.sysln .c-type{display:none}}
+@container (max-width:56rem){.sysln .c-chk,.sysln .c-host{display:none}}
 @container (max-width:44rem){.sysln .c-ram{display:none}}
 @container (max-width:34rem){.sysln .c-num{display:none}}
 .systools{gap:.4rem .6rem;margin-bottom:.6rem}
@@ -1114,24 +1113,3 @@ body.dragtiles{user-select:none;cursor:grabbing}
 .board .attn .at{flex:1 1 11rem}
 .board .attn .actions{flex:0 1 auto;display:flex;flex-wrap:wrap;gap:.4rem}
 .board>.wg .inw{grid-template-columns:repeat(auto-fit,minmax(7rem,1fr))}
-.wg-check{align-self:start}
-/* T1: Disk, last update installed, and the CPU trend in a row */
-.sysln .c-disk{flex:0 0 8rem}.sysln .c-lu{flex:0 0 6rem}
-.sysln .c-num{display:flex;align-items:center;justify-content:flex-end;gap:.35rem;flex-basis:6.4rem}
-.sysln .c-num .spark{width:2.2rem;height:1rem;flex:0 0 auto}
-.syshead .c-lu{font-size:.7rem}
-@container (max-width:58rem){.sysln .c-lu{display:none}}
-@container (max-width:88rem){.sysln .c-disk{display:none}}
-@container (max-width:44rem){.sysln .c-num .spark{display:none}}
-@media (max-width:900px){.sysln .c-lu,.sysln .c-disk{display:none}}
-
-/* Systems page: the details popup */
-.sysdlg .sysdlg-body{padding:1rem 1.25rem}
-.sysdlg .sysx{display:grid;gap:.6rem}
-.syslist:not(.ro) .sysrow>summary{cursor:pointer}
-
-/* all the columns fit a 1440 px screen: tighter widths, no change to the order */
-.sysln .c-type{flex-basis:4.6rem}.sysln .c-host{flex-basis:6rem}.sysln .c-state{flex-basis:6.6rem}.sysln .c-ram{flex-basis:7.2rem}
-.sysln .c-disk{flex-basis:7.2rem}.sysln .c-upd{flex-basis:5.6rem}.sysln .c-lu{flex-basis:5rem}.sysln .c-chk{flex-basis:5rem}.sysln .c-reb{flex-basis:4.6rem}
-.sysln .c-num{flex-basis:5.6rem}.sysln .c-num .spark{width:1.6rem}
-@container (max-width:30rem){.sysln .c-state,.sysln .c-upd{flex:0 0 auto}.sysln .c-menu{flex:0 0 2.4rem}}

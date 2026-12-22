@@ -299,12 +299,7 @@ func (s *Server) kickLive(maxAge time.Duration) {
 var livePages = map[string]bool{"dashboard": true, "systems": true}
 
 // liveRefreshSecs is the live-status interval in whole seconds.
-func (s *Server) liveRefreshSecs() int {
-	if s.Runner.LiveOff() {
-		return 0
-	}
-	return int(s.Runner.LiveEvery() / time.Second)
-}
+func (s *Server) liveRefreshSecs() int { return int(s.Runner.LiveEvery() / time.Second) }
 
 // osScan is what the last read of a Docker host's packages found. Lighthouse reads them only when the
 // system has a stored SSH login; without one the host is simply not checked.

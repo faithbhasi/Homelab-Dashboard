@@ -16,7 +16,7 @@ const fs = require('fs');
   let failed = false; const bad = m => { console.error(W + ': ' + m); failed = true; };
   await page.goto(base + '/systems');
   const heads = (await page.locator('.syshead span').allInnerTexts()).map(t => t.toLowerCase());
-  for (const h of ['Name', 'Type', 'Where', 'Status', 'CPU', 'RAM', 'Updates', 'Last checked', 'Uptime']) if (!heads.includes(h.toLowerCase())) bad('missing column ' + h);
+  for (const h of ['Name', 'Type', 'Where', 'Status', 'CPU', 'RAM', 'Updates', 'Last checked', 'Last reboot']) if (!heads.includes(h.toLowerCase())) bad('missing column ' + h);
   const sections = await page.locator('section.cat h3').allInnerTexts();
   if (sections.length < 2) bad('expected category sections, got ' + sections);
   await page.locator('.rowmenu summary').first().click();

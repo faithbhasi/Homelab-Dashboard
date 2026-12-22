@@ -53,11 +53,8 @@ type sysRow struct {
 	Issues              []string
 	HState, HUpd, HMode HC // hover cards
 	// this container's own check problems (registry denied, and so on)
-	RO       bool      // the Overview copy of the list: it shows, it does not act
-	LastUpd  time.Time // when its updates last went through
-	Trend    string    // polyline of its CPU over the last day
-	Checking bool      // its system is being checked again after a change
-	Sec      bool      // one of its pending updates is a security update
+	Checking bool // its system is being checked again after a change
+	Sec      bool // one of its pending updates is a security update
 }
 
 // AuditLine is one recent entry about a system, shown in its drawer.

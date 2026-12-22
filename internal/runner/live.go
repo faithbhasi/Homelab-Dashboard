@@ -28,7 +28,7 @@ const (
 // LiveEvery is how often live status is read, from the live_every setting (seconds, at least 15).
 func (r *Runner) LiveEvery() time.Duration {
 	n, err := strconv.Atoi(strings.TrimSpace(r.Store.Setting("live_every", "")))
-	if err != nil || n <= 0 { // 0 is Off, see LiveOff; the interval is then only a default
+	if err != nil || n <= 0 {
 		n = DefaultLiveEvery
 	}
 	if n < MinLiveEvery {
@@ -38,13 +38,6 @@ func (r *Runner) LiveEvery() time.Duration {
 		n = MaxLiveEvery
 	}
 	return time.Duration(n) * time.Second
-}
-
-// LiveOff is true when the person turned the usage refresh off (live_every is 0). Nothing then polls on
-// its own; Check now and the update checks still work.
-func (r *Runner) LiveOff() bool {
-	n, err := strconv.Atoi(strings.TrimSpace(r.Store.Setting("live_every", "")))
-	return err == nil && n == 0
 }
 
 // liveKinds are the system types that report state and usage between update checks.
@@ -96,8 +89,6 @@ func (r *Runner) liveOne(ctx context.Context, t *store.Target) {
 	if err := r.Store.SaveLive(t.ID, res.Resources, time.Now()); err != nil {
 		log.Printf("save live status: %v", err)
 	}
-	// usage history: one sample per poll, but never more often than the poll itself
-	r.Store.AddSamplesEvery(t.ID, time.Now(), res.Resources, r.liveInterval()-time.Second)
 }
 
 // ActiveWindow is how long after a person last used the dashboard the live poll keeps running.
@@ -124,9 +115,6 @@ func (r *Runner) Active() bool {
 // liveWanted is true while the poll is worth its cost: someone looked recently, or an alert rule needs
 // fresh state. With nobody looking and no such rule it costs nothing.
 func (r *Runner) liveWanted() bool {
-	if r.LiveOff() {
-		return false
-	}
 	return r.Active() || (r.LiveWanted != nil && r.LiveWanted())
 }
 

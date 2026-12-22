@@ -39,8 +39,6 @@ var portableSettings = map[string]func(v string) (string, bool){
 	"board_bg_repeat":  func(v string) (string, bool) { return v, oneOf(v, bgRepeats, "") != "" },
 	"board_status_off": func(v string) (string, bool) { return v, v == "" || v == "1" },
 	"board_v":          func(v string) (string, bool) { return v, v == "" || v == "2" },
-	"board_syslist":    func(v string) (string, bool) { return v, v == "" || v == "1" },
-	"sample_days":      func(v string) (string, bool) { return v, v == "" || v == "1" || v == "7" || v == "30" },
 	"board_apptiles":   func(v string) (string, bool) { return v, v == "" || v == "0" || v == "1" },
 	"board_lock":       func(v string) (string, bool) { return v, v == "" || v == "1" },
 	"board_view":       func(v string) (string, bool) { return v, v == "groups" || v == "grid" },

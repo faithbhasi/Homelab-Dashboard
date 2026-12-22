@@ -18,20 +18,9 @@ func (s *Server) sysListData(r *http.Request, prefix, base string, live bool) ma
 		liveMap, ctlErrs = s.liveControls(r.Context())
 	}
 	groups, flat := v.apply(s.buildSystems(cs, liveMap))
-	if prefix != "" { // the Overview copy is read-only: actions live on the Systems page
-		for i := range groups {
-			groups[i].Host.RO = true
-			for j := range groups[i].Children {
-				groups[i].Children[j].RO = true
-			}
-		}
-		for i := range flat {
-			flat[i].RO = true
-		}
-	}
 	var cats []catGroup
 	if v.ByType {
-		cats = categorise(flat) // after flat is marked read-only
+		cats = categorise(flat)
 	}
 	hosts := make([]map[string]any, 0, len(cs))
 	shown := 0

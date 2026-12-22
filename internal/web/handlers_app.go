@@ -655,7 +655,7 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"OK": ok, "Bad": bad, "Days": []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
 		"SSO":    strings.HasPrefix(ses.User.Name, "oidc:"),
 		"Themes": themes, "DevAccents": devAccents, "ThemeName": themeName, "Accents": accents, "Densities": densities, "Sizes": sizes, "CornerSet": cornerSet, "AccentNow": s.appearance().Accent,
-		"LiveSecs": s.Store.Setting("live_every", "60"), "LiveOpts": liveOpts(s.Store.Setting("live_every", "60")), "KeepOpts": keepOpts, "KeepDays": strconv.Itoa(s.Store.SampleKeepDays()), "HoldDays": s.Store.Setting("hold_days", "7"), "SessionHours": s.Store.Setting("session_hours", "12"),
+		"LiveSecs": s.Store.Setting("live_every", "60"), "HoldDays": s.Store.Setting("hold_days", "7"), "SessionHours": s.Store.Setting("session_hours", "12"),
 		"ExternalURL": s.Store.Setting("external_url", ""), "StoreLogins": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
 		"About": s.about(), "MFAUpdateNow": s.Store.Setting(SettingMFAUpdateNow, "0") == "1", "Registries": s.registryRows(),
 	}
@@ -743,11 +743,8 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		live, hold, sess := formInt(r, "live_every", 60), formInt(r, "hold_days", 7), formInt(r, "session_hours", 12)
 		ext := strings.TrimRight(strings.TrimSpace(r.FormValue("external_url")), "/")
 		switch {
-		case live != 0 && (live < 15 || live > 3600):
-			show(400, "", "Refresh usage must be Off or between 15 and 3600 seconds.")
-			return
-		case r.FormValue("sample_days") != "" && !keepOK(r.FormValue("sample_days")):
-			show(400, "", "Keep usage history for 1, 7 or 30 days.")
+		case live < 15 || live > 3600:
+			show(400, "", "Live status must be between 15 and 3600 seconds.")
 			return
 		case hold < 1 || hold > 30:
 			show(400, "", "Hold time must be between 1 and 30 days.")
@@ -760,9 +757,6 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			return
 		}
 		s.Store.SetSetting("live_every", strconv.Itoa(live))
-		if v := r.FormValue("sample_days"); v != "" {
-			s.Store.SetSetting("sample_days", v)
-		}
 		s.Store.SetSetting("hold_days", strconv.Itoa(hold))
 		s.Store.SetSetting("session_hours", strconv.Itoa(sess))
 		s.Store.SetSetting("external_url", ext)
@@ -1030,7 +1024,7 @@ func (s *Server) holdDays() int {
 var generalGroups = map[string][]string{
 	"refresh": {"refresh", "every_n", "every_unit", "scan_time", "clock"},
 	"alerts":  {"alert_mode", "weekly_day"},
-	"limits":  {"live_every", "sample_days", "arm_hours", "hold_days", "session_hours"},
+	"limits":  {"live_every", "arm_hours", "hold_days", "session_hours"},
 	"url":     {"external_url"},
 }
 
@@ -1046,7 +1040,7 @@ func (s *Server) fillGeneral(r *http.Request) {
 	}
 	cur := map[string]string{
 		"scan_time": s.Store.Setting("scan_time", "00:00"), "clock": s.Store.Setting("clock", "24"), "alert_mode": s.Store.Setting("alert_mode", "daily"),
-		"weekly_day": s.Store.Setting("weekly_day", "Monday"), "arm_hours": s.Store.Setting("arm_hours", "24"), "live_every": s.Store.Setting("live_every", "60"), "sample_days": s.Store.Setting("sample_days", "7"),
+		"weekly_day": s.Store.Setting("weekly_day", "Monday"), "arm_hours": s.Store.Setting("arm_hours", "24"), "live_every": s.Store.Setting("live_every", "60"),
 		"hold_days": s.Store.Setting("hold_days", "7"), "session_hours": s.Store.Setting("session_hours", "12"), "external_url": s.Store.Setting("external_url", ""),
 	}
 	if on, n, unit := splitEvery(s.Store.Setting("scan_every", "0")); on {
