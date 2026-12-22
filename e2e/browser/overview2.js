@@ -27,6 +27,23 @@ const fs = require('fs');
   });
   if (!bg[0] || bg[0] !== 'rgba(0, 0, 0, 0)') bad('a picture still has a background: ' + bg[0]);
   if (bg[1] === 'rgba(0, 0, 0, 0)') bad('letter tiles lost their tint');
+  // rows: widgets of one row share top and bottom, and each row reaches both edges of the board
+  const rows = await page.evaluate(() => {
+    const b = document.querySelector('.board'); const br = b.getBoundingClientRect();
+    const items = [...b.children].filter(e => e.matches('.wg')).map(e => e.getBoundingClientRect());
+    const byTop = {}; items.forEach(r => { const k = Math.round(r.top); (byTop[k] = byTop[k] || []).push(r); });
+    return Object.values(byTop).filter(r => r.length > 1).map(r => ({
+      n: r.length, heights: [...new Set(r.map(x => Math.round(x.height)))], left: Math.round(Math.min(...r.map(x => x.left)) - br.left), right: Math.round(br.right - Math.max(...r.map(x => x.right)))
+    }));
+  });
+  for (const r of rows) {
+    if (r.heights.length > 1) bad('widgets of one row have different heights ' + JSON.stringify(r));
+    if (Math.abs(r.left) > 2 || Math.abs(r.right) > 2) bad('a row does not reach both edges ' + JSON.stringify(r));
+  }
+  if (W >= 1100 && !rows.length) bad('no row with several widgets to check');
+  const inner = await page.evaluate(() => [...document.querySelectorAll('.board.fit .wg .attn')].filter(e => e.scrollHeight > e.clientHeight + 1).length);
+  if (inner) bad('Notifications has an inner scrollbar');
+  if ((await page.locator('.wg-attention').innerText()).match(/DENIED|https?:/)) bad('a raw registry error is still shown');
   // no widget is taller than the size set for it
   const over = await page.evaluate(() => [...document.querySelectorAll('.board.fit > .wg')].map(w => {
     const cs = getComputedStyle(w), rh = parseFloat(cs.getPropertyValue('--rh')) || 6;
