@@ -67,11 +67,11 @@ func (c container) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) error
 	automatic := j.When.Mode == jobs.ModeWindow || j.P("by") == "schedule"
 	switch {
 	case p.Policy == jobs.PolicyNever:
-		return fmt.Errorf("the policy for %s is Never, so Lighthouse will not update it. Change the policy first", j.Subject)
+		return fmt.Errorf("updates are switched off for %s, so Lighthouse will not update it. Allow updates for it under the system's update settings first", j.Subject)
 	case automatic && p.Policy != jobs.PolicyAuto:
-		return fmt.Errorf("the policy for %s is %s, and only Auto containers are updated by themselves", j.Subject, p.Policy)
+		return fmt.Errorf("%s is not set to update by itself. Tick \"Also by itself in the maintenance window\" for it first", j.Subject)
 	}
-	l.Printf("%s runs image %s (%s). Policy: %s.", j.Subject, p.Container.Image, short(p.Container.ImageID), p.Policy)
+	l.Printf("%s runs image %s (%s).", j.Subject, p.Container.Image, short(p.Container.ImageID))
 	for k, v := range p.Params() {
 		if k != "commands" {
 			j.Set(k, v)

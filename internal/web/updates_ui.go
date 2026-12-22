@@ -105,7 +105,11 @@ func (s *Server) selections(r *http.Request) []selItem {
 
 // skipNote is something that was left out of a preview, and why. Override is the row to add it again
 // with, when the person may still choose to (a container whose policy is Never).
-type skipNote struct{ What, Why, Override string }
+type skipNote struct {
+	What, Why, Override string
+	TID                 int64 // set when the container is switched off: the dialog then offers to allow it right there
+	CName               string
+}
 
 func newBatch() string {
 	b := make([]byte, 6)
@@ -115,8 +119,8 @@ func newBatch() string {
 
 // buildUpdates makes preview jobs for the picked rows. A person asked for each of them, so the policy
 // (Auto, Manual, Never) is not applied: it only decides what an unattended run may touch. The one
-// exception is Never, which is left out with a reason unless force is set for this run.
-func (s *Server) buildUpdates(ctx context.Context, sel []selItem, force bool, actor, reboot string) (batch string, out []*jobs.Job, skipped []skipNote) {
+// exception is a container with updates switched off, which is left out with a reason and a way to allow it.
+func (s *Server) buildUpdates(ctx context.Context, sel []selItem, _ bool, actor, reboot string) (batch string, out []*jobs.Job, skipped []skipNote) {
 	batch = newBatch()
 	targets := map[int64]*store.Target{}
 	get := func(id int64) *store.Target {
@@ -171,8 +175,8 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, force bool, ac
 			case p.Manual != "":
 				skipped = append(skipped, skipNote{What: it.Name, Why: "update manually: " + p.Manual})
 				continue
-			case p.Policy == jobs.PolicyNever && !force:
-				skipped = append(skipped, skipNote{it.Name, "its policy is Never, so it is not updated unless you choose to for this run", it.Raw})
+			case p.Policy == jobs.PolicyNever:
+				skipped = append(skipped, skipNote{What: it.Name, Why: "updates are switched off for this container, so Lighthouse will not update it", Override: it.Raw, TID: tg.ID, CName: it.Name})
 				continue
 			}
 			j := &jobs.Job{Name: "Update " + it.Name, Kind: jobs.KindContainer, TargetID: tg.ID, Action: "update", Subject: it.Name,
@@ -254,7 +258,7 @@ func (s *Server) startPreview(w http.ResponseWriter, r *http.Request, ses *Sess,
 	s.Store.Audit(s.actor(ses), "update-preview", fmt.Sprintf("%d job(s) previewed", len(js)))
 	notes := ""
 	for _, k := range skipped {
-		notes += k.What + "\x1f" + k.Why + "\x1f" + k.Override + "\x1e"
+		notes += k.What + "\x1f" + k.Why + "\x1f" + k.Override + "\x1f" + strconv.FormatInt(k.TID, 10) + "\x1f" + k.CName + "\x1e"
 	}
 	if notes != "" {
 		s.Store.SetSetting("preview_skips:"+batch, notes)
@@ -408,6 +412,10 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 				if len(f) > 2 {
 					n.Override = f[2]
 				}
+				if len(f) > 4 {
+					n.TID, _ = strconv.ParseInt(f[3], 10, 64)
+					n.CName = f[4]
+				}
 				skipped = append(skipped, n)
 			}
 		}
@@ -447,7 +455,7 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 	}
 	for i := range skipped {
 		if skipped[i].Override != "" {
-			skipped[i].Override = link(skipped[i].Override, true)
+			skipped[i].Override = link(skipped[i].Override, false)
 		}
 	}
 	var cont, osr []previewJob

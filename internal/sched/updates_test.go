@@ -190,7 +190,7 @@ func TestContainerPolicyBlocksUpdates(t *testing.T) {
 	j := u.containerJob(t, "web")
 	u.login(j)
 	u.s.Engine.Run(context.Background(), j.ID, "faith")
-	if got, _ := u.st.Job(j.ID); got.State != jobs.Failed || !strings.Contains(got.LastMsg, "Never") || len(u.cmds) != 0 {
+	if got, _ := u.st.Job(j.ID); got.State != jobs.Failed || !strings.Contains(got.LastMsg, "switched off") || len(u.cmds) != 0 {
 		t.Fatalf("policy never: %s %q %v", got.State, got.LastMsg, u.cmds)
 	}
 	// a window only touches Auto containers
@@ -201,7 +201,7 @@ func TestContainerPolicyBlocksUpdates(t *testing.T) {
 	u.st.SaveJob(j2)
 	u.login(j2)
 	u.s.Tick(context.Background())
-	if got, _ := u.st.Job(j2.ID); got.LastOK || !strings.Contains(got.LastMsg, "only Auto") || len(u.cmds) != 0 {
+	if got, _ := u.st.Job(j2.ID); got.LastOK || !strings.Contains(got.LastMsg, "by itself") || len(u.cmds) != 0 {
 		t.Fatalf("manual policy in a window: %+v %v", got.LastMsg, u.cmds)
 	}
 }

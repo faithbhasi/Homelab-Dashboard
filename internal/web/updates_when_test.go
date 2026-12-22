@@ -270,7 +270,7 @@ func TestScheduleFromTheDialogArmsARecurringJobWithTheStoredLogin(t *testing.T) 
 	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "day_thu": {"1"}, "start": {"03:30"}, "late": {"10"}}
 	// Never cannot be scheduled
 	srv.Store.SetContainerPolicy(e.id, "web", jobs.PolicyNever)
-	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "Never") {
+	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "switched off") {
 		t.Fatalf("a Never container cannot be scheduled: %d", c)
 	}
 	// Manual is set to Auto by scheduling it: that is the opt-in, and the step-up covered it
