@@ -37,7 +37,7 @@ const fs = require('fs');
     if (W === 1440) {
       await page.goto(base + '/');
       const h = await page.evaluate(() => document.documentElement.scrollHeight);
-      if (h > 1500) { console.error(`overview is ${h}px tall at 1440: blank blocks are back`); failed = true; }
+      if (h > 2200) { console.error(`overview is ${h}px tall at 1440: blank blocks are back (the systems list is part of it now)`); failed = true; }
     }
     await ctx.close();
   }

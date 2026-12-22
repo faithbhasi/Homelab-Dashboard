@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strconv"
@@ -87,12 +89,29 @@ func TestServeSystemsForBrowser(t *testing.T) {
 			Resources: []checks.Resource{
 				{Name: "web", Type: "container", Status: "running", CPUPct: 12, MemUsed: 100 << 20, MemMax: 512 << 20, Uptime: 3 * 86400},
 				{Name: "db", Type: "container", Status: "exited"},
-				{Name: "plex", Type: "qemu", Status: "running", CPUPct: 30, MemUsed: 2 << 30, MemMax: 4 << 30, Uptime: 9 * 3600},
+				{Name: "plex", Type: "qemu", Status: "running", CPUPct: 30, MemUsed: 2 << 30, MemMax: 4 << 30, DiskUsed: 20 << 30, DiskMax: 64 << 30, Uptime: 9 * 3600},
 				{Name: "dns", Type: "lxc", Status: "running", CPUPct: 2, MemUsed: 64 << 20, MemMax: 256 << 20, Uptime: 14 * 86400}}}
 	}
+	// a fake Docker socket proxy, so the container rows have their power actions
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" {
+			w.WriteHeader(204)
+			return
+		}
+		w.Write([]byte(`[{"Id":"` + ctrID + `","Names":["/web"],"Image":"nginx","ImageID":"sha256:x","State":"running","Status":"Up 2 hours"}]`))
+	}))
+	defer proxy.Close()
+	h.st.UpdateTarget(1, "Docker-VM", map[string]string{"url": proxy.URL, "control": "1"})
 	h.post("/scan", url.Values{"csrf": {h.csrf("/systems")}})
 	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
 		time.Sleep(50 * time.Millisecond)
+	}
+	// a day of usage history, so the rows draw their small CPU graph
+	for i := 0; i < 48; i++ {
+		v := float64(10 + (i*7)%30)
+		h.st.AddSamplesEvery(1, time.Now().Add(-time.Duration(48-i)*30*time.Minute), []checks.Resource{
+			{Name: "web", Type: "container", CPUPct: v, MemUsed: 100 << 20, MemMax: 512 << 20},
+			{Name: "plex", Type: "qemu", CPUPct: v * 2, MemUsed: 2 << 30, MemMax: 4 << 30}}, 0)
 	}
 	var cookie string
 	for _, c := range h.c.Jar.Cookies(mustURL(h.ts.URL)) {

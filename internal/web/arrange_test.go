@@ -48,8 +48,8 @@ func TestArrangeTiles(t *testing.T) {
 	}
 	// hide Charlie; editing the system keeps that choice
 	h.post("/arrange", form("save", strconv.FormatInt(ts[2].ID, 10)))
-	_, body, _ := h.get("/")
-	if strings.Contains(body, ">Charlie<") {
+	// the Overview's systems table lists every system on purpose, so the choice is read from the system
+	if tg, _ := h.st.Target(ts[2].ID); tg.Config["tile_hide"] != "1" {
 		t.Fatal("hidden system still shown")
 	}
 	h.post("/systems/"+strconv.FormatInt(ts[2].ID, 10), url.Values{"csrf": {tok}, "kind": {"docker"}, "name": {"Charlie"}, "url": {"http://x:2375"}, "action": {"save"}})

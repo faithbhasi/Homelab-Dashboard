@@ -97,7 +97,7 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 		t.Fatalf("save: %d", c)
 	}
 	_, body, _ := h.get("/settings")
-	for _, want := range []string{`name="live_every" min="15" max="3600" value="30"`, `value="3"`, `value="8"`, `value="https://lighthouse.example.net"`} {
+	for _, want := range []string{`<option value="30" selected>Every 30 seconds (as set before)`, `value="3"`, `value="8"`, `value="https://lighthouse.example.net"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("General lacks %s", want)
 		}
@@ -114,7 +114,7 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 		t.Fatalf("save one card: %d", c)
 	}
 	_, body, _ = h.get("/settings")
-	if !strings.Contains(body, `value="https://other.example.net"`) || !strings.Contains(body, `name="live_every" min="15" max="3600" value="30"`) {
+	if !strings.Contains(body, `value="https://other.example.net"`) || !strings.Contains(body, `<option value="30" selected>Every 30 seconds (as set before)`) {
 		t.Error("saving the URL card must not change the limits")
 	}
 	for k, v := range map[string]string{"live_every": "5", "hold_days": "99", "session_hours": "0", "external_url": "https://x.example/path"} {

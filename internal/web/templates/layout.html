@@ -19,7 +19,7 @@
 {{if .Nav}}<script src="/static/livelog.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/toast.js" defer></script>{{end}}
 {{if .PasteJS}}<script src="/static/logoctl.js" defer></script>{{end}}
-{{if .Nav}}<script src="/static/updlg.js" defer></script><script src="/static/dropmenu.js" defer></script>{{end}}
+{{if eq .NavAt "/systems"}}<script src="/static/sysdlg.js" defer></script>{{end}}{{if .Nav}}<script src="/static/updlg.js" defer></script><script src="/static/dropmenu.js" defer></script>{{end}}
 {{if .Live}}<script src="/static/livepage.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
 <div class="shell">
