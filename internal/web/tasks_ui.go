@@ -64,15 +64,12 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *S
 	data := s.scriptData()
 	// three views: Schedules, Scripts & patching, Jobs. The old names still work as links.
 	q := r.URL.Query()
-	view := "schedules"
+	view := "scripts" // Scripts & patching is where /automation lands
 	switch q.Get("view") {
-	case "scripts", "updates":
-		view = "scripts"
+	case "schedules":
+		view = "schedules"
 	case "jobs":
 		view = "jobs"
-	}
-	if strings.HasPrefix(r.URL.Path, "/scripts") {
-		view = "scripts"
 	}
 	filters := autoFilters[view]
 	f := oneOf(q.Get("f"), autoKeys(filters), "all")
@@ -273,7 +270,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.keepCred(id, cred)
 	}
 	s.Store.Audit(s.actor(ses), "task-create", t.Name+": "+t.Label+" at "+at)
-	redirect(w, r, "/automation"+flashParam("task-created"))
+	redirect(w, r, "/automation?view=schedules&m="+flashCode("task-created"))
 }
 
 func (s *Server) loadTask(w http.ResponseWriter, r *http.Request, ses *Sess) *store.Task {
@@ -305,14 +302,14 @@ func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	s.Vault.Put(sched.VaultKey(t.ID), []byte(cred), ttl)
 	s.keepCred(t.ID, cred)
 	s.Store.Audit(s.actor(ses), "task-arm", t.Name)
-	redirect(w, r, "/automation"+flashParam("task-armed"))
+	redirect(w, r, "/automation?view=schedules&m="+flashCode("task-armed"))
 }
 
 func (s *Server) taskPause(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if t := s.loadTask(w, r, ses); t != nil {
 		s.Store.SetTaskEnabled(t.ID, false, time.Time{})
 		s.Store.Audit(s.actor(ses), "task-pause", t.Name)
-		redirect(w, r, "/automation"+flashParam("task-paused"))
+		redirect(w, r, "/automation?view=schedules&m="+flashCode("task-paused"))
 	}
 }
 
@@ -320,7 +317,7 @@ func (s *Server) taskResume(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if t := s.loadTask(w, r, ses); t != nil {
 		s.Store.SetTaskEnabled(t.ID, true, sched.NextDue(time.Now(), t.Days, t.At))
 		s.Store.Audit(s.actor(ses), "task-resume", t.Name)
-		redirect(w, r, "/automation"+flashParam("task-resumed"))
+		redirect(w, r, "/automation?view=schedules&m="+flashCode("task-resumed"))
 	}
 }
 
@@ -329,7 +326,7 @@ func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.Vault.Wipe(sched.VaultKey(t.ID))
 		s.Store.DeleteTask(t.ID)
 		s.Store.Audit(s.actor(ses), "task-delete", t.Name)
-		redirect(w, r, "/automation"+flashParam("task-deleted"))
+		redirect(w, r, "/automation?view=schedules&m="+flashCode("task-deleted"))
 	}
 }
 
@@ -358,7 +355,7 @@ func (s *Server) taskRunNow(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Store.Audit(s.actor(ses), "task-run", t.Label+": "+j.LastMsg)
-	redirect(w, r, "/automation"+flashParam("task-ran"))
+	redirect(w, r, "/automation?view=schedules&m="+flashCode("task-ran"))
 }
 
 func daysText(d int) string {
@@ -392,13 +389,13 @@ func (s *Server) taskStorage(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		}
 		s.Store.SetSetting(sched.SettingStoreCred, "1")
 		s.Store.Audit(s.actor(ses), "task-storage-on", "Proxmox task tokens will be kept encrypted when armed")
-		redirect(w, r, "/automation"+flashParam("task-storage-on"))
+		redirect(w, r, "/automation?view=schedules&m="+flashCode("task-storage-on"))
 		return
 	}
 	s.Store.SetSetting(sched.SettingStoreCred, "0")
 	s.Store.ClearTaskCreds()
 	s.Store.Audit(s.actor(ses), "task-storage-off", "stored task tokens erased")
-	redirect(w, r, "/automation"+flashParam("task-storage-off"))
+	redirect(w, r, "/automation?view=schedules&m="+flashCode("task-storage-off"))
 }
 
 func firstNonEmpty(a, b string) string {

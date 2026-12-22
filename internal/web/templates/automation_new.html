@@ -26,7 +26,8 @@
 <form method="get" action="/automation/new"><input type="hidden" name="step" value="review"><input type="hidden" name="what" value="{{.What}}"><input type="hidden" name="where" value="{{.Where}}">
 <label>Name <input name="name" value="{{.Name}}" required maxlength="60" placeholder="Restart Plex weekly"></label>
 {{if eq .What "power"}}<label>Action <select name="action">{{range .Actions}}<option value="{{.}}"{{if eq . $.Action}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}
-<fieldset><legend>Days</legend>{{range $i, $d := .Days}}<label class="inline"><input type="checkbox" name="day" value="{{$i}}"{{if index $.Picked $i}} checked{{end}}> {{$d}}</label> {{end}}</fieldset>
+<fieldset class="repeatset"><legend>Repeat</legend><label class="inline"><input type="radio" name="repeat" value="daily"> Every day</label> <label class="inline"><input type="radio" name="repeat" value="weekly" checked> On chosen days</label></fieldset>
+<fieldset class="daysset"><legend>Days</legend>{{range $i, $d := .Days}}<label class="inline"><input type="checkbox" name="day" value="{{$i}}"{{if index $.Picked $i}} checked{{end}}> {{$d}}</label> {{end}}</fieldset>
 <label>Time {{template "tpick" (timePick "at" .At "Time")}}</label>
 {{if eq .What "update"}}<label>Allowed to start up to this many minutes late <input name="late" value="{{.Late}}" inputmode="numeric"></label>{{end}}
 <div class="actions"><button>Next: review</button> <a class="btn secondary" href="/automation/new?step=where&amp;what={{.What}}&amp;where={{.Where}}">Back</a></div></form>

@@ -19,7 +19,7 @@
 {{if .Nav}}<script src="/static/livelog.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/toast.js" defer></script>{{end}}
 {{if .PasteJS}}<script src="/static/logopaste.js" defer></script>{{end}}
-{{if .Nav}}<script src="/static/updlg.js" defer></script>{{end}}
+{{if .Nav}}<script src="/static/updlg.js" defer></script><script src="/static/dropmenu.js" defer></script>{{end}}
 {{if .Live}}<script src="/static/livepage.js" defer></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
 <div class="shell">
@@ -109,8 +109,8 @@
 
 {{define "hcard"}}<span role="tooltip" id="{{.ID}}" class="hcard"><b>{{.Title}}</b>{{range .Rows}}<span class="hrow"><i>{{.K}}</i><span>{{.V}}</span></span>{{end}}{{if .Items}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{if .More}}<small>+{{.More}} more</small>{{end}}{{end}}{{if .Foot}}<small>{{.Foot}}</small>{{end}}</span>{{end}}
 {{define "autotabs"}}<nav class="seg autoseg" aria-label="Automation views">
-<a href="/automation"{{if eq .View "schedules"}} aria-current="page"{{end}}>Armed &amp; schedules</a>
-<a href="/automation?view=scripts"{{if eq .View "scripts"}} aria-current="page"{{end}}>Scripts &amp; patching</a>
+<a href="/automation"{{if eq .View "scripts"}} aria-current="page"{{end}}>Scripts &amp; patching</a>
+<a href="/automation?view=schedules"{{if eq .View "schedules"}} aria-current="page"{{end}}>Armed &amp; schedules</a>
 <a href="/automation?view=jobs"{{if eq .View "jobs"}} aria-current="page"{{end}}>Jobs</a>
 </nav>{{end}}
 {{define "tpick"}}<span class="tpick" data-kind="{{.Kind}}" data-label="{{.Label}}" data-tz="{{.TZ}}">{{if eq .Kind "datetime"}}<input type="date" name="{{.Name}}_date" value="{{.Date}}" min="{{.Min}}" aria-label="{{.Label}}, date"{{if .Required}} required{{end}}>{{end}}<input type="time" name="{{if eq .Kind "datetime"}}{{.Name}}_time{{else}}{{.Name}}{{end}}" value="{{.Time}}" aria-label="{{.Label}}, time"{{if .Required}} required{{end}}> <span class="tz help">{{.TZ}}</span></span>{{end}}

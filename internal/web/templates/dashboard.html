@@ -1,9 +1,8 @@
 {{define "content"}}
 {{if .Guide}}<p class="msg guidebar" role="status"><b>Finish setting up Lighthouse</b> · {{.GuideDone}} of {{.GuideTotal}} steps done. <a class="btn sm" href="/start">Open the guide</a></p>{{end}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
-{{if not .Edit}}<div id="editmenu" popover class="modal small"><header><h3>Customise the overview</h3><button type="button" class="icon" popovertarget="editmenu" popovertargetaction="hide" aria-label="Close">×</button></header>
-  <nav class="palette"><nav aria-label="Customise">
-  <a href="/?edit=1">Edit layout</a><a href="/apps">Apps</a><a href="/bookmarks">Bookmarks</a><a href="/widgets">Widgets</a><a href="/arrange">Which systems show</a><a href="/board">Look and CSS</a><a href="/board/export">Export layout</a></nav></nav></div>{{end}}
+{{if not .Edit}}<div id="editmenu" popover class="dropmenu" role="menu" aria-label="Customise the overview">
+  <a role="menuitem" href="/?edit=1">Edit layout</a><a role="menuitem" href="/apps">Apps</a><a role="menuitem" href="/bookmarks">Bookmarks</a><a role="menuitem" href="/widgets">Widgets</a><a role="menuitem" href="/arrange">Which systems show</a><a role="menuitem" href="/board">Look and CSS</a><a role="menuitem" href="/board/export">Export layout</a></div>{{end}}
 {{if .Edit}}
 <div class="editbar card" id="editbar">
   <noscript><p class="msg bad">Dragging needs JavaScript, which is off in this browser. <a href="/board/layout">Set positions with a form</a> instead. Everything else here works without it.</p></noscript>
@@ -84,7 +83,7 @@
   {{else if eq .Type "health"}}{{with .Ov}}<div class="bignums inw">
     {{if index $.Figs "pending"}}<div class="big hc" tabindex="0" aria-describedby="{{.HCPend.ID}}"><span>Updates waiting</span><b class="{{if .Pending}}warn{{else}}ok{{end}}">{{.Pending}}</b>{{if .Spark.Pending}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Updates waiting, last two weeks"><polyline points="{{.Spark.Pending}}"/></svg>{{end}}{{template "hcard" .HCPend}}</div>{{end}}
     {{if index $.Figs "failing"}}<div class="big hc" tabindex="0" aria-describedby="{{.HCFail.ID}}"><span>Checks failing</span><b class="{{if .Failing}}bad{{else}}ok{{end}}">{{.Failing}}</b>{{if .Spark.Failing}}<svg class="spark bad" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="Failing checks, last two weeks"><polyline points="{{.Spark.Failing}}"/></svg>{{end}}{{template "hcard" .HCFail}}</div>{{end}}
-    {{if index $.Figs "watched"}}<div class="big hc" tabindex="0" aria-describedby="{{.HCWatch.ID}}"><span>Systems watched</span><b>{{.Watched}}</b><small>{{.Healthy}} healthy</small>{{template "hcard" .HCWatch}}</div>{{end}}
+    {{if index $.Figs "watched"}}<div class="big hc" tabindex="0" aria-describedby="{{.HCWatch.ID}}"><span>Systems watched</span><b>{{.Watched}}</b><small>{{.Healthy}} up to date · {{.PendingSystems}} need updates</small>{{template "hcard" .HCWatch}}</div>{{end}}
   </div>{{if not .Watched}}<p class="help">Nothing is being watched yet. <a href="/systems?add=host">Add your first system</a>.</p>{{end}}{{end}}
   {{else if eq .Type "attention"}}{{with .Ov}}{{if or .Attn .TaskAttn}}<ul class="attn">
 {{range .Attn}}<li><span class="dot {{if eq .Kind "failed"}}bad{{else}}warn{{end}}" aria-hidden="true"></span>
@@ -93,7 +92,7 @@
   {{if eq .Kind "failed"}}<form method="post" action="/scan/{{.ID}}" data-live-form><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="sm">Check again</button></form><a class="btn secondary sm" href="/systems/{{.ID}}">Edit</a>
   {{else}}<a class="btn sm" href="/updates/start?sel={{.ID}}">Update…</a>{{end}}
   </div></li>{{end}}
-{{range .TaskAttn}}<li><span class="dot warn" aria-hidden="true"></span><div class="at"><b>{{.}}</b></div><div class="actions"><a class="btn secondary sm" href="/automation">Open Automation</a></div></li>{{end}}
+{{range .TaskAttn}}<li><span class="dot warn" aria-hidden="true"></span><div class="at"><b>{{.}}</b></div><div class="actions"><a class="btn secondary sm" href="/automation?view=schedules">Open Automation</a></div></li>{{end}}
 </ul>{{else}}<p class="help"><span class="dot ok" aria-hidden="true"></span> Nothing needs attention.</p>{{end}}{{end}}
   {{else if eq .Type "pending"}}{{with .Ov}}{{if .PendRows}}<ul class="pendlist">{{range .PendRows}}<li><a href="/systems/{{.ID}}">{{.Name}}</a>{{range .Items}}<span class="help pi">{{.}}</span>{{end}}<span class="hc" tabindex="0" aria-describedby="{{.HC.ID}}">{{if .Checking}}<span class="pill">Checking…</span>{{else}}<span class="pill updates">{{.Count}}</span>{{end}}{{template "hcard" .HC}}</span></li>{{end}}</ul>
   <div class="actions"><form method="post" action="/updates/pending" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/"><button class="sm">Update now</button></form><a class="btn secondary sm" href="/automation?view=updates">Patching &amp; updates</a></div>

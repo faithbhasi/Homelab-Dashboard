@@ -82,7 +82,7 @@ func TestArmedUpdateShowsInSchedulesWithCancel(t *testing.T) {
 	j := &jobs.Job{Name: "Update web", Kind: jobs.KindContainer, TargetID: id, Action: "update", Subject: "web", Label: "Update web on VM", State: jobs.Armed,
 		When: jobs.When{Mode: jobs.ModeAt, At: at}, Next: at, Created: time.Now()}
 	h.st.SaveJob(j)
-	_, body, _ := h.get("/automation")
+	_, body, _ := h.get("/automation?view=schedules")
 	for _, want := range []string{"Armed for ", " (in ", "Update web on VM", `action="/jobs/` + itoa(j.ID) + `/cancel"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("schedules view lacks %q", want)

@@ -11,7 +11,7 @@
 <td><span class="pill {{.Pill}}">{{.J.State}}</span>{{if .J.LastMsg}}<br><span class="help">{{.J.LastMsg}}</span>{{end}}</td>
 <td class="acts"><a class="btn secondary sm" href="/jobs/{{.J.ID}}">Open</a></td></tr>{{end}}
 </tbody></table>
-{{else}}<p class="help">No jobs yet. Use <b>Update now</b> on a system or container, or schedule something on the <a href="/automation">Schedules</a> page.</p>{{end}}
+{{else}}<p class="help">No jobs yet. Use <b>Update now</b> on a system or container, or schedule something on the <a href="/automation?view=schedules">Schedules</a> page.</p>{{end}}
 
 {{with .Job}}
 <aside class="drawer" aria-label="Job {{.J.Name}}">

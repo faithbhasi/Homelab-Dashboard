@@ -339,6 +339,15 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 	}
+	// turning on power control lets Lighthouse restart and stop things: it needs the password and a fresh code
+	if f.Values["control"] == "1" && (existing == nil || existing.Config["control"] != "1") {
+		if code, msg := s.stepUp(r, ses, "control-enable"); code != 0 {
+			f.Error = msg
+			s.renderSystemForm(w, r, ses, f, code)
+			return
+		}
+		s.Store.Audit(s.actor(ses), "control-enabled", f.Name)
+	}
 	if spec.Kind == "linux" && f.Values["host_key"] == "" {
 		bad("Scan the host key first, so Lighthouse only ever talks to this exact host.")
 		return
@@ -463,6 +472,11 @@ func (s *Server) fetchHelper(w http.ResponseWriter, r *http.Request, ses *Sess, 
 func (s *Server) systemDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if t, err := s.Store.Target(id); err == nil {
+		if r.FormValue("confirm") != "1" {
+			s.renderConfirm(w, r, ses, confirmPage{Title: "Remove " + t.Name + "?", Action: "/systems/" + strconv.FormatInt(id, 10) + "/delete", Next: "/systems/" + strconv.FormatInt(id, 10),
+				Targets: []string{t.Name}, Lines: []string{"Lighthouse stops watching " + t.Name + " and deletes its stored credential.", "Jobs and schedules for it stop working. The machine itself is not touched."}, Button: "Remove " + t.Name}, "", 200)
+			return
+		}
 		s.Store.DeleteTarget(id)
 		s.Vault.Wipe(fmt.Sprintf("target:%d", id))
 		s.Store.Audit(s.actor(ses), "system-removed", t.Name)

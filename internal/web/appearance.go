@@ -133,7 +133,7 @@ func (s *Server) navToggle(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	redirect(w, r, safeNext(strings.TrimSpace(r.FormValue("next"))))
 }
 
-// navBadges are the small counts on the rail: updates waiting (Automation) and checks failing (Systems).
+// navBadges are the small counts on the rail: scheduled items needing attention (Automation) and checks failing (Systems).
 func (s *Server) navBadges() map[string]int {
 	out := map[string]int{}
 	rs, err := s.Store.Results()
@@ -145,7 +145,11 @@ func (s *Server) navBadges() map[string]int {
 			out["/systems"]++
 			continue
 		}
-		out["/automation"] += len(r.Pending)
+	}
+	// Automation: only armed or scheduled things that need a person (failed, or not armed so they will not
+	// run), never the updates that are merely waiting
+	if n := len(s.taskAttention(nil)); n > 0 {
+		out["/automation"] = n
 	}
 	return out
 }
