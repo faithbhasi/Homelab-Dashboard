@@ -192,11 +192,15 @@ func avgPeak(by []store.Sample, f func(store.Sample) int) (avg, peak int) {
 func (s *Server) gauges(cs []card, skip map[int64]bool, sys int64, figs map[string]bool) []gaugeRow {
 	var out []gaugeRow
 	now := time.Now()
+	span := "24-hour"
+	if s.Store.SampleKeepDays() == 7 {
+		span = "7-day"
+	}
 	for _, c := range cs {
 		if skip[c.T.ID] || (sys != 0 && c.T.ID != sys) {
 			continue
 		}
-		names, by := s.Store.Samples(c.T.ID, now.AddDate(0, 0, -store.SampleDays))
+		names, by := s.Store.Samples(c.T.ID, now.AddDate(0, 0, -s.Store.SampleKeepDays()))
 		sort.Strings(names)
 		shown := 0
 		for _, n := range names {
@@ -222,7 +226,7 @@ func (s *Server) gauges(cs []card, skip map[int64]bool, sys int64, figs map[stri
 				} else if m.Now >= 75 {
 					m.Class = "warn"
 				}
-				m.HC = hcd(uid(), c.T.Name+" "+n+": "+label, "Now", strconv.Itoa(m.Now)+"%", "7-day average", strconv.Itoa(m.Avg)+"%", "7-day peak", strconv.Itoa(m.Peak)+"%")
+				m.HC = hcd(uid(), c.T.Name+" "+n+": "+label, "Now", strconv.Itoa(m.Now)+"%", span+" average", strconv.Itoa(m.Avg)+"%", span+" peak", strconv.Itoa(m.Peak)+"%")
 				g.Meters = append(g.Meters, m)
 			}
 			add("cpu", "CPU", func(p store.Sample) int { return p.CPU })

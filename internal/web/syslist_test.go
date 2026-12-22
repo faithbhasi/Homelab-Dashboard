@@ -40,7 +40,7 @@ func listHarnessSec(t *testing.T) (*harness, string, []byte) {
 func TestSystemsListRowsOpenInPlaceAndHaveTheColumns(t *testing.T) {
 	h, _ := listHarness(t)
 	_, body, _ := h.get("/systems")
-	for _, want := range []string{`class="syslist`, `class="cat"`, `<details class="sysrow container">`, "<span>Name</span>", ">Type<", ">Where<", ">Status<", ">CPU<", ">RAM<", ">Updates<", "Last checked", "Last reboot", `class="rowmenu"`, `class="colpick"`} {
+	for _, want := range []string{`class="syslist`, `class="cat"`, `<details class="sysrow container">`, "<span>Name</span>", ">Type<", ">Where<", ">Status<", ">CPU<", ">RAM<", ">Disk<", ">Updates<", "Last updated", "Last checked", "Uptime", `class="rowmenu"`, `class="colpick"`} {
 		if !strings.Contains(body, want) && !strings.Contains(body, strings.ReplaceAll(want, "<span>Name</span>", `class="nm">Name`)) {
 			t.Errorf("systems page lacks %q", want)
 		}

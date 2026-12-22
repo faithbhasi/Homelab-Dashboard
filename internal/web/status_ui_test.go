@@ -26,7 +26,7 @@ func TestStatusPage(t *testing.T) {
 	if c != 200 {
 		t.Fatalf("status: %d", c)
 	}
-	for _, want := range []string{"pve1", "<polyline", `class="strip"`, "100% of 1 days", `value="50"`, "7-day average"} {
+	for _, want := range []string{"pve1", "<polyline", `class="strip"`, "100% of 1 days", `value="50"`, "24-hour average"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("status page lacks %q", want)
 		}

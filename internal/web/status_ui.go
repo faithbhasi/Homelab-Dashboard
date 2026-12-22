@@ -97,7 +97,7 @@ func (s *Server) statusData(skip map[int64]bool) map[string]any {
 		} else {
 			x.Uptime = "no checks yet"
 		}
-		names, by := s.Store.Samples(t.ID, now.AddDate(0, 0, -store.SampleDays))
+		names, by := s.Store.Samples(t.ID, now.AddDate(0, 0, -s.Store.SampleKeepDays()))
 		for _, n := range names {
 			tr := trend{Name: n}
 			tr.CPU, tr.CPUNow = spark(by[n], func(p store.Sample) int { return p.CPU })

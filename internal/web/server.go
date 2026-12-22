@@ -222,6 +222,7 @@ func (s *Server) routes() {
 	s.registerPatchRoutes()
 	s.registerDockerRoutes()
 	s.registerGuestRoutes()
+	s.registerRowPowerRoutes()
 	s.registerHostPowerRoutes()
 	s.registerNewRoutes()
 	s.registerLogoRoutes()
@@ -554,7 +555,9 @@ func (s *Server) setRefresh(page string, data map[string]any) {
 		use(n)
 	}
 	if edit, _ := data["Edit"].(bool); !edit && livePages[page] {
-		use(s.liveRefreshSecs()) // a page with live figures picks up each poll without a reload by hand
+		if n := s.liveRefreshSecs(); n > 0 {
+			use(n)
+		} // a page with live figures picks up each poll without a reload by hand
 	}
 	// The page is not reloaded. A page that shows running or live things (Live) opens an event stream and
 	// fetches itself again in place when something changed, and once a minute so that "1 h ago" stays right.

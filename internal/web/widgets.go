@@ -192,6 +192,7 @@ type widgetView struct {
 	Card     *card
 	Dots     []dotRow
 	Gauge    []gaugeRow
+	Top      []topRow
 	Stat     []statusSys
 	Apps     []appGroup
 	BM       []bookmarkGroup
@@ -257,6 +258,8 @@ func (s *Server) widgetViewsQ(cs []card, q string) ([]widgetView, bool) {
 			v.Stat, _ = st["Systems"].([]statusSys)
 		case "guests":
 			v.Rows, v.Total = s.guestRows(cs, skip, sys)
+		case "resources":
+			v.Top = s.topResources(cs, skip, sys, 8)
 		case "gauges":
 			v.Gauge = s.gauges(cs, skip, sys, v.Figs)
 		case "apps":
