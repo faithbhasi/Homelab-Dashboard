@@ -309,11 +309,25 @@ func (s *Server) updChildren(c card, linked map[int64][]*store.Target) (kids []u
 		} else {
 			top = append(top, id)
 		}
+	} else if sc, ok := s.osScanOf(c.T.ID); ok && sc.Err == "" {
+		os.Pending = len(sc.Items)
+		switch {
+		case len(sc.Items) > 0:
+			os.Detail = "packages, read over SSH " + fmtAgo(sc.At)
+			top = append(top, id)
+		case sc.Reboot:
+			os.Current, os.Detail = true, "up to date, a reboot is waiting (read "+fmtAgo(sc.At)+")"
+		default:
+			os.Current, os.Detail = true, "up to date (read over SSH "+fmtAgo(sc.At)+")"
+		}
+	} else if ok {
+		os.Detail = "could not read the packages: " + sc.Err
+		top = append(top, id)
 	} else if at, ok := s.osUpdatedAt(c.T.ID); ok {
 		// Lighthouse does not read a Docker host's packages, but it knows its own update finished
 		os.Current, os.Detail = true, "up to date since the update "+fmtAgo(at)
 	} else {
-		os.Detail = "not checked by Lighthouse; update it on request"
+		os.Detail = "not checked: store an SSH login in the system's update settings to read its packages, or update it on request"
 	}
 	for _, g := range linked[c.T.ID] {
 		kids = append(kids, updChild{Name: g.Name, Detail: "VM or LXC, updated as its own Linux system", Sel: strconv.FormatInt(g.ID, 10)})
