@@ -474,3 +474,51 @@ func TestContainerSwitchesMapToThePolicyAndOnlyTheWindowNeedsACode(t *testing.T)
 		t.Fatal("the page must not show the old modes or the Auto, Manual, Never choice")
 	}
 }
+
+// An Update button with nothing chosen never ends in a silent redirect: the dialog says what is missing.
+func TestUpdateWithNothingTickedExplainsItself(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	tok := h.csrf("/systems")
+	for _, c := range []struct {
+		path string
+		v    url.Values
+	}{
+		{"/systems/apply", url.Values{"csrf": {tok}, "op": {"update"}, "next": {"/automation"}}},
+	} {
+		code, body, _ := h.post(c.path, c.v)
+		if code != 200 || !strings.Contains(body, "Nothing is ticked") {
+			t.Fatalf("%s: want the dialog with a reason, got %d %.200s", c.path, code, body)
+		}
+	}
+	code, body, _ := h.get("/updates/start")
+	if code != 200 || !strings.Contains(body, "Nothing is ticked") {
+		t.Fatalf("start without a row: %d %.200s", code, body)
+	}
+}
+
+// The dialog says how many of the picked rows it covers, and why the others were left out.
+func TestUpdateDialogSaysUpdatingNofM(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy", "mode": "notify"})
+	tok := h.csrf("/systems")
+	_, body, _ := h.post("/systems/apply", url.Values{"csrf": {tok}, "op": {"update"}, "sel": {itoa(id)}})
+	if !strings.Contains(body, "locked to Notify only") || !strings.Contains(body, "Updating 0 of 1") {
+		t.Fatalf("locked system must be listed as left out: %.300s", body)
+	}
+}
+
+// Update all pending lists, as left out with a link, every system the Overview counts that the dialog
+// cannot install itself, so the widget and the dialog agree.
+func TestUpdatePendingNamesWhatItLeavesOut(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	id, _ := h.st.CreateTarget("NAS", "truenas", map[string]string{"host": "10.0.0.2"})
+	h.st.SaveResult(id, checks.Result{Checked: time.Now(), Pending: []string{"TrueNAS 24.10.1"}})
+	tok := h.csrf("/")
+	_, body, _ := h.post("/updates/pending", url.Values{"csrf": {tok}})
+	if !strings.Contains(body, "Updating 0 of 1") || !strings.Contains(body, "NAS") || !strings.Contains(body, "its own page") || !strings.Contains(body, "/systems/"+itoa(id)) {
+		t.Fatalf("the left-out system must be named with a reason and a link: %s", body[strings.Index(body, "<main"):])
+	}
+}

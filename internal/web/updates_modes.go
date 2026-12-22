@@ -192,7 +192,8 @@ func (s *Server) changePolicies(w http.ResponseWriter, r *http.Request, ses *Ses
 func (s *Server) applySelected(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	sel := s.selections(r)
 	if len(sel) == 0 {
-		redirect(w, r, localPath(r.FormValue("next"), "/systems"))
+		// never a silent redirect: say what is missing, in the dialog
+		s.renderPreview(w, r, ses, "", nil, nil, noSelection, 200)
 		return
 	}
 	switch r.FormValue("op") {
