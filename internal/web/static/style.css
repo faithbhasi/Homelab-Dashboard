@@ -1007,3 +1007,14 @@ section.cat{margin:1rem 0}
 .pastezone:focus,.pastezone.over{outline:none;border-color:var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent)}
 .pastezone.busy{opacity:.6}
 .pastezone .bad{color:var(--bad,#c0392b)}
+
+/* UI check fixes: tidy phone filter bar; let board widgets scroll instead of cutting text off */
+@media(max-width:640px){
+.systools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+.systools input[type=search]{grid-column:1/-1;max-width:none;width:100%}
+.systools label select{width:100%;min-width:0}
+.systools label.chk,.systools .colpick{align-self:end}
+.systools button.secondary{justify-self:start}
+}
+.board>.wg,.board>.wg-health{overflow:auto}
+.board>.wg .lhealth{flex:1;min-height:0;overflow:auto;align-content:start}
