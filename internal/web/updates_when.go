@@ -141,7 +141,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 				}
 				switch s.Store.ContainerPolicy(tid, j.Subject, j.P("image")) {
 				case jobs.PolicyNever:
-					show(400, j.Subject+" has the policy Never, so it cannot be scheduled. Untick it, or change its policy first.", nil)
+					show(400, j.Subject+" has updates switched off, so it cannot be scheduled. Untick it, or allow updates for it first.", nil)
 					return
 				case jobs.PolicyManual:
 					autoPolicy = append(autoPolicy, policyItem{tid, j.Subject}) // scheduling is the opt-in: the step-up above covers it

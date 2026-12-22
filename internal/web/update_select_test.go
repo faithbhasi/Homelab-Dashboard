@@ -92,16 +92,16 @@ func TestUpdateAllIncludesManualAndOffersNever(t *testing.T) {
 		t.Fatalf("want web (Manual) and api (Auto) but not db (Never), got %v", names)
 	}
 	_, page, _ := h.get(hdr)
-	if !strings.Contains(page, "policy is Never") || !strings.Contains(page, "Update it anyway") || !strings.Contains(page, "force=1") {
-		t.Errorf("the skipped container needs a reason and an override: %.600s", page)
+	if !strings.Contains(page, "switched off for this container") || !strings.Contains(page, "Allow Lighthouse to update it") || strings.Contains(page, "force=1") {
+		t.Errorf("the skipped container needs a reason and a way to allow it, without the word policy: %.600s", page)
 	}
-	// the override includes it for this run only
+	// the old per-run override is gone: a job would only fail its checks after it started
 	c, _, hdr2 := h.get("/updates/start?sel=" + itoa(id) + "%3Ac%3Adb&force=1")
-	if c != 303 || count(batchOf(t, h, hdr2), jobs.KindContainer) != 1 {
-		t.Fatalf("the per-run override did not include the container (%d)", c)
+	if c == 303 && count(batchOf(t, h, hdr2), jobs.KindContainer) != 0 {
+		t.Fatalf("a container that is switched off must not start (%d)", c)
 	}
 	if p := h.st.ContainerPolicy(id, "db", "postgres:16"); p != jobs.PolicyNever {
-		t.Errorf("the override must not change the policy: %s", p)
+		t.Errorf("looking must not change the setting: %s", p)
 	}
 }
 
