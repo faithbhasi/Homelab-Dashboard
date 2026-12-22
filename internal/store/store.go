@@ -606,7 +606,8 @@ func (s *Store) Prune(now time.Time) int64 {
 		sql string
 		arg any
 	}{
-		{`DELETE FROM samples WHERE ts < ?`, ts(now.AddDate(0, 0, -SampleDays))},
+		{`DELETE FROM samples WHERE ts < ?`, ts(now.AddDate(0, 0, -s.SampleKeepDays()))},
+		{`DELETE FROM samples WHERE rowid IN (SELECT rowid FROM samples ORDER BY ts ASC LIMIT (SELECT MAX(COUNT(*)-?1,0) FROM samples))`, SampleRowCap},
 		{`DELETE FROM history WHERE day < ?`, now.AddDate(0, 0, -HistoryDays).Format("2006-01-02")},
 		{`DELETE FROM audit WHERE ts < ?`, ts(now.AddDate(0, 0, -AuditDays))},
 		{`DELETE FROM runs WHERE finished > 0 AND finished < ?`, ts(now.AddDate(0, 0, -RunDays))},
