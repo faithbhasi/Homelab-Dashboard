@@ -461,7 +461,7 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		if it.Kind == "app" {
 			hv = fmt.Sprintf("--h:%d;", hue(it.Name))
 		}
-		fmt.Fprintf(&o, ".board>[data-i=%q]{%sgrid-column:%d/span %d;grid-row:%d/span %d}\n", it.Key, hv, it.P.X+1, it.P.W, it.P.Y+1, it.P.H)
+		fmt.Fprintf(&o, ".board>[data-i=%q]{%s--rh:%d;grid-column:%d/span %d;grid-row:%d/span %d}\n", it.Key, hv, it.P.H, it.P.X+1, it.P.W, it.P.Y+1, it.P.H)
 	}
 	o.WriteString("@media(max-width:640px){.board{--cols:" + strconv.Itoa(b.MobileCols) + "}\n")
 	for _, it := range items {
@@ -469,7 +469,7 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		if w > b.MobileCols {
 			w = b.MobileCols
 		}
-		fmt.Fprintf(&o, ".board>[data-i=%q]{grid-column:auto/span %d;grid-row:auto/span %d}\n", it.Key, w, it.P.H)
+		fmt.Fprintf(&o, ".board>[data-i=%q]{--rh:%d;grid-column:auto/span %d;grid-row:auto/span %d}\n", it.Key, it.P.H, w, it.P.H)
 	}
 	o.WriteString("}\n")
 	if b.CSS != "" {

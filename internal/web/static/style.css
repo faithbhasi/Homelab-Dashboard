@@ -304,7 +304,7 @@ ol.arrange.edit label.check{align-self:flex-end;min-height:2.6rem;white-space:no
 
 /* board: apps and widgets on a grid. Places come from /board.css; the cell size follows the width. */
 .boardwrap{container-type:inline-size;margin-bottom:var(--gap)}
-.board{--cols:12;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:max(4.75rem,calc((100cqw - (var(--cols) - 1)*var(--gap))/var(--cols)));gap:var(--gap);grid-auto-flow:row dense}
+.board{--cols:12;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));--row:max(4.75rem,calc((100cqw - (var(--cols) - 1)*var(--gap))/var(--cols)));grid-auto-rows:var(--row);gap:var(--gap);grid-auto-flow:row dense}
 .board>.app,.board>.wg{margin:0;min-width:0;min-height:0}
 .board>.app{min-height:0;padding:.4rem .35rem .9rem;gap:.35rem;overflow:hidden}
 .board>.app .glyph{width:clamp(2rem,48%,3.4rem);aspect-ratio:1;height:auto;font-size:1.4rem;border-radius:calc(var(--r)*.7)}
@@ -1049,7 +1049,8 @@ form:not(:has(input[name=control]:checked)) .ctlmfa{display:none}
    tall ones show everything. Columns stay where the layout put them; edit mode keeps the fixed grid. */
 .board.fit{grid-auto-rows:auto;align-items:start}
 .board.fit>*{grid-row:auto!important}
-.board.fit>.wg,.board.fit>.wg-health{overflow:visible;min-height:0}
+/* ...but never taller than the size set in Customise: longer content scrolls inside the widget */
+.board.fit>.wg,.board.fit>.wg-health{min-height:0;max-height:calc(var(--rh,6)*var(--row) + (var(--rh,6) - 1)*var(--gap));overflow:auto}
 .board.fit>.wg .scroll,.board.fit>.wg .hist-strip,.board.fit>.wg .lhealth{overflow:visible;flex:none}
 .board.fit>.app{align-self:stretch}
 @container (max-width:30rem){.sysln{gap:.4rem;padding:.5rem .4rem}.sysln .c-state,.sysln .c-upd{flex:0 0 auto}.sysln .c-menu{flex:0 0 2.4rem}.sysln .nm{flex-basis:5rem;min-width:4rem}.sysln .nmt{white-space:normal;overflow-wrap:anywhere}}
@@ -1100,3 +1101,9 @@ form:not(:has(input[name=control]:checked)) .ctlmfa{display:none}
 body.dragtiles{user-select:none;cursor:grabbing}
 .agroups[data-rearrange] .agrid:empty,.agroups[data-rearrange] .agrid{min-height:3rem}
 .rearrange-note.bad{color:var(--bad)}
+
+/* a picture stands on its own: no tinted square behind it (letters keep theirs) */
+.lt.pic,.glyph.pic{background:none}
+.glyph.pic .glyphimg{width:100%;height:100%;border-radius:0}
+.checkbtn{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:0}
+.wg-check{align-self:start}

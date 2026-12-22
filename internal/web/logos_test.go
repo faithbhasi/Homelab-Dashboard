@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -158,5 +159,26 @@ func TestLogoFileInTheAppsForm(t *testing.T) {
 	_, page, _ := h.get("/")
 	if !strings.Contains(page, `src="/logos/`) {
 		t.Error("the tile must show the picture")
+	}
+}
+
+func TestAPictureHasNoTintedSquareBehindIt(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	id, _ := h.st.AddLogo("pic", "image/png", tinyPNG)
+	h.st.SetSetting("apps", `[{"id":1,"name":"Firefox","url":"http://x","logo":`+strconv.FormatInt(id, 10)+`},{"id":2,"name":"Plex","url":"http://y"}]`)
+	_, body, _ := h.get("/")
+	if !strings.Contains(body, `class="glyph hue`) {
+		t.Skip("apps are not drawn as glyph tiles here")
+	}
+	if !strings.Contains(body, ` pic" aria-hidden="true"><img class="glyphimg"`) {
+		t.Error("a tile with a picture must carry the pic class")
+	}
+	if strings.Count(body, ` pic" aria-hidden`) != 1 {
+		t.Error("a letter tile must keep its tint")
+	}
+	_, css, _ := h.get("/static/style.css")
+	if !strings.Contains(css, ".lt.pic,.glyph.pic{background:none}") {
+		t.Error("the stylesheet does not clear the tint of picture tiles")
 	}
 }

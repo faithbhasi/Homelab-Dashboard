@@ -21,9 +21,8 @@ type wdef struct {
 
 var widgetDefs = []wdef{
 	{Key: "health", Label: "Health summary", Desc: "Updates waiting, checks failing and systems watched.", W: 12, H: 2, Figs: []string{"pending", "failing", "watched"}, Prev: "nums", Cat: "Status"},
-	{Key: "attention", Label: "Needs attention", Desc: "Failed checks, waiting updates and tasks that did not run, each with its next step.", W: 7, H: 4, Sys: true, Prev: "list", Cat: "Status"},
-	{Key: "pending", Label: "Pending updates", Desc: "What is waiting to be installed, with Update now.", W: 5, H: 2, Sys: true, Prev: "list", Cat: "Status"},
-	{Key: "check", Label: "Check status", Desc: "When the last check ran, when the next one will, and a Check now button.", W: 5, H: 2, Prev: "bar", Cat: "Status"},
+	{Key: "attention", Label: "Notifications", Desc: "Failed checks, waiting updates and tasks that did not run, each with its next step, and Update now for everything waiting.", W: 8, H: 4, Sys: true, Prev: "list", Cat: "Status"},
+	{Key: "check", Label: "Check for updates", Desc: "One button that checks every system now, with when it last ran as small text.", W: 4, H: 1, Prev: "bar", Cat: "Status"},
 	{Key: "lhealth", Label: "Lighthouse health", Desc: "Whether Lighthouse itself is healthy: version, how long it has run, the last and next check, alert channels and any alert that could not be sent.", W: 4, H: 3, Prev: "list", Cat: "Status"},
 	{Key: "strip", Label: "Systems status strip", Desc: "Every system as one dot: green, amber or red.", W: 6, H: 1, Sys: true, Prev: "dots", Cat: "Status"},
 	{Key: "systile", Label: "System tile", Desc: "One system, as on the old overview: status, updates and a link. Adding it makes one for each system.", W: 3, H: 2, Multi: true, Sys: true, Prev: "tile", Cat: "Systems"},
@@ -107,10 +106,10 @@ type preset struct {
 }
 
 var presets = []preset{
-	{"default", "Default", "Health, what needs attention, updates, check history and your apps.", []presetItem{
-		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 7, 4}, {"pending", 7, 2, 5, 2}, {"check", 7, 4, 5, 2}, {"history", 0, 6, 12, 3}, {"apps", 0, 9, 12, 4}, {"syslist", 0, 13, 12, 6}}},
+	{"default", "Default", "Health, notifications, check history and your apps.", []presetItem{
+		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 8, 4}, {"check", 8, 2, 4, 1}, {"history", 0, 6, 12, 3}, {"apps", 0, 9, 12, 4}, {"syslist", 0, 13, 12, 6}}},
 	{"compact", "Compact", "The same information in less space.", []presetItem{
-		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 6, 3}, {"pending", 6, 2, 6, 3}, {"strip", 0, 5, 12, 1}, {"apps", 0, 6, 12, 3}}},
+		{"health", 0, 0, 12, 2}, {"attention", 0, 2, 8, 3}, {"check", 8, 2, 4, 1}, {"strip", 0, 5, 12, 1}, {"apps", 0, 6, 12, 3}}},
 	{"wall", "Monitoring wall", "Gauges, containers, VMs and history for a screen on the wall.", []presetItem{
 		{"strip", 0, 0, 12, 1}, {"gauges", 0, 1, 6, 4}, {"containers", 6, 1, 6, 4}, {"guests", 0, 5, 6, 4}, {"attention", 6, 5, 6, 4}, {"history", 0, 9, 12, 3}}},
 	{"apps", "Apps first", "Search and your apps on top, health below.", []presetItem{
@@ -149,6 +148,7 @@ func (s *Server) savePlaces(m map[string]Place) {
 // check status, history, the apps) become widgets at the top, and what was saved moves down below them,
 // so nothing the person placed is lost or overlapped.
 func (s *Server) migrateBoard() {
+	defer s.mergeNotifications()
 	if s.Store.Setting("board_v", "") == "2" {
 		return
 	}
@@ -207,6 +207,52 @@ func (s *Server) migrateBoard() {
 	s.saveWidgets(ws)
 	s.savePlaces(saved)
 	s.Store.SetSetting("board_view", "grid")
+}
+
+// mergeNotifications folds the old Pending updates widget into Notifications (the old Needs attention
+// widget, same key). A Pending updates widget for the same system as a Notifications one goes; one
+// without a partner becomes Notifications in its place. Places stay as they were, so no layout is lost.
+// It is cheap and runs on every load, so an imported layout from before the merge is tidied too.
+func (s *Server) mergeNotifications() {
+	var ws []Widget
+	_ = json.Unmarshal([]byte(s.Store.Setting("widgets", "[]")), &ws)
+	has := false
+	for _, w := range ws {
+		if w.Type == "pending" {
+			has = true
+		}
+	}
+	if !has {
+		return
+	}
+	partner := map[string]bool{}
+	for _, w := range ws {
+		if w.Type == "attention" {
+			partner[w.Opt["sys"]] = true
+		}
+	}
+	saved := s.savedPlaces()
+	var out []Widget
+	for _, w := range ws {
+		if w.Type != "pending" {
+			out = append(out, w)
+			continue
+		}
+		if partner[w.Opt["sys"]] {
+			delete(saved, "w"+strconv.Itoa(w.ID))
+			continue
+		}
+		partner[w.Opt["sys"]] = true
+		w.Type = "attention"
+		if w.Title == "Pending updates" {
+			w.Title = ""
+		}
+		out = append(out, w)
+	}
+	s.saveWidgets(out)
+	if saved != nil {
+		s.savePlaces(saved)
+	}
 }
 
 // appTilesOn says whether apps are also placeable as single tiles (kept for layouts that used the grid view).

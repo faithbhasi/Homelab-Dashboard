@@ -71,7 +71,7 @@ The policy is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 
 
 | Page | Where |
 |---|---|
-| Overview, Needs attention, patching status and History | **Overview** (left rail) |
+| Overview, Notifications, patching status and History | **Overview** (left rail) |
 | Servers, VMs, LXCs, Containers, add or edit a system | **Systems** |
 | Schedules, Scripts, Patching and updates, Jobs | **Automation** |
 | General, Alerts, Credentials, Audit log, Backup, Appearance | **Settings** (rail) |
