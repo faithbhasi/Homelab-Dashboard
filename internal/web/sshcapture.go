@@ -70,6 +70,7 @@ func (s *Server) previewTest(w http.ResponseWriter, r *http.Request, ses *Sess) 
 			continue
 		}
 		seen[j.TargetID] = true
+		s.rememberUser(j.TargetID, r.FormValue("ssh_user_"+itoa(j.TargetID)))
 		tg, err := s.Store.Target(j.TargetID)
 		if err != nil {
 			continue

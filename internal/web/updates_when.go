@@ -28,6 +28,9 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 404, "That update is gone or was already started.")
 		return
 	}
+	for _, j := range all {
+		s.rememberUser(j.TargetID, r.FormValue("ssh_user_"+itoa(j.TargetID)))
+	}
 	// what is ticked: a job that is not ticked is left out
 	var js []*jobs.Job
 	unticked := map[int64]bool{}
@@ -313,9 +316,6 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		ex.Close()
 		cancel()
-		if u := strings.TrimSpace(r.FormValue("ssh_user_" + strconv.FormatInt(tid, 10))); u != "" && (remember || s.storedUser(tid) == "") {
-			s.Store.SetSetting("ssh_user:"+strconv.FormatInt(tid, 10), u) // prefilled next time; not a secret
-		}
 	}
 	if len(warns) > 0 && r.FormValue("confirm_warn") != "1" {
 		pressAgain = true

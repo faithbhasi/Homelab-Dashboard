@@ -706,6 +706,7 @@ func (s *Server) jobRollback(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		s.fail(w, r, ses, 404, "The system is gone.")
 		return
 	}
+	s.rememberUser(tg.ID, r.FormValue("ssh_user"))
 	if r.FormValue("ssh_password") != "" || r.FormValue("ssh_key") != "" || s.storedUser(tg.ID) == "" {
 		c, cerr := sshCredFrom(r, "")
 		if cerr != nil {

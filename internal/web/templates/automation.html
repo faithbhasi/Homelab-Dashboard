@@ -79,7 +79,7 @@
 <label class="check"><input type="checkbox" name="remember" value="1"> Save this login <span class="help">Encrypted. Without it the login is kept in memory for {{$.HoldDays}} days.</span></label>
 <div class="actions"><button>Run now</button><button formaction="/schedules/{{$id}}/arm" class="secondary">Arm with this token</button></div>
 {{else if eq .T.Kind "script"}}<p class="help">To arm (or re-arm), also type its SSH login. <b>Run now</b> uses the armed login.</p>
-<label>SSH user <input name="ssh_user" value="root" autocomplete="off"></label>
+<label>SSH user <input name="ssh_user" value="{{orStr .User "root"}}" autocomplete="off"></label>
 <label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
 <label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>

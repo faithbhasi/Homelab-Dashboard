@@ -3,7 +3,7 @@
 <form method="post" action="/systems/{{.T.ID}}/power/{{.Action}}" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}">
 <h2>{{.Label}} {{.T.Name}}</h2>
 <p class="help">Lighthouse signs in over SSH and runs <code>{{if eq .Action "reboot"}}systemctl reboot{{else}}systemctl poweroff{{end}}</code>. Everything on the machine stops while it does. The SSH login is used once and not kept.</p>
-<label>SSH user <input name="ssh_user" value="root" autocomplete="off"></label>
+<label>SSH user <input name="ssh_user" value="{{.SSHUser}}" autocomplete="off"></label>
 <label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <details><summary>Use a private key instead</summary>
 <label>SSH private key <textarea name="ssh_key" rows="3" spellcheck="false" autocomplete="off"></textarea></label>

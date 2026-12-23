@@ -36,6 +36,7 @@ type taskRow struct {
 	System string
 	Armed  bool
 	Stored bool
+	User   string // the SSH user typed last for its system
 }
 
 var dayNames = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
@@ -57,7 +58,7 @@ func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *S
 		names, stored := s.targetNames(), s.Store.TasksWithCred()
 		var rows []taskRow
 		for _, t := range tasks {
-			row := taskRow{T: t, System: names[t.TargetID], Stored: stored[t.ID]}
+			row := taskRow{T: t, System: names[t.TargetID], Stored: stored[t.ID], User: s.lastUser(t.TargetID)}
 			if t.Kind == "guest" || t.Kind == "script" {
 				row.Armed = s.Vault.Has(sched.VaultKey(t.ID)) || t.Kind == "script" && s.storedUser(t.TargetID) != ""
 			}
@@ -162,6 +163,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if !now {
 		asks, what = append(asks, askSchedule), "task-create"
 	}
+	s.rememberUser(tg.ID, r.FormValue("ssh_user"))
 	saved := t.Kind == "script" && s.storedUser(tg.ID) != "" && r.FormValue("ssh_password") == "" && r.FormValue("ssh_key") == ""
 	if saved {
 		r.Form.Del("remember") // nothing was typed, so there is nothing to save
@@ -253,6 +255,7 @@ func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 400, "Only Proxmox and script tasks need a credential.")
 		return
 	}
+	s.rememberUser(t.TargetID, r.FormValue("ssh_user"))
 	if !s.confirm(w, r, ses, "task-arm", saveAsk(r, taskAsks(t, askSchedule)...)...) {
 		return
 	}

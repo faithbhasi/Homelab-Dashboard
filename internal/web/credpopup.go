@@ -111,12 +111,23 @@ func (s *Server) saveCheck(ctx context.Context, actor string, t *store.Target, s
 	return nil
 }
 
+// lastUser is the user name typed last for a system, or "".
+func (s *Server) lastUser(tid int64) string { return s.Store.Setting("ssh_user:"+itoa(tid), "") }
+
+// rememberUser keeps a typed user name, so every form offers it next time, whether or not the sign-in works.
+// Only the name: a password is never kept unless the person saves the login.
+func (s *Server) rememberUser(tid int64, name string) {
+	if name = strings.TrimSpace(name); patch.ValidUser(name) && name != s.lastUser(tid) {
+		s.Store.SetSetting("ssh_user:"+itoa(tid), name)
+	}
+}
+
 // guessLogin is the address and user name to offer when nothing better is known.
 func (s *Server) guessLogin(t *store.Target) (addr, user string) {
 	if addr = t.Config["patch_addr"]; addr == "" {
 		addr = guessAddr(t)
 	}
-	for _, u := range []string{s.storedUser(t.ID), s.Store.Setting("ssh_user:"+itoa(t.ID), ""), t.Config["patch_user"]} {
+	for _, u := range []string{s.lastUser(t.ID), s.storedUser(t.ID), t.Config["patch_user"]} {
 		if u != "" {
 			return addr, u
 		}
@@ -218,6 +229,7 @@ func (s *Server) credPopupPost(w http.ResponseWriter, r *http.Request, ses *Sess
 		show(400, "Lighthouse does not update this system, so it takes no update login.")
 		return
 	}
+	s.rememberUser(t.ID, r.FormValue("ssh_user"))
 	var typed patch.Cred
 	if action == "login-save" || action == "setup" || (action == "login-test" && r.FormValue("ssh_password")+r.FormValue("ssh_key") != "") {
 		var err error
