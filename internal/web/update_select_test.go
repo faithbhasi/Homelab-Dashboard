@@ -158,13 +158,12 @@ func TestAppBadgeHiddenAtZero(t *testing.T) {
 	}
 }
 
-// Home Assistant and TrueNAS update themselves from their own pages: an apt-get job would never work there.
+// TrueNAS updates itself from its own page: an apt-get job would never work there.
 func TestNoPackageUpdateForAppliances(t *testing.T) {
 	h := newHarness(t)
 	h.login()
 	for kind, cfg := range map[string]map[string]string{
-		"homeassistant": {"url": "http://192.0.2.40:8123", "mode": "manual"},
-		"truenas":       {"host": "192.0.2.30", "mode": "manual"},
+		"truenas": {"host": "192.0.2.30", "mode": "manual"},
 	} {
 		id, _ := h.st.CreateTarget(kind, kind, cfg)
 		h.st.SaveResult(id, checks.Result{Checked: time.Now(), Pending: []string{"Core 1 -> 2"}})

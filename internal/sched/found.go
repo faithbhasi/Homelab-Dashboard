@@ -29,6 +29,8 @@ type tried struct {
 // ArmFound is called after each good check with what waits on a system. On a system set to "as soon as one
 // is found" it arms a job for each new update; the engine then runs them one at a time.
 func (s *Scheduler) ArmFound(ctx context.Context, tid int64, pending []string, partial bool) error {
+	s.foundMu.Lock() // two checks at once must not start one update twice
+	defer s.foundMu.Unlock()
 	tg, err := s.Store.Target(tid) // read again: the check may have started before the settings changed
 	if err != nil {
 		return err

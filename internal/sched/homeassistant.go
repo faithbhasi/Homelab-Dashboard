@@ -49,7 +49,7 @@ func Endpoint(tg *store.Target) error {
 // Connect signs in with an update login: over SSH to the pinned machine, or to the API of Home Assistant.
 func (s *Scheduler) Connect(ctx context.Context, tg *store.Target, c patch.Cred) (patch.Executor, error) {
 	if tg.Kind == "homeassistant" {
-		return noShell{}, s.haPing(ctx, tg, string(c.Password))
+		return noShell{}, s.haPing(ctx, tg, c)
 	}
 	addr, hk, err := SSHEndpoint(tg)
 	if err != nil {
@@ -73,18 +73,27 @@ func haClient(tg *store.Target, timeout time.Duration) *http.Client {
 
 func haURL(tg *store.Target) string { return strings.TrimRight(tg.Config["url"], "/") }
 
-// haPing checks an update token without changing anything.
-func (s *Scheduler) haPing(ctx context.Context, tg *store.Target, token string) error {
-	if token == "" {
-		return errors.New("type the update token")
+// NotCheckToken refuses the token of the checks as an update token: what may only look never installs.
+func (s *Scheduler) NotCheckToken(tg *store.Target, token string) error {
+	if tg.Kind != "homeassistant" || tg.SecretSealed == "" {
+		return nil
 	}
-	if tg.SecretSealed != "" {
-		plain, err := s.Box.Open(tg.SecretSealed, tg.AAD())
-		same := err == nil && subtle.ConstantTimeCompare(bytes.TrimSpace(plain), []byte(token)) == 1
-		secrets.Zero(plain)
-		if same {
-			return errors.New("this is the token used for checks, which never installs anything. Create a second long-lived token for updates")
-		}
+	plain, err := s.Box.Open(tg.SecretSealed, tg.AAD())
+	defer secrets.Zero(plain)
+	if err == nil && subtle.ConstantTimeCompare(bytes.TrimSpace(plain), []byte(strings.TrimSpace(token))) == 1 {
+		return errors.New("this is the token used for checks, which never installs anything. Create a second long-lived token for updates")
+	}
+	return nil
+}
+
+// haPing checks an update token without changing anything.
+func (s *Scheduler) haPing(ctx context.Context, tg *store.Target, c patch.Cred) error {
+	if c.User != HATokenUser || len(c.Password) == 0 { // a login saved for SSH must not travel to its API
+		return errors.New("Home Assistant needs an update token, not an SSH login. Save one under Credentials")
+	}
+	token := string(c.Password)
+	if err := s.NotCheckToken(tg, token); err != nil {
+		return err
 	}
 	if _, err := haCall(ctx, haClient(tg, 20*time.Second), "GET", haURL(tg)+"/api/", token, nil); err != nil {
 		return haPlain(err)
@@ -129,6 +138,9 @@ func haParams(items []string) map[string]string {
 	for _, i := range items {
 		cmds += "\n" + i
 	}
+	if len(items) == 0 {
+		cmds += "\neverything that waits in Home Assistant at that moment"
+	}
 	return map[string]string{"items": strings.Join(items, "\n"), "commands": cmds}
 }
 
@@ -157,7 +169,7 @@ func (x systemUpdate) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) er
 		return err
 	}
 	defer secrets.Zero(c.Password)
-	if err := x.s.haPing(ctx, tg, string(c.Password)); err != nil {
+	if err := x.s.haPing(ctx, tg, c); err != nil {
 		return err
 	}
 	l.Printf("Home Assistant accepts the update token.")
@@ -198,6 +210,10 @@ func (x systemUpdate) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) err
 		default:
 			todo = append(todo, u)
 		}
+	}
+	if len(todo) == 0 && j.P("items") == "" {
+		l.Printf("Home Assistant has nothing to install.")
+		return nil
 	}
 	if len(todo) == 0 {
 		return errors.New("none of the updates can be installed: they changed since the last check, or they can only be installed from their own page")

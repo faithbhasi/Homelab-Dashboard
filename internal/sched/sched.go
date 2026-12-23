@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -45,6 +46,8 @@ type Scheduler struct {
 	Vault  *secrets.Vault
 	Notify func(ctx context.Context, title, body string) error // optional: failures are sent here
 	Now    func() time.Time
+
+	foundMu sync.Mutex
 	// replaceable in tests
 	DockerClient func() *http.Client
 	PVEClient    func(cfg map[string]string) *http.Client

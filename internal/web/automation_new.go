@@ -218,7 +218,9 @@ func (s *Server) newFlowReview(w http.ResponseWriter, r *http.Request, ses *Sess
 		var needs []*loginNeed
 		at := map[int64]*loginNeed{}
 		for _, j := range js {
-			if j.Kind == jobs.KindOS {
+			if j.P("items") != "" { // Home Assistant
+				things = append(things, names[j.TargetID])
+			} else if j.Kind == jobs.KindOS {
 				things = append(things, "the operating system of "+names[j.TargetID])
 			} else {
 				things = append(things, j.Subject+" on "+names[j.TargetID])

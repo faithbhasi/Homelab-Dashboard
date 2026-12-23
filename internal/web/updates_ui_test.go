@@ -377,8 +377,8 @@ func TestMaintenanceWindowNeedsStepUpAndArmsJobs(t *testing.T) {
 			t.Errorf("audit lacks %s", w)
 		}
 	}
-	if _, page, _ := h.get("/systems/" + itoa(id) + "/updates"); !strings.Contains(page, "Maintenance window") {
-		t.Error("the update settings page must show the window")
+	if _, page, _ := h.get("/systems/" + itoa(id) + "/updates"); !strings.Contains(page, "Automatic updates") {
+		t.Error("the update settings page must show the automatic updates")
 	}
 }
 

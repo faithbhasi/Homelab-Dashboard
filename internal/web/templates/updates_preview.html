@@ -50,12 +50,14 @@
 <label class="check"><input type="checkbox" name="trust_{{.TID}}" value="{{.Cand}}" required> This is the right machine: pin this key</label>
 {{else if .NoAddr}}<label>Machine address <span class="help">The IP address of the machine itself. Its host key is scanned and shown to you for approval.</span><input name="addr_{{.TID}}" value="{{.Addr}}" placeholder="192.168.1.20" required></label>
 {{else}}<p class="help">Machine <code>{{.Addr}}</code>{{if .Fpr}}, host key <code>{{.Fpr}}</code> (pinned when the system was added){{end}}.</p>{{end}}
-<label>SSH user <input name="ssh_user_{{.TID}}" value="{{.User}}" placeholder="lighthouse" autocomplete="off"></label>
+{{if .Token}}<input type="hidden" name="ssh_user_{{.TID}}" value="{{.User}}">
+<label>Update token <span class="help">{{template "tokenhelp"}}</span><input type="password" name="ssh_password_{{.TID}}" autocomplete="new-password"></label>
+{{else}}<label>SSH user <input name="ssh_user_{{.TID}}" value="{{.User}}" placeholder="lighthouse" autocomplete="off"></label>
 <label>SSH password <input type="password" name="ssh_password_{{.TID}}" autocomplete="new-password"></label>
 <details><summary>Use a private key instead</summary>
 <label>SSH private key <textarea name="ssh_key_{{.TID}}" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase_{{.TID}}" autocomplete="new-password"></label></details>
-{{if .Stored}}<p class="help">A login is stored (user <b>{{.Stored}}</b>). Leave the password empty to use it.</p>{{else}}<p class="help">Typed for this update, kept in memory, wiped when it ends.</p>{{end}}
+<label>Key passphrase <input type="password" name="ssh_passphrase_{{.TID}}" autocomplete="new-password"></label></details>{{end}}
+{{if .Stored}}<p class="help">A login is stored (user <b>{{.Stored}}</b>). Leave the {{if .Token}}token{{else}}password{{end}} empty to use it.</p>{{else}}<p class="help">Typed for this update, kept in memory, wiped when it ends.</p>{{end}}
 {{if and .HasOS (not .Helper)}}<p class="help">A stored login can run operating system updates only through the helper script on the machine. <a href="/systems/{{.TID}}/credentials">Set up saved updates for this machine</a> first.</p>{{end}}
 </details></article>{{end}}
 <label class="check"><input type="checkbox" name="remember" value="1"{{if eq .Remember "1"}} checked{{end}}> <span>Save this login<small class="help">Encrypted on disk, so a later update or a schedule needs no typing</small></span></label>

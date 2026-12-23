@@ -530,7 +530,7 @@ var flashes = map[string]string{
 	"policy-saved":     "Container policy saved. The change is in the audit log.",
 	"access-saved":     "Saved. Lighthouse will only connect to that address and that host key.",
 	"login-stored":     "Stored encrypted with the master key. It is used for updates on this system in Armed and Scheduled mode.",
-	"window-saved":     "Saved. The maintenance window and its guardrails are in effect.",
+	"window-saved":     "Saved. The automatic updates are set.",
 	"login-removed":    "The stored login was erased.",
 }
 

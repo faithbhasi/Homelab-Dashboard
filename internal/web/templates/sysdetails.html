@@ -13,6 +13,7 @@
 {{if .R.Uptime}}<dt>Up for</dt><dd>{{uptime .R.Uptime}}</dd>{{end}}
 <dt>Last checked</dt><dd>{{if .Checked.IsZero}}Never{{else}}{{ago .Checked}}{{end}}{{if $h}}. Refreshes: {{.C.Every}}{{end}}</dd>
 <dt>Last patched</dt><dd>{{if .Patched.IsZero}}Unknown. {{.PatchedBy}}{{else}}{{day .Patched}}, {{.PatchedBy}}{{end}}</dd>
+{{if and $h .Patchable}}<dt>Updates itself</dt><dd>{{if $.Auto}}Yes, {{$.Auto}}{{else}}No{{end}}. <a href="/systems/{{.HostID}}/updates#auto">{{if $.Auto}}Change{{else}}Turn on{{end}}</a></dd>{{end}}
 </dl>
 {{if .Gone}}<p>This was not in the last check of {{.C.T.Name}}. If it is gone for good, take it off the list.</p>{{end}}
 {{if $h}}{{if $.Machines}}<form method="post" action="/systems/{{.HostID}}/runs-on" class="inl runson"><input type="hidden" name="csrf" value="{{$.CSRF}}"><label>Runs on <select name="item"><option value="no">Its own machine</option>{{range $.Machines}}<option value="{{.ID}}"{{if eq .ID $.RunsOn}} selected{{end}}>{{.Name}} ({{.Key}})</option>{{end}}</select></label> <button class="secondary sm">Save</button></form>{{end}}

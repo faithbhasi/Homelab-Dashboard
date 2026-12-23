@@ -138,6 +138,9 @@ func askTilesKey(tid int64) string { return "ask_tiles:" + strconv.FormatInt(tid
 // afterCheck runs after each good check of a system.
 func (s *Server) afterCheck(ctx context.Context, t *store.Target, res checks.Result) {
 	s.syncItems(ctx, t, res)
+	if err := s.Sched.ArmFound(ctx, t.ID, res.Pending, res.Partial); err != nil {
+		s.Store.Audit("schedule", "window-sync-failed", t.Name+": "+err.Error())
+	}
 }
 
 // ownLink is the address of a system's own web page.

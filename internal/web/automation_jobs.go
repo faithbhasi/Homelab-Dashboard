@@ -6,6 +6,7 @@ import (
 	"time"
 
 	jobspkg "github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 )
 
 // armedItems are the update jobs that are armed for a time or repeat in a window: they belong in the
@@ -27,6 +28,12 @@ func (s *Server) armedItems() []autoItem {
 			it.State = "running"
 		}
 		out = append(out, it)
+	}
+	ts, _ := s.Store.Targets()
+	for _, t := range ts { // these have no next time, so no armed job stands for them
+		if sched.WindowOf(t).Found && autoText(t) != "" {
+			out = append(out, autoItem{Kind: "found", ID: t.ID, Name: "Automatic updates", Target: t.Name, State: "on"})
+		}
 	}
 	return out
 }

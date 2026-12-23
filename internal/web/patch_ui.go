@@ -51,7 +51,8 @@ type storedPlan struct {
 	Armed    string    `json:"armed_by"`
 }
 
-var patchable = map[string]bool{"linux": true, "proxmox": true, "docker": true}
+// patchable are the kinds Lighthouse can update: over SSH, and Home Assistant through its API.
+var patchable = map[string]bool{"linux": true, "proxmox": true, "docker": true, "homeassistant": true}
 
 func (s *Server) registerPatchRoutes() {
 	s.mux.HandleFunc("POST /jobs/{id}/cancel-timer", s.protected(s.timerCancel))

@@ -38,7 +38,8 @@
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}
 {{if .Locked}}<p class="help">Locked to Notify only, so no login is saved or used. Unlock it in its <a href="/systems/{{.T.ID}}/updates">update settings</a>.</p>
 {{else}}
-<p>{{if .Login}}Saved login: <b>{{.Login}}</b>, changed {{ago .LoginAt}}.{{else}}Nothing saved. You type the login for each update.{{end}}</p>
+<p>{{if .Login}}Saved login: <b>{{.Login}}</b>, changed {{ago .LoginAt}}.{{else}}Nothing saved. You type {{if .Token}}the token{{else}}the login{{end}} for each update.{{end}}</p>
+{{if .Token}}{{template "tokenform" $}}{{else}}
 <form method="post" action="/systems/{{.T.ID}}/credentials" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{if .Pinned}}<details><summary>Machine <code>{{.Addr}}</code></summary>
 <p class="help">Host key <code>{{.Fpr}}</code>. A new address or key erases the saved login.</p>{{end}}
@@ -60,7 +61,7 @@
 {{else}}<div class="setup"><p><b>Set up saved updates for this machine</b> <span class="help">A saved login may update the operating system only through a small helper script. This signs in once with the login typed above, installs the helper and a sudo rule for {{if .Login}}{{.Login}}{{else}}that user, and saves the login{{end}}.</span></p>
 <details><summary>What is installed</summary><p class="help">The script <code>/usr/local/sbin/lighthouse-arm</code> and the rule <code>/etc/sudoers.d/lighthouse</code>. Both are shown in full in the <a href="/systems/{{.T.ID}}/updates">update settings</a>.</p></details>
 <button class="secondary" name="action" value="setup">Set up saved updates</button></div>{{end}}
-</form>{{end}}{{end}}
+</form>{{end}}{{end}}{{end}}
 </section>{{end}}
 {{end}}{{end}}
 {{define "itemform"}}{{with .I}}
@@ -79,3 +80,9 @@
 <div class="actions"><button>Save</button><a href="/systems">Cancel</a></div>
 {{end}}</form>
 {{end}}{{end}}
+{{define "tokenhelp"}}A second long-lived token, only for installing updates: in Home Assistant open your profile, Security, Long-lived access tokens. The token used for checks is not accepted here.{{end}}
+{{define "tokenform"}}<form method="post" action="/systems/{{.V.T.ID}}/credentials" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ssh_user" value="{{.V.User}}">
+<label>Update token <span class="help">{{template "tokenhelp"}}</span><input type="password" name="ssh_password" autocomplete="new-password"></label>
+{{template "code" (codeOpt (needCode $ "savelogin"))}}
+{{if .V.Lines}}<ul class="list testlines" role="status">{{range .V.Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<div class="actions credacts"><button name="action" value="login-save">{{if .V.Login}}Change{{else}}Save{{end}}</button><button class="secondary" name="action" value="login-test">Test</button>{{if .V.Login}}<button class="secondary danger" name="action" value="login-forget">Forget</button>{{end}}</div></form>{{end}}

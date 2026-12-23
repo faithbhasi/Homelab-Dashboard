@@ -50,7 +50,10 @@
 </form>
 {{if .Items}}
 <div class="scroll"><table class="plain autolist"><thead><tr><th>Name</th><th>State</th><th>Next run</th><th>Last run</th><th></th></tr></thead><tbody>
-{{range .Items}}{{if eq .Kind "update"}}<tr class="sysrow"><td class="name"><b>{{.Name}}</b><br><span class="help">{{.Target}}</span></td>
+{{range .Items}}{{if eq .Kind "found"}}<tr class="sysrow"><td class="name"><b>{{.Name}}</b><br><span class="help">{{.Target}}</span></td>
+<td><span class="pill ok">on</span><br><span class="help">As soon as one is found</span></td><td><span class="help">-</span></td><td><span class="help">-</span></td>
+<td class="acts"><a class="btn secondary sm" href="/systems/{{.ID}}/updates#auto">Change</a></td></tr>
+{{else if eq .Kind "update"}}<tr class="sysrow"><td class="name"><b>{{.Name}}</b><br><span class="help">{{.Target}}</span></td>
 <td><span class="pill updates">{{.State}}</span><br><span class="help">{{.When}}</span></td>
 <td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
 <td>{{if .Last.IsZero}}<span class="help">never</span>{{else}}{{ago .Last}}{{end}}</td>

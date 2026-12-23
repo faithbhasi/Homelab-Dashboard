@@ -59,8 +59,11 @@ func (s *Server) storedLogin(tid int64) (patch.Cred, error) {
 
 // saveLogin seals an update login for a system. Only a machine with a pinned host key can have one.
 func (s *Server) saveLogin(actor string, t *store.Target, c patch.Cred) error {
-	if _, _, err := sched.SSHEndpoint(t); err != nil {
+	if sched.Endpoint(t) != nil {
 		return errors.New("Confirm the address and host key of the machine first, so the login can only ever go there.")
+	}
+	if err := s.Sched.NotCheckToken(t, string(c.Password)); err != nil {
+		return errors.New(sentence(err.Error()) + ".")
 	}
 	blob, key := sched.EncodeCred(c), sched.SSHCredKey(t.ID)
 	sealed := s.Box.Seal(blob, store.CredAAD(key))
@@ -124,6 +127,9 @@ func (s *Server) rememberUser(tid int64, name string) {
 
 // guessLogin is the address and user name to offer when nothing better is known.
 func (s *Server) guessLogin(t *store.Target) (addr, user string) {
+	if t.Kind == "homeassistant" {
+		return t.Config["url"], sched.HATokenUser
+	}
 	if addr = t.Config["patch_addr"]; addr == "" {
 		addr = guessAddr(t)
 	}
@@ -144,7 +150,7 @@ type credView struct {
 	CheckAt                    time.Time
 	CanUpdate, Locked          bool
 	Addr, User, Fpr, Scan      string
-	Pinned, Helper             bool
+	Pinned, Helper, Token      bool
 	Login                      string
 	LoginAt                    time.Time
 	OK, Error, CheckOK, CheckE string
@@ -153,7 +159,7 @@ type credView struct {
 
 func (s *Server) credView(t *store.Target) *credView {
 	v := &credView{T: t, Spec: specs[t.Kind], CheckSaved: t.SecretSealed != "", CheckAt: t.SecretChanged,
-		CanUpdate: patchable[t.Kind], Locked: t.NotifyOnly(), Helper: t.Config["helper"] == "1", Login: s.storedUser(t.ID)}
+		CanUpdate: patchable[t.Kind], Locked: t.NotifyOnly(), Helper: helperOK(t), Token: t.Kind == "homeassistant", Login: s.storedUser(t.ID)}
 	for _, k := range []string{"token_id", "user"} {
 		if v.CheckName == "" {
 			v.CheckName = t.Config[k]
@@ -225,6 +231,10 @@ func (s *Server) credPopupPost(w http.ResponseWriter, r *http.Request, ses *Sess
 	case "setup": // it saves a login and runs a script as root
 		asks = []string{askSaveLogin, askScript}
 	}
+	if t.Kind == "homeassistant" && (action == "setup" || action == "pin") {
+		show(400, "Home Assistant is updated through its API, so there is nothing to set up on the machine.")
+		return
+	}
 	if !check && (!patchable[t.Kind] || (t.NotifyOnly() && action != "login-forget")) {
 		show(400, "Lighthouse does not update this system, so it takes no update login.")
 		return
@@ -238,7 +248,7 @@ func (s *Server) credPopupPost(w http.ResponseWriter, r *http.Request, ses *Sess
 			return
 		}
 		defer zeroCred(&typed)
-		if _, _, err := sched.SSHEndpoint(t); err != nil {
+		if sched.Endpoint(t) != nil {
 			show(400, "Confirm the address and host key of the machine first, so the login can only ever go there.")
 			return
 		}
@@ -286,7 +296,7 @@ func (s *Server) credPopupPost(w http.ResponseWriter, r *http.Request, ses *Sess
 		s.pinFromPopup(w, r, ses, t, show)
 	case "login-save":
 		if err := s.saveLogin(actor, t, typed); err != nil {
-			show(500, err.Error())
+			show(400, err.Error())
 			return
 		}
 		done("login-stored")

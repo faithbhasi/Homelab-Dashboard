@@ -192,3 +192,26 @@ func TestANewCertificateForgetsTheUpdateToken(t *testing.T) {
 		t.Fatal("a token must not go to a server it was not given for")
 	}
 }
+
+func TestAnOldSSHLoginIsNeverSentToHomeAssistant(t *testing.T) {
+	u, f, tg := haSetup(t)
+	_, err := u.s.Connect(context.Background(), tg, patch.Cred{User: "lighthouse", Password: []byte("update-token-value")})
+	if err == nil {
+		t.Fatal("a password saved for SSH is not a token")
+	}
+	u.st.SetCred(SSHCredKey(u.tid), u.s.Box.Seal(EncodeCred(patch.Cred{User: "lighthouse", Password: []byte("update-token-value")}), store.CredAAD(SSHCredKey(u.tid))))
+	if j := u.haJob(t, haPending...); j.State != jobs.Failed || len(f.calls) != 0 {
+		t.Fatalf("%s %v", j.State, f.calls)
+	}
+}
+
+func TestAWeekWithoutUpdatesIsNotAFailure(t *testing.T) {
+	u, f, _ := haSetup(t)
+	if j := u.haJob(t); j.State != jobs.Done || len(f.calls) != 3 {
+		t.Fatalf("no list means everything that waits: %s %q %v", j.State, j.LastMsg, f.calls)
+	}
+	f.calls = nil
+	if j := u.haJob(t); j.State != jobs.Done || len(f.calls) != 0 {
+		t.Fatalf("%s %q %v", j.State, j.LastMsg, f.calls)
+	}
+}

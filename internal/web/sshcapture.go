@@ -22,7 +22,7 @@ import (
 // address is a bare container name (a socket proxy) has no machine address, so nothing is guessed.
 func (s *Server) captureSSH(id int64) {
 	t, err := s.Store.Target(id)
-	if err != nil || !patchable[t.Kind] || t.Config["patch_addr"] != "" {
+	if err != nil || !patchable[t.Kind] || t.Kind == "homeassistant" || t.Config["patch_addr"] != "" {
 		return
 	}
 	cfg := map[string]string{}
@@ -100,6 +100,17 @@ func (s *Server) testConnection(r *http.Request, j *jobs.Job, tg *store.Target) 
 // tryLogin runs the four checks with the login that login returns, which it zeroes.
 func (s *Server) tryLogin(ctx context.Context, tg *store.Target, login func() (patch.Cred, error)) []string {
 	name := tg.Name + ": "
+	if tg.Kind == "homeassistant" {
+		cred, err := login()
+		if err == nil {
+			_, err = s.Sched.Connect(ctx, tg, cred)
+			zeroCred(&cred)
+		}
+		if err != nil {
+			return []string{"✗ " + name + err.Error()}
+		}
+		return []string{"✓ " + name + "Home Assistant accepts the update token"}
+	}
 	addr, hk, err := sched.SSHEndpoint(tg)
 	if err != nil {
 		// no pinned key yet: say whether an address exists and what to do

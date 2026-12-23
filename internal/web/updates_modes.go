@@ -237,6 +237,9 @@ func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, se
 	for k, v := range over {
 		acc[k] = v
 	}
+	if t.Kind == "homeassistant" {
+		acc["user"] = sched.HATokenUser
+	}
 	if acc["user"] == "" {
 		acc["user"] = "lighthouse"
 	}
@@ -276,7 +279,7 @@ func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, se
 	user := acc["user"]
 	data := map[string]any{"Title": "Updates for " + t.Name, "T": t, "Info": s.updateInfo(t), "Acc": acc, "Fpr": fpr, "Stored": s.storedUser(t.ID),
 		"Ctrs": ctrs, "CtrErr": cerr, "Error": errMsg, "Flash": flashFrom(r), "SSO": strings.HasPrefix(ses.User.Name, "oidc:"),
-		"Sudoers": updater.Sudoers(user), "AuthKey": updater.AuthorizedKeyExample(user), "Gate": updater.GateScript(), "Helper": updater.HelperScript(), "IsDocker": t.Kind == "docker"}
+		"Sudoers": updater.Sudoers(user), "AuthKey": updater.AuthorizedKeyExample(user), "Gate": updater.GateScript(), "Helper": updater.HelperScript(), "IsDocker": t.Kind == "docker", "Token": t.Kind == "homeassistant"}
 	win := sched.WindowOf(t)
 	data["SnapToken"] = false
 	if g := s.Sched.GuestOf(t); g != nil {

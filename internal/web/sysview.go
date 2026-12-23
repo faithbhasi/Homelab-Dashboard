@@ -432,7 +432,7 @@ func (s *Server) systemDetails(w http.ResponseWriter, r *http.Request, ses *Sess
 			}
 			d := map[string]any{"Title": orStr(row.Show, row.Name), "R": row}
 			if row.Kind == "host" {
-				d["Log"], d["F"], d["V"] = s.systemLog(t.Name), formOf(t), s.credView(t)
+				d["Log"], d["F"], d["V"], d["Auto"] = s.systemLog(t.Name), formOf(t), s.credView(t), autoText(t)
 				if canRunOn(t.Kind) {
 					d["Machines"], d["RunsOn"] = s.machines(), s.runsOn()[t.ID]
 				}

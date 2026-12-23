@@ -151,7 +151,7 @@
       var pw = f.querySelectorAll('section[data-step=Login] input[name^=ssh_password]');
       for (var i = 0; i < pw.length; i++) {
         var key = f.elements[pw[i].name.replace('password', 'key')];
-        if (!pw[i].value && !key.value.trim()) { tell('Type the password, or use a private key.'); pw[i].focus(); return false; }
+        if (!pw[i].value && !(key && key.value.trim())) { tell(key ? 'Type the password, or use a private key.' : 'Type the update token.'); pw[i].focus(); return false; }
       }
       return true;
     }
