@@ -72,6 +72,7 @@ const fs = require('fs');
   }, 'the row menu is not next to its button');
   const mb = await menu.boundingBox();
   is(mb.x >= 0 && mb.x + mb.width <= W && mb.y >= 0, 'the row menu leaves the screen');
+  await until(async () => page.evaluate(() => !!document.activeElement.closest('.rowmenu')), 'the open menu does not take the focus');
   await page.keyboard.press('ArrowDown');
   is(await page.evaluate(() => document.activeElement.textContent.trim()) === 'Credentials', 'the arrow keys do not move through the menu');
   await shot('row-menu');
