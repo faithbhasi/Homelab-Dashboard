@@ -1,18 +1,9 @@
-// The Logo control of an app (Apps page). One zone takes a picture three ways at once: drop it, paste it (Ctrl+V)
-// or choose a file. The picture is shrunk to at most 256 px here, uploaded, and chosen for that app; Save keeps it.
-// Without JavaScript the same panel still works: "choose a file" is part of the form and is stored when you save.
+// The Logo box of an app: click it to choose a picture, drop one on it, or focus it and paste. The picture is shrunk to
+// at most 256 px here, uploaded and chosen for that app; Save keeps it. Without JavaScript the box is a plain file
+// field that is stored when you save.
 (function () {
   'use strict';
-  var LH = (window.LH = window.LH || {});
-  // LH.logoctl(root) sets up the Logo controls under root: the popup that shows the Apps form calls it after filling.
-  LH.logoctl = function (root) { boot(root || document); };
-  boot(document);
-  function boot(scope) {
-  var form = scope.querySelector('#appsform') || (scope.id === 'appsform' ? scope : null);
-  if (!form) return;
-  var csrf = form.getAttribute('data-csrf');
-  var types = /^image\/(png|jpe?g|gif|webp)$/;
-  var MAX = 256, LIMIT = 512 * 1024;
+  var types = /^image\/(png|jpe?g|gif|webp)$/, MAX = 256, LIMIT = 512 * 1024;
 
   function imageOf(list) {
     var f = null;
@@ -22,7 +13,6 @@
     });
     return f;
   }
-
   // shrink to at most MAX px on the long side, as a PNG (keeps transparency)
   function shrink(file) {
     return createImageBitmap(file).then(function (bmp) {
@@ -30,73 +20,70 @@
       var c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-      return new Promise(function (ok, no) { c.toBlob(function (b) { b ? ok(b) : no(new Error('could not read the picture')); }, 'image/png'); });
+      return new Promise(function (ok, no) { c.toBlob(function (b) { if (b) ok(b); else no(new Error('could not read the picture')); }, 'image/png'); });
     });
   }
-
-  function setup(ctl) {
-    var zone = ctl.querySelector('[data-lzone]'), note = ctl.querySelector('[data-lnote]');
-    var sel = ctl.querySelector('[data-lsel]'), emoji = ctl.querySelector('input[name^=icon_]');
-    var file = ctl.querySelector('input[type=file]'), thumb = ctl.querySelector('.lt');
-    var panel = ctl.querySelector('.logopanel');
-    function say(msg, bad) { note.textContent = msg; note.className = 'help lnote' + (bad ? ' bad' : ''); }
-    function preview(html) { if (thumb) thumb.innerHTML = html; }
-
-    function take(f) {
-      if (!f || !types.test(f.type)) { file.value = ''; say('That is not a PNG, JPEG, GIF or WebP picture.', true); return; }
-      say('Shrinking and uploading…');
-      shrink(f).then(function (blob) {
-        if (blob.size > LIMIT) { file.value = ''; say('That picture is still bigger than 512 KB after shrinking. Use a simpler one.', true); return null; }
-        var fd = new FormData();
-        fd.append('csrf', csrf);
-        fd.append('file', blob, 'picture.png');
-        return fetch('/logos', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'lh' } })
-          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
-      }).then(function (res) {
-        if (!res) return;
-        if (!res.ok) { say(res.j.error || 'Could not add the picture.', true); return; }
-        var v = 'l:' + res.j.id, o = sel.querySelector('option[value="' + v + '"]');
-        if (!o) { o = document.createElement('option'); o.value = v; o.textContent = 'The current picture'; sel.insertBefore(o, sel.children[1]); }
-        sel.value = v;
-        file.value = ''; // the picture is already stored; the form need not send it again
-        if (emoji) emoji.value = '';
-        preview('<img class="ltimg" src="/logos/' + res.j.id + '" alt="" width="32" height="32">');
-        say('Picture set. Press Save to keep it.');
-        ctl.classList.add('changed');
-      }).catch(function () { file.value = ''; say('That picture could not be read or sent.', true); });
-    }
-
-    file.addEventListener('change', function () { if (file.files[0]) take(file.files[0]); });
-    zone.addEventListener('dragover', function (e) { e.preventDefault(); zone.classList.add('over'); });
-    zone.addEventListener('dragleave', function () { zone.classList.remove('over'); });
-    zone.addEventListener('drop', function (e) { e.preventDefault(); zone.classList.remove('over'); var f = imageOf(e.dataTransfer && e.dataTransfer.files); take(f || { type: '' }); });
-    // paste works while the zone, the panel or the row of this app has the focus; anything that is not a picture is ignored
-    var row = ctl.closest('li') || ctl;
-    row.addEventListener('paste', function (e) {
-      var f = e.clipboardData && (imageOf(e.clipboardData.items) || imageOf(e.clipboardData.files));
-      if (!f) return;
-      e.preventDefault(); take(f);
-    });
-    sel.addEventListener('change', function () {
-      var o = sel.selectedOptions[0];
-      if (sel.value === '') preview('');
-      else if (o && o.getAttribute('data-svg')) preview(o.getAttribute('data-svg'));
-      if (sel.value !== '' && emoji) emoji.value = '';
-    });
-    var clear = ctl.querySelector('[data-lclear]');
-    if (clear) clear.addEventListener('click', function () { sel.value = ''; if (emoji) emoji.value = ''; file.value = ''; preview(''); say('Letters from the name will be used. Press Save to keep it.'); });
-    if (panel) {
-      var btn = ctl.querySelector('.ltbtn');
-      panel.addEventListener('beforetoggle', function (e) {
-        if (e.newState !== 'open') return;
-        var r = btn.getBoundingClientRect(), w = Math.min(352, window.innerWidth - 16);
-        var left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-        var top = r.bottom + 6;
-        panel.style.left = Math.round(left) + 'px'; panel.style.top = Math.round(top) + 'px';
+  function part(ctl, s) { return ctl.querySelector(s); }
+  function say(ctl, msg, bad) { var n = part(ctl, '[data-lnote]'); n.textContent = msg; n.classList.toggle('bad', !!bad); }
+  // the letters of the name, as initials() in apps.go picks them
+  function letters(ctl) {
+    var w = (ctl.closest('li') || ctl).querySelector('input[name^=name_]').value.split(' (')[0].trim().split(/\s+/).map(function (x) { return Array.from(x); });
+    var a = w[0], z = w[w.length - 1];
+    if (!a.length) return '?';
+    return (a[0] + (w.length > 1 ? z[0] : a.length > 1 ? a[a.length - 1] : '')).toUpperCase();
+  }
+  function set(ctl, value, show) {
+    part(ctl, 'input[name^=logo_]').value = value;
+    part(ctl, 'input[name^=icon_]').value = '';
+    part(ctl, 'input[type=file]').value = ''; // the picture is already stored, so the form need not send it again
+    var t = part(ctl, '.lt');
+    t.textContent = '';
+    t.classList.toggle('pic', !!value);
+    if (typeof show === 'string') t.textContent = show; else t.appendChild(show);
+    part(ctl, '[data-lclear]').hidden = !value;
+  }
+  function take(ctl, f) {
+    var no = function (msg) { part(ctl, 'input[type=file]').value = ''; say(ctl, msg, true); };
+    if (!f) { no('That is not a PNG, JPEG, GIF or WebP picture.'); return; }
+    say(ctl, 'Uploading…');
+    shrink(f).then(function (blob) {
+      if (blob.size > LIMIT) { no('That picture is still bigger than 512 KB after shrinking. Use a simpler one.'); return; }
+      var fd = new FormData();
+      fd.append('csrf', ctl.closest('form').querySelector('input[name=csrf]').value);
+      fd.append('file', blob, 'picture.png');
+      return fetch('/logos', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'lh' } }).then(function (r) {
+        return r.json().then(function (j) {
+          if (!r.ok) { no(j.error || 'Could not add the picture.'); return; }
+          var img = new Image(); img.className = 'ltimg'; img.alt = ''; img.src = '/logos/' + j.id;
+          set(ctl, 'l:' + j.id, img);
+          say(ctl, 'Save to keep it.');
+        });
       });
-      panel.addEventListener('toggle', function (e) { if (e.newState === 'open') zone.focus(); });
-    }
+    }).catch(function () { no('That picture could not be read or sent.'); });
   }
-  scope.querySelectorAll('[data-logoctl]').forEach(setup);
-  }
+  function ctlOf(e) { return e.target.closest && e.target.closest('[data-logoctl]'); }
+  function boxOf(e) { return e.target.closest && e.target.closest('.logobox'); }
+
+  document.addEventListener('change', function (e) { var c = ctlOf(e); if (c && e.target.type === 'file' && e.target.files[0]) take(c, imageOf(e.target.files)); });
+  document.addEventListener('paste', function (e) {
+    var c = ctlOf(e), d = e.clipboardData;
+    if (!c || !d) return;
+    e.preventDefault();
+    take(c, imageOf(d.items) || imageOf(d.files));
+  });
+  document.addEventListener('dragover', function (e) { var b = boxOf(e); if (b) { e.preventDefault(); b.classList.add('over'); } });
+  document.addEventListener('dragleave', function (e) { var b = boxOf(e); if (b && !b.contains(e.relatedTarget)) b.classList.remove('over'); });
+  document.addEventListener('drop', function (e) {
+    var b = boxOf(e);
+    if (!b) return;
+    e.preventDefault(); b.classList.remove('over');
+    take(ctlOf(e), imageOf(e.dataTransfer && e.dataTransfer.files));
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('[data-lclear]')) return;
+    var c = ctlOf(e);
+    set(c, '', letters(c));
+    say(c, 'Save to keep it.');
+    part(c, 'input[type=file]').focus();
+  });
 })();

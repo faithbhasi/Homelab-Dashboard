@@ -10,21 +10,17 @@ import (
 )
 
 func TestSystemsViewParsesAndFilters(t *testing.T) {
-	r := httptest.NewRequest("GET", "/systems?q=web&type=container&sort=bogus&group=0&group=1&compact=1&host=3", nil)
-	v := parseSysView(r)
-	if v.Sort != "attention" || !v.Group || !v.Compact || v.Host != 3 || v.Type != "container" {
+	v := parseSysView(httptest.NewRequest("GET", "/systems?type=container&sort=bogus&state=x&host=pve1", nil), "")
+	if v != (sysView{Sort: "name", Type: "container", Host: "pve1"}) {
 		t.Fatalf("parsed %+v", v)
 	}
-	row := sysRow{Name: "webapp", Kind: "container", KindLabel: "Container", HostID: 3, UpdKind: "pending"}
+	row := sysRow{Name: "webapp", Kind: "container", Host: "pve1", UpdKind: "pending"}
 	if !v.match(row) {
 		t.Error("should match")
 	}
 	row.Kind = "vm"
 	if v.match(row) {
 		t.Error("type filter ignored")
-	}
-	if got := (sysView{Sort: "attention", ByType: true}).Query(); got != "" {
-		t.Errorf("defaults must leave the query empty, got %q", got)
 	}
 }
 

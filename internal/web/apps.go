@@ -1,13 +1,14 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,7 +20,7 @@ import (
 // optional up/down check, and an optional link to a monitored system so its updates and the Patch
 // button show on the tile. The list is in the apps table; items.go reads and writes it.
 
-const maxApps = 200
+const maxApps = 500 // links that were bookmarks count too
 
 type App struct {
 	ID        int    `json:"id"`
@@ -123,30 +124,43 @@ func probeAll(urls []string) map[string]bool {
 
 type appTile struct {
 	App
-	Glyph    string
-	LogoID   int64         // draw this uploaded image instead of the glyph
-	IconSVG  template.HTML // or this built-in icon
-	Hue      int
-	State    string // up, down, or "" when not checked
-	SysName  string
-	Pending  int
-	SysState string // the linked system's status: ok, updates, failed, unchecked
-	PatchURL string
+	Dot string // ok, warn, bad or ""
+	HC  HC
 }
 
 type appGroup struct {
 	Name  string
-	Cols  int    // 0 lets the browser decide
+	Cols  int    // 0 lets the page decide
 	Size  string // s, m or l
 	Tiles []appTile
 }
 
-func (s *Server) appTiles(cs []card, q string) []appGroup {
-	apps := s.loadApps()
-	byID := map[int64]card{}
-	for _, c := range cs {
-		byID[c.T.ID] = c
+// rowOf finds the row of the systems table an app belongs to: the item it was made for, else the container or the
+// system the owner linked. A container is named by its name or by a part of its image; the name wins.
+func rowOf(a App, groups []sysGroup) *sysRow {
+	want := strings.ToLower(a.Container)
+	var byImage *sysRow
+	for i := range groups {
+		g := &groups[i]
+		if a.Item != 0 && g.Host.ItemID == a.Item || a.Item == 0 && want == "" && a.System != 0 && a.System == g.Host.HostID {
+			return &g.Host
+		}
+		for j := range g.Children {
+			c := &g.Children[j]
+			linked := a.Item == 0 && want != "" && a.System == c.HostID && c.Kind == "container"
+			if a.Item != 0 && c.ItemID == a.Item || linked && strings.ToLower(c.Name) == want {
+				return c
+			}
+			if linked && byImage == nil && strings.Contains(strings.ToLower(c.Sub), want) {
+				byImage = c
+			}
+		}
 	}
+	return byImage
+}
+
+func (s *Server) appTiles(groups []sysGroup, q string) []appGroup {
+	apps := s.loadApps()
 	var urls []string
 	statusOff := s.Store.Setting("board_status_off", "") == "1"
 	for _, a := range apps {
@@ -163,31 +177,52 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		if q != "" && !strings.Contains(strings.ToLower(a.Name+" "+a.Sub+" "+a.Group), q) {
 			continue
 		}
-		t := appTile{App: a, Glyph: a.Icon, Hue: hue(a.Name)}
-		if t.Glyph == "" {
-			t.Glyph = initials(a.Name)
+		t := appTile{App: a, HC: hcd("tile-"+strconv.Itoa(a.ID), a.Name).withFoot(a.Sub)}
+		add := func(k, v string) {
+			if v != "" {
+				t.HC.Rows = append(t.HC.Rows, HCRow{k, v})
+			}
 		}
-		if a.Logo > 0 {
-			t.LogoID = a.Logo
-		} else if svg, ok := builtinIcon(a.Builtin); ok {
-			t.IconSVG = svg
-		}
+		page := ""
 		if a.Check && !statusOff {
-			t.State = "down"
-			if up[a.URL] {
-				t.State = "up"
+			t.Dot, page = "ok", "Page answers"
+			if !up[a.URL] {
+				t.Dot, page = "bad", "Page does not answer"
 			}
 		}
-		if c, ok := byID[a.System]; ok {
-			t.SysName, t.Pending, t.SysState = c.T.Name, c.Pending, c.Status
-			if c.T.Kind == "docker" {
-				// a Docker system's pending count belongs to its containers: only the linked container shows it
-				t.Pending = appPending(a.Container, c.R)
+		if r := rowOf(a, groups); r != nil {
+			state := r.StateText
+			switch {
+			case t.Dot != "bad":
+				t.Dot = r.State
+			case r.State != "bad": // it runs, but its page is down
+				state += ", page does not answer"
 			}
-			t.PatchURL = "/updates/start?sel=" + strconv.FormatInt(c.T.ID, 10)
-			if c.T.Kind == "docker" && a.Container != "" {
-				t.PatchURL += "%3Ac%3A" + url.QueryEscape(a.Container)
+			add("Status", state)
+			if r.R.CPUPct > 0 {
+				add("CPU", fmtPct(r.R.CPUPct))
 			}
+			if r.R.MemMax > 0 {
+				add("RAM", fmtBytes(r.R.MemUsed)+" of "+fmtBytes(r.R.MemMax))
+			}
+			upd := map[string]string{"current": "Up to date", "local": "Built locally", "failed": "Could not check", "": "Not checked"}[r.UpdKind]
+			if r.Pending > 0 {
+				upd = strconv.Itoa(r.Pending) + " available"
+			}
+			add("Updates", upd)
+			chk, pat := "Never", "Unknown"
+			if !r.Checked.IsZero() {
+				chk = fmtAgo(r.Checked)
+			}
+			if !r.Patched.IsZero() {
+				pat = r.Patched.Format("2 Jan 2006")
+			}
+			add("Last checked", chk)
+			add("Last patched", pat)
+			add("Host", orStr(r.Host, r.Name))
+		} else {
+			add("Status", page)
+			add("Address", a.URL)
 		}
 		i, ok := idx[a.Group]
 		if !ok {
@@ -198,6 +233,8 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 		}
 		out[i].Tiles = append(out[i].Tiles, t)
 	}
+	// tiles without a group have no heading, so they come first and are not taken for a part of the group before
+	slices.SortStableFunc(out, func(a, b appGroup) int { return cmp.Compare(min(len(a.Name), 1), min(len(b.Name), 1)) })
 	return out
 }
 
@@ -205,6 +242,7 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 // name ("Plex" is PX), the first letters of the first and last word of a longer one ("Home Assistant" is
 // HA), and the one letter of a one-letter name. It works on characters, not bytes, so it suits any script.
 func initials(name string) string {
+	name, _, _ = strings.Cut(name, " (") // a VM is called "dns (110)"
 	f := strings.Fields(name)
 	up := func(r rune) string { return strings.ToUpper(string(r)) }
 	switch len(f) {
@@ -267,8 +305,7 @@ func (s *Server) sysOptions() []sysOpt {
 }
 
 func (s *Server) appsForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	logos, _ := s.Store.Logos()
-	s.render(w, r, ses, "apps", 200, map[string]any{"Title": "Apps", "PasteJS": true, "Logos": logos, "Builtins": builtinIcons, "Apps": s.loadApps(), "Systems": s.sysOptions(), "Flash": flashFrom(r), "Err": r.URL.Query().Get("e")})
+	s.render(w, r, ses, "apps", 200, map[string]any{"Title": "Apps and bookmarks", "Apps": s.loadApps(), "Systems": s.sysOptions(), "Flash": flashFrom(r), "Err": r.URL.Query().Get("e")})
 }
 
 func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -372,7 +409,7 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 	}
 	if len(apps) > maxApps {
-		s.fail(w, r, ses, 400, "That is more than 200 apps.")
+		s.fail(w, r, ses, 400, "That is more than "+strconv.Itoa(maxApps)+" apps.")
 		return
 	}
 	if err := s.saveApps(apps); err != nil {
@@ -385,22 +422,6 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	redirect(w, r, "/apps"+flashParam("saved"))
-}
-
-// appPending is 1 when the container an app is linked to (by name, or by part of its image) has a
-// pending image update, and 0 otherwise, including when the app is linked to no container.
-func appPending(ctr string, r *store.ResultRow) int {
-	ctr = strings.ToLower(strings.TrimSpace(ctr))
-	if ctr == "" || r == nil {
-		return 0
-	}
-	for _, p := range r.Pending {
-		name, _, _ := strings.Cut(p, ": ")
-		if strings.ToLower(name) == ctr || strings.Contains(strings.ToLower(p), ctr) {
-			return 1
-		}
-	}
-	return 0
 }
 
 // appsOrder saves a new order and grouping of the apps from the Overview in edit mode. The body is a list of
@@ -419,7 +440,7 @@ func (s *Server) appsOrder(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		ID    int    `json:"id"`
 		Group string `json:"group"`
 	}
-	if err := json.Unmarshal([]byte(r.FormValue("order")), &want); err != nil || len(want) > 200 {
+	if err := json.Unmarshal([]byte(r.FormValue("order")), &want); err != nil || len(want) > maxApps {
 		reply(400, "That order could not be read.")
 		return
 	}

@@ -33,7 +33,7 @@ Recurring updates are not in the dialog: create an **Update schedule** under Aut
 
 ## Live status and update checks
 
-Two things refresh separately: the **update check** (registry digests and package lists, on the interval and nightly time in Settings, and after changes) and the live figures on tiles (CPU, memory, storage, uptime), refreshed per system on the Arrange page.
+Two things refresh separately: the **update check** (registry digests and package lists, on the interval and nightly time in Settings, and after changes) and the live figures on tiles (CPU, memory, storage, uptime). How often one system is checked can be set on its own form, under **Check every**.
 
 Live status is polled in the background every `live_every` seconds (15 to 3600, default 60), but only while someone has used the dashboard in the last 10 minutes or an alert rule needs fresh state, so an idle Lighthouse does nothing. Overview and Systems reload on the same interval (one meta refresh tag), so a container that stops shows as exited without a manual reload.
 

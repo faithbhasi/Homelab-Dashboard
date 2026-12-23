@@ -46,7 +46,7 @@ func (h *harness) multipart(path string, fields map[string]string, files map[str
 }
 
 func TestLayoutBoardAutoPlacesAndKeepsSaved(t *testing.T) {
-	items := []boardItem{{Key: "a1", Kind: "app"}, {Key: "a2", Kind: "app"}, {Key: "w1", Kind: "widget", Widget: widgetView{Widget: Widget{Type: "containers"}}}, {Key: "a3", Kind: "app"}}
+	items := []boardItem{{Key: "a1"}, {Key: "a2"}, {Key: "w1", Widget: widgetView{Widget: Widget{Type: "containers"}}}, {Key: "a3"}}
 	layoutBoard(items, map[string]Place{"a2": {5, 0, 1, 1}, "a3": {5, 0, 1, 1}}, 6)
 	if items[1].P != (Place{5, 0, 1, 1}) {
 		t.Fatalf("saved place lost: %+v", items[1].P)
@@ -62,9 +62,9 @@ func TestLayoutBoardAutoPlacesAndKeepsSaved(t *testing.T) {
 		}
 	}
 	// a place wider than the grid is ignored
-	items = []boardItem{{Key: "a1", Kind: "app"}}
+	items = []boardItem{{Key: "a1"}}
 	layoutBoard(items, map[string]Place{"a1": {0, 0, 9, 1}}, 4)
-	if items[0].P.W != 1 {
+	if items[0].P.W != 3 {
 		t.Fatalf("oversize place kept: %+v", items[0].P)
 	}
 }
@@ -134,43 +134,42 @@ func TestBoardSettingsAndImages(t *testing.T) {
 func TestBoardLayoutAndStatusSwitch(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
-	// this test places single app tiles and one widget by hand, so start from a board with no default widgets
-	h.st.SetSetting("board_v", "2")
-	h.st.SetSetting("board_apptiles", "1")
+	h.st.SetSetting("board_v", "3")
+	h.st.SetSetting("widgets", `[{"id":1,"type":"apps"},{"id":2,"type":"clock"}]`)
 	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Dead"}, "url_new": {"http://127.0.0.1:1"}, "check_new": {"1"}})
 	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Two"}, "url_new": {"http://127.0.0.1:2"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"note"}, "text_new": {"hi"}})
-	if _, body, _ := h.get("/"); !strings.Contains(body, `class="st down"`) {
+	if _, body, _ := h.get("/"); !strings.Contains(body, `<i class="dot bad"></i><b>Dead`) {
 		t.Fatalf("status dot missing before the switch")
 	}
 	h.multipart("/board", map[string]string{"csrf": tok, "title": "L", "cols": "6", "mcols": "3", "opacity": "100", "bg_attach": "fixed", "bg_size": "cover", "bg_repeat": "no-repeat", "status_off": "1"}, nil)
-	if _, body, _ := h.get("/"); strings.Contains(body, `class="st `) {
+	if _, body, _ := h.get("/"); strings.Contains(body, `<i class="dot`) {
 		t.Errorf("status dot shown although checks are off")
 	}
 	// drag-and-drop save: JSON from the editor
-	lay, _ := json.Marshal(map[string]Place{"a1": {X: 4, Y: 2, W: 2, H: 2}, "a2": {X: 4, Y: 2, W: 1, H: 1}})
+	lay, _ := json.Marshal(map[string]Place{"w1": {X: 4, Y: 2, W: 2, H: 2}, "w2": {X: 4, Y: 2, W: 1, H: 1}})
 	if code, _, _ := h.post("/board/layout", url.Values{"csrf": {tok}, "layout": {string(lay)}}); code != 303 && code != 200 {
 		t.Fatalf("save layout: %d", code)
 	}
 	_, css, _ := h.get("/board.css")
-	if !strings.Contains(css, `[data-i="a1"]{--h:`) || !strings.Contains(css, "grid-column:5/span 2;grid-row:3/span 2") {
+	if !strings.Contains(css, `[data-i="w1"]{--rh:2;`) || !strings.Contains(css, "grid-column:5/span 2;grid-row:3/span 2") {
 		t.Errorf("saved place missing: %s", css)
 	}
 	if strings.Count(css, "grid-column:5/span 1;grid-row:3/span 1") > 0 {
 		t.Errorf("overlapping item was not moved: %s", css)
 	}
 	// outside the grid is refused
-	bad, _ := json.Marshal(map[string]Place{"a1": {X: 5, Y: 0, W: 3, H: 1}})
+	bad, _ := json.Marshal(map[string]Place{"w1": {X: 5, Y: 0, W: 3, H: 1}})
 	if code, _, _ := h.post("/board/layout", url.Values{"csrf": {tok}, "layout": {string(bad)}}); code != 400 {
 		t.Errorf("off-grid place accepted: %d", code)
 	}
 	// the plain form works too, with columns counted from 1
-	h.post("/board/layout", url.Values{"csrf": {tok}, "x_a1": {"1"}, "y_a1": {"1"}, "w_a1": {"3"}, "h_a1": {"1"},
-		"x_a2": {"4"}, "y_a2": {"1"}, "w_a2": {"1"}, "h_a2": {"1"}, "x_w1": {"5"}, "y_w1": {"1"}, "w_w1": {"2"}, "h_w1": {"1"}})
-	if _, css, _ = h.get("/board.css"); !strings.Contains(css, `[data-i="a1"]{--h:`) || !strings.Contains(css, "grid-column:1/span 3;grid-row:1/span 1") {
+	h.post("/board/layout", url.Values{"csrf": {tok}, "x_w1": {"1"}, "y_w1": {"1"}, "w_w1": {"3"}, "h_w1": {"3"},
+		"x_w2": {"4"}, "y_w2": {"1"}, "w_w2": {"2"}, "h_w2": {"1"}, "x_w3": {"1"}, "y_w3": {"4"}, "w_w3": {"2"}, "h_w3": {"1"}})
+	if _, css, _ = h.get("/board.css"); !strings.Contains(css, `[data-i="w1"]{--rh:3;grid-column:1/span 3;grid-row:1/span 3`) {
 		t.Errorf("form place missing: %s", css)
 	}
-	if code, body, _ := h.get("/board/layout"); code != 200 || !strings.Contains(body, `name="x_a1"`) {
+	if code, body, _ := h.get("/board/layout"); code != 200 || !strings.Contains(body, `name="x_w1"`) {
 		t.Errorf("layout form: %d", code)
 	}
 	// edit mode (grid style only) loads the layout script, normal mode does not; every script is first-party

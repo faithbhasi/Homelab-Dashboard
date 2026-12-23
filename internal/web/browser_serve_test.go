@@ -3,11 +3,13 @@ package web
 import (
 	"context"
 	"encoding/base32"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,13 +87,26 @@ func TestServeSystemsForBrowser(t *testing.T) {
 	n, _ := strconv.Atoi(secs)
 	h, _ := listHarness(t)
 	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
-		return checks.Result{Checked: time.Now().Add(-time.Hour), System: kind, Installed: "Docker 29",
-			Pending: []string{"web: newer image behind ghcr.io/x/web:latest"},
-			Resources: []checks.Resource{
-				{Name: "web", Type: "container", Status: "running", CPUPct: 12, MemUsed: 100 << 20, MemMax: 512 << 20, Uptime: 3 * 86400},
-				{Name: "db", Type: "container", Status: "exited"},
-				{Name: "plex", Type: "qemu", Status: "running", CPUPct: 30, MemUsed: 2 << 30, MemMax: 4 << 30, DiskUsed: 20 << 30, DiskMax: 64 << 30, Uptime: 9 * 3600},
-				{Name: "dns", Type: "lxc", Status: "running", CPUPct: 2, MemUsed: 64 << 20, MemMax: 256 << 20, Uptime: 14 * 86400}}}
+		if kind == "proxmox" {
+			guest := func(id, name, typ, state string, cpu float64, used, size int64) checks.Resource {
+				return checks.Resource{Name: name + " (" + id + ")", Type: typ, Status: state, Node: "pve1", CPUPct: cpu, MemUsed: used << 20, MemMax: size << 20, Uptime: 9 * 3600}
+			}
+			return checks.Result{Checked: time.Now().Add(-5 * time.Minute), System: kind, Installed: "Proxmox VE 9.1", FoundAll: true, Patched: time.Now().Add(-72 * time.Hour),
+				Resources: []checks.Resource{{Name: "pve1", Type: "node", Status: "online", CPUPct: 9, MemUsed: 11 << 30, MemMax: 32 << 30},
+					guest("101", "docker", "qemu", "running", 4, 2900, 9600), guest("102", "home-assistant", "qemu", "running", 3, 1400, 4096), guest("110", "dns", "lxc", "running", .3, 64, 512), guest("111", "test-box", "lxc", "stopped", 0, 0, 0)},
+				Found: []checks.Found{{Kind: "qemu", Key: "101", Name: "docker", State: "running", Addrs: []string{"192.0.2.50"}}, {Kind: "qemu", Key: "102", Name: "home-assistant", State: "running", Addrs: []string{"192.0.2.51"}},
+					{Kind: "lxc", Key: "110", Name: "dns", State: "running", Addrs: []string{"192.0.2.53"}}, {Kind: "lxc", Key: "111", Name: "test-box", State: "stopped"}}}
+		}
+		res := checks.Result{Checked: time.Now().Add(-time.Hour), System: kind, Installed: "Docker 29", FoundAll: true, Pending: []string{"web: newer image behind ghcr.io/x/web:latest"}}
+		for n, name := range []string{"web", "db", "plex", "immich", "adguard-home"} {
+			c := checks.Resource{Name: name, Type: "container", Status: "running", CPUPct: float64(1 + n*n), MemUsed: int64(100+150*n) << 20, MemMax: 9600 << 20, Uptime: 3 * 86400}
+			if name == "db" {
+				c = checks.Resource{Name: name, Type: "container", Status: "exited"}
+			}
+			res.Resources = append(res.Resources, c)
+			res.Found = append(res.Found, checks.Found{Kind: "container", Key: name, Name: name, State: c.Status, Image: name + ":latest", Version: "sha256:" + name})
+		}
+		return res
 	}
 	// a Proxmox system without a stored token (its credential page offers Rotate) and one finished job (its log opens in a popup)
 	if pid, err := h.st.CreateTarget("pve1", "proxmox", map[string]string{"url": "https://pve.invalid:8006"}); err == nil {
@@ -106,7 +121,7 @@ func TestServeSystemsForBrowser(t *testing.T) {
 		w.Write([]byte(`[{"Id":"` + ctrID + `","Names":["/web"],"Image":"nginx","ImageID":"sha256:x","State":"running","Status":"Up 2 hours"}]`))
 	}))
 	defer proxy.Close()
-	h.st.UpdateTarget(1, "Docker-VM", map[string]string{"url": proxy.URL, "control": "1"})
+	h.st.UpdateTarget(1, "Docker-VM", map[string]string{"url": proxy.URL, "control": "1", "host_addr": "192.0.2.50"})
 	h.post("/scan", url.Values{"csrf": {h.csrf("/systems")}})
 	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
 		time.Sleep(50 * time.Millisecond)
@@ -121,7 +136,7 @@ func TestServeSystemsForBrowser(t *testing.T) {
 		v := float64(10 + (i*7)%30)
 		h.st.AddSamplesEvery(1, time.Now().Add(-time.Duration(48-i)*30*time.Minute), []checks.Resource{
 			{Name: "web", Type: "container", CPUPct: v, MemUsed: 100 << 20, MemMax: 512 << 20},
-			{Name: "plex", Type: "qemu", CPUPct: v * 2, MemUsed: 2 << 30, MemMax: 4 << 30}}, 0)
+			{Name: "plex", Type: "container", CPUPct: v * 2, MemUsed: 2 << 30, MemMax: 4 << 30}}, 0)
 	}
 	var cookie string
 	for _, c := range h.c.Jar.Cookies(mustURL(h.ts.URL)) {
@@ -152,9 +167,9 @@ func TestServeUpdateOpenersForBrowser(t *testing.T) {
 	time.Sleep(time.Duration(n) * time.Second)
 }
 
-// TestServeAppsForBrowser serves the Overview with six apps in two groups, for e2e/browser/logos2.js and
-// e2e/browser/rearrange.js. Same switches as TestServeForBrowser.
-func TestServeAppsForBrowser(t *testing.T) {
+// TestServeOverviewForBrowser serves an Overview with everything on it (four hosts, ten containers, apps in two groups,
+// a week of history, a scheduled job), for e2e/browser/overview.js and logos.js. Same switches as TestServeForBrowser.
+func TestServeOverviewForBrowser(t *testing.T) {
 	info, secs := os.Getenv("UPDMON_BROWSER_INFO"), os.Getenv("UPDMON_BROWSER_SECS")
 	if info == "" || secs == "" {
 		t.Skip("set UPDMON_BROWSER_INFO and UPDMON_BROWSER_SECS to serve the app for a browser")
@@ -162,41 +177,69 @@ func TestServeAppsForBrowser(t *testing.T) {
 	n, _ := strconv.Atoi(secs)
 	h := newHarness(t)
 	h.login()
-	tok := h.csrf("/apps")
-	for _, a := range [][3]string{{"Plex", "Media", "http://10.0.0.2:32400"}, {"Home Assistant", "Home", "http://10.0.0.3:8123"}, {"Jellyfin", "Media", "http://10.0.0.4:8096"},
-		{"Pi-hole", "Home", "http://10.0.0.5/admin"}, {"Grafana", "Home", "http://10.0.0.6:3000"}, {"Nextcloud", "Media", "http://10.0.0.7"}} {
-		h.post("/apps", url.Values{"csrf": {tok}, "name_new": {a[0]}, "group_new": {a[1]}, "url_new": {a[2]}})
+	pve, _ := h.st.CreateTarget("pve", "proxmox", map[string]string{"url": "https://192.0.2.10:8006"})
+	docker, _ := h.st.CreateTarget("Docker-VM", "docker", map[string]string{"url": "http://proxy:2375", "host_addr": "192.0.2.50"})
+	ha, _ := h.st.CreateTarget("Home Assistant", "homeassistant", map[string]string{"url": "http://192.0.2.51:8123"})
+	nas, _ := h.st.CreateTarget("TrueNAS", "truenas", map[string]string{"host": "192.0.2.52"})
+	names := []string{"AdGuard Home", "Homer", "Immich", "Nginx Proxy", "Paperless", "Plex", "Portainer", "Uptime Kuma", "Vaultwarden", "Watchtower"}
+	var slow atomic.Bool
+	h.srv.Runner.Check = func(_ context.Context, kind string, cfg map[string]string, _ []byte) checks.Result {
+		if slow.Load() {
+			time.Sleep(1500 * time.Millisecond)
+		}
+		r := checks.Result{Checked: time.Now().Add(-5 * time.Minute), System: kind, FoundAll: true, Patched: time.Now().Add(-26 * time.Hour)}
+		if slow.Load() {
+			r.Checked = time.Now()
+		}
+		switch kind {
+		case "proxmox":
+			r.Resources = []checks.Resource{{Name: "pve", Type: "node", Status: "online", CPUPct: 9, MemUsed: 11 << 30, MemMax: 32 << 30}}
+		case "docker":
+			r.Pending = []string{"Immich: newer image behind immich:release", "Plex: newer image behind plex:latest"}
+			r.Notes = []string{"Homer: could not check ghcr.io/x/homer:latest: digest: GET https://ghcr.io/token?scope=repository%3Ax%2Fhomer%3Apull: DENIED: requested access to the resource is denied"}
+			for i, name := range names {
+				c := checks.Resource{Name: name, Type: "container", Status: "running", CPUPct: float64(1 + i), MemUsed: int64(90+40*i) << 20, MemMax: 10 << 30}
+				if name == "Uptime Kuma" {
+					c = checks.Resource{Name: name, Type: "container", Status: "exited"}
+				}
+				r.Resources = append(r.Resources, c)
+				r.Found = append(r.Found, checks.Found{Kind: "container", Key: name, Name: name, State: c.Status, Version: "sha256:" + name})
+			}
+		case "truenas":
+			r.Pending = []string{"TrueNAS 25.10.2"}
+		}
+		return r
 	}
-	// one app with a picture, and one system whose check failed, for e2e/browser/overview2.js
-	if lid, err := h.st.AddLogo("pic", "image/png", tinyPNG); err == nil {
-		apps := h.srv.loadApps()
-		if len(apps) > 0 {
-			apps[0].Logo = lid
-			h.srv.saveApps(apps)
+	h.scan()
+	for d := 0; d < 7; d++ {
+		for i, id := range []int64{pve, docker, ha, nas} {
+			r := checks.Result{Checked: time.Now()}
+			if i == 1 && d < 3 {
+				r.Pending = []string{"x"}
+			}
+			if i == 3 && d == 4 {
+				r.Err = errors.New("did not answer")
+			}
+			h.st.AddHistory(time.Now().AddDate(0, 0, -d).Format("2006-01-02"), id, r)
 		}
 	}
-	// what an older version stored: a raw registry error about Lighthouse's own image and about another one
-	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
-		return checks.Result{Checked: time.Now().Add(-time.Hour), System: kind, Installed: "Docker 29",
-			Resources: []checks.Resource{{Name: "lighthouse", Type: "container", Status: "running"}, {Name: "private", Type: "container", Status: "running"}},
-			Notes: []string{"lighthouse: could not check ghcr.io/faithbhasi/lighthouse:latest: digest: GET https://ghcr.io/token?scope=repository%3Afaithbhasi%2Flighthouse%3Apull&service=ghcr.io: DENIED: requested access to the resource is denied",
-				"private: could not check ghcr.io/someone/private:1: digest: GET https://ghcr.io/token?scope=x: DENIED: requested access to the resource is denied"}}
+	next := time.Now().AddDate(0, 0, 4)
+	h.st.SaveJob(&jobs.Job{Name: "Update Docker-VM", Kind: jobs.KindDocker, TargetID: docker, State: jobs.Armed, When: jobs.When{Mode: jobs.ModeWindow}, Next: time.Date(next.Year(), next.Month(), next.Day(), 3, 0, 0, 0, time.Local)})
+	apps := []App{{Name: "AdGuard Home", Container: "AdGuard Home"}, {Name: "Home Assistant", System: ha}, {Name: "Homer", Container: "Homer"}, {Name: "Immich", Container: "Immich"}, {Name: "Nginx Proxy", Container: "Nginx Proxy"},
+		{Name: "Plex", Container: "Plex"}, {Name: "TrueNAS", System: nas}, {Name: "Vaultwarden", Container: "Vaultwarden"}, {Name: "Proxmox docs", Group: "Docs"}, {Name: "Homelab wiki", Group: "Docs"}}
+	for i := range apps {
+		apps[i].ID, apps[i].URL = i+1, "http://192.0.2.50:"+strconv.Itoa(8001+i)
+		if apps[i].Container != "" {
+			apps[i].System = docker
+		}
 	}
-	// a board saved before the merge: three widgets of different heights that stop short of the right edge
-	h.st.SetSetting("board_v", "2")
-	h.st.SetSetting("board_syslist", "1")
-	h.st.SetSetting("widgets", `[{"id":1,"type":"health"},{"id":2,"type":"attention"},{"id":3,"type":"check"},{"id":4,"type":"apps"},{"id":5,"type":"bookmarks"},{"id":6,"type":"history"}]`)
-	h.st.SetSetting("board_layout", `{"w1":{"x":0,"y":0,"w":5,"h":2},"w2":{"x":5,"y":0,"w":4,"h":4},"w3":{"x":9,"y":0,"w":2,"h":2},"w4":{"x":0,"y":4,"w":12,"h":3},"w5":{"x":0,"y":7,"w":12,"h":2},"w6":{"x":0,"y":9,"w":12,"h":3}}`)
-	h.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"docker"}, "name": {"Docker-VM"}, "url": {"http://docker-proxy:2375"}, "action": {"save"}})
-	h.post("/scan", url.Values{"csrf": {tok}})
-	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
-		time.Sleep(50 * time.Millisecond)
-	}
+	h.srv.saveApps(apps)
+	slow.Store(true)
 	var cookie string
 	for _, c := range h.c.Jar.Cookies(mustURL(h.ts.URL)) {
 		cookie += c.Name + "=" + c.Value + "\n"
 	}
-	os.WriteFile(info, []byte(h.ts.URL+"\n1\n"+cookie), 0o600)
+	os.WriteFile(info, []byte(h.ts.URL+"\n"+itoa(docker)+"\n"+cookie), 0o600)
 	time.Sleep(time.Duration(n) * time.Second)
 }
 

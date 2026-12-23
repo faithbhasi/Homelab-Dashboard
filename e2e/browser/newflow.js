@@ -23,7 +23,7 @@ const fs = require('fs');
   await page.check('input[name=where]');
   await page.screenshot({ path: `${outDir}/new-where-dark-${W}.png`, fullPage: true });
   await page.click('button:text("Next: when")');
-  await page.fill('input[name=name]', 'Restart web');
+  await page.fill('input[name=name]:visible', 'Restart web');
   await page.screenshot({ path: `${outDir}/new-when-dark-${W}.png`, fullPage: true });
   await page.click('button:text("Next: review")');
   if (!(await page.locator('h4', { hasText: 'Commands' }).count())) bad('review lacks Commands');

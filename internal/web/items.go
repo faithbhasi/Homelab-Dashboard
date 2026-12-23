@@ -171,7 +171,13 @@ func ownLink(t *store.Target) string {
 
 // syncItems stores what the check found, finds out which addresses are web pages, and makes the tiles.
 func (s *Server) syncItems(ctx context.Context, t *store.Target, res checks.Result) {
-	host := checks.Found{Kind: "host", Name: t.Name, Group: t.Config["group"]}
+	host := checks.Found{Kind: "host", Name: t.Name, Group: t.Config["group"], Version: res.Installed, Patched: res.Patched}
+	if t.Kind != "docker" { // what waits on a Docker host is its containers' images
+		for _, p := range res.Pending {
+			p, _, _ = strings.Cut(p, " -> ") // without the new version, which can change while it waits
+			host.Waiting = append(host.Waiting, p)
+		}
+	}
 	if l := ownLink(t); l != "" {
 		host.Links = []string{l}
 	}

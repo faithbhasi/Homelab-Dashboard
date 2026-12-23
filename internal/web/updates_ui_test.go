@@ -273,7 +273,7 @@ func TestRegistryLoginStoredEncryptedAndUsed(t *testing.T) {
 	if raw := h.st.Cred(registryKey("ghcr.io")); raw == "" || strings.Contains(raw, "ghp_supersecret") {
 		t.Fatal("the token must be stored sealed")
 	}
-	_, page, _ := h.get("/settings/credentials")
+	_, page, _ := h.get("/systems/credentials")
 	if !strings.Contains(page, "ghcr.io") || strings.Contains(page, "ghp_supersecret") {
 		t.Fatal("the page lists the registry but never the token")
 	}
@@ -381,15 +381,23 @@ func TestMaintenanceWindowNeedsStepUpAndArmsJobs(t *testing.T) {
 	}
 }
 
-func TestAppBadgeFollowsItsContainer(t *testing.T) {
-	r := &store.ResultRow{Pending: []string{"nginx: new digest", "ghcr.io/x/immich: new tag"}}
-	for ctr, want := range map[string]int{"nginx": 1, "immich": 1, "grafana": 0, "": 0} {
-		if got := appPending(ctr, r); got != want {
-			t.Errorf("%q: %d want %d", ctr, got, want)
-		}
+func TestAppFollowsItsContainer(t *testing.T) {
+	c := func(item int64, name, image string) sysRow {
+		return sysRow{Kind: "container", HostID: 1, ItemID: item, Name: name, Sub: image}
 	}
-	if appPending("nginx", nil) != 0 {
-		t.Error("no result, no badge")
+	gs := []sysGroup{{Host: sysRow{Kind: "host", HostID: 1, ItemID: 9, Name: "vm"}, Children: []sysRow{c(2, "exporter", "x/plex-exporter:1"), c(3, "plex", "plexinc/pms:1"), c(4, "photos", "ghcr.io/x/immich:1")}}}
+	for _, x := range []struct {
+		a    App
+		want string
+	}{{App{System: 1, Container: "Plex"}, "plex"}, {App{System: 1, Container: "immich"}, "photos"}, {App{System: 1, Container: "grafana"}, ""}, {App{System: 1}, "vm"},
+		{App{Item: 4, System: 1}, "photos"}, {App{Item: 77, System: 1}, ""}, {App{System: 2, Container: "plex"}, ""}, {App{}, ""}} {
+		got := ""
+		if r := rowOf(x.a, gs); r != nil {
+			got = r.Name
+		}
+		if got != x.want {
+			t.Errorf("%+v follows %q, want %q", x.a, got, x.want)
+		}
 	}
 }
 

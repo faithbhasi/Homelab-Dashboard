@@ -71,9 +71,6 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 		NextScan time.Time `json:"next_check"`
 	}{Version: s.Version, Time: time.Now().UTC(), Status: "ok", Busy: s.busy(), Systems: []sys{}}
 	for _, c := range cs {
-		if c.Hidden {
-			continue
-		}
 		x := sys{Name: c.T.Name, Kind: c.T.Kind, Status: c.Status, Pending: c.Pending}
 		if c.R != nil && !c.R.Checked.IsZero() {
 			t := c.R.Checked.UTC()

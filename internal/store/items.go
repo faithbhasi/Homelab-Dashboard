@@ -10,13 +10,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
 
 // Items are what runs on a system: containers, VMs and LXCs, plus one item of kind "host" for the system
 // itself. Each keeps what was detected and, apart from it, what the owner typed, so a check can refresh the
-// first without touching the second. Tiles are the apps and bookmarks of the overview.
+// first without touching the second. Tiles are the apps of the overview; bookmarks
+// were a kind of their own until foldBookmarks.
 const itemSchema = `
 CREATE TABLE IF NOT EXISTS items(
   id INTEGER PRIMARY KEY AUTOINCREMENT, target_id INTEGER NOT NULL, kind TEXT NOT NULL, project TEXT NOT NULL DEFAULT '', key TEXT NOT NULL,
@@ -82,6 +84,25 @@ func migrateItems(db *sql.DB, path string) error {
 	return tx.Commit()
 }
 
+// foldBookmarks makes every bookmark an app, after the apps and with an id of its own.
+func foldBookmarks(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO apps(kind,id,pos,item_id,detected,edited)
+		SELECT 'app', (SELECT coalesce(max(id),0) FROM apps WHERE kind='app') + row_number() OVER (ORDER BY pos),
+			(SELECT coalesce(max(pos),-1) FROM apps WHERE kind='app') + row_number() OVER (ORDER BY pos), item_id, detected, edited
+		FROM apps WHERE kind='bookmark'`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM apps WHERE kind='bookmark'`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func copyFirst(db *sql.DB, dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -122,7 +143,7 @@ func oldTiles(list []json.RawMessage) []Tile {
 	return out
 }
 
-// Tile is one app or bookmark. Detected is set for a tile Lighthouse made itself; Edited holds what the
+// Tile is one app or link. Detected is set for a tile Lighthouse made itself; Edited holds what the
 // owner chose (all of it, for a tile they added).
 type Tile struct {
 	ID               int
@@ -147,7 +168,7 @@ func (s *Store) Tiles(kind string) ([]Tile, error) {
 	return out, rows.Err()
 }
 
-// SaveTiles replaces all apps or all bookmarks, in this order.
+// SaveTiles replaces all tiles of a kind, in this order.
 func (s *Store) SaveTiles(kind string, ts []Tile) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -181,6 +202,12 @@ type ItemInfo struct {
 	Links []string `json:"links,omitempty"`
 	URL   string   `json:"url,omitempty"`   // the link that answered as a web page
 	Tries int      `json:"tries,omitempty"` // how often the links were asked
+	Addrs []string `json:"addrs,omitempty"` // the IP addresses of a VM or LXC
+
+	Version   string   `json:"version,omitempty"`
+	Waiting   []string `json:"waiting,omitempty"`
+	Patched   int64    `json:"patched,omitempty"` // unix time of the last update that was detected
+	PatchedBy string   `json:"patched_by,omitempty"`
 }
 
 type Item struct {
@@ -257,7 +284,7 @@ func (s *Store) SyncItems(target int64, found []checks.Found, all bool) error {
 		}
 	}
 	for _, f := range found {
-		info := ItemInfo{Name: f.Name, Group: cmp.Or(f.Group, f.Project), State: f.State, Image: f.Image, Links: f.Links}
+		info := ItemInfo{Name: f.Name, Group: cmp.Or(f.Group, f.Project), State: f.State, Image: f.Image, Links: f.Links, Addrs: f.Addrs, Version: f.Version, Waiting: f.Waiting}
 		var prev string
 		if err := tx.QueryRow(`SELECT detected FROM items WHERE target_id=? AND kind=? AND project=? AND key=?`, target, f.Kind, f.Project, f.Key).Scan(&prev); err == nil {
 			var p ItemInfo
@@ -268,8 +295,20 @@ func (s *Store) SyncItems(target int64, found []checks.Found, all bool) error {
 			if p.Image == f.Image && slices.Equal(p.Links, f.Links) {
 				info.Tries = p.Tries
 			}
+			if len(f.Addrs) == 0 { // a guest that is off keeps the addresses it had
+				info.Addrs = p.Addrs
+			}
+			info.Patched, info.PatchedBy = p.Patched, p.PatchedBy
+			// shortcut: an update skipped in Home Assistant also stops waiting, so it counts as installed
+			gone := slices.ContainsFunc(p.Waiting, func(w string) bool { return !slices.Contains(f.Waiting, w) })
+			if gone || (p.Version != "" && f.Version != "" && p.Version != f.Version) {
+				info.Patched, info.PatchedBy = time.Now().Unix(), "seen by a check: the version had changed since the check before"
+			}
 		} else if err != sql.ErrNoRows {
 			return err
+		}
+		if !f.Patched.IsZero() {
+			info.Patched, info.PatchedBy = f.Patched.Unix(), "from the machine's package history"
 		}
 		b, _ := json.Marshal(info)
 		if _, err := tx.Exec(`INSERT INTO items(target_id,kind,project,key,detected) VALUES(?,?,?,?,?)
@@ -324,6 +363,9 @@ func (s *Store) DeleteItem(id int64) error { return s.dropItemsWhere(`id=?`, id)
 
 func (s *Store) dropItems(target int64) error {
 	if err := s.SetSetting("ask_tiles:"+strconv.FormatInt(target, 10), ""); err != nil { // the id can be used again
+		return err
+	}
+	if err := s.SetSetting("runs_on:"+strconv.FormatInt(target, 10), ""); err != nil {
 		return err
 	}
 	return s.dropItemsWhere(`target_id=?`, target)

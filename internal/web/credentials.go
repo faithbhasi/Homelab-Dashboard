@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
@@ -21,14 +22,26 @@ type credRow struct {
 	Old     bool
 	Result  string
 	ResBad  bool
+
+	CanUpdate bool
+	Login     string    // the user name of the saved update login
+	Newest    time.Time // when either was last saved
 }
 
 func (s *Server) credRows() []credRow {
 	ts, _ := s.Store.Targets()
+	logins := s.Store.CredKeys("ssh:")
 	var rows []credRow
 	for _, t := range ts {
 		sp := specs[t.Kind]
 		r := credRow{T: t, Spec: sp, Needs: sp.SecretLabel != "", Stored: t.SecretSealed != "", Changed: t.SecretChanged}
+		r.CanUpdate, r.Login = patchable[t.Kind] && !t.NotifyOnly(), s.storedUser(t.ID)
+		if r.Stored {
+			r.Newest = r.Changed
+		}
+		if at := logins[sched.SSHCredKey(t.ID)]; r.Login != "" && at.After(r.Newest) {
+			r.Newest = at
+		}
 		r.Old = r.Stored && !r.Changed.IsZero() && time.Since(r.Changed) > rotateAfter
 		rows = append(rows, r)
 	}
@@ -47,7 +60,7 @@ func (s *Server) renderCreds(w http.ResponseWriter, r *http.Request, ses *Sess, 
 		}
 	}
 	d := s.settingsData(ses, "", "")
-	for k, v := range map[string]any{"Title": "Settings", "Tab": "credentials", "Rows": rows, "Flash": flashFrom(r), "Days": int(rotateAfter.Hours() / 24)} {
+	for k, v := range map[string]any{"Title": "Systems", "Rows": rows, "Flash": flashFrom(r), "Days": int(rotateAfter.Hours() / 24)} {
 		d[k] = v
 	}
 	s.render(w, r, ses, "credentials", status, d)
@@ -100,6 +113,13 @@ func (s *Server) credentialTest(w http.ResponseWriter, r *http.Request, ses *Ses
 	}, 200)
 }
 
+// credForget asks which of the two credentials of a system to erase.
+func (s *Server) credForget(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if t := s.credTarget(w, r, ses); t != nil {
+		s.render(w, r, ses, "credforget", 200, map[string]any{"Title": "Forget a credential", "T": t, "Check": t.SecretSealed != "", "Login": s.storedUser(t.ID)})
+	}
+}
+
 func (s *Server) rotateForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	t := s.credTarget(w, r, ses)
 	if t == nil {
@@ -126,5 +146,5 @@ func (s *Server) rotatePost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderRotate(w, r, ses, t, err.Error(), 400)
 		return
 	}
-	redirect(w, r, "/settings/credentials"+flashParam("rotated"))
+	redirect(w, r, "/systems/credentials"+flashParam("rotated"))
 }

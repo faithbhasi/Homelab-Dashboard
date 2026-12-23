@@ -3,16 +3,18 @@
 // nothing flashes, the scroll position stays and what you are typing is left alone. Without JavaScript the page
 // falls back to a meta refresh inside <noscript>.
 (function () {
+  if (!window.EventSource || !window.fetch) return;
   var main = document.getElementById('live');
-  if (!main || !window.EventSource || !window.fetch) return;
-  var every = (parseInt(main.dataset.every, 10) || 60) * 1000;
+  var every = 60000;
+  function pace() { every = ((main && parseInt(main.dataset.every, 10)) || 60) * 1000; }
+  pace();
   var busy = false, again = false, timer = null;
 
   function untouchable(node) {
     // a part is left as it is while someone is working in it
     var a = document.activeElement;
     if (a && node.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
-    if (node.querySelector('input[type=search]:not(:placeholder-shown), [popover]:popover-open, dialog[open]')) return true;
+    if (node.querySelector('input[type=search]:not(:placeholder-shown), [popover]:popover-open, dialog[open], .app.dragging, .app.lifted, .app.show')) return true;
     if (node.querySelector('pre.joblog[data-stream]')) return true; // a log that is still streaming
     return false;
   }
@@ -36,17 +38,22 @@
     swapChildren(main, next);
     var rail = document.querySelector('.rail nav[aria-label=Main]'), nrail = doc.querySelector('.rail nav[aria-label=Main]');
     if (rail && nrail && rail.outerHTML !== nrail.outerHTML) rail.replaceWith(document.importNode(nrail, true));
+    var act = document.getElementById('pageact'), nact = doc.getElementById('pageact');
+    if (act && nact && act.innerHTML !== nact.innerHTML && !untouchable(act)) act.replaceWith(document.importNode(nact, true));
     main.dataset.every = next.dataset.every || main.dataset.every;
-    every = (parseInt(main.dataset.every, 10) || 60) * 1000;
+    pace();
+    document.dispatchEvent(new Event('lh:swap'));
     return true;
   }
   function update() {
+    if (!main || !document.contains(main)) return Promise.resolve(); // this tab shows nothing that changes by itself
     if (document.hidden) { again = true; return Promise.resolve(); }
     if (busy) { again = true; return Promise.resolve(); }
     busy = true;
+    var mine = main;
     return fetch(location.pathname + location.search, { credentials: 'same-origin', headers: { 'X-Live': '1' } })
       .then(function (r) { if (!r.ok || r.redirected) throw new Error('page gone'); return r.text(); })
-      .then(function (html) { apply(new DOMParser().parseFromString(html, 'text/html')); })
+      .then(function (html) { if (mine === main) apply(new DOMParser().parseFromString(html, 'text/html')); })
       .catch(function () { /* offline or signed out: leave the page as it is */ })
       .then(function () { busy = false; if (again) { again = false; setTimeout(update, 300); } });
   }
@@ -57,6 +64,8 @@
   document.addEventListener('lh:update', function () { update(); });
   document.addEventListener('lh:jobend', function () { update(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) update(); });
+  // another tab was opened: follow its content, if it has any that changes
+  document.addEventListener('lh:page', function () { main = document.getElementById('live'); pace(); schedule(); });
   schedule();
 
   // "Check now" and the like: send the form in the background, show the animation at once, never navigate.

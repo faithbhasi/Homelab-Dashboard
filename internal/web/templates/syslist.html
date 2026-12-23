@@ -1,125 +1,56 @@
-{{/* The systems list: one component, used by the Systems page and the Overview widget "Systems list".
-     It is drawn from a dictionary L (see sysListData). A row opens in place; a host group collapses. */}}
+{{/* The systems table: one component for the Systems page (a tree with filters and actions) and the Overview (sorting only). See sysListData. */}}
 {{define "syslist"}}{{with .L}}{{$L := .}}
-<div class="syslist{{if .V.Compact}} compact{{end}}">
-<div class="sysln syshead" aria-hidden="true"><span class="nm">Name</span>{{if .V.Has "type"}}<span class="c-type">Type</span>{{end}}{{if .V.Has "host"}}<span class="c-host">Where</span>{{end}}{{if .V.Has "state"}}<span class="c-state">Status</span>{{end}}{{if .V.Has "cpu"}}<span class="c-num">CPU</span>{{end}}{{if .V.Has "ram"}}<span class="c-ram">RAM</span>{{end}}{{if .V.Has "disk"}}<span class="c-disk">Disk</span>{{end}}{{if .V.Has "updates"}}<span class="c-upd">Updates</span>{{end}}{{if .V.Has "lastupd"}}<span class="c-lu">Last updated</span>{{end}}{{if .V.Has "checked"}}<span class="c-chk">Last checked</span>{{end}}{{if .V.Has "reboot"}}<span class="c-reb">Uptime</span>{{end}}<span class="c-menu"></span></div>
-{{if .V.ByType}}
-{{range .Cats}}<section class="cat"><h3 class="sub">{{.Title}} <span class="help">{{len .Rows}}</span></h3><div class="syskids card">{{range .Rows}}<details class="sysrow {{.Kind}}"><summary>{{template "sysline" (pair . $L)}}</summary>{{template "sysdetail" (pair . $.P)}}</details>{{end}}</div></section>{{end}}
-{{else if .V.Group}}
-{{range .Groups}}<details class="hostgroup" open><summary>{{template "sysline" (pair .Host $L)}}</summary>
-<details class="sysrow hostdetail"><summary class="help">Details of {{.Host.Name}}</summary>{{template "sysdetail" (pair .Host $.P)}}</details>
-{{if .Children}}<div class="syskids">{{range .Children}}<details class="sysrow {{.Kind}}"><summary>{{template "sysline" (pair . $L)}}</summary>{{template "sysdetail" (pair . $.P)}}</details>{{end}}</div>{{else}}<p class="help pad">No containers, VMs or LXCs match.</p>{{end}}
-</details>{{end}}
-{{else}}
-<div class="syskids card">{{range .Flat}}<details class="sysrow {{.Kind}}"><summary>{{template "sysline" (pair . $L)}}</summary>{{template "sysdetail" (pair . $.P)}}</details>{{end}}</div>
-{{end}}
-</div>
-{{end}}{{end}}
+<table class="systbl{{if .Page}} tree{{end}}">
+<thead><tr>{{range .Heads}}<th scope="col" aria-sort="{{.Aria}}"{{if or .Num .On}} class="{{if .Num}}n{{end}}{{if .On}}on{{end}}"{{end}}><span class="hd"><a class="hs" id="hs-{{$L.V.P}}{{.Key}}" data-swap href="{{.Href}}">{{.Label}}</a>
+{{- if .Sorts}}<button type="button" class="hm" popovertarget="hm-{{.Key}}" aria-label="Sort{{if .Filters}} and filter{{end}} by {{.Label}}"></button>{{end}}</span>
+{{- if .Sorts}}<div id="hm-{{.Key}}" popover class="dropmenu" role="menu" data-align="left" aria-label="{{.Label}}">{{range .Sorts}}<a role="menuitemradio" aria-checked="{{.On}}" data-swap href="{{.Href}}">{{.Label}}</a>{{end}}
+{{- if .Filters}}<b class="mh">Show only</b>{{range .Filters}}<a role="menuitemradio" aria-checked="{{.On}}" data-swap href="{{.Href}}">{{.Label}}</a>{{end}}{{end}}{{if .Clear}}<a role="menuitem" class="clear" data-swap href="{{.Clear}}">Clear</a>{{end}}</div>{{end}}</th>{{end}}{{if .Page}}<th class="acts"><span class="vh">Actions</span></th>{{end}}</tr></thead>
+<tbody>{{range $i, $r := .Rows}}<tr class="{{.Kind}} d{{.Depth}}" data-depth="{{.Depth}}" data-key="{{.Sel}}">
+<td class="nmc"><span class="nm">{{if $L.Page}}{{if .Kids}}<button type="button" class="tw" aria-expanded="true" aria-label="Show what runs on {{orStr .Show .Name}}" hidden></button>{{else}}<i class="tw"></i>{{end}}{{end}}{{template "logotile" (tileOf (orStr .Show .Name) 0 "" "")}}<a href="/systems/{{.HostID}}/details?sel={{.Sel}}"><b class="nmt">{{orStr .Show .Name}}</b></a></span></td>
+<td class="c-state"><span class="st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span></td>
+<td class="c-host mut">{{orStr .Host "Host"}}</td>
+<td class="c-cpu n">{{if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}</td>
+<td class="c-ram n">{{if .R.MemMax}}{{bytes .R.MemUsed}} ({{share .R.MemUsed .R.MemMax}}%){{end}}</td>
+<td class="c-upd">{{if .Checking}}<span class="mut"><i class="spin" aria-hidden="true"></i> Checking…</span>
+{{- else if .Pending}}<a class="hc upl{{if .Sec}} sec{{end}}" href="/updates/start?sel={{.Sel}}" aria-label="{{plural .Pending "update" "updates"}}{{if .Sec}}, including security{{end}} for {{.Name}}: open the update dialog">{{.Pending}} available{{template "hcard" .HUpd}}</a>
+{{- else if eq .UpdKind "failed"}}<a class="hc upl bad" href="/systems/{{.HostID}}/details?sel={{.Sel}}">Could not check{{if .HUpd.ID}}{{template "hcard" .HUpd}}{{end}}</a>
+{{- else if eq .UpdKind "current"}}<span class="mut">Up to date</span>{{else if eq .UpdKind "local"}}<span class="mut">Built locally</span>{{else}}<span class="mut">Not checked</span>{{end}}</td>
+<td class="c-chk mut">{{if .Checked.IsZero}}Never{{else}}{{ago .Checked}}{{end}}</td>
+<td class="c-pat"><span class="hc{{if .Patched.IsZero}} mut{{end}}" tabindex="0" aria-describedby="{{.HPatch.ID}}">{{if .Patched.IsZero}}Unknown{{else}}{{day .Patched}}{{end}}{{template "hcard" .HPatch}}</span></td>
+{{if $L.Page}}<td class="acts"><a class="btn secondary sm" href="{{template "credhref" .}}">Credentials</a>
+<button type="button" class="secondary sm more" popovertarget="rm-{{$i}}" aria-label="Actions for {{orStr .Show .Name}}">⋯</button><div id="rm-{{$i}}" popover class="dropmenu rowmenu" role="menu" aria-label="Actions for {{orStr .Show .Name}}">{{template "rowmenu" .}}</div></td>{{end}}</tr>{{end}}
+</tbody></table>{{end}}{{end}}
 
-{{/* the filters, sort and column chooser. Everything is a link or a plain GET form, so a view is bookmarkable. */}}
-{{define "systools"}}{{with .L}}{{$V := .V}}
-<form method="get" action="{{.Base}}" class="systools" role="search">
-  {{range .Keep}}<input type="hidden" name="{{.K}}" value="{{.V}}">{{end}}
-  <input type="search" name="{{.P}}q" value="{{$V.Q}}" placeholder="Search systems" aria-label="Search systems">
-  <label>Type <select name="{{.P}}type"><option value="">All</option>{{range .Types}}<option value="{{.}}"{{if eq . $V.Type}} selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <label>State <select name="{{.P}}state"><option value="">All</option>{{range .States}}<option value="{{.}}"{{if eq . $V.State}} selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <label>Updates <select name="{{.P}}updates"><option value="">All</option>{{range .UpdatesOpts}}<option value="{{.}}"{{if eq . $V.Updates}} selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <label>Host <select name="{{.P}}host"><option value="">All</option>{{range .Hosts}}<option value="{{.ID}}"{{if eq .ID $V.Host}} selected{{end}}>{{.Name}}</option>{{end}}</select></label>
-  <label>Sort <select name="{{.P}}sort">{{range .Sorts}}<option value="{{.Key}}"{{if eq .Key $V.Sort}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <label>Group by <select name="{{.P}}group"><option value="type"{{if $V.ByType}} selected{{end}}>Type</option><option value="1"{{if $V.Group}} selected{{end}}>Host</option><option value="0"{{if not (or $V.Group $V.ByType)}} selected{{end}}>Nothing</option></select></label>
-  <input type="hidden" name="{{.P}}compact" value="0"><label class="chk"><input type="checkbox" name="{{.P}}compact" value="1"{{if $V.Compact}} checked{{end}}> Compact</label>
-  <details class="colpick"><summary class="btn secondary">Columns</summary><div class="colbox">{{range .ColDefs}}<label class="chk"><input type="checkbox" name="{{$.L.P}}col" value="{{.Key}}"{{if $V.Has .Key}} checked{{end}}> {{.Label}}</label>{{end}}</div></details>
-  <button class="secondary">Apply</button>{{if $V.Active}} <a href="{{.Base}}">Clear</a>{{end}}
-</form>
-{{template "savedviews" (lp . $.P)}}
-{{end}}{{end}}
+{{define "credhref"}}/systems/{{.HostID}}/credentials{{if and .ItemID (ne .Kind "host")}}?item={{.ItemID}}{{end}}{{end}}
+
+{{define "rowmenu"}}{{if .Pending}}<a role="menuitem" href="/updates/start?sel={{.Sel}}">Update</a>{{end}}
+<a role="menuitem" href="{{template "credhref" .}}">Credentials</a>
+{{template "powerlinks" .}}
+{{if eq .Kind "host"}}<a role="menuitem" href="/systems/{{.HostID}}">Edit</a>{{else if and .ItemID (not .Gone)}}<a role="menuitem" href="/items/{{.ItemID}}">Edit</a>{{end}}
+<a role="menuitem" href="/systems/{{.HostID}}/details?sel={{.Sel}}">Details</a>
+{{if eq .Kind "host"}}<a role="menuitem" class="bad" href="/systems/{{.HostID}}/delete">Remove</a>{{else if .Gone}}<a role="menuitem" class="bad" href="/items/{{.ItemID}}">Remove</a>{{end}}{{end}}
+
+{{/* what can be started and stopped; each link opens the question first */}}
+{{define "powerlinks"}}{{if .Ctl}}{{if .Ctl.Docker}}{{$b := printf "/containers/%d/%s" .Ctl.TID .Ctl.ID}}{{if .Ctl.Running}}<a role="menuitem" href="{{$b}}/restart?n={{.Name}}">Restart</a><a role="menuitem" href="{{$b}}/stop?n={{.Name}}">Stop</a>{{else}}<a role="menuitem" href="{{$b}}/start?n={{.Name}}">Start</a>{{end}}
+{{- else if .Ctl.Running}}<a role="menuitem" href="{{.Ctl.Base}}/reboot?n={{.Name}}">Restart</a><a role="menuitem" href="{{.Ctl.Base}}/shutdown?n={{.Name}}">Stop</a><a role="menuitem" href="{{.Ctl.Base}}/stop?n={{.Name}}">Force stop</a>{{else}}<a role="menuitem" href="{{.Ctl.Base}}/start?n={{.Name}}">Start</a>{{end}}
+{{- else if eq .Kind "host"}}<a role="menuitem" href="/systems/{{.HostID}}/power/reboot">Restart</a><a role="menuitem" href="/systems/{{.HostID}}/power/shutdown">Stop</a>{{end}}{{end}}
 
 {{define "savedviews"}}{{with .L}}<div class="savedviews"><span class="help">Saved views</span>
 {{range .Views}}<span class="chipv"><a href="{{.URL}}">{{.Name}}</a><form method="post" action="/views/delete" class="inl"><input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="path" value="{{.Path}}"><button class="icon" aria-label="Remove the view {{.Name}}">×</button></form></span>{{end}}
 <details class="saveview"><summary class="btn secondary sm">Save this view</summary><form method="post" action="/views/save" class="inl"><input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="path" value="{{.ViewPath}}"><input type="hidden" name="query" value="{{.CurQ}}"><input name="name" required maxlength="40" placeholder="Name this view" aria-label="Name of the view"><button class="sm">Save</button></form></details></div>{{end}}{{end}}
 
-{{define "sysline"}}{{$L := .P}}{{with .R}}{{$V := $L.V}}<div class="sysln {{.Kind}}">
-<span class="nm">{{template "logotile" (tileOf .Name 0 "" "")}}<b class="nmt">{{orStr .Show .Name}}</b></span>
-{{if $V.Has "type"}}<span class="c-type"><span class="help">{{.KindLabel}}</span></span>{{end}}
-{{if $V.Has "host"}}<span class="c-host">{{if eq .Kind "host"}}<span class="help">{{.KindLabel}}{{if .Group}} · {{.Group}}{{end}}</span>{{else}}{{.Host}}{{end}}</span>{{end}}
-{{if $V.Has "state"}}<span class="c-state st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span>{{end}}
-{{if $V.Has "cpu"}}<span class="c-num num">{{if eq .Kind "host"}}{{if .C.HasCPU}}{{pct .C.AvgCPU}}{{end}}{{else if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}{{if .Trend}}<svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="CPU of {{.Name}}, last day"><polyline points="{{.Trend}}"/></svg>{{end}}</span>{{end}}
-{{if $V.Has "ram"}}<span class="c-ram num">{{if .R.MemMax}}{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}{{end}}</span>{{end}}
-{{if $V.Has "disk"}}<span class="c-disk num">{{if .R.DiskMax}}{{bytes .R.DiskUsed}} / {{bytes .R.DiskMax}}{{end}}</span>{{end}}
-{{if $V.Has "updates"}}<span class="c-upd upd">{{if .Checking}}<span class="pill">Checking…</span>{{else if eq .UpdKind "failed"}}<a class="pill bad" href="/updates/start?sel={{.Sel}}" aria-label="Check failed on {{.Name}}: open the update dialog">check failed</a>{{else if .Pending}}<a class="pill {{if .Sec}}bad{{else}}updates{{end}}" href="/updates/start?sel={{.Sel}}" aria-label="{{plural .Pending "update" "updates"}}{{if .Sec}}, including security{{end}} for {{.Name}}: open the update dialog">{{.Pending}}{{if .Sec}} security{{end}}</a>{{else if eq .UpdKind "local"}}<span class="pill">built locally</span>{{else if eq .UpdKind "current"}}<span class="help">current</span>{{end}}</span>{{end}}
-{{if $V.Has "lastupd"}}<span class="c-lu help">{{if .LastUpd.IsZero}}-{{else}}{{ago .LastUpd}}{{end}}</span>{{end}}
-{{if $V.Has "checked"}}<span class="c-chk help">{{if .Checked.IsZero}}-{{else}}{{ago .Checked}}{{end}}</span>{{end}}
-{{if $V.Has "reboot"}}<span class="c-reb help">{{if .R.Uptime}}{{uptime .R.Uptime}}{{else}}-{{end}}</span>{{end}}
-<span class="c-menu">{{if not .RO}}<details class="rowmenu"><summary class="btn secondary sm" aria-label="Actions for {{.Name}}">⋯</summary><div class="menubox" role="menu">
-<a role="menuitem" href="/systems/{{.HostID}}">{{if eq .Kind "host"}}Open system{{else}}Open its host{{end}}</a>
-{{if .Pending}}<a role="menuitem" href="/updates/start?sel={{.Sel}}">Update…</a>{{end}}
-{{if .ItemID}}{{if .URL}}<a role="menuitem" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Open web page</a>{{end}}<a role="menuitem" href="/items/{{.ItemID}}">{{if .Gone}}Remove…{{else if .URL}}Edit…{{else}}Add address…{{end}}</a>{{end}}
-<a role="menuitem" href="/systems/{{.HostID}}/credentials{{if .ItemID}}?item={{.ItemID}}{{end}}">Credentials…</a>
-{{if eq .Kind "host"}}<a role="menuitem" href="/systems/{{.HostID}}/updates">Update settings</a><a role="menuitem" data-popup href="/systems/{{.HostID}}/power/reboot">Reboot…</a><a role="menuitem" data-popup href="/systems/{{.HostID}}/power/shutdown">Shut down…</a>
-<form method="post" action="/scan/{{.HostID}}" data-live-form><input type="hidden" name="csrf" value="{{$L.CSRF}}"><button role="menuitem" class="link">Check now</button></form>{{end}}
-{{if .Ctl}}{{if .Ctl.Docker}}{{if .Ctl.Running}}<a role="menuitem" data-popup href="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/restart?n={{.Name}}">Restart…</a><a role="menuitem" data-popup href="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/stop?n={{.Name}}">Stop…</a>{{else}}<a role="menuitem" data-popup href="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/start?n={{.Name}}">Start…</a>{{end}}
-{{else}}{{if .Ctl.Running}}<a role="menuitem" data-popup href="{{.Ctl.Base}}/reboot?n={{.Name}}">Reboot…</a><a role="menuitem" data-popup href="{{.Ctl.Base}}/shutdown?n={{.Name}}">Shut down…</a><a role="menuitem" data-popup href="{{.Ctl.Base}}/stop?n={{.Name}}">Force stop…</a>{{else}}<a role="menuitem" data-popup href="{{.Ctl.Base}}/start?n={{.Name}}">Start…</a>{{end}}{{end}}{{end}}
-</div></details>{{end}}</span>
-</div>{{end}}{{end}}
-
-{{define "sysdetail"}}{{with .R}}{{$p := $.P}}<div class="sysx">
-<p class="statusline"><span class="dot {{.State}}"></span><b>{{.StateText}}</b>{{if .Sub}} <span class="help">{{.Sub}}</span>{{end}}</p>
-
-{{if eq .Kind "host"}}{{with .C}}
-  {{if .R}}
-    {{if not .R.OK}}<p class="msg bad">{{.R.Err}}</p>{{end}}
-    <dl class="facts">
-      {{if .R.Installed}}<dt>Installed</dt><dd>{{.R.Installed}}</dd>{{end}}
-      {{if .R.Available}}<dt>Available</dt><dd><b>{{.R.Available}}</b></dd>{{end}}
-      <dt>Last checked</dt><dd>{{ago .R.Checked}}</dd>
-      <dt>Refreshes</dt><dd>{{.Every}}</dd>
-      {{if .Group}}<dt>Group</dt><dd>{{.Group}}</dd>{{end}}
-      {{if .R.Resources}}<dt>Running</dt><dd>{{.Up}} up{{if .Down}}, {{.Down}} down{{end}}{{if .HasCPU}} · CPU {{pct .AvgCPU}}{{end}}</dd>{{end}}
-    </dl>
-    {{if .R.Pending}}<h3 class="sub">{{len .R.Pending}} pending</h3><ul class="list">{{range .R.Pending}}<li>{{.}}</li>{{end}}</ul>{{end}}
-    {{if .R.Notes}}<ul class="notes">{{range .R.Notes}}<li class="{{noteTone .}}">{{.}}</li>{{end}}</ul>{{end}}
-    {{$c := .}}
-    {{if .R.Resources}}<h3 class="sub">Resources</h3><div class="scroll"><table class="res"><thead><tr><th>Name</th><th>State</th>{{if $c.HasCPU}}<th>CPU</th>{{end}}{{if $c.HasMem}}<th>Memory</th>{{end}}{{if $c.HasDisk}}<th>Storage</th>{{end}}</tr></thead><tbody>
-    {{range .R.Resources}}<tr><td class="name">{{.Name}}<br><span class="help">{{.Type}}</span></td><td><span class="dot {{.Status}}"></span>{{.Status}}</td>
-    {{if $c.HasCPU}}<td>{{if .CPUPct}}{{pct .CPUPct}}{{else}}-{{end}}</td>{{end}}
-    {{if $c.HasMem}}<td>{{if .MemMax}}{{bytes .MemUsed}} / {{bytes .MemMax}}{{else}}-{{end}}</td>{{end}}
-    {{if $c.HasDisk}}<td>{{if .DiskMax}}{{bytes .DiskUsed}} / {{bytes .DiskMax}}{{else}}-{{end}}</td>{{end}}</tr>{{end}}
-    </tbody></table></div>{{end}}
-  {{else}}<p class="help">Not checked yet.</p>{{end}}
-{{end}}
-{{if .Log}}<h3 class="sub">Recent activity</h3><ul class="list">{{range .Log}}<li>{{ago .When}} · {{.Action}} · {{.Detail}}</li>{{end}}</ul>{{end}}
-<div class="actions drawact">
-  <form method="post" action="/scan/{{.HostID}}" data-live-form><input type="hidden" name="csrf" value="{{$p.CSRF}}"><button class="sm">Check now</button></form>
-  {{if .Patchable}}<a class="btn secondary sm" href="/systems/{{.HostID}}/updates">Update settings</a>{{end}}
-  <a class="btn secondary sm" href="/systems/{{.HostID}}">Edit</a>
-</div>
-{{else}}
-<dl class="facts">
-  <dt>Runs on</dt><dd><a href="/systems?q={{.Host}}">{{.Host}}</a></dd>
-  {{if .ItemID}}<dt>Address</dt><dd>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.URL}}</a> · <a href="/items/{{.ItemID}}">Edit</a>{{else}}<a href="/items/{{.ItemID}}">Add address</a>{{end}}</dd>{{end}}
-  {{if .R.CPUPct}}<dt>CPU</dt><dd>{{pct .R.CPUPct}}</dd>{{end}}
-  {{if .R.MemMax}}<dt>Memory</dt><dd>{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}</dd>{{end}}
-  {{if .R.DiskMax}}<dt>Storage</dt><dd>{{bytes .R.DiskUsed}} / {{bytes .R.DiskMax}}</dd>{{end}}
-  {{if .R.Uptime}}<dt>Up for</dt><dd>{{uptime .R.Uptime}}</dd>{{end}}
-</dl>
-{{if .Items}}<h3 class="sub">Update available</h3><ul class="list">{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
-{{if .Issues}}<h3 class="sub">Update check problem</h3>{{range .Issues}}<p class="msg warn">{{.}}</p>{{end}}{{end}}
-{{if .Gone}}<p>This was not in the last check of {{.Host}}. If it is gone for good, take it off the list.</p><div class="actions"><a class="btn secondary sm" href="/items/{{.ItemID}}">Remove</a></div>
-{{else if not .RO}}<h3 class="sub">Actions</h3>
-{{if .Ctl}}
-<form method="post" autocomplete="off" action="{{if .Ctl.Docker}}/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/{{if .Ctl.Running}}restart{{else}}start{{end}}{{else}}{{.Ctl.Base}}/{{if .Ctl.Running}}shutdown{{else}}start{{end}}{{end}}">
-<input type="hidden" name="csrf" value="{{$p.CSRF}}">
-{{if not .Ctl.Docker}}<label>Proxmox token ID <span class="help">user@realm!tokenname, with VM.PowerMgmt on this guest.</span> <input name="token_id" required autocomplete="off"></label>
-<label>Proxmox token secret <input type="password" name="token_secret" required autocomplete="off"></label>{{end}}
-{{if .Ctl.Running}}{{template "code" (needCode $p "power")}}{{end}}
-<div class="actions">
-{{if .Ctl.Docker}}{{if .Ctl.Running}}<button>Restart {{.Name}}</button><button class="bad" formaction="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/stop">Stop {{.Name}}</button>{{else}}<button>Start {{.Name}}</button>{{end}}
-{{else}}{{if .Ctl.Running}}<button>Shut down {{.Name}}</button><button class="secondary" formaction="{{.Ctl.Base}}/reboot">Reboot {{.Name}}</button><button class="bad" formaction="{{.Ctl.Base}}/stop">Force stop {{.Name}}</button>{{else}}<button>Start {{.Name}}</button>{{end}}{{end}}
-</div>
-{{if not .Ctl.Docker}}<p class="help">Shut down and reboot ask the guest to do it cleanly. Force stop cuts the power and can lose unsaved data.</p>{{end}}
-</form>
-{{else}}<p class="help">Control is off for this system. Tick <i>{{if eq .Kind "container"}}Allow start and stop{{else}}Allow power actions{{end}}</i> in its <a href="/systems/{{.HostID}}">settings</a> to start, stop or restart it here.</p>{{end}}{{end}}
-{{end}}
-</div>{{end}}{{end}}
-
 {{define "foundrows"}}<ul class="list foundrows">{{range .}}<li><input type="hidden" name="page" value="{{.Key}}"><label class="check"><input type="checkbox" name="tile" value="{{.Key}}"{{if .On}} checked{{end}}> <span><b>{{.Name}}</b>{{if .Group}} <span class="help">{{.Group}}</span>{{end}} <span class="help">{{.URL}}</span></span></label></li>{{end}}</ul>{{end}}
+
+{{define "systabs"}}<nav class="setnav" aria-label="Systems views">
+<a href="/systems"{{if eq . "systems"}} aria-current="page"{{end}}>Systems</a>
+<a href="/systems/credentials"{{if eq . "credentials"}} aria-current="page"{{end}}>Credentials</a>
+</nav>{{end}}
+
+{{define "addmenu"}}<button type="button" class="sm" popovertarget="addsys">Add</button>
+<div id="addsys" popover class="dropmenu" role="menu" aria-label="Add a system">
+<button type="button" role="menuitem" class="subm" popovertarget="add-host">Host</button><button type="button" role="menuitem" class="subm" popovertarget="add-vm">VM</button><button type="button" role="menuitem" class="subm" popovertarget="add-lxc">LXC</button><button type="button" role="menuitem" class="subm" popovertarget="add-containers">Containers</button>
+<div id="add-host" popover class="dropmenu sub" role="menu" aria-label="Host"><a role="menuitem" href="/systems/new?kind=proxmox">Proxmox VE</a><a role="menuitem" href="/systems/new?kind=truenas">TrueNAS</a><a role="menuitem" href="/systems/new?kind=homeassistant">Home Assistant</a><a role="menuitem" href="/systems/new?kind=linux">Linux</a></div>
+<div id="add-vm" popover class="dropmenu sub" role="menu" aria-label="VM"><a role="menuitem" href="/systems/new?kind=homeassistant">Home Assistant</a><a role="menuitem" href="/systems/new?kind=linux">Linux</a></div>
+<div id="add-lxc" popover class="dropmenu sub" role="menu" aria-label="LXC"><a role="menuitem" href="/systems/new?kind=linux">Linux</a></div>
+<div id="add-containers" popover class="dropmenu sub" role="menu" aria-label="Containers"><a role="menuitem" href="/systems/new?kind=docker">Docker</a></div>
+</div>{{end}}

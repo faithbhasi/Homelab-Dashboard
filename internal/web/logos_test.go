@@ -78,7 +78,7 @@ func TestLogoUploadPasteServeAndUseOnATile(t *testing.T) {
 	}
 	// the Apps page offers the upload form and the paste script
 	_, apps, _ := h.get("/apps")
-	if !strings.Contains(apps, `enctype="multipart/form-data"`) || !strings.Contains(apps, "/static/logoctl.js") || !strings.Contains(apps, `data-logoctl`) || !strings.Contains(apps, `data-lzone`) {
+	if !strings.Contains(apps, `enctype="multipart/form-data"`) || !strings.Contains(apps, "/static/logoctl.js") || !strings.Contains(apps, `data-logoctl`) || !strings.Contains(apps, `class="logobox"`) {
 		t.Fatal("the Apps page lacks the one Logo control")
 	}
 	if strings.Contains(apps, `id="pastezone"`) || strings.Contains(apps, `action="/logos"`) || strings.Contains(apps, ">Logos</h2>") {

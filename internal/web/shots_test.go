@@ -70,8 +70,8 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 		}
 		h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {a[0]}, "url_new": {a[1]}, "icon_new": {a[2]}, "sub_new": {map[bool]string{true: "Infrastructure", false: ""}[i < 3]}, "sys_new": {sys}, "check_new": {"1"}, "group_new": {map[bool]string{true: "Infrastructure", false: "Apps"}[i < 3]}})
 	}
-	h.post("/bookmarks", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Proxmox docs"}, "url_new": {"https://pve.proxmox.com/wiki"}, "group_new": {"Docs"}})
-	h.post("/bookmarks", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Homelab subreddit"}, "url_new": {"https://reddit.com/r/homelab"}, "group_new": {"Docs"}})
+	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Proxmox docs"}, "url_new": {"https://pve.proxmox.com/wiki"}, "group_new": {"Docs"}})
+	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Homelab subreddit"}, "url_new": {"https://reddit.com/r/homelab"}, "group_new": {"Docs"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"syslist"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"clock"}, "tz_new": {"Europe/London"}})
 	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"containers"}, "title_new": {"Containers"}})
@@ -85,8 +85,8 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 
 	type shot struct{ name, path string }
 	pages := []shot{{"overview", "/"}, {"overview-edit", "/?edit=1"}, {"systems", "/systems"}, {"automation", "/automation"}, {"automation-scripts", "/automation?view=scripts"}, {"automation-jobs", "/automation?view=jobs"}, {"settings", "/settings"}, {"settings-appearance", "/settings/appearance"},
-		{"settings-alerts", "/settings/alerts"}, {"settings-credentials", "/settings/credentials"}, {"settings-audit", "/settings/audit"}, {"settings-backup", "/settings/backup"},
-		{"start", "/start"}, {"board", "/board"}, {"apps", "/apps"}, {"bookmarks", "/bookmarks"}, {"arrange", "/arrange"}, {"form-docker", "/systems/new?kind=docker"}}
+		{"settings-alerts", "/settings/alerts"}, {"settings-credentials", "/systems/credentials"}, {"settings-audit", "/settings/audit"}, {"settings-backup", "/settings/backup"},
+		{"start", "/start"}, {"board", "/settings/appearance/look"}, {"apps", "/apps"}, {"form-docker", "/systems/new?kind=docker"}}
 	if _, _, loc := h.get("/updates/start?sel=1"); strings.HasPrefix(loc, "/updates/") {
 		pages = append(pages, shot{"update-dialog", loc})
 	}

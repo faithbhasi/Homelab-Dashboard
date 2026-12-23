@@ -57,7 +57,7 @@ func spark(pts []store.Sample, f func(store.Sample) int) (points, now string) {
 }
 
 // statusData is the reliability strip, trends and attention list, shown on the Overview.
-func (s *Server) statusData(skip map[int64]bool) map[string]any {
+func (s *Server) statusData() map[string]any {
 	ts, _ := s.Store.Targets()
 	hist, _ := s.Store.History(store.HistoryDays)
 	byDay := map[int64]map[string]bool{}
@@ -72,9 +72,6 @@ func (s *Server) statusData(skip map[int64]bool) map[string]any {
 	var attention []string
 	results, _ := s.Store.Results()
 	for _, t := range ts {
-		if skip[t.ID] {
-			continue
-		}
 		x := statusSys{T: t}
 		ok, seen := 0, 0
 		for i := 29; i >= 0; i-- {
@@ -112,18 +109,15 @@ func (s *Server) statusData(skip map[int64]bool) map[string]any {
 		}
 		systems = append(systems, x)
 	}
-	attention = append(attention, s.taskAttention(skip)...)
+	attention = append(attention, s.taskAttention()...)
 	return map[string]any{"Systems": systems, "Attention": attention}
 }
 
 // taskAttention lists scheduled tasks that failed or cannot run because nothing arms them.
-func (s *Server) taskAttention(skip map[int64]bool) []string {
+func (s *Server) taskAttention() []string {
 	var attention []string
 	tasks, _ := s.Store.Tasks()
 	for _, t := range tasks {
-		if skip[t.TargetID] {
-			continue
-		}
 		switch {
 		case !t.Last.IsZero() && !t.LastOK:
 			attention = append(attention, "Task "+t.Name+" failed: "+t.LastMsg)

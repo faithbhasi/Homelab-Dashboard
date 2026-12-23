@@ -1,138 +1,187 @@
-// Pages that are only a form or a short task open in a popup over the page you are on: add or edit a system,
-// New automation (all its steps), Apps, Bookmarks, Widgets, Look and CSS, a job's log, credentials. A link is
-// not changed: it still goes to its page without JavaScript, and with a modifier key or a middle click.
-// The popup shows the page's own content and sends its forms with fetch. A finished action closes the popup
-// and shows the result on the page you were on; a refusal or the next step of a wizard replaces what the
-// popup shows.
+// A form, a set of steps or a running job opens in a popup over the page you are on, and the address does not
+// change. A link is not changed: it still goes to its page without JavaScript, and with a modifier key or a middle
+// click. The popup shows the page's own content and sends its forms with fetch: the next step or a refusal
+// replaces what it shows, and a finished action closes it and refreshes the page underneath.
 (function () {
   'use strict';
   if (typeof HTMLDialogElement === 'undefined' || !window.fetch || !window.DOMParser) return;
   var LH = (window.LH = window.LH || {});
   // the pages that open here, by path
-  var POPUP = /^\/(apps|bookmarks|widgets|board|board\/layout|arrange|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/updates|systems\/\d+\/credentials|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose)$/;
-  var dlg = null, body = null, title = null, opener = null;
+  var POPUP = /^\/(apps|widgets|board\/layout|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/(updates|credentials|credentials\/forget|details|delete|power\/\w+)|containers\/\d+\/\w+\/\w+|guests\/\d+\/[^/]+\/\w+\/\d+\/\w+|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose)$/;
+  var WIDE = /^\/(apps|widgets|board|automation\/new|jobs|patch|systems\/\d+\/updates)/;
+  var dlg = null, body = null, title = null, opener = null, path = '', dirty = false, changed = false, turn = 0;
 
   function make() {
     if (dlg) return;
     dlg = document.createElement('dialog');
-    dlg.className = 'modal wide poplg';
+    dlg.className = 'modal poplg';
     dlg.setAttribute('aria-labelledby', 'poplg-title');
     dlg.innerHTML = '<header><h3 id="poplg-title"></h3><button type="button" class="icon" aria-label="Close">×</button></header><div class="pad popbody"></div>';
     document.body.appendChild(dlg);
     title = dlg.querySelector('h3'); body = dlg.querySelector('.popbody');
-    dlg.querySelector('button.icon').addEventListener('click', close);
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(); });
+    dlg.querySelector('button.icon').addEventListener('click', leave);
+    var down = null; // selecting text and letting go outside is not a click outside
+    dlg.addEventListener('pointerdown', function (e) { down = e.target; });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg && down === dlg) leave(); });
+    // keydown and not cancel: a browser closes on the second Esc whatever cancel says
+    dlg.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !document.querySelector('.tppop')) { e.preventDefault(); leave(); } });
+    dlg.addEventListener('cancel', function (e) { if (dirty) { e.preventDefault(); leave(); } });
     dlg.addEventListener('close', function () {
+      turn++; dirty = false;
       body.textContent = '';
       if (opener && document.contains(opener)) opener.focus();
       opener = null;
+      if (changed) { changed = false; if (LH.refresh) LH.refresh(); }
     });
     body.addEventListener('click', inside);
     body.addEventListener('submit', send);
+    body.addEventListener('input', function (e) { if (e.isTrusted && !e.target.closest('.leave')) dirty = true; });
   }
+
+  // LH.leave asks in a bar at the bottom of a popup before typed details are thrown away
+  LH.leave = function (box, isDirty, done) {
+    var bar = box.querySelector('.leave');
+    if (!isDirty) { done(); return; }
+    if (bar) { bar.querySelector('button').focus(); return; }
+    bar = document.createElement('div');
+    bar.className = 'leave'; bar.setAttribute('role', 'alertdialog'); bar.setAttribute('aria-label', 'Close without saving?');
+    bar.innerHTML = '<p>Close without saving what you typed?</p><button type="button" class="sm">Keep editing</button><button type="button" class="secondary sm danger">Close</button>';
+    var b = bar.querySelectorAll('button'), back = document.activeElement;
+    b[0].addEventListener('click', function () { bar.remove(); if (back && back.focus) back.focus(); });
+    b[1].addEventListener('click', function () { bar.remove(); done(); });
+    box.appendChild(bar);
+    b[0].focus();
+  };
+  function leave() { LH.leave(dlg, dirty, close); }
   function close() { if (dlg && dlg.open) dlg.close(); }
 
   function popupURL(a) {
-    if (!a || !a.href || a.target === '_blank' || a.hasAttribute('data-popup') || a.hasAttribute('download')) return null;
+    if (!a || !a.href || a.target === '_blank' || a.hasAttribute('download')) return null;
     var u;
     try { u = new URL(a.href, location.href); } catch (e) { return null; }
     if (u.origin !== location.origin) return null;
-    if (u.pathname === '/systems' && u.searchParams.get('add') === 'host') return u; // the Host kinds, part of Add a system
-    if (!POPUP.test(u.pathname)) return null;
-    return u;
+    if (u.pathname === '/systems' && u.searchParams.get('add') === 'host') return u; // what kind of system to add
+    return POPUP.test(u.pathname) ? u : null;
   }
 
+  function parse(html) { return new DOMParser().parseFromString(html, 'text/html'); }
+
   // fill the popup with the content of a fetched page; false when the page is not one this can show
-  function show(html) {
-    var doc = new DOMParser().parseFromString(html, 'text/html');
-    var main = doc.querySelector('main');
+  function show(html, url) {
+    var doc = parse(html), main = doc.querySelector('main');
     if (!main) return false;
+    main.querySelectorAll('.backlink, a.back, nav.crumbs, details.tip, .setnav').forEach(function (x) { x.remove(); });
     var h = main.querySelector('h1, h2');
-    var t = h ? h.textContent.trim() : (doc.title || '').replace(/ ·.*$/, '');
+    var t = h ? h.textContent.trim() : doc.title.replace(/ ·.*$/, '');
     if (h) h.remove();
-    main.querySelectorAll('.backlink, a.back, nav.crumbs, details.tip').forEach(function (x) { x.remove(); });
+    path = new URL(url, location.href).pathname;
+    dlg.classList.toggle('wide', WIDE.test(path));
     title.textContent = t || 'Lighthouse';
+    var bar = dlg.querySelector('.leave'); if (bar) bar.remove();
+    dirty = false;
     body.textContent = '';
     Array.prototype.forEach.call(main.childNodes, function (n) { body.appendChild(document.importNode(n, true)); });
-    if (body.querySelector('#appsform') && !(LH.logoctl)) {
-      var s = document.createElement('script'); s.src = '/static/logoctl.js'; s.onload = function () { LH.logoctl(body); }; document.head.appendChild(s);
-    }
     if (LH.pickers) LH.pickers(body);
     if (LH.livelog) LH.livelog(body);
-    if (LH.logoctl) LH.logoctl(body);
-    var f = body.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea');
-    if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
+    var f = body.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea') || dlg.querySelector('button.icon');
+    f.focus({ preventScroll: true });
     body.scrollTop = 0;
     return true;
   }
 
   function load(url) {
+    var mine = ++turn;
     return fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'lh' } }).then(function (r) {
-      if (r.redirected && !POPUP.test(new URL(r.url).pathname)) { location.assign(r.url); return true; }
-      return r.text().then(function (t) { return show(t); });
-    });
+      if (r.redirected && !POPUP.test(new URL(r.url).pathname)) { location.assign(r.url); return; }
+      return r.text().then(function (t) { if (mine === turn && !show(t, r.url)) throw new Error('not a page'); });
+    }).catch(function () { if (mine === turn) location.assign(url); });
   }
 
   function open(url, from) {
     make();
-    opener = from || null;
+    opener = from || opener;
     if (!dlg.open) dlg.showModal();
     body.textContent = 'Loading…';
     title.textContent = '';
-    return load(url).then(function (ok) { if (ok === false) throw new Error('not a page'); }).catch(function () { location.assign(url); });
+    return load(url);
   }
 
   // links inside the popup: more popup pages stay, Cancel and Back close, everything else goes where it goes
   function inside(e) {
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (/^\s*(cancel|close)\s*$/i.test(a.textContent)) { e.preventDefault(); leave(); return; }
     var u = popupURL(a);
-    if (u) { e.preventDefault(); body.textContent = 'Loading…'; load(u.href).catch(function () { location.assign(u.href); }); return; }
-    if (/^\s*(cancel|close|←\s*back|back to)/i.test(a.textContent) || a.getAttribute('href') === '/') { e.preventDefault(); close(); }
+    if (u) { e.preventDefault(); LH.leave(dlg, dirty, function () { load(u.href); }); return; }
+    if (/^\s*(←\s*back|back)/i.test(a.textContent) || a.getAttribute('href') === '/') { e.preventDefault(); leave(); }
+  }
+
+  function note(text) {
+    var n = body.querySelector('.popnote');
+    if (!n) { n = document.createElement('p'); n.className = 'popnote msg bad'; n.setAttribute('role', 'alert'); body.insertBefore(n, body.firstChild); }
+    n.textContent = text;
+    n.scrollIntoView({ block: 'nearest' });
   }
 
   function send(e) {
     var f = e.target;
     if (!f || f.tagName !== 'FORM' || e.defaultPrevented) return;
+    if (/^\/updates\//.test(f.getAttribute('action') || '')) return; // the update dialog takes it
     e.preventDefault();
-    var method = (f.method || 'get').toUpperCase();
-    var submitter = e.submitter;
-    var action = (submitter && submitter.getAttribute('formaction')) || f.getAttribute('action') || location.pathname;
+    var post = f.method.toLowerCase() === 'post', by = e.submitter;
+    var url = (by && by.getAttribute('formaction')) || f.getAttribute('action') || location.pathname;
     var data = new FormData(f);
-    if (submitter && submitter.name) data.append(submitter.name, submitter.value);
+    if (by && by.name) data.append(by.name, by.value);
     var opts = { credentials: 'same-origin', headers: { 'X-Requested-With': 'lh' } };
-    var url = action;
-    if (method === 'GET') {
-      url = action + (action.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams(data).toString();
-    } else {
+    if (post) {
       opts.method = 'POST';
-      opts.body = (f.enctype === 'multipart/form-data') ? data : new URLSearchParams(data);
-    }
-    var btns = f.querySelectorAll('button:not([type=button])'); btns.forEach(function (b) { b.disabled = true; });
+      opts.body = f.enctype === 'multipart/form-data' ? data : new URLSearchParams(data);
+    } else url += (url.indexOf('?') < 0 ? '?' : '&') + new URLSearchParams(data).toString();
+    var btns = Array.prototype.filter.call(f.querySelectorAll('button:not([type=button])'), function (b) { return !b.disabled; });
+    btns.forEach(function (b) { b.disabled = true; });
+    if (by) by.setAttribute('aria-busy', 'true');
+    var ready = function () { btns.forEach(function (b) { b.disabled = false; }); if (by) by.removeAttribute('aria-busy'); };
+    var was = path, mine = ++turn;
     fetch(url, opts).then(function (r) {
-      if (r.redirected) {
-        var p = new URL(r.url).pathname;
-        // the action is done: show its result on the page you were on (a popup page just closes)
-        if (/\/credentials$/.test(p) && POPUP.test(p)) { return r.text().then(show); } // it shows what is saved now
-        if (POPUP.test(p)) { location.reload(); } else { location.assign(r.url); }
-        return;
-      }
-      return r.text().then(function (t) { if (!show(t)) throw new Error('page'); });
-    }).catch(function () { btns.forEach(function (b) { b.disabled = false; }); var n = body.querySelector('.popnote'); if (!n) { n = document.createElement('p'); n.className = 'popnote msg bad'; n.setAttribute('role', 'alert'); body.insertBefore(n, body.firstChild); } n.textContent = 'Could not reach Lighthouse. Nothing was changed.'; });
+      return r.text().then(function (t) {
+        if (mine !== turn) { if (post && LH.refresh) LH.refresh(); return; } // the popup was closed meanwhile
+        var to = new URL(r.url).pathname;
+        if (r.redirected && to === '/login') { location.assign(r.url); return; }
+        if (post && r.ok) changed = true;
+        if (r.redirected && post && (!POPUP.test(to) || (to === was && !/\/credentials$/.test(to)))) {
+          // the action is done: say so on the page you were on
+          var ok = parse(t).querySelector('main [data-toast], main .msg.ok[role=status]');
+          dirty = false; close();
+          if (ok) LH.toast(ok.textContent.trim());
+          return;
+        }
+        if (r.status >= 400) { // a refusal without a form of its own leaves what you typed alone
+          var d = parse(t).querySelector('main');
+          if (d && !d.querySelector('form')) {
+            var m = d.querySelector('.msg.bad, [role=alert]') || d.querySelector('p');
+            ready(); note(m ? m.textContent.trim() : 'That did not work. Nothing was changed.');
+            return;
+          }
+        }
+        if (!show(t, r.url)) throw new Error('page');
+      });
+    }).catch(function () { ready(); note('Could not reach Lighthouse. Nothing was changed.'); });
   }
 
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (dlg && dlg.contains(a)) return;
-    var sd = a.closest('dialog.sysdlg'); // a link in the details popup replaces it
-    if (a.closest('.rail, .topbar nav, footer')) return; // the main sections stay pages
     var u = popupURL(a);
     if (!u) return;
     e.preventDefault();
-    var menu = a.closest('[popover]'); if (menu && menu.hidePopover) { try { menu.hidePopover(); } catch (x) { } }
-    if (sd) sd.close();
-    open(u.href, sd ? null : a);
+    var menu = a.closest('[popover]'), from = a;
+    if (menu && menu.hidePopover) {
+      while (menu.parentNode.closest('[popover]')) menu = menu.parentNode.closest('[popover]');
+      from = document.querySelector('[popovertarget="' + menu.id + '"]');
+      menu.hidePopover();
+    }
+    open(u.href, from);
   });
   LH.popup = { open: open, close: close };
 })();

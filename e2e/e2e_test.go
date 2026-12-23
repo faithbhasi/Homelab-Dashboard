@@ -214,7 +214,7 @@ func (a *app) scan() {
 	a.t.Helper()
 	tok := a.csrf("/")
 	idle := func(what string) {
-		a.waitFor(what, 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking for updates") })
+		a.waitFor(what, 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking…</button>") })
 	}
 	// A new system's own baseline scan may still be running (or start between the wait and the click). The click is then
 	// answered "busy" and checks nothing, so wait for that scan and ask again until our full scan was really started.
@@ -443,13 +443,17 @@ func TestEndToEnd(t *testing.T) {
 	ok("first scan is a silent baseline; overview shows everything", func(t *testing.T) {
 		a.scan()
 		p := a.get("/systems")
-		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "Docker", "libc6", "25.10.2", "HA Core", "tailscale 1.88.0 -&gt; 1.90.1", "myapp", "tank", "truenas (102)", "tailscale (103)"} {
+		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "Docker", "libc6", "25.10.2", "HA Core", "tailscale 1.88.0 -&gt; 1.90.1", "myapp", "truenas (102)", "tailscale (103)"} {
 			if !strings.Contains(p.body, want) {
 				t.Errorf("systems page missing %q", want)
 			}
 		}
-		if o := a.get("/"); !strings.Contains(o.body, `warn">7</b>`) {
-			t.Errorf("expected 7 updates waiting in the summary:\n%s\n--- overview text:\n%s\n--- systems text:\n%s", tiles(o.body), plainText(o.body, 1500), tail(plainText(p.body, 100000), 300)+"\n--- audit log:\n"+plainText(a.get("/settings/audit").body, 2500))
+		d := regexp.MustCompile(`/systems/\d+/details\?sel=\d+"><b class="nmt">TrueNAS`).FindString(p.body)
+		if d, _, _ = strings.Cut(d, `"`); !strings.Contains(a.get(d).body, "tank") {
+			t.Errorf("the details of TrueNAS lack its pool (%s)", d)
+		}
+		if o := a.get("/"); !strings.Contains(o.body, `<b>5</b> updates waiting</a>`) {
+			t.Errorf("expected 5 systems with updates in the summary\n--- overview text:\n%s\n--- systems text:\n%s", plainText(o.body, 1500), tail(plainText(p.body, 100000), 300)+"\n--- audit log:\n"+plainText(a.get("/settings/audit").body, 2500))
 		}
 		if n := len(w.hookBodies()); n != 0 {
 			t.Fatalf("no channel yet, nothing should be sent: %d", n)
@@ -604,8 +608,8 @@ func TestEndToEnd(t *testing.T) {
 	})
 
 	ok("credentials: test, bad rotation refused, good rotation works", func(t *testing.T) {
-		p := a.get("/settings/credentials")
-		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "no credential needed", "last changed"} {
+		p := a.get("/systems/credentials")
+		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "no credential needed", "Last changed"} {
 			if !strings.Contains(p.body, want) {
 				t.Errorf("credentials page missing %q", want)
 			}
@@ -615,7 +619,7 @@ func TestEndToEnd(t *testing.T) {
 				t.Fatal("a stored secret was displayed")
 			}
 		}
-		tok := a.csrf("/settings/credentials")
+		tok := a.csrf("/systems/credentials")
 		id := idOf(a, "Home Assistant")
 		if r := a.post("/credentials/"+id+"/test", url.Values{"csrf": {tok}}); !strings.Contains(r.body, "Works.") {
 			t.Fatalf("test now: %s", banner(r.body))
@@ -721,7 +725,7 @@ func TestEndToEnd(t *testing.T) {
 		if p.code != 303 {
 			t.Fatalf("double scan: %d", p.code)
 		}
-		a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking for updates") })
+		a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking…</button>") })
 	})
 
 	ok("history and audit record what happened", func(t *testing.T) {
@@ -755,7 +759,7 @@ func TestEndToEnd(t *testing.T) {
 		if p := a.get("/systems"); !strings.Contains(p.body, "Proxmox") || !strings.Contains(p.body, "Docker VM OS") {
 			t.Fatal("systems lost across a restart")
 		}
-		tok := a.csrf("/settings/credentials")
+		tok := a.csrf("/systems/credentials")
 		if r := a.post("/credentials/"+idOf(a, "Proxmox")+"/test", url.Values{"csrf": {tok}}); !strings.Contains(r.body, "Works.") {
 			t.Fatalf("stored credential unreadable after restart: %s", banner(r.body))
 		}
@@ -785,7 +789,7 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("backup code should still sign in: %d %q", p.code, p.loc)
 		}
 		// stored credentials cannot be read: the page says so instead of crashing
-		ctok := a.csrf("/settings/credentials")
+		ctok := a.csrf("/systems/credentials")
 		if r := a.post("/credentials/"+idOf(a, "Proxmox")+"/test", url.Values{"csrf": {ctok}}); !strings.Contains(r.body, "cannot be read") {
 			t.Fatalf("expected a clear message: %s", banner(r.body))
 		}
@@ -800,7 +804,7 @@ func TestEndToEnd(t *testing.T) {
 		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {backupCodes[3]}}); p.loc != "/" {
 			t.Fatalf("original key should restore everything: %d %q", p.code, p.loc)
 		}
-		ctok = a.csrf("/settings/credentials")
+		ctok = a.csrf("/systems/credentials")
 		if r := a.post("/credentials/"+idOf(a, "Proxmox")+"/test", url.Values{"csrf": {ctok}}); !strings.Contains(r.body, "Works.") {
 			t.Fatalf("credentials should decrypt again: %s", banner(r.body))
 		}
@@ -869,14 +873,6 @@ func banner(body string) string {
 		}
 	}
 	return "(no banner)"
-}
-
-func tiles(body string) string {
-	i := strings.Index(body, `class="bignums"`)
-	if i < 0 {
-		return "(no tiles)"
-	}
-	return body[i:min(len(body), i+600)]
 }
 
 // firstLine returns the n-th line of a PEM (a slice of the key body that must never be stored in plaintext).

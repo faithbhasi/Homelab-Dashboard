@@ -46,6 +46,9 @@ func TestCustomiseMoveResizeAddRemoveSurviveReload(t *testing.T) {
 	// move one widget to the bottom and resize another, then save the way board.js does
 	moved, resized := "", ""
 	for k := range before {
+		if k == "w5" { // the table of all systems stays at the bottom
+			continue
+		}
 		if moved == "" {
 			moved = k
 		} else if resized == "" {
@@ -103,7 +106,7 @@ func TestCustomiseMoveResizeAddRemoveSurviveReload(t *testing.T) {
 		t.Errorf("%s is still on the board after remove", moved)
 	}
 	for k, p := range after {
-		if k != moved && gone[k] != p {
+		if k != moved && gone[k] != p && k != "w5" { // w5 is the table of all systems, which follows the rest
 			t.Errorf("removing %s moved %s from %+v to %+v", moved, k, p, gone[k])
 		}
 	}
@@ -116,11 +119,7 @@ func TestUnsavedMovesRideAlongWithOtherEdits(t *testing.T) {
 	tok := h.signedIn()
 	_, body, _ := h.get("/?edit=1")
 	before := placesOnPage(t, body)
-	var key string
-	for k := range before {
-		key = k
-		break
-	}
+	const key, other = "w1", "2" // not w5: the table of all systems always follows the rest
 	moved := map[string]Place{}
 	for k, p := range before {
 		moved[k] = p
@@ -147,13 +146,6 @@ func TestUnsavedMovesRideAlongWithOtherEdits(t *testing.T) {
 	post("/board/lock", url.Values{"next": {"/?edit=1"}})
 	check("lock")
 	post("/board/lock", url.Values{"next": {"/?edit=1"}}) // unlock again
-	other := ""
-	for k := range before {
-		if k != key {
-			other = strings.TrimPrefix(k, "w")
-			break
-		}
-	}
 	post("/board/widget/"+other+"/remove", url.Values{})
 	check("remove")
 }

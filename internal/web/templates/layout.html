@@ -13,13 +13,13 @@
 {{if .Nav}}<link rel="stylesheet" href="/board.css">{{end}}
 </head>
 <body class="{{if eq .Path "/"}}wide{{end}}{{if not .Nav}} bare{{end}}">
-{{if .Edit}}<script src="/static/board.js" defer></script><script src="/static/apptiles.js" defer></script>{{end}}
+{{if .Edit}}<script src="/static/board.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/filter.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/clockpick.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/livelog.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/toast.js" defer></script>{{end}}
-{{if .PasteJS}}<script src="/static/logoctl.js" defer></script>{{end}}
-{{if eq .NavAt "/systems"}}<script src="/static/sysdlg.js" defer></script>{{end}}{{if .Nav}}<script src="/static/popup.js" defer></script><script src="/static/updlg.js" defer></script><script src="/static/dropmenu.js" defer></script>{{end}}
+{{if .Nav}}<script src="/static/logoctl.js" defer></script>{{end}}
+{{if .Nav}}<script src="/static/shell.js" defer></script><script src="/static/tree.js" defer></script><script src="/static/popup.js" defer></script><script src="/static/updlg.js" defer></script><script src="/static/dropmenu.js" defer></script><script src="/static/apptiles.js" defer></script>{{end}}
 {{if .Live}}<script src="/static/livepage.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/idle.js" defer data-csrf="{{.CSRF}}"></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
@@ -36,20 +36,20 @@
 <header class="topbar">
   <h1>{{.Title}}</h1>
   <div class="topact">
-    {{if eq .Path "/"}}{{if .Edit}}<a class="btn sm" href="/">Done</a>{{else}}<button type="button" class="secondary sm" popovertarget="editmenu">Customise</button>{{end}}{{end}}
+    <div id="pageact">{{block "pageact" .}}{{end}}</div>
     <button type="button" class="find" popovertarget="jump" aria-label="Search and go to"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search or jump to</span></button>
     <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.ThemeNow}}{{if .Ap.Match}} (matching your device){{end}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.ThemeNow}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
     <div class="topuser">{{template "usermenu" .}}</div>
   </div>
 </header>
-<div id="jump" popover class="modal small palette"><form method="get" action="/" role="search"><input type="search" name="q" placeholder="Find an app…" aria-label="Find an app" autocomplete="off"></form>
+<div id="jump" popover class="dropmenu palette" aria-label="Search"><form method="get" action="/" role="search"><input type="search" name="q" placeholder="Type to search" aria-label="Search apps, systems and pages" autocomplete="off" autofocus></form>
   <nav aria-label="Go to"><b>Go to</b>
-    <a href="/">Overview</a><a href="/#attention">Needs attention</a><a href="/automation?view=updates">Patching</a><a href="/#history">History</a>
+    <a href="/">Overview</a><a href="/#attention">Notifications</a><a href="/automation?view=updates">Patching</a><a href="/#history">Check history</a>
     <a href="/systems">Systems</a><a href="/automation">Automation</a>
-    <a href="/settings">Settings</a><a href="/settings/alerts">Alerts</a><a href="/settings/credentials">Credentials</a><a href="/settings/security">Security</a><a href="/settings/audit">Audit log</a><a href="/settings/backup">Backup</a>
-    <a href="/apps">Edit apps</a><a href="/board">Board look</a><a href="/start">Get started</a>
+    <a href="/settings">Settings</a><a href="/settings/alerts">Alerts</a><a href="/systems/credentials">Credentials</a><a href="/settings/security">Security</a><a href="/settings/audit">Audit log</a><a href="/settings/backup">Backup</a>
+    <a href="/apps">Apps and bookmarks</a><a href="/settings/appearance/look">Look and CSS</a><a href="/start">Get started</a>
   </nav>
-  {{if .JumpSystems}}<nav aria-label="Systems"><b>Systems</b>{{range .JumpSystems}}<a href="/systems?q={{.}}">{{.}}</a>{{end}}</nav>{{end}}
+  {{if .JumpSystems}}<nav aria-label="Systems"><b>Systems</b>{{range .JumpSystems}}<a href="/systems/{{.ID}}/details">{{.Name}}</a>{{end}}</nav>{{end}}
   {{if .JumpViews}}<nav aria-label="Saved views"><b>Saved views</b>{{range .JumpViews}}<a href="{{.URL}}">{{.Name}}</a>{{end}}</nav>{{end}}
 </div>
 <div id="keys" popover class="modal small"><header><h3>Keyboard shortcuts</h3><button type="button" class="icon" popovertarget="keys" popovertargetaction="hide" aria-label="Close">×</button></header>
@@ -92,18 +92,16 @@
 {{else}}<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/>{{end}}</svg>{{end}}
 
 
-{{define "usermenu"}}<details class="menu">
-  <summary aria-label="Account"><span class="avatar">{{.Initial}}</span><span class="who-name">{{.User}}<small>Lighthouse {{.Version}}</small></span></summary>
-  <div class="pop">
-    <p class="who">Signed in as <b>{{.User}}</b></p>
-    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
-  </div>
-</details>{{end}}
+{{define "usermenu"}}<button type="button" class="avatar" popovertarget="usermenu" aria-label="Account of {{.User}}">{{.Initial}}</button>
+<div id="usermenu" popover class="dropmenu" role="menu" aria-label="Account">
+  <p class="who">Signed in as <b>{{.User}}</b></p>
+  <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button role="menuitem">Theme: {{if .Ap.Match}}same as your device{{else}}{{.ThemeNow}}{{end}}<small>Switch to {{.ThemeNext}}</small></button></form>
+  <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button role="menuitem">Sign out</button></form>
+</div>{{end}}
 
 {{define "setnav"}}<nav class="setnav" aria-label="Settings">
 <a href="/settings"{{if eq .Tab "general"}} aria-current="page"{{end}}>General</a>
 <a href="/settings/alerts"{{if eq .Tab "alerts"}} aria-current="page"{{end}}>Alerts</a>
-<a href="/settings/credentials"{{if eq .Tab "credentials"}} aria-current="page"{{end}}>Logins &amp; credentials</a>
 <a href="/settings/security"{{if eq .Tab "security"}} aria-current="page"{{end}}>Security</a>
 <a href="/settings/audit"{{if eq .Tab "audit"}} aria-current="page"{{end}}>Audit</a>
 <a href="/settings/backup"{{if eq .Tab "backup"}} aria-current="page"{{end}}>Backup</a>
@@ -122,3 +120,4 @@
 <a href="/automation?view=jobs"{{if eq .View "jobs"}} aria-current="page"{{end}}>Jobs</a>
 </nav>{{end}}
 {{define "tpick"}}<span class="tpick" data-kind="{{.Kind}}" data-label="{{.Label}}" data-tz="{{.TZ}}">{{if eq .Kind "datetime"}}<input type="date" name="{{.Name}}_date" value="{{.Date}}" min="{{.Min}}" aria-label="{{.Label}}, date"{{if .Required}} required{{end}}>{{end}}<input type="time" name="{{if eq .Kind "datetime"}}{{.Name}}_time{{else}}{{.Name}}{{end}}" value="{{.Time}}" aria-label="{{.Label}}, time"{{if .Required}} required{{end}}> <span class="tz help">{{.TZ}}</span></span>{{end}}
+{{define "looktabs"}}<nav class="seg subseg" aria-label="Appearance"><a href="/settings/appearance"{{if eq .Sub "theme"}} aria-current="page"{{end}}>Theme</a><a href="/settings/appearance/look"{{if eq .Sub "look"}} aria-current="page"{{end}}>Look and CSS</a></nav>{{end}}

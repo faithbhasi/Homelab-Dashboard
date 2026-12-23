@@ -132,11 +132,11 @@ func TestHealthWidget(t *testing.T) {
 
 func TestSavedViewsAreLinksAndShowEverywhere(t *testing.T) {
 	h, tok := listHarness(t)
-	c, _, to := h.post("/views/save", url.Values{"csrf": {tok}, "name": {"Failing"}, "path": {"/systems"}, "query": {"updates=failed&sort=name&m=saved"}})
-	if c != 303 || to != "/systems?sort=name&updates=failed" {
+	c, _, to := h.post("/views/save", url.Values{"csrf": {tok}, "name": {"Failing"}, "path": {"/automation"}, "query": {"f=failed&sort=name&m=saved"}})
+	if c != 303 || to != "/automation?f=failed&sort=name" {
 		t.Fatalf("save: %d %q", c, to)
 	}
-	if c, _, _ := h.post("/views/save", url.Values{"csrf": {tok}, "name": {"<b>"}, "path": {"/systems"}}); c != 400 {
+	if c, _, _ := h.post("/views/save", url.Values{"csrf": {tok}, "name": {"<b>"}, "path": {"/automation"}}); c != 400 {
 		t.Errorf("a name with markup: %d", c)
 	}
 	if c, _, _ := h.post("/views/save", url.Values{"csrf": {tok}, "name": {"X"}, "path": {"https://evil.example/"}}); c != 400 {
@@ -144,7 +144,7 @@ func TestSavedViewsAreLinksAndShowEverywhere(t *testing.T) {
 	}
 	for _, p := range []string{"/systems", "/automation", "/"} {
 		_, body, _ := h.get(p)
-		if p == "/systems" && !strings.Contains(body, `href="/systems?sort=name&amp;updates=failed">Failing<`) {
+		if p == "/automation" && !strings.Contains(body, `href="/automation?f=failed&amp;sort=name">Failing<`) {
 			t.Error("the saved view must be a chip on its page")
 		}
 		if !strings.Contains(body, `aria-label="Saved views"`) {
@@ -154,8 +154,8 @@ func TestSavedViewsAreLinksAndShowEverywhere(t *testing.T) {
 			t.Errorf("%s: the jump menu lacks the systems", p)
 		}
 	}
-	h.post("/views/delete", url.Values{"csrf": {tok}, "name": {"Failing"}, "path": {"/systems"}})
-	if _, body, _ := h.get("/systems"); strings.Contains(body, ">Failing<") {
+	h.post("/views/delete", url.Values{"csrf": {tok}, "name": {"Failing"}, "path": {"/automation"}})
+	if _, body, _ := h.get("/automation"); strings.Contains(body, ">Failing<") {
 		t.Error("a deleted view must go")
 	}
 }

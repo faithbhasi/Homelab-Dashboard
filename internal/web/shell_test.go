@@ -22,20 +22,20 @@ func TestShellRailOrderAndSingleUserMenu(t *testing.T) {
 		}
 		last = at
 	}
-	if strings.Contains(rail, `class="menu"`) || strings.Contains(rail, "Sign out") {
+	if strings.Contains(rail, `id="usermenu"`) || strings.Contains(rail, "Sign out") {
 		t.Error("the user menu must not be in the rail")
 	}
-	if n := strings.Count(body, `class="menu"`); n != 1 {
+	if n := strings.Count(body, `id="usermenu"`); n != 1 {
 		t.Errorf("want one user menu, got %d", n)
 	}
 	top := body[strings.Index(body, `<header class="topbar"`):]
 	top = top[:strings.Index(top, `</header>`)]
-	for _, want := range []string{`class="themeform"`, `class="menu"`, "Sign out", "Lighthouse "} {
+	for _, want := range []string{`class="themeform"`, `id="usermenu"`, "Sign out"} {
 		if !strings.Contains(top, want) {
 			t.Errorf("top bar lacks %s", want)
 		}
 	}
-	if strings.Index(top, `class="themeform"`) > strings.Index(top, `class="menu"`) {
+	if strings.Index(top, `class="themeform"`) > strings.Index(top, `id="usermenu"`) {
 		t.Error("the user menu belongs right of the theme button")
 	}
 	for _, p := range []string{`data-tip="Overview"`, `data-tip="Systems"`, `data-tip="Automation"`, `data-tip="Settings"`} {
@@ -62,8 +62,8 @@ func TestShellSignOut(t *testing.T) {
 func TestSettingsOrderAndCurrentPage(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
-	paths := []string{"/settings", "/settings/alerts", "/settings/credentials", "/settings/audit", "/settings/backup", "/settings/appearance"}
-	names := []string{"General", "Alerts", "Logins &amp; credentials", "Audit", "Backup", "Appearance"}
+	paths := []string{"/settings", "/settings/alerts", "/settings/audit", "/settings/backup", "/settings/appearance"}
+	names := []string{"General", "Alerts", "Audit", "Backup", "Appearance"}
 	for n, p := range paths {
 		_, body, _ := h.get(p)
 		a := strings.Index(body, `class="setnav"`)
@@ -102,7 +102,7 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 			t.Errorf("General lacks %s", want)
 		}
 	}
-	_, logins, _ := h.get("/settings/credentials")
+	_, logins, _ := h.get("/systems/credentials")
 	for _, want := range []string{"Keep stored logins encrypted", "Registry logins"} {
 		if !strings.Contains(logins, want) {
 			t.Errorf("Logins & credentials lacks %s", want)

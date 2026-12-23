@@ -17,7 +17,7 @@ func TestCredentialsPage(t *testing.T) {
 	tok := h.csrf("/")
 	h.post("/logout", url.Values{"csrf": {tok}})
 	h.signIn(sec, 30)
-	tok = h.csrf("/settings/credentials")
+	tok = h.csrf("/systems/credentials")
 
 	oldKey := "this is the old truenas api key 12345"
 	newKey := "this is the NEW truenas api key 67890"
@@ -27,15 +27,15 @@ func TestCredentialsPage(t *testing.T) {
 	dkr, _ := h.st.CreateTarget("Docker VM", "docker", map[string]string{"url": "http://10.0.0.1:2375"})
 	_ = dkr
 
-	// the page lists both, with least-privilege text, and never shows a secret
-	code, body, _ := h.get("/settings/credentials")
-	if code != 200 || !strings.Contains(body, "NAS") || !strings.Contains(body, "System Update Read") || !strings.Contains(body, "no credential needed") {
+	// the page lists both and never shows a secret
+	code, body, _ := h.get("/systems/credentials")
+	if code != 200 || !strings.Contains(body, "NAS") || !strings.Contains(body, "no credential needed") {
 		t.Fatalf("credentials page: %d", code)
 	}
 	if strings.Contains(body, oldKey) {
 		t.Fatal("a stored secret was shown")
 	}
-	if !strings.Contains(body, "last changed") {
+	if !strings.Contains(body, "Last changed") {
 		t.Fatal("last-changed date missing")
 	}
 
@@ -69,7 +69,7 @@ func TestCredentialsPage(t *testing.T) {
 	before := tg.SecretChanged
 	time.Sleep(1100 * time.Millisecond)
 	code, _, loc := h.post("/credentials/"+itoa(id)+"/rotate", url.Values{"csrf": {tok}, "secret": {newKey}})
-	if code != 303 || !strings.HasPrefix(loc, "/settings/credentials") {
+	if code != 303 || !strings.HasPrefix(loc, "/systems/credentials") {
 		t.Fatalf("rotate: %d %q", code, loc)
 	}
 	tg, _ = h.st.Target(id)
@@ -102,7 +102,7 @@ func TestRotateTrimsAPastedToken(t *testing.T) {
 	tok := h.csrf("/")
 	h.post("/logout", url.Values{"csrf": {tok}})
 	h.signIn(sec, 30)
-	tok = h.csrf("/settings/credentials")
+	tok = h.csrf("/systems/credentials")
 	id, _ := h.st.CreateTarget("NAS", "truenas", map[string]string{"host": "10.0.0.2"})
 	tg, _ := h.st.Target(id)
 	h.st.SetTargetSecret(id, h.box.Seal([]byte("the old api key goes in here 123"), tg.AAD()))

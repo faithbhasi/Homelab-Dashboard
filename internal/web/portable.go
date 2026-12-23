@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Export and import of the whole overview: apps, bookmarks, widgets, positions, group layout, colours,
+// Export and import of the whole overview: apps, widgets, positions, group layout, colours,
 // custom CSS and appearance, as one JSON file. Import checks every value the way the forms do and
 // changes nothing unless all of it is good. Uploaded images and credentials are never exported.
 
@@ -19,7 +19,7 @@ type layoutFile struct {
 	Format    int               `json:"lighthouse_layout"`
 	Exported  string            `json:"exported"`
 	Apps      []App             `json:"apps"`
-	Bookmarks []Bookmark        `json:"bookmarks"`
+	Bookmarks []App             `json:"bookmarks,omitempty"` // only in files from before bookmarks became apps
 	Widgets   []Widget          `json:"widgets"`
 	Settings  map[string]string `json:"settings"`
 }
@@ -38,10 +38,8 @@ var portableSettings = map[string]func(v string) (string, bool){
 	"board_bg_size":    func(v string) (string, bool) { return v, oneOf(v, bgSizes, "") != "" },
 	"board_bg_repeat":  func(v string) (string, bool) { return v, oneOf(v, bgRepeats, "") != "" },
 	"board_status_off": func(v string) (string, bool) { return v, v == "" || v == "1" },
-	"board_v":          func(v string) (string, bool) { return v, v == "" || v == "2" },
-	"board_syslist":    func(v string) (string, bool) { return v, v == "" || v == "1" },
+	"board_v":          func(v string) (string, bool) { return v, v == "" || v == "2" || v == boardVersion },
 	"sample_days":      func(v string) (string, bool) { return v, v == "" || v == "1" || v == "7" },
-	"board_apptiles":   func(v string) (string, bool) { return v, v == "" || v == "0" || v == "1" },
 	"board_lock":       func(v string) (string, bool) { return v, v == "" || v == "1" },
 	"board_view":       func(v string) (string, bool) { return v, v == "groups" || v == "grid" },
 	"board_css":        func(v string) (string, bool) { return v, len(v) <= maxCSS },
@@ -81,14 +79,11 @@ var portableSettings = map[string]func(v string) (string, bool){
 }
 
 func (s *Server) layoutExport(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	f := layoutFile{Format: layoutVersion, Exported: time.Now().UTC().Format(time.RFC3339), Apps: s.loadApps(), Bookmarks: s.loadBookmarks(), Widgets: s.loadWidgets(), Settings: map[string]string{}}
+	f := layoutFile{Format: layoutVersion, Exported: time.Now().UTC().Format(time.RFC3339), Apps: s.loadApps(), Widgets: s.loadWidgets(), Settings: map[string]string{}}
 	for k := range portableSettings {
 		if v := s.Store.Setting(k, ""); v != "" {
 			f.Settings[k] = v
 		}
-	}
-	for _, a := range f.Apps {
-		_ = a
 	}
 	s.Store.Audit(s.actor(ses), "layout-export", "")
 	w.Header().Set("Content-Type", "application/json")
@@ -99,7 +94,11 @@ func (s *Server) layoutExport(w http.ResponseWriter, r *http.Request, ses *Sess)
 }
 
 func (s *Server) layoutImport(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	bad := func(msg string) { s.renderBoard(w, r, ses, 400, "Nothing was imported. "+msg) }
+	bad := func(msg string) {
+		d := s.settingsData(ses, "", "Nothing was imported. "+msg)
+		d["Tab"] = "backup"
+		s.render(w, r, ses, "settings", 400, d)
+	}
 	b, err := readUpload2(r, "layout", 512<<10)
 	if err != nil {
 		bad(err.Error())
@@ -118,8 +117,8 @@ func (s *Server) layoutImport(w http.ResponseWriter, r *http.Request, ses *Sess)
 	for _, o := range s.sysOptions() {
 		sysOK[o.ID] = true
 	}
-	if len(f.Apps) > 200 || len(f.Bookmarks) > 300 || len(f.Widgets) > maxWidgets {
-		bad("It has more apps, bookmarks or widgets than Lighthouse allows.")
+	if len(f.Apps)+len(f.Bookmarks) > maxApps || len(f.Widgets) > maxWidgets {
+		bad("It has more apps or widgets than Lighthouse allows.")
 		return
 	}
 	seen := map[int]bool{}
@@ -140,7 +139,7 @@ func (s *Server) layoutImport(w http.ResponseWriter, r *http.Request, ses *Sess)
 	seen = map[int]bool{}
 	for i := range f.Bookmarks {
 		m := &f.Bookmarks[i]
-		m.Name, m.Group = clipRunes(m.Name, 40), clipRunes(m.Group, 40)
+		*m = App{ID: m.ID, Name: clipRunes(m.Name, 40), URL: m.URL, Group: clipRunes(m.Group, 40)}
 		u, ok := validAppURL(m.URL)
 		if m.Name == "" || !ok || m.ID < 1 || seen[m.ID] {
 			bad(fmt.Sprintf("Bookmark %d (%q) is not valid.", i+1, m.Name))
@@ -153,11 +152,8 @@ func (s *Server) layoutImport(w http.ResponseWriter, r *http.Request, ses *Sess)
 	for i := range f.Widgets {
 		x := &f.Widgets[i]
 		x.Title = clipRunes(x.Title, 40)
-		known := false
-		for _, k := range widgetTypes {
-			known = known || k.Key == x.Type
-		}
-		if !known || x.ID < 1 || seen[x.ID] {
+		_, known := widgetDef(x.Type)
+		if !(known || goneWidgets[x.Type]) || x.ID < 1 || seen[x.ID] {
 			bad(fmt.Sprintf("Widget %d is not valid.", i+1))
 			return
 		}
@@ -237,9 +233,15 @@ func (s *Server) layoutImport(w http.ResponseWriter, r *http.Request, ses *Sess)
 	}
 	s.appsMu.Lock()
 	defer s.appsMu.Unlock()
-	s.saveApps(f.Apps)
-	s.saveBookmarks(f.Bookmarks)
+	s.saveApps(append(f.Apps, noIDs(f.Bookmarks)...)) // saveApps gives each a free id
 	s.saveWidgets(f.Widgets)
-	s.Store.Audit(s.actor(ses), "layout-import", fmt.Sprintf("%d apps, %d bookmarks, %d widgets", len(f.Apps), len(f.Bookmarks), len(f.Widgets)))
-	redirect(w, r, "/board"+flashParam("imported"))
+	s.Store.Audit(s.actor(ses), "layout-import", fmt.Sprintf("%d apps, %d widgets", len(f.Apps)+len(f.Bookmarks), len(f.Widgets)))
+	redirect(w, r, "/settings/backup"+flashParam("imported"))
+}
+
+func noIDs(list []App) []App {
+	for i := range list {
+		list[i].ID = 0
+	}
+	return list
 }

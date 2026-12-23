@@ -1,58 +1,46 @@
-// Browser check for app logos (P11), including pasting a PNG from the clipboard. Serve with:
-//   UPDMON_BROWSER_INFO=/tmp/lg.txt UPDMON_BROWSER_SECS=60 go test ./internal/web -run 'ServeForBrowser$' &
-//   node e2e/browser/logos.js /tmp/lg.txt docs/screenshots/p11 [width]
+// Browser check for the Logo box of an app: choose, paste, drop, refuse, remove. Run it with e2e/browser/run.sh <folder> logos.
 const { chromium } = require('playwright');
 const fs = require('fs');
+const fail = [];
+const check = (ok, msg) => { if (!ok) { fail.push(msg); console.error('FAIL ' + msg); } else console.log('ok   ' + msg); };
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 (async () => {
-  const [, , infoFile, outDir] = process.argv;
-  const W = Number(process.argv[4] || 1440);
+  const [, , infoFile, outDir, wArg] = process.argv;
+  const W = Number(wArg || 1440);
   const [base, , ...cookies] = fs.readFileSync(infoFile, 'utf8').trim().split('\n');
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: W, height: W < 600 ? 844 : 900 } });
+  const ctx = await browser.newContext({ viewport: { width: W, height: W < 600 ? 844 : 900 }, deviceScaleFactor: Number(process.env.SCALE || 1) });
   await ctx.addCookies(cookies.filter(Boolean).map(c => { const [name, ...v] = c.split('='); return { name, value: v.join('='), url: base }; }));
   const page = await ctx.newPage();
-  const errors = []; page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  let failed = false; const bad = m => { console.error(W + ': ' + m); failed = true; };
-  await page.goto(base + '/apps');
-  await page.fill('input[name=name_new]', 'Plex');
-  await page.fill('input[name=url_new]', 'http://10.0.0.5:32400');
-  // paste an image on the Logo field of the new app
-  const sel = page.locator('[data-logorow] select[name=logo_new]');
-  await sel.focus();
-  await page.evaluate(b64 => {
-    const bin = atob(b64), arr = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    const dt = new DataTransfer();
-    dt.items.add(new File([arr], 'image.png', { type: 'image/png' }));
-    document.querySelector('select[name=logo_new]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-  }, PNG);
-  await page.waitForFunction(() => /^l:\d+$/.test(document.querySelector('select[name=logo_new]').value), null, { timeout: 5000 }).catch(() => bad('the pasted image was not chosen'));
-  // right-click > Copy image from a website: a JPEG file plus html and a link, pasted with focus on the page body
-  await page.evaluate(() => document.activeElement && document.activeElement.blur());
-  const before = await page.evaluate(() => document.querySelector('select[name=logo_new]').value);
-  await page.evaluate(() => {
-    const bin = atob('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDOooor5s+4P//Z'), jpg = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) jpg[i] = bin.charCodeAt(i);
-    const dt = new DataTransfer();
-    dt.items.add('<img src="https://example.com/a.jpg">', 'text/html');
-    dt.items.add('https://example.com/a.jpg', 'text/plain');
-    dt.items.add(new File([jpg], 'a.jpg', { type: 'image/jpeg' }));
-    document.getElementById('pastezone').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-  });
-  await page.waitForFunction(b => document.querySelector('select[name=logo_new]').value !== b, before, { timeout: 5000 }).catch(() => bad('a pasted JPEG with html and a link was not chosen'));
-  if (!(await page.locator('#pastezone').isVisible())) bad('the paste box is not visible');
-  await page.screenshot({ path: `${outDir}/apps-paste-dark-${W}.png`, fullPage: true });
-  await page.click('button[value=save]');
-  await page.waitForSelector('.logolist img', { timeout: 5000 }).catch(() => bad('the logo is not listed'));
+  const errors = []; page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push(String(e)));
   await page.goto(base + '/');
-  if (!(await page.locator('.glyph img.glyphimg').count())) bad('the tile does not show the pasted logo');
-  for (const th of ['dark', 'light', 'dev']) {
-    await page.evaluate(t => { document.documentElement.dataset.theme = t; }, th);
-    await page.screenshot({ path: `${outDir}/overview-logo-${th}-${W}.png`, fullPage: true });
-  }
-  if (errors.length) bad('console errors ' + errors.join('|'));
-  console.log(`${W}: logos ok`);
-  await browser.close(); process.exit(failed ? 1 : 0);
-})();
+  if (W < 600) await page.goto(base + '/apps');
+  else { await page.getByRole('button', { name: 'Customise' }).click(); await page.getByRole('menuitem', { name: 'Apps and bookmarks' }).click(); await page.waitForSelector('dialog[open] #appsform'); }
+  const ctl = i => page.locator('[data-logoctl]').nth(i), val = i => ctl(i).locator('input[name^=logo_]');
+  const set = i => page.waitForFunction(i => /^l:\d+$/.test(document.querySelectorAll('[data-logoctl] input[name^=logo_]')[i].value), i, { timeout: 5000 }).then(() => true, () => false);
+  check((await ctl(1).locator('.lt').innerText()) === 'HA' && (await ctl(5).locator('.lt').innerText()) === 'PX', 'without a logo the box shows the first and last letter');
+  await ctl(0).locator('input[type=file]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
+  check(await set(0) && await ctl(0).locator('img.ltimg').count() === 1, 'choosing a file sets the logo');
+  // paste and drop carry a real File, made in the page
+  const send = (i, type, text) => ctl(i).evaluate((c, [type, text, b64]) => {
+    const dt = new DataTransfer();
+    if (text) dt.setData('text/plain', text); else dt.items.add(new File([Uint8Array.from(atob(b64), x => x.charCodeAt(0))], 'x.png', { type: 'image/png' }));
+    const el = c.querySelector(type === 'drop' ? '.logobox' : 'input[type=file]');
+    if (type === 'drop') el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    else { el.focus(); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }
+  }, [type, text, PNG]);
+  await send(1, 'paste'); check(await set(1), 'pasting a picture sets the logo');
+  await send(2, 'drop'); check(await set(2), 'dropping a picture sets the logo');
+  await send(3, 'paste', 'hello'); check((await val(3).inputValue()) === '' && /not a PNG/.test(await ctl(3).locator('[data-lnote]').innerText()), 'anything else is refused with a reason');
+  await page.screenshot({ path: `${outDir}/apps-${W}.png` });
+  await ctl(1).getByRole('button', { name: 'Remove logo' }).click();
+  check((await ctl(1).locator('.lt').innerText()) === 'HA' && (await val(1).inputValue()) === '', 'removing it shows the letters again');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.waitForTimeout(800);
+  await page.goto(base + '/');
+  check(await page.locator('.app .lt.pic img').count() === 2, 'the tiles show the two saved logos');
+  check(await page.locator('.app .lt.pic').first().evaluate(e => getComputedStyle(e).backgroundColor) === 'rgba(0, 0, 0, 0)', 'a picture has no coloured square behind it');
+  check(errors.length === 0, 'no console errors ' + errors.join(' | '));
+  await browser.close(); process.exit(fail.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

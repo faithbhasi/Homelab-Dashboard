@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
 // Saved views: a name for a page plus its filters, kept on the server so every device has them. A view is only a
-// link (a page and a query string), so nothing here can run anything. They show as chips above the Systems
-// list, the Overview list and the Automation page, and in the command palette.
+// link (a page and a query string), so nothing here can run anything. They show as chips on the Automation page
+// and in the search menu.
 
 type savedView struct {
 	Name  string `json:"name"`
@@ -26,12 +27,12 @@ func (v savedView) URL() string {
 
 const maxSavedViews = 24
 
-var viewPaths = map[string]bool{"/": true, "/systems": true, "/automation": true}
+var viewPaths = map[string]bool{"/automation": true}
 
 func (s *Server) loadViews() []savedView {
 	var vs []savedView
 	_ = json.Unmarshal([]byte(s.Store.Setting("saved_views", "[]")), &vs)
-	return vs
+	return slices.DeleteFunc(vs, func(v savedView) bool { return !viewPaths[v.Path] })
 }
 
 func (s *Server) saveViews(vs []savedView) {

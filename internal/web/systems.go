@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
@@ -22,7 +24,6 @@ type ctrlInfo struct {
 }
 
 type sysRow struct {
-	N         int
 	Kind      string // host, container, vm, lxc
 	KindLabel string
 	Name      string // the name Docker or Proxmox uses, which actions need
@@ -30,38 +31,35 @@ type sysRow struct {
 	ItemID    int64  // its row in the items table
 	URL       string // its web page
 	Gone      bool   // it was not in the last check
-	Sub       string // type of host, or image
-	Host      string
+	Sub       string // the image of a container
+	Host      string // what it runs on, "" for a machine of its own
 	HostID    int64
 	Group     string
-	State     string // dot class
+	Sel       string // names the row: 12, 12:c:web, 12:g:pve1:qemu:100 or 12:i:7 (gone)
+	Depth     int    // its level in the tree
+	Kids      bool   // the rows below it are on it
+
+	State     string // dot class: ok, warn, bad or ""
 	StateText string
-	C         *card // set on host rows
+	StateKind string // running, waiting, stopped or ""
+	Attn      int    // 0 needs the most attention
+
 	R         checks.Resource
-	HasRes    bool
+	C         *card
 	Ctl       *ctrlInfo
 	Patchable bool
-	PatchOn   bool
-	// for filters and sort
-	Pending             int
-	Checked             time.Time
-	Mode                string
-	ModeLabel           string
-	Policy              string // containers: auto, manual, never (shown once the policy lookup exists)
-	Sel                 string // the value a checkbox sends: 12, 12:c:web or 12:g:pve1:qemu:100
-	Attn                int    // 0 needs the most attention
-	StateKind           string // running, stopped, down or ""
-	UpdKind             string // pending, current, failed or "" (a host's; its guests inherit it)
-	Log                 []AuditLine
-	Items               []string // this container's own pending image updates
-	Issues              []string
-	HState, HUpd, HMode HC // hover cards
-	// this container's own check problems (registry denied, and so on)
-	RO       bool      // the Overview copy of the list: it shows, it does not act
-	LastUpd  time.Time // when its updates last went through
-	Trend    string    // polyline of its CPU over the last day
-	Checking bool      // its system is being checked again after a change
-	Sec      bool      // one of its pending updates is a security update
+
+	UpdKind   string // pending, current, failed, local or ""
+	Pending   int
+	Sec       bool     // one of its pending updates is a security update
+	Items     []string // this container's own pending image updates
+	Issues    []string // this container's own check problems (registry denied, and so on)
+	Checked   time.Time
+	Checking  bool // its system is being checked again after a change
+	Patched   time.Time
+	PatchedBy string
+
+	HState, HUpd, HPatch HC // hover cards
 }
 
 // AuditLine is one recent entry about a system, shown in its drawer.
@@ -83,38 +81,50 @@ func kindFor(resType string) (kind, label string) {
 	return "", ""
 }
 
-// liveControls looks up the running containers and guests of systems that have control switched on, so a row can offer start, stop and power actions.
-func (s *Server) liveControls(ctx context.Context) (map[string]*ctrlInfo, []string) {
+// liveControls looks up the containers and guests of the systems that have control switched on, so a row can
+// offer start, stop and restart. only limits it to one system. They are asked at the same time: one that does
+// not answer must not hold up the page for each of the others.
+func (s *Server) liveControls(ctx context.Context, only int64) (map[string]*ctrlInfo, []string) {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
 	out := map[string]*ctrlInfo{}
 	var errs []string
-	for _, t := range s.controlTargets() {
-		c2, cancel := context.WithTimeout(ctx, 10*time.Second)
-		items, err := checks.DockerContainers(c2, dockerClient(), t.Config["url"])
-		cancel()
-		if err != nil {
-			errs = append(errs, t.Name+": "+err.Error())
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, t := range append(s.controlTargets(), s.guestTargets()...) {
+		if only != 0 && t.ID != only {
 			continue
 		}
-		for _, c := range items {
-			out["d|"+strconv.FormatInt(t.ID, 10)+"|"+c.Name] = &ctrlInfo{Docker: true, TID: t.ID, ID: c.ID, Running: c.State == "running", Name: c.Name, Kind: "container", KindLabel: "Container", State: c.State, Image: c.Image}
-		}
-	}
-	for _, t := range s.guestTargets() {
-		c2, cancel := context.WithTimeout(ctx, 10*time.Second)
-		items, err := s.guestList(c2, t)
-		cancel()
-		if err != nil {
-			errs = append(errs, t.Name+": "+err.Error())
-			continue
-		}
-		for _, g := range items {
-			if g.Template {
-				continue
+		wg.Go(func() {
+			var cts []checks.Container
+			var gs []checks.Guest
+			var err error
+			if t.Kind == "docker" {
+				cts, err = checks.DockerContainers(ctx, dockerClient(), t.Config["url"])
+			} else {
+				gs, err = s.guestList(ctx, t)
 			}
-			kind, label := kindFor(g.Type)
-			out["g|"+strconv.FormatInt(t.ID, 10)+"|"+g.Name] = &ctrlInfo{TID: t.ID, Running: g.Status == "running", Name: g.Name, Kind: kind, KindLabel: label, State: g.Status,
-				Base: "/guests/" + strconv.FormatInt(t.ID, 10) + "/" + g.Node + "/" + g.Type + "/" + strconv.Itoa(g.VMID)}
-		}
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs = append(errs, t.Name+": "+err.Error())
+			}
+			id := itoa(t.ID)
+			for _, c := range cts {
+				out["d|"+id+"|"+c.Name] = &ctrlInfo{Docker: true, TID: t.ID, ID: c.ID, Running: c.State == "running", Name: c.Name, Kind: "container", KindLabel: "Container", State: c.State, Image: c.Image}
+			}
+			for _, g := range gs {
+				if g.Template {
+					continue
+				}
+				kind, label := kindFor(g.Type)
+				name := g.Name + " (" + strconv.Itoa(g.VMID) + ")" // as the checks name it
+				out["g|"+id+"|"+name] = &ctrlInfo{TID: t.ID, Running: g.Status == "running", Name: name, Kind: kind, KindLabel: label, State: g.Status,
+					Base: "/guests/" + id + "/" + g.Node + "/" + g.Type + "/" + strconv.Itoa(g.VMID)}
+			}
+		})
 	}
+	wg.Wait()
+	slices.Sort(errs)
 	return out, errs
 }

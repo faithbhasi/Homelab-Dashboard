@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -29,50 +28,15 @@ import (
 )
 
 type card struct {
-	T       *store.Target
-	R       *store.ResultRow
-	Spec    Spec
-	Status  string // ok, updates, failed, unchecked
-	Pending int
-	Group   string
-	// which resource columns have anything to show, so empty columns are left out
-	HasCPU, HasMem, HasDisk, HasUp bool
-	Wide                           bool // a wide table: give the card the full row
-	Compact                        bool // the person chose a small tile: headline numbers only
-	Hidden                         bool
-	Initial                        string
-	Up, Down                       int // resources running/stopped
-	AvgCPU                         float64
-	Size                           string
-	Every                          string // when this system refreshes, in words
-	Checking                       bool   // being checked again after a change: its numbers are about to change
-}
-
-// cardGroup is a run of cards under one heading. Systems with no group are shown first.
-type cardGroup struct {
-	Name  string
-	Cards []card
-}
-
-func groupCards(cs []card) []cardGroup {
-	idx := map[string]int{}
-	var out []cardGroup
-	for _, c := range cs {
-		i, ok := idx[c.Group]
-		if !ok {
-			i = len(out)
-			idx[c.Group] = i
-			out = append(out, cardGroup{Name: c.Group})
-		}
-		out[i].Cards = append(out[i].Cards, c)
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if (out[i].Name == "") != (out[j].Name == "") {
-			return out[i].Name == ""
-		}
-		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
-	})
-	return out
+	T        *store.Target
+	R        *store.ResultRow
+	Spec     Spec
+	Status   string // ok, updates, failed, unchecked
+	Pending  int
+	Group    string
+	Up, Down int    // resources running/stopped
+	Every    string // when this system refreshes, in words
+	Checking bool   // being checked again after a change: its numbers are about to change
 }
 
 func (s *Server) cards() ([]card, error) {
@@ -86,13 +50,8 @@ func (s *Server) cards() ([]card, error) {
 	}
 	var out []card
 	for _, t := range ts {
-		c := card{T: t, R: rs[t.ID], Spec: specs[t.Kind], Status: "unchecked", Group: t.Config["group"],
-			Size: oneOf(t.Config["tile_size"], tileSizes, "auto"), Hidden: t.Config["tile_hide"] == "1"}
-		if r := []rune(c.Spec.Title); len(r) > 0 {
-			c.Initial = strings.ToUpper(string(r[:1]))
-		}
+		c := card{T: t, R: rs[t.ID], Spec: specs[t.Kind], Status: "unchecked", Group: t.Config["group"]}
 		if c.R != nil {
-			var cpuN int
 			for _, x := range c.R.Resources {
 				switch x.Status {
 				case "running", "online", "ok", "ONLINE":
@@ -100,35 +59,6 @@ func (s *Server) cards() ([]card, error) {
 				default:
 					c.Down++
 				}
-				if x.CPUPct > 0 {
-					c.AvgCPU += x.CPUPct
-					cpuN++
-				}
-				c.HasCPU = c.HasCPU || x.CPUPct > 0
-				c.HasMem = c.HasMem || x.MemMax > 0 || x.MemUsed > 0
-				c.HasDisk = c.HasDisk || x.DiskMax > 0
-				c.HasUp = c.HasUp || x.Uptime > 0
-			}
-			if m := t.Config["tile_cols"]; m != "" { // the person chose which columns this tile shows
-				c.HasCPU = c.HasCPU && metricOn(m, "cpu")
-				c.HasMem = c.HasMem && metricOn(m, "mem")
-				c.HasDisk = c.HasDisk && metricOn(m, "disk")
-				c.HasUp = c.HasUp && metricOn(m, "up")
-			}
-			n := 0
-			for _, b := range []bool{c.HasCPU, c.HasMem, c.HasDisk, c.HasUp} {
-				if b {
-					n++
-				}
-			}
-			c.Wide = n >= 2
-			if c.Size == "wide" {
-				c.Wide = true
-			} else if c.Size == "compact" {
-				c.Wide = false
-			}
-			if cpuN > 0 {
-				c.AvgCPU /= float64(cpuN)
 			}
 			c.Pending = len(c.R.Pending)
 			if c.R.Available != "" {
@@ -145,7 +75,6 @@ func (s *Server) cards() ([]card, error) {
 		}
 		c.Every = everyLabel(int(runner.EveryFor(t, s.Store.Setting("scan_every", "0")).Minutes()), s.Store.Setting("scan_time", "00:00"))
 		c.Checking = s.Checking(t.ID)
-		c.Compact = c.Size == "compact"
 		out = append(out, c)
 	}
 	return out, nil
@@ -157,26 +86,23 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 500, err.Error())
 		return
 	}
-	sortCards(cs)
 	running := s.busy() // a check, a job or a re-check is under way: keep reloading until all are done
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	b := s.board()
 	edit := r.URL.Query().Get("edit") == "1" && q == ""
 	locked := s.boardLocked()
-	items := s.boardItemsFor(cs, q, b)
+	items := s.boardItems(cs, q, b)
 	refresh, clock := 0, false
 	for i := range items {
 		items[i].Edit, items[i].Locked = edit, locked
-		if items[i].Kind == "widget" {
-			items[i].Widget.CSRF, items[i].Widget.EditMode = ses.S.CSRF, edit
-			if items[i].Widget.Type == "syslist" {
-				items[i].Widget.SL = s.sysListData(r, "sl_", "/", false)
-				items[i].Widget.SL["CSRF"] = ses.S.CSRF
-			}
-			clock = clock || items[i].Widget.Type == "clock"
-			if n, _ := strconv.Atoi(items[i].Widget.Opt["refresh"]); n > 0 && (refresh == 0 || n < refresh) {
-				refresh = n
-			}
+		items[i].Widget.CSRF, items[i].Widget.EditMode = ses.S.CSRF, edit || q != ""
+		if items[i].Widget.Type == "syslist" {
+			items[i].Widget.SL = s.sysListData(w, r, "sl_", "/", false)
+			items[i].Widget.SL["CSRF"] = ses.S.CSRF
+		}
+		clock = clock || items[i].Widget.Type == "clock"
+		if n, _ := strconv.Atoi(items[i].Widget.Opt["refresh"]); n > 0 && (refresh == 0 || n < refresh) {
+			refresh = n
 		}
 	}
 	if refresh > 0 && !edit {
@@ -185,13 +111,14 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	w.Header().Set("Cache-Control", "no-store") // a back button must not show the counts from before a check
 	data := map[string]any{"B": b, "Items": items, "BoardCols": b.Cols, "Edit": edit, "Locked": locked, "Q": q,
 		"Title": "Overview", "Flash": flashFrom(r), "Refresh": running && !edit,
-		"RefreshSlow": clock && !running && refresh == 0 && !edit, "RefreshN": map[bool]int{true: 0, false: refresh}[edit],
+		"Check": s.checkState(cs), "RefreshSlow": clock && !running && refresh == 0 && !edit, "RefreshN": map[bool]int{true: 0, false: refresh}[edit],
 	}
 	if gp, gd, gt := s.guidePending(); gp && !edit {
 		data["Guide"], data["GuideDone"], data["GuideTotal"] = true, gd, gt
 	}
 	if edit {
 		data["Defs"], data["Presets"], data["SysOpts"], data["SizeSet"] = widgetDefs, presets, s.sysOptions(), sizeSet
+		data["Before"] = s.Store.Setting(settingBoardBefore, "") != ""
 	}
 	s.render(w, r, ses, "dashboard", 200, data)
 }
@@ -322,6 +249,17 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			}
 		}
 	}
+	everyErr := ""
+	if _, sent := r.Form["every_n"]; sent {
+		m, err := parseEvery(r.FormValue("every_n"), r.FormValue("every_unit"))
+		if err != nil {
+			everyErr = "Check every: " + err.Error() + "."
+		}
+		f.Values["poll_every"] = ""
+		if m > 0 {
+			f.Values["poll_every"] = strconv.Itoa(m)
+		}
+	}
 	secret := r.FormValue("secret")
 	if spec.SecretArea {
 		secret = normalisePEM(secret)
@@ -343,6 +281,10 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	if !groupRe.MatchString(f.Values["group"]) {
 		bad("The group can be up to 24 letters, numbers, spaces or . _ ( ) & ' -")
+		return
+	}
+	if everyErr != "" {
+		bad(everyErr)
 		return
 	}
 	for _, fld := range spec.Fields {
@@ -522,9 +464,9 @@ func (s *Server) fetchHelper(w http.ResponseWriter, r *http.Request, ses *Sess, 
 func (s *Server) systemDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if t, err := s.Store.Target(id); err == nil {
-		if r.FormValue("confirm") != "1" {
+		if r.Method != "POST" || r.FormValue("confirm") != "1" {
 			s.renderConfirm(w, r, ses, confirmPage{Title: "Remove " + t.Name + "?", Action: "/systems/" + strconv.FormatInt(id, 10) + "/delete", Next: "/systems/" + strconv.FormatInt(id, 10),
-				Targets: []string{t.Name}, Lines: []string{"Lighthouse stops watching " + t.Name + " and deletes its stored credential.", "Jobs and schedules for it stop working. The machine itself is not touched."}, Button: "Remove " + t.Name}, "", 200)
+				Targets: []string{t.Name}, Lines: []string{"Lighthouse stops watching " + t.Name + " and erases every credential it saved for it.", "Jobs and schedules for it stop working. The machine itself is not touched."}, Button: "Remove " + t.Name}, "", 200)
 			return
 		}
 		if code, msg := s.act(r, ses); code != 0 {
@@ -632,65 +574,6 @@ func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 
 // ---- history, audit
 
-// historyData is the day-by-day table, shown on the Overview.
-func (s *Server) historyData(skip map[int64]bool) map[string]any {
-	rows, _ := s.Store.History(30)
-	ts, _ := s.Store.Targets()
-	names := map[int64]string{}
-	var order []int64
-	for _, t := range ts {
-		if skip[t.ID] {
-			continue
-		}
-		names[t.ID] = t.Name
-		order = append(order, t.ID)
-	}
-	days := map[string]map[int64]store.HistoryRow{}
-	var dayList []string
-	for _, h := range rows {
-		if days[h.Day] == nil {
-			days[h.Day] = map[int64]store.HistoryRow{}
-			dayList = append(dayList, h.Day)
-		}
-		days[h.Day][h.TargetID] = h
-	}
-	sort.Sort(sort.Reverse(sort.StringSlice(dayList)))
-	type cell struct {
-		Text, Class string
-	}
-	type line struct {
-		Day   string
-		Cells []cell
-	}
-	var table []line
-	for _, d := range dayList {
-		l := line{Day: d}
-		for _, id := range order {
-			h, ok := days[d][id]
-			switch {
-			case !ok:
-				l.Cells = append(l.Cells, cell{"-", ""})
-			case !h.OK:
-				l.Cells = append(l.Cells, cell{"check failed", "bad"})
-			case h.Pending > 0 || h.Available != "":
-				n := h.Pending
-				if h.Available != "" {
-					n++
-				}
-				l.Cells = append(l.Cells, cell{strconv.Itoa(n) + " waiting", "warn"})
-			default:
-				l.Cells = append(l.Cells, cell{"up to date", "ok"})
-			}
-		}
-		table = append(table, l)
-	}
-	var heads []string
-	for _, id := range order {
-		heads = append(heads, names[id])
-	}
-	return map[string]any{"Heads": heads, "Table": table}
-}
-
 func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	rows, _ := s.Store.AuditList(300)
 	s.render(w, r, ses, "audit", 200, map[string]any{"Title": "Settings", "Tab": "audit", "Rows": rows})
@@ -733,7 +616,7 @@ func (s *Server) about() aboutInfo {
 }
 
 // Settings has one page per tab; the sub-navigation links them.
-var settingsTabPath = map[string]string{"general": "", "credentials": "/credentials", "security": "/security", "appearance": "/appearance", "backup": "/backup"}
+var settingsTabPath = map[string]string{"general": "", "security": "/security", "appearance": "/appearance", "backup": "/backup"}
 
 func settingsTabFor(action string) string {
 	switch action {
@@ -754,7 +637,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	d["Tab"] = "general"
 	switch strings.TrimPrefix(r.URL.Path, "/settings") {
 	case "/appearance":
-		d["Tab"] = "appearance"
+		d["Tab"], d["Sub"] = "appearance", "theme"
 	case "/security":
 		d["Tab"] = "security"
 		s.securityData(d, ses, r.URL.Query().Get("s"))
@@ -767,6 +650,9 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request, ses *Sess) {
 func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	tab := settingsTabFor(r.FormValue("action"))
 	back := "/settings" + settingsTabPath[tab]
+	if tab == "credentials" {
+		back = "/systems/credentials"
+	}
 	show := func(status int, ok, bad string) {
 		d := s.settingsData(ses, ok, bad)
 		d["Tab"] = tab
@@ -774,7 +660,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			s.securityData(d, ses, securitySubFor(r.FormValue("action")))
 		}
 		if tab == "credentials" {
-			d["Rows"], d["Days"] = s.credRows(), int(rotateAfter.Hours()/24)
+			d["Title"], d["Rows"], d["Days"] = "Systems", s.credRows(), int(rotateAfter.Hours()/24)
 			s.render(w, r, ses, "credentials", status, d)
 			return
 		}

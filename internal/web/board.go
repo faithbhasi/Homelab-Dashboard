@@ -240,20 +240,15 @@ func (s *Server) serveImage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 type Place struct{ X, Y, W, H int }
 
 type boardItem struct {
-	Key    string // a<id> for an app, w<id> for a widget
-	Kind   string // app or widget
+	Key    string // w<id>
 	Name   string
-	Tile   appTile
 	Widget widgetView
 	P      Place
 	Edit   bool // the page is in edit mode: widgets show their controls
 	Locked bool
 }
 
-func defaultSize(kind, typ string) (int, int) {
-	if kind == "app" {
-		return 1, 1
-	}
+func defaultSize(typ string) (int, int) {
 	if d, ok := widgetDef(typ); ok {
 		return d.W, d.H
 	}
@@ -279,7 +274,7 @@ func layoutBoard(items []boardItem, saved map[string]Place, cols int) {
 	done := make([]bool, len(items))
 	for i := range items {
 		p, ok := saved[items[i].Key]
-		if mh := minRows(items[i].Kind, items[i].Widget.Type); ok && p.H < mh && p.H >= 1 {
+		if mh := minRows(items[i].Widget.Type); ok && p.H < mh && p.H >= 1 {
 			p.H = mh // a widget saved shorter than its content needs is made tall enough
 		}
 		if !ok || p.W < 1 || p.H < 1 || p.X < 0 || p.Y < 0 || p.W > cols || p.X+p.W > cols || p.H > 24 || p.Y+p.H > boardMaxRows || !free(p) {
@@ -292,7 +287,7 @@ func layoutBoard(items []boardItem, saved map[string]Place, cols int) {
 		if done[i] {
 			continue
 		}
-		w, h := defaultSize(items[i].Kind, items[i].Widget.Type)
+		w, h := defaultSize(items[i].Widget.Type)
 		if w > cols {
 			w = cols
 		}
@@ -319,14 +314,9 @@ func (s *Server) savedPlaces() map[string]Place {
 	return m
 }
 
-// layoutItems lists every app and widget with its place, without fetching anything for them.
+// layoutItems lists every widget with its place, without fetching anything for them.
 func (s *Server) layoutItems(b Board) []boardItem {
 	var items []boardItem
-	if s.appTilesOn() {
-		for _, a := range s.loadApps() {
-			items = append(items, boardItem{Key: "a" + strconv.Itoa(a.ID), Kind: "app", Name: a.Name, Tile: appTile{App: a}})
-		}
-	}
 	for _, w := range s.loadWidgets() {
 		name := w.Title
 		if name == "" {
@@ -336,12 +326,23 @@ func (s *Server) layoutItems(b Board) []boardItem {
 				name = w.Type
 			}
 		}
-		items = append(items, boardItem{Key: "w" + strconv.Itoa(w.ID), Kind: "widget", Name: name, Widget: widgetView{Widget: w}})
+		items = append(items, boardItem{Key: "w" + strconv.Itoa(w.ID), Name: name, Widget: widgetView{Widget: w}})
 	}
 	if len(items) > boardMaxItems {
 		items = items[:boardMaxItems]
 	}
 	layoutBoard(items, s.savedPlaces(), b.Cols)
+	bottom := 0
+	for _, it := range items {
+		if it.Widget.Type != "syslist" {
+			bottom = max(bottom, it.P.Y+it.P.H)
+		}
+	}
+	for i := range items { // the table of all systems is always last, wherever it was put
+		if items[i].Widget.Type == "syslist" {
+			items[i].P.X, items[i].P.Y, items[i].P.W = 0, bottom, b.Cols
+		}
+	}
 	sort.SliceStable(items, func(i, j int) bool {
 		if items[i].P.Y != items[j].P.Y {
 			return items[i].P.Y < items[j].P.Y
@@ -351,42 +352,23 @@ func (s *Server) layoutItems(b Board) []boardItem {
 	return items
 }
 
-// boardItemsFor is the grid items, or nothing in the grouped style, which draws its own.
-func (s *Server) boardItemsFor(cs []card, q string, b Board) []boardItem {
-	return s.boardItems(cs, q, b)
-}
-
-// boardItems is layoutItems with the live tile and widget contents filled in. A search shows
-// only the matching apps.
+// boardItems is layoutItems with the live widget contents filled in. A search shows only
+// the matching apps.
 func (s *Server) boardItems(cs []card, q string, b Board) []boardItem {
 	items := s.layoutItems(b)
-	tiles := map[int]appTile{}
-	for _, g := range s.appTiles(cs, q) {
-		for _, t := range g.Tiles {
-			tiles[t.ID] = t
-		}
-	}
 	views := map[int]widgetView{}
-	wv, _ := s.widgetViewsQ(cs, strings.TrimSpace(q))
+	wv, _ := s.widgetViews(cs, strings.TrimSpace(q))
 	for _, v := range wv {
 		views[v.ID] = v
 	}
 	out := items[:0]
 	for _, it := range items {
 		id, _ := strconv.Atoi(it.Key[1:])
-		if it.Kind == "app" {
-			t, ok := tiles[id]
-			if !ok {
-				continue
-			}
-			it.Tile = t
-		} else {
-			v, ok := views[id]
-			if !ok {
-				continue
-			}
-			it.Widget = v
+		v, ok := views[id]
+		if !ok {
+			continue
 		}
+		it.Widget = v
 		out = append(out, it)
 	}
 	return out
@@ -448,20 +430,9 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if b.Bg != "" {
 		fmt.Fprintf(&o, "html body{background-image:url(/board/img/bg?v=%s);background-attachment:%s;background-size:%s;background-repeat:%s;background-position:center top}\n", b.Bg, b.BgAttach, b.BgSize, b.BgRepeat)
 	}
-	hues := map[int]bool{}
-	for _, a := range s.loadApps() {
-		if h := hue(a.Name); !hues[h] {
-			hues[h] = true
-			fmt.Fprintf(&o, ".hue%d{--h:%d}\n", h, h)
-		}
-	}
 	items := s.layoutItems(b)
 	for _, it := range items {
-		hv := ""
-		if it.Kind == "app" {
-			hv = fmt.Sprintf("--h:%d;", hue(it.Name))
-		}
-		fmt.Fprintf(&o, ".board>[data-i=%q]{%s--rh:%d;grid-column:%d/span %d;grid-row:%d/span %d}\n", it.Key, hv, it.P.H, it.P.X+1, it.P.W, it.P.Y+1, it.P.H)
+		fmt.Fprintf(&o, ".board>[data-i=%q]{--rh:%d;grid-column:%d/span %d;grid-row:%d/span %d}\n", it.Key, it.P.H, it.P.X+1, it.P.W, it.P.Y+1, it.P.H)
 	}
 	// outside edit mode every row reaches both edges and its widgets share one height
 	o.WriteString("@media(min-width:641px){\n")

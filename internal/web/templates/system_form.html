@@ -24,6 +24,7 @@
       <input name="{{.Key}}" value="{{index $vals .Key}}" placeholder="{{.Placeholder}}" {{if .Required}}required{{end}}></label>
     {{end}}
   {{end}}
+  {{$on := splitEvery (index $vals "poll_every")}}<label>Check every <span class="help">Empty uses the interval in Settings, General. From 5 minutes to 7 days.</span><span class="everyrow"><input name="every_n" inputmode="numeric" size="4" value="{{$on.N}}"><select name="every_unit" aria-label="Unit"><option value="minutes">minutes</option><option value="hours"{{if eq $on.Unit "hours"}} selected{{end}}>hours</option></select></span></label>
   {{if index $vals "control"}}<div class="mfa ctlmfa card"><p class="help">Turning on power actions lets Lighthouse restart and stop things, so it asks for your password and a fresh authenticator code when you save. Leaving it as it is needs neither.</p>
     {{template "code" (codeOpt (alwaysCode $))}}</div>{{end}}
   {{if .Spec.SecretLabel}}
