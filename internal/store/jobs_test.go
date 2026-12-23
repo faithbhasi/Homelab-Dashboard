@@ -156,7 +156,7 @@ func TestLastUpdatesNamesTheNewestSuccess(t *testing.T) {
 	if _, ok := got[itoa(tid)+"/db"]; ok {
 		t.Fatalf("a failed update must not count: %v", got)
 	}
-	if got[itoa(tid)].IsZero() {
-		t.Fatal("the host has no last update")
+	if _, ok := got[itoa(tid)]; ok {
+		t.Fatal("updating a container does not patch its host")
 	}
 }

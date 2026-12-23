@@ -5,8 +5,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
 
 // HC is the content of one hover card. The markup and the CSS are shared (template "hcard" and the
@@ -59,14 +57,6 @@ func clock(t time.Time) string {
 	return t.Format("Mon 2 Jan 15:04")
 }
 
-// modeAllows is what each update mode lets Lighthouse do. It is shown on the mode badge.
-var modeAllows = map[string]string{
-	"notify":    "Tells you when an update is waiting. Never installs anything.",
-	"manual":    "You press Update now. Nothing runs by itself.",
-	"armed":     "One update job is armed to start at a time you chose, using a credential held in memory.",
-	"scheduled": "Updates run on a schedule you set, using a credential you chose to keep.",
-}
-
 // failRun counts the failed checks in a row, newest first, and when the last good one was.
 func (s *Server) failRun(id int64) (inARow int, lastOK string) {
 	rows, _ := s.Store.History(30)
@@ -91,65 +81,53 @@ func (s *Server) failRun(id int64) (inARow int, lastOK string) {
 	return
 }
 
-// hoverFor fills the three hover cards of a Systems row.
-func (s *Server) hoverFor(row *sysRow, c *card, res *checks.Resource, issues, items []string, next time.Time) {
+// hoverFor fills the hover cards of a row of the systems table.
+func (s *Server) hoverFor(row *sysRow, next time.Time) {
 	id := "h-" + row.Kind + "-" + strings.NewReplacer(":", "-", " ", "_", "/", "_").Replace(row.Sel)
-	row.HState = hcd(id+"s", row.Name)
+	c := row.C
+	mem := ""
+	if row.R.MemMax > 0 {
+		mem = fmtBytes(row.R.MemUsed) + " of " + fmtBytes(row.R.MemMax)
+	}
+	up := ""
+	if row.R.Uptime > 0 {
+		up = fmtUptime(row.R.Uptime)
+	}
 	switch {
 	case row.Kind == "host" && c.Status == "failed":
 		n, ok := s.failRun(c.T.ID)
-		h := hcd(id+"s", "Last check failed", "When", clock(row.Checked), "Why", c.R.Err, "Last success", firstNonEmpty(ok, "not in the last 30 days"), "Next attempt", next.Format("Mon 15:04"))
+		row.HState = hcd(id+"s", "Last check failed", "When", clock(row.Checked), "Why", c.R.Err, "Last success", firstNonEmpty(ok, "not in the last 30 days"), "Next attempt", next.Format("Mon 15:04"))
 		if n > 0 {
-			h.Rows = append(h.Rows, HCRow{"In a row", plural(n, "failure", "failures") + " in the nightly checks"})
+			row.HState.Rows = append(row.HState.Rows, HCRow{"In a row", plural(n, "failure", "failures") + " in the nightly checks"})
 		}
-		row.HState = h
 	case row.Kind == "host":
 		inst := ""
 		if c.R != nil {
 			inst = c.R.Installed
 		}
-		row.HState = hcd(id+"s", row.StateText, "Last checked", clock(row.Checked), "Next check", next.Format("Mon 15:04"), "Installed", inst, "Runs", c.Every)
-	case res != nil:
-		digest := "current"
-		switch {
-		case len(items) > 0:
-			digest = "a newer image is available"
-		case len(issues) > 0:
-			digest = "could not check: " + issues[0]
-		case row.UpdKind == "local":
-			digest = "built locally, not checked"
-		case row.UpdKind == "":
-			digest = ""
+		row.HState = hcd(id+"s", row.StateText, "Last checked", clock(row.Checked), "Next check", next.Format("Mon 15:04"), "Installed", inst, "Memory", mem, "Up for", up)
+	default:
+		what := "Details"
+		if row.Kind == "container" {
+			what = "Image"
 		}
-		up := ""
-		if res.Uptime > 0 {
-			up = fmtUptime(res.Uptime)
-		}
-		cpu, mem := "", ""
-		if res.CPUPct > 0 {
-			cpu = fmtPct(res.CPUPct)
-		}
-		if res.MemMax > 0 {
-			mem = fmtBytes(res.MemUsed) + " of " + fmtBytes(res.MemMax)
-		}
-		kind := "Image"
-		if row.Kind != "container" {
-			kind = "Details"
-		}
-		row.HState = hcd(id+"s", row.Name, "State", res.Status, kind, res.Detail, "Image status", map[bool]string{true: digest, false: ""}[row.Kind == "container"], "Up for", up, "CPU", cpu, "Memory", mem, "Checked", clock(row.Checked))
+		row.HState = hcd(id+"s", row.StateText, what, row.Sub, "Up for", up, "Memory", mem, "Checked", clock(row.Checked))
 	}
-	if row.Pending > 0 || row.UpdKind == "failed" {
-		switch {
-		case row.Kind == "host" && c.R != nil && len(c.R.Pending) > 0:
-			row.HUpd = hcd(id+"u", plural(row.Pending, "update", "updates")+" waiting").withItems(c.R.Pending).withFoot("From the " + c.Spec.Title + " check, " + clockWord(row.Checked))
-		case len(items) > 0:
-			row.HUpd = hcd(id+"u", "Newer image").withItems(items).withFoot("From the registry, " + clockWord(row.Checked))
-		case len(issues) > 0:
-			row.HUpd = hcd(id+"u", "Could not check for an update").withItems(issues).withFoot(clockWord(row.Checked))
-		}
+	switch {
+	case row.Kind == "host" && c.R != nil && row.Pending > 0:
+		row.HUpd = hcd(id+"u", plural(row.Pending, "update", "updates")+" waiting", "New version", c.R.Available).withItems(c.R.Pending).withFoot("From the " + c.Spec.Title + " check, " + clockWord(row.Checked))
+	case len(row.Items) > 0:
+		row.HUpd = hcd(id+"u", "Newer image").withItems(row.Items).withFoot("From the registry, " + clockWord(row.Checked))
+	case len(row.Issues) > 0:
+		row.HUpd = hcd(id+"u", "Could not check for an update").withItems(row.Issues).withFoot(clockWord(row.Checked))
 	}
-	if row.Kind == "host" {
-		row.HMode = hcd(id+"m", row.ModeLabel, "Allows", modeAllows[row.Mode])
+	if row.Patched.IsZero() {
+		if row.PatchedBy == "" {
+			row.PatchedBy = "Lighthouse has not seen an update of it yet."
+		}
+		row.HPatch = hcd(id+"p", "Unknown").withFoot(row.PatchedBy)
+	} else {
+		row.HPatch = hcd(id+"p", row.Patched.Format("Mon 2 Jan 2006, 15:04")).withFoot("How this is known: " + row.PatchedBy + ".")
 	}
 }
 

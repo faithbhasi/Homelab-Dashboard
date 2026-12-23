@@ -88,7 +88,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "since": fmtSince, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix, "timePick": timePick, "dateTimePick": dateTimePick,
-		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun, "tileOf": tileOf, "logoCtl": logoCtl, "needCode": s.needCode, "maybeCode": s.maybeCode, "alwaysCode": s.alwaysCode, "taskCode": s.taskCode, "asks": s.asksAny, "codeOpt": func(c codeAsk) codeAsk { c.Req = false; return c },
+		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "day": func(t time.Time) string { return t.Format("2 Jan 2006") }, "share": func(a, b int64) int64 { return a * 100 / b }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun, "tileOf": tileOf, "logoCtl": logoCtl, "needCode": s.needCode, "maybeCode": s.maybeCode, "alwaysCode": s.alwaysCode, "taskCode": s.taskCode, "asks": s.asksAny, "codeOpt": func(c codeAsk) codeAsk { c.Req = false; return c },
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
@@ -210,22 +210,27 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /credentials/{id}/rotate", s.protected(s.rotateForm))
 	s.mux.HandleFunc("POST /credentials/{id}/rotate", s.protected(s.rotatePost))
 	s.mux.HandleFunc("GET /settings/alerts", s.protected(s.alerts))
-	s.mux.HandleFunc("GET /settings/credentials", s.protected(s.credentials))
+	s.mux.HandleFunc("GET /systems/credentials", s.protected(s.credentials))
+	s.moved("/settings/credentials", "/systems/credentials")
+	s.mux.HandleFunc("GET /systems/{id}/credentials/forget", s.protected(s.credForget))
+	s.mux.HandleFunc("GET /systems/{id}/details", s.protected(s.systemDetails))
+	s.mux.HandleFunc("GET /systems/{id}/delete", s.protected(s.systemDelete))
+	s.mux.HandleFunc("POST /systems/{id}/runs-on", s.protected(s.runsOnPost))
 	s.mux.HandleFunc("GET /settings/audit", s.protected(s.auditPage))
 	s.mux.HandleFunc("GET /settings/appearance", s.protected(s.settings))
 	s.mux.HandleFunc("GET /settings/backup", s.protected(s.settings))
 	s.mux.HandleFunc("GET /settings/security", s.protected(s.settings))
 	// Old addresses keep working: each page now lives inside another one.
 	s.moved("/alerts", "/settings/alerts")
-	s.moved("/credentials", "/settings/credentials")
+	s.moved("/credentials", "/systems/credentials")
 	s.moved("/audit", "/settings/audit")
 	s.moved("/history", "/#history")
 	s.moved("/status", "/#history")
 	s.moved("/patch", "/automation?view=updates")
 	s.moved("/schedules", "/automation")
 	s.moved("/scripts", "/automation?view=scripts")
-	s.moved("/containers", "/systems?k=containers")
-	s.moved("/guests", "/systems?k=vms")
+	s.moved("/containers", "/systems?type=container")
+	s.moved("/guests", "/systems?type=vm")
 	s.mux.HandleFunc("POST /alerts", s.protected(s.alertsPost))
 	s.mux.HandleFunc("GET /settings", s.protected(s.settings))
 	s.mux.HandleFunc("POST /settings", s.protected(s.settingsPost))
@@ -400,7 +405,7 @@ var navSettings = navItem{"/settings", "Settings"}
 var navHome = map[string]string{
 	"/apps": "/", "/widgets": "/", "/start": "/", "/board": "/", "/arrange": "/",
 	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation", "/jobs": "/automation",
-	"/credentials": "/settings", "/alerts": "/settings", "/audit": "/settings",
+	"/credentials": "/systems", "/alerts": "/settings", "/audit": "/settings",
 	"/patch": "/automation", "/bookmarks": "/",
 }
 
@@ -427,10 +432,10 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	if ses != nil && ses.S.Stage == "full" {
 		data["JumpViews"] = s.loadViews()
 		if ts, err := s.Store.Targets(); err == nil {
-			var names []string
+			var names []*store.Target
 			for _, t := range ts {
 				if t.Config["tile_hide"] != "1" { // a system hidden from the Overview stays out of the jump menu too
-					names = append(names, t.Name)
+					names = append(names, t)
 				}
 			}
 			data["JumpSystems"] = names

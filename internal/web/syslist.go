@@ -2,70 +2,123 @@ package web
 
 import (
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 )
 
-// sysListData builds everything the shared systems list needs: the rows, filtered and sorted from the
-// query parameters that start with prefix, and the choices for the filter bar. The Systems page uses it with
-// no prefix and the live controls; the Overview widget uses the prefix "sl_" and skips the live lookups.
-func (s *Server) sysListData(r *http.Request, prefix, base string, live bool) map[string]any {
+// sysListData builds everything the shared systems table needs. The Systems page uses it with no prefix, as a
+// tree with filters and actions; the Overview uses the prefix "sl_" and only sorts.
+func (s *Server) sysListData(w http.ResponseWriter, r *http.Request, prefix, base string, page bool) map[string]any {
 	cs, _ := s.cards()
-	sortCards(cs)
-	v := parseSysViewP(r, prefix)
-	var liveMap map[string]*ctrlInfo
-	var ctlErrs []string
-	if live {
-		liveMap, ctlErrs = s.liveControls(r.Context())
-	}
-	groups, flat := v.apply(s.buildSystems(cs, liveMap))
-	if prefix != "" { // the Overview copy is read-only: actions live on the Systems page
-		for i := range groups {
-			groups[i].Host.RO = true
-			for j := range groups[i].Children {
-				groups[i].Children[j].RO = true
-			}
+	v := parseSysView(r, prefix)
+	if q := r.URL.Query(); q.Has(prefix + "sort") {
+		dir := "asc"
+		if v.Desc {
+			dir = "desc"
 		}
-		for i := range flat {
-			flat[i].RO = true
-		}
+		http.SetCookie(w, &http.Cookie{Name: sortCookie(prefix), Value: v.Sort + "." + dir, Path: base, HttpOnly: true, Secure: s.Secure, SameSite: http.SameSiteLaxMode, MaxAge: 365 * 86400})
 	}
-	var cats []catGroup
-	if v.ByType {
-		cats = categorise(flat) // after flat is marked read-only
+	var live map[string]*ctrlInfo
+	var errs []string
+	if page {
+		live, errs = s.liveControls(r.Context(), 0)
 	}
-	hosts := make([]map[string]any, 0, len(cs))
-	shown := 0
-	for _, c := range cs {
-		hosts = append(hosts, map[string]any{"ID": c.T.ID, "Name": c.T.Name})
-	}
-	if v.Group && !v.ByType {
-		for _, g := range groups {
-			shown += 1 + len(g.Children)
-		}
+	groups := s.buildSystems(cs, live)
+	var rows []sysRow
+	if page {
+		rows = v.tree(groups, s.runsOn())
 	} else {
-		shown = len(flat)
+		rows = v.flat(groups)
 	}
-	// the other parameters on the page stay when the list's own form is sent
-	var keep []map[string]string
-	for k, vals := range r.URL.Query() {
-		if strings.HasPrefix(k, prefix) && (prefix != "" || isSysParam(k)) {
-			continue
-		}
-		for _, x := range vals {
-			keep = append(keep, map[string]string{"K": k, "V": x})
+	hosts := map[string]bool{}
+	for _, g := range groups {
+		for _, c := range g.Children {
+			hosts[c.Host] = true
 		}
 	}
-	return map[string]any{
-		"V": v, "Cats": cats, "P": prefix, "Base": base, "Groups": groups, "Flat": flat, "Shown": shown, "AnyHosts": len(cs) > 0,
-		"Hosts": hosts, "Keep": keep, "CtlErrs": ctlErrs, "Next": base + qmark(v.Query()),
-		"Views": s.viewsFor(base), "CurQ": r.URL.RawQuery, "ViewPath": base, "Types": sysTypes, "States": sysStates, "UpdatesOpts": sysUpdates, "Sorts": sortLabels, "ColDefs": sysCols,
-	}
+	return map[string]any{"V": v, "Rows": rows, "Page": page, "Base": base, "AnyHosts": len(cs) > 0, "CtlErrs": errs, "Heads": v.heads(r.URL, base, page, hosts)}
 }
 
-func isSysParam(k string) bool {
-	switch k {
-	case "q", "type", "state", "updates", "mode", "sort", "group", "compact", "host", "col", "add":
-		return true
+type colOpt struct {
+	Label, Href string
+	On          bool
+}
+
+type colHead struct {
+	Key, Label, Href, Aria string
+	Num, On                bool
+	Sorts, Filters         []colOpt
+	Clear                  string
+}
+
+// heads are the column headings: a click sorts, and on the Systems page the arrow opens the column's choices.
+func (v sysView) heads(u *url.URL, base string, filters bool, hosts map[string]bool) []colHead {
+	link := func(set ...string) string { // the page as it is, with these parameters changed
+		q := u.Query()
+		for _, k := range []string{"m", "auto", "edit", "add", "k"} {
+			q.Del(k)
+		}
+		for i := 0; i < len(set); i += 2 {
+			q.Del(v.P + set[i])
+			if set[i+1] != "" {
+				q.Set(v.P+set[i], set[i+1])
+			}
+		}
+		return base + qmark(q.Encode())
 	}
-	return false
+	names := make([]string, 0, len(hosts))
+	for h := range hosts {
+		names = append(names, h)
+	}
+	slices.SortFunc(names, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	opts := func(param, cur string, kv ...string) (out []colOpt, clear string) {
+		for i := 0; i < len(kv); i += 2 {
+			out = append(out, colOpt{kv[i+1], link(param, kv[i]), kv[i] == cur})
+		}
+		if cur != "" {
+			clear = link(param, "")
+		}
+		return
+	}
+	var out []colHead
+	for _, c := range sysCols {
+		h := colHead{Key: c.Key, Label: c.Label, Num: c.Num, Aria: "none"}
+		desc := c.Desc
+		if v.Sort == c.Key {
+			desc = !v.Desc
+			h.Aria = map[bool]string{true: "descending", false: "ascending"}[v.Desc]
+		}
+		dir := map[bool]string{true: "desc", false: "asc"}
+		h.Href = link("sort", c.Key, "dir", dir[desc])
+		if filters {
+			words := [2]string{"A to Z", "Z to A"}
+			switch c.Key {
+			case "cpu", "ram", "updates":
+				words = [2]string{"Lowest first", "Highest first"}
+			case "checked", "patched":
+				words = [2]string{"Oldest first", "Newest first"}
+			}
+			for i, d := range []bool{false, true} {
+				h.Sorts = append(h.Sorts, colOpt{words[i], link("sort", c.Key, "dir", dir[d]), v.Sort == c.Key && v.Desc == d})
+			}
+			switch c.Key {
+			case "name":
+				h.Filters, h.Clear = opts("type", v.Type, "host", "Hosts", "vm", "VMs", "lxc", "LXCs", "container", "Containers")
+			case "status":
+				h.Filters, h.Clear = opts("state", v.State, "running", "Running", "waiting", "Update or restart waiting", "stopped", "Off or unreachable")
+			case "updates":
+				h.Filters, h.Clear = opts("updates", v.Updates, "pending", "Available", "current", "Up to date", "failed", "Could not check")
+			case "host":
+				var kv []string
+				for _, n := range names {
+					kv = append(kv, n, n)
+				}
+				h.Filters, h.Clear = opts("host", v.Host, kv...)
+			}
+			h.On = h.Clear != ""
+		}
+		out = append(out, h)
+	}
+	return out
 }

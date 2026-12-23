@@ -1,0 +1,9 @@
+{{define "content"}}
+<h2>Forget a credential of {{.T.Name}}</h2>
+<p>It is erased from Lighthouse. Nothing on the machine changes.</p>
+<form method="post" action="/systems/{{.T.ID}}/credentials"><input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if .Check}}<div class="setrow"><div><b>Check credential</b><p class="help">Checks of {{.T.Name}} fail until you save a new one.</p></div><button class="secondary danger" name="action" value="check-forget">Forget</button></div>{{end}}
+{{if .Login}}<div class="setrow"><div><b>Update login</b> {{.Login}}<p class="help">Scheduled updates of {{.T.Name}} stop. You type the login for each update.</p></div><button class="secondary danger" name="action" value="login-forget">Forget</button></div>{{end}}
+</form>
+<div class="actions"><a class="btn secondary" href="/systems/credentials">Cancel</a></div>
+{{end}}

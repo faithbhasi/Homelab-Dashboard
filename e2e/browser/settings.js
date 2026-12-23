@@ -14,7 +14,7 @@ const fs = require('fs');
   const page = await ctx.newPage();
   const errors = []; page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   let failed = false; const bad = m => { console.error(W + ': ' + m); failed = true; };
-  for (const [path, name] of [['/settings', 'general'], ['/settings/credentials', 'logins'], ['/settings/appearance', 'appearance'], ['/settings/backup', 'backup']]) {
+  for (const [path, name] of [['/settings', 'general'], ['/systems/credentials', 'logins'], ['/settings/appearance', 'appearance'], ['/settings/backup', 'backup']]) {
     await page.goto(base + path);
     for (const th of ['dark', 'light', 'dev']) {
       await page.evaluate(t => { document.documentElement.dataset.theme = t; }, th);

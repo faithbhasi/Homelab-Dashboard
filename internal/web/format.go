@@ -14,13 +14,13 @@ func fmtBytes(n int64) string {
 	f := float64(n)
 	switch {
 	case f >= u*u*u*u:
-		return fmt.Sprintf("%.2f TiB", f/(u*u*u*u))
+		return fmt.Sprintf("%.2f TB", f/(u*u*u*u))
 	case f >= u*u*u:
-		return fmt.Sprintf("%.1f GiB", f/(u*u*u))
+		return fmt.Sprintf("%.1f GB", f/(u*u*u))
 	case f >= u*u:
-		return fmt.Sprintf("%.0f MiB", f/(u*u))
+		return fmt.Sprintf("%.0f MB", f/(u*u))
 	}
-	return fmt.Sprintf("%.0f KiB", f/u)
+	return fmt.Sprintf("%.0f KB", f/u)
 }
 
 func fmtPct(p float64) string { return fmt.Sprintf("%.0f%%", p) }

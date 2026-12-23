@@ -30,7 +30,7 @@ func TestNavigationLayout(t *testing.T) {
 		}
 	}
 
-	moved := map[string]string{"/alerts": "/settings/alerts", "/credentials": "/settings/credentials", "/audit": "/settings/audit",
+	moved := map[string]string{"/alerts": "/settings/alerts", "/credentials": "/systems/credentials", "/audit": "/settings/audit",
 		"/history": "/#history", "/status": "/#history", "/patch": "/automation?view=updates", "/schedules": "/automation", "/scripts": "/automation?view=scripts"}
 	for from, to := range moved {
 		if c, _, loc := h.get(from); c != 303 || loc != to {
@@ -41,7 +41,7 @@ func TestNavigationLayout(t *testing.T) {
 		t.Errorf("flash lost on redirect: %q", loc)
 	}
 
-	for _, p := range []string{"/settings", "/settings/appearance", "/settings/alerts", "/settings/credentials", "/settings/audit", "/settings/backup"} {
+	for _, p := range []string{"/settings", "/settings/appearance", "/settings/alerts", "/systems/credentials", "/settings/audit", "/settings/backup"} {
 		c, body, _ := h.get(p)
 		if c != 200 || !strings.Contains(body, `class="setnav"`) {
 			t.Errorf("%s: %d, no settings sub-nav", p, c)
@@ -55,10 +55,10 @@ func TestNavigationLayout(t *testing.T) {
 			}
 		}
 	}
-	if _, body, _ := h.get("/systems"); !strings.Contains(body, `class="systools"`) || !strings.Contains(body, `class="sysrow`) || !strings.Contains(body, `class="cat"`) {
+	if _, body, _ := h.get("/systems"); !strings.Contains(body, `class="systbl`) {
 		t.Error("systems page lacks the toolbar, category sections or a row drawer")
 	}
-	for from, to := range map[string]string{"/containers": "/systems?k=containers", "/guests": "/systems?k=vms"} {
+	for from, to := range map[string]string{"/containers": "/systems?type=container", "/guests": "/systems?type=vm"} {
 		if c, _, loc := h.get(from); c != 303 || loc != to {
 			t.Errorf("%s: %d %q", from, c, loc)
 		}

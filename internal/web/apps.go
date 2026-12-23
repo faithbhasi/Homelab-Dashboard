@@ -205,6 +205,7 @@ func (s *Server) appTiles(cs []card, q string) []appGroup {
 // name ("Plex" is PX), the first letters of the first and last word of a longer one ("Home Assistant" is
 // HA), and the one letter of a one-letter name. It works on characters, not bytes, so it suits any script.
 func initials(name string) string {
+	name, _, _ = strings.Cut(name, " (") // a VM is called "dns (110)"
 	f := strings.Fields(name)
 	up := func(r rune) string { return strings.ToUpper(string(r)) }
 	switch len(f) {

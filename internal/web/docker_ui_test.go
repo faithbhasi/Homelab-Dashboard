@@ -59,7 +59,7 @@ func TestDockerStartStop(t *testing.T) {
 	}
 	h.st.UpdateTarget(id, "VM", map[string]string{"url": proxy.URL, "control": "1"})
 
-	if _, body, _ := h.get("/systems?k=containers"); !strings.Contains(body, "web") || !strings.Contains(body, "Stop") {
+	if _, body, _ := h.get("/systems?type=container"); !strings.Contains(body, "web") || !strings.Contains(body, "Stop") {
 		t.Fatal("container not listed")
 	}
 	// a request without the CSRF token is refused, nothing sent

@@ -26,6 +26,11 @@ type Found struct {
 	Image   string
 	Node    string   // the Proxmox node
 	Links   []string // the addresses a browser could open it at
+	Addrs   []string // the IP addresses of a VM or LXC
+
+	Version string    // changes when it is updated: an image id, or the installed version
+	Waiting []string  // the updates that wait, each as "name version"
+	Patched time.Time // from the package history of the machine, where it has one
 }
 
 type dockerPort struct {
@@ -63,7 +68,7 @@ func foundContainers(list []dockerContainer, drivers map[string]string, host str
 	out := make([]Found, 0, len(list))
 	for _, ct := range list {
 		n := ctName(ct)
-		out = append(out, Found{Kind: "container", Key: n, Name: n, Project: ct.Labels["com.docker.compose.project"], State: ct.State, Image: ct.Image, Links: containerLinks(ct, drivers, host)})
+		out = append(out, Found{Kind: "container", Key: n, Name: n, Project: ct.Labels["com.docker.compose.project"], State: ct.State, Image: ct.Image, Version: ct.ImageID, Links: containerLinks(ct, drivers, host)})
 	}
 	return out
 }
@@ -151,7 +156,7 @@ func PVEFound(res []Resource) []Found {
 		if _, err := strconv.Atoi(id); err != nil {
 			continue
 		}
-		out = append(out, Found{Kind: r.Type, Key: id, Name: name, State: r.Status})
+		out = append(out, Found{Kind: r.Type, Key: id, Name: name, State: r.Status, Node: r.Node})
 	}
 	return out
 }

@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -37,19 +36,6 @@ func listHarnessSec(t *testing.T) (*harness, string, []byte) {
 	return h, tok, sec
 }
 
-func TestSystemsListRowsOpenInPlaceAndHaveTheColumns(t *testing.T) {
-	h, _ := listHarness(t)
-	_, body, _ := h.get("/systems")
-	for _, want := range []string{`class="syslist`, `class="cat"`, `<details class="sysrow container">`, "<span>Name</span>", ">Type<", ">Where<", ">Status<", ">CPU<", ">RAM<", ">Disk<", ">Updates<", "Last updated", "Last checked", "Uptime", `class="rowmenu"`, `class="colpick"`} {
-		if !strings.Contains(body, want) && !strings.Contains(body, strings.ReplaceAll(want, "<span>Name</span>", `class="nm">Name`)) {
-			t.Errorf("systems page lacks %q", want)
-		}
-	}
-	if strings.Contains(body, `class="modal drawer"`) || strings.Contains(body, `popovertarget="d1"`) {
-		t.Error("the right-side drawer is replaced by an inline row")
-	}
-}
-
 func TestUpdateBadgeOpensTheUpdateDialog(t *testing.T) {
 	h, _ := listHarness(t)
 	_, body, _ := h.get("/systems")
@@ -59,29 +45,18 @@ func TestUpdateBadgeOpensTheUpdateDialog(t *testing.T) {
 	if !strings.Contains(body, `href="/updates/start?sel=1%3ac%3aweb"`) {
 		t.Error("a container's badge must open the dialog for that container")
 	}
-	if !strings.Contains(body, `class="pill bad" href="/updates/start?sel=1"`) || !strings.Contains(body, "security") {
+	if !strings.Contains(body, `class="hc upl sec" href="/updates/start?sel=1"`) || !strings.Contains(body, "security") {
 		t.Error("a security update must be red")
 	}
-	if !strings.Contains(body, `class="pill updates" href="/updates/start?sel=1%3ac%3aweb"`) {
+	if !strings.Contains(body, `class="hc upl" href="/updates/start?sel=1%3ac%3aweb"`) {
 		t.Error("an ordinary update must be orange")
 	}
 }
 
-func TestColumnChooserAndFiltersLiveInTheURL(t *testing.T) {
+func TestFiltersLiveInTheURL(t *testing.T) {
 	h, _ := listHarness(t)
-	_, body, _ := h.get("/systems?col=cpu&col=updates")
-	if !strings.Contains(body, ">CPU<") || strings.Contains(body, ">RAM<") || strings.Contains(body, "Last checked</span>") {
-		t.Error("only the chosen columns are drawn")
-	}
-	if !strings.Contains(body, `name="col" value="cpu" checked`) || strings.Contains(body, `name="col" value="ram" checked`) {
-		t.Error("the chooser must show what is on")
-	}
-	if _, b, _ := h.get("/systems?state=stopped&group=0"); strings.Contains(b, ">web<") || !strings.Contains(b, ">db<") {
-		t.Error("the state filter must keep only stopped rows")
-	}
-	v := parseSysView(httptest.NewRequest("GET", "/systems?col=cpu&col=bogus&sort=name", nil))
-	if got := v.Query(); got != "col=cpu&sort=name" {
-		t.Errorf("view as a query: %q", got)
+	if _, b, _ := h.get("/systems?state=stopped"); strings.Contains(b, `<b class="nmt">web</b>`) || !strings.Contains(b, `<b class="nmt">db</b>`) {
+		t.Error("the state filter must keep only stopped rows and the machine they are on")
 	}
 }
 
@@ -99,19 +74,13 @@ func TestOverviewHasTheSystemsListAtTheBottomOfTheDefaultLayout(t *testing.T) {
 	h, tok := listHarness(t)
 	h.post("/board/preset", url.Values{"csrf": {tok}, "preset": {"default"}})
 	_, body, _ := h.get("/")
-	if !strings.Contains(body, `class="syslist`) || !strings.Contains(body, `name="sl_sort"`) {
-		t.Fatal("the Overview must show the shared list with prefixed parameters")
+	if !strings.Contains(body, `class="systbl`) || !strings.Contains(body, "sl_sort=name") {
+		t.Fatal("the Overview must show the shared table with prefixed parameters")
 	}
-	// its filters do not clash with the apps search box
-	_, body, _ = h.get("/?sl_state=stopped&sl_group=0&q=zzz")
-	if !strings.Contains(body, `name="q" value="zzz"`) {
-		t.Error("the apps search keeps its own q")
-	}
-	if strings.Contains(body, `name="sl_q" value="zzz"`) {
-		t.Error("the list's own search must not pick up the apps search")
-	}
-	if !strings.Contains(body, `name="q" value="zzz">`) && !strings.Contains(body, `type="hidden" name="q"`) {
-		t.Error("the list's form must keep the page's other parameters")
+	// sorting it keeps the apps search
+	_, body, _ = h.get("/?q=zzz")
+	if !strings.Contains(body, `href="/?q=zzz&amp;sl_dir=asc&amp;sl_sort=name"`) {
+		t.Error("a heading of the table must keep the page's other parameters")
 	}
 }
 
@@ -123,18 +92,5 @@ func TestAppTileNameAndSearchBoxCSS(t *testing.T) {
 		if !strings.Contains(css, want) {
 			t.Errorf("css lacks %q", want)
 		}
-	}
-}
-
-func TestSystemsPageGroupsByCategoryAndHostGroupingStaysAvailable(t *testing.T) {
-	h, _ := listHarness(t)
-	_, body, _ := h.get("/systems")
-	i, j := strings.Index(body, ">Hosts <"), strings.Index(body, ">Containers <")
-	if i < 0 || j < 0 || i > j {
-		t.Fatalf("the Systems page must show Hosts then Containers sections (%d %d)", i, j)
-	}
-	_, byHost, _ := h.get("/systems?group=1")
-	if !strings.Contains(byHost, `class="hostgroup"`) || strings.Contains(byHost, `class="cat"`) {
-		t.Error("group=1 must group under the host")
 	}
 }

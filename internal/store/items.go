@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
@@ -181,6 +182,12 @@ type ItemInfo struct {
 	Links []string `json:"links,omitempty"`
 	URL   string   `json:"url,omitempty"`   // the link that answered as a web page
 	Tries int      `json:"tries,omitempty"` // how often the links were asked
+	Addrs []string `json:"addrs,omitempty"` // the IP addresses of a VM or LXC
+
+	Version   string   `json:"version,omitempty"`
+	Waiting   []string `json:"waiting,omitempty"`
+	Patched   int64    `json:"patched,omitempty"` // unix time of the last update that was detected
+	PatchedBy string   `json:"patched_by,omitempty"`
 }
 
 type Item struct {
@@ -257,7 +264,7 @@ func (s *Store) SyncItems(target int64, found []checks.Found, all bool) error {
 		}
 	}
 	for _, f := range found {
-		info := ItemInfo{Name: f.Name, Group: cmp.Or(f.Group, f.Project), State: f.State, Image: f.Image, Links: f.Links}
+		info := ItemInfo{Name: f.Name, Group: cmp.Or(f.Group, f.Project), State: f.State, Image: f.Image, Links: f.Links, Addrs: f.Addrs, Version: f.Version, Waiting: f.Waiting}
 		var prev string
 		if err := tx.QueryRow(`SELECT detected FROM items WHERE target_id=? AND kind=? AND project=? AND key=?`, target, f.Kind, f.Project, f.Key).Scan(&prev); err == nil {
 			var p ItemInfo
@@ -268,8 +275,20 @@ func (s *Store) SyncItems(target int64, found []checks.Found, all bool) error {
 			if p.Image == f.Image && slices.Equal(p.Links, f.Links) {
 				info.Tries = p.Tries
 			}
+			if len(f.Addrs) == 0 { // a guest that is off keeps the addresses it had
+				info.Addrs = p.Addrs
+			}
+			info.Patched, info.PatchedBy = p.Patched, p.PatchedBy
+			// shortcut: an update skipped in Home Assistant also stops waiting, so it counts as installed
+			gone := slices.ContainsFunc(p.Waiting, func(w string) bool { return !slices.Contains(f.Waiting, w) })
+			if gone || (p.Version != "" && f.Version != "" && p.Version != f.Version) {
+				info.Patched, info.PatchedBy = time.Now().Unix(), "seen by a check: the version had changed since the check before"
+			}
 		} else if err != sql.ErrNoRows {
 			return err
+		}
+		if !f.Patched.IsZero() {
+			info.Patched, info.PatchedBy = f.Patched.Unix(), "from the machine's package history"
 		}
 		b, _ := json.Marshal(info)
 		if _, err := tx.Exec(`INSERT INTO items(target_id,kind,project,key,detected) VALUES(?,?,?,?,?)
@@ -324,6 +343,9 @@ func (s *Store) DeleteItem(id int64) error { return s.dropItemsWhere(`id=?`, id)
 
 func (s *Store) dropItems(target int64) error {
 	if err := s.SetSetting("ask_tiles:"+strconv.FormatInt(target, 10), ""); err != nil { // the id can be used again
+		return err
+	}
+	if err := s.SetSetting("runs_on:"+strconv.FormatInt(target, 10), ""); err != nil {
 		return err
 	}
 	return s.dropItemsWhere(`target_id=?`, target)

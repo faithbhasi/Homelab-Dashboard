@@ -1,28 +1,20 @@
+{{define "pageact"}}{{if not .Host}}{{template "addmenu" .}}{{end}}{{end}}
 {{define "content"}}
-{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{template "systabs" "systems"}}
+{{if .Flash}}<p class="msg ok" role="status" data-toast>{{.Flash}}</p>{{end}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
 {{if .Host}}
-<h2>Add a host</h2>
-<p class="help">What does the host run?</p>
+<h2>Add a system</h2>
+<p class="help">What does it run?</p>
 <div class="grid">
-{{range .Specs}}{{if ne .Kind "docker"}}<a class="card choice" href="/systems/new?kind={{.Kind}}"><i class="badge" aria-hidden="true">{{slice .Title 0 1}}</i><b>{{.Title}}</b><span>{{.Blurb}}</span></a>{{end}}{{end}}
+{{range .Specs}}<a class="card choice" href="/systems/new?kind={{.Kind}}"><i class="badge" aria-hidden="true">{{slice .Title 0 1}}</i><b>{{.Title}}</b><span>{{.Blurb}}</span></a>{{end}}
 </div>
 <p><a href="/systems">Back</a></p>
 {{else}}
-{{range .CtlErrs}}<p class="msg bad" role="alert">{{.}}</p>{{end}}
+{{range .L.CtlErrs}}<p class="msg bad" role="alert">{{.}}</p>{{end}}
 {{if .Offers}}<p class="msg" role="status">Lighthouse found web pages on {{.Offers}}. <a href="/tiles/choose">Choose which get a tile</a></p>{{end}}
-{{template "systools" (lp .L .)}}
-<p><button type="button" popovertarget="addsys">Add system</button></p>
-{{if .Shown}}
-{{template "syslist" (lp .L .)}}
-{{else if .AnyHosts}}<p class="help">Nothing matches. <a href="/systems">Show everything</a>.</p>
-{{else}}<div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p></div>{{end}}
-
-<div id="addsys" popover class="dropmenu" role="menu" aria-label="Add a system" data-align="left">
-{{range .Specs}}{{if ne .Kind "docker"}}<a role="menuitem" href="/systems/new?kind={{.Kind}}"><b>{{.Title}}</b><small>{{.Blurb}}</small></a>{{end}}{{end}}
-  <a role="menuitem" href="/systems/new?kind=linux"><b>VM</b><small>A virtual machine, checked over SSH.</small></a>
-  <a role="menuitem" href="/systems/new?kind=linux"><b>LXC</b><small>A Proxmox container, checked over SSH.</small></a>
-  <a role="menuitem" href="/systems/new?kind=docker"><b>Container</b><small>Docker containers, their CPU, memory and newer images.</small></a>
-</div>
+{{range .Suggest}}<form method="post" action="/systems/{{.T.ID}}/runs-on" class="msg ask" data-swap><input type="hidden" name="csrf" value="{{$.CSRF}}"><p><b>{{.T.Name}}</b> seems to run on <b>{{.Item.Name}}</b>: both have the address {{.Addr}}.</p><button class="sm" name="item" value="{{.Item.ID}}">Show it there</button><button class="secondary sm" name="item" value="no">No, keep it apart</button></form>{{end}}
+{{if .L.AnyHosts}}<div class="card tblcard">{{template "syslist" (lp .L .)}}{{if not .L.Rows}}<p class="help pad">Nothing matches. <a data-swap href="/systems">Show everything</a></p>{{end}}</div>
+{{else}}<div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p><p><a class="btn" href="/systems?add=host">Add your first system</a></p></div>{{end}}
 {{end}}
 {{end}}

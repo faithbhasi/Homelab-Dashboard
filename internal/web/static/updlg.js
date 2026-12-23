@@ -3,20 +3,23 @@
 (function () {
   'use strict';
   var LH = (window.LH = window.LH || {});
-  var layer = null, opener = null, shell = null;
+  var layer = null, opener = null, shell = null, dirty = false, down = null;
 
   function csrfOf(root) { var i = root.querySelector('input[name=csrf]'); return i ? i.value : ''; }
 
   function close() {
     if (!layer) return;
-    layer.remove(); layer = null;
+    layer.remove(); layer = null; dirty = false;
     if (shell) { shell.removeAttribute('inert'); shell = null; }
     document.documentElement.classList.remove('updopen');
     if (opener && opener.focus) opener.focus();
     document.dispatchEvent(new Event('lh:update'));
   }
 
+  function leave() { LH.leave(layer.querySelector('.updlg') || layer, dirty, close); }
+
   function show(html) {
+    dirty = false;
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var scrim = doc.querySelector('.updscrim');
     if (!scrim) {
@@ -28,6 +31,8 @@
       layer = document.createElement('div');
       layer.id = 'updlayer';
       document.body.appendChild(layer);
+      layer.addEventListener('input', function (e) { if (e.isTrusted) dirty = true; });
+      layer.addEventListener('pointerdown', function (e) { down = e.target; });
       shell = document.querySelector('.shell');
       if (shell) shell.setAttribute('inert', '');
       document.documentElement.classList.add('updopen');
@@ -61,6 +66,7 @@
   }
   document.addEventListener('change', function (e) { if (e.target.name === 'sel') bulk(); });
   document.addEventListener('lh:update', bulk);
+  document.addEventListener('lh:page', bulk);
   bulk();
 
   // inline validation inside the dialog instead of the browser's own bubbles
@@ -92,12 +98,15 @@
     var a = e.target.closest && e.target.closest('a[href^="/updates/start"]');
     if (a && !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault(); opener = a;
+      var menu = a.closest('[popover]'); if (menu && menu.hidePopover) menu.hidePopover();
+      if (LH.popup) LH.popup.close();
       load(a.getAttribute('href')).catch(function () { location.href = a.href; });
       return;
     }
+    if (layer && e.target === down && e.target.classList.contains('updscrim')) { leave(); return; }
     if (layer && e.target.closest) {
       var x = e.target.closest('.updhead a.icon, .updbody .actions a.btn');
-      if (x && layer.contains(x) && (x.classList.contains('icon') || /^(Close|Back)$/.test(x.textContent.trim()))) { e.preventDefault(); close(); }
+      if (x && layer.contains(x) && (x.classList.contains('icon') || /^(Close|Back)$/.test(x.textContent.trim()))) { e.preventDefault(); leave(); }
     }
   });
 
@@ -130,7 +139,7 @@
   });
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && layer && !document.querySelector('.tppop')) { e.preventDefault(); close(); }
+    if (e.key === 'Escape' && layer && !document.querySelector('.tppop')) { e.preventDefault(); leave(); }
   });
 
   // a finished job: fetch the dialog again so the outcome (and any "Reboot needed" note) shows

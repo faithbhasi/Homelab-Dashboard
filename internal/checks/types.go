@@ -24,6 +24,7 @@ type Resource struct {
 	DiskMax  int64   `json:"disk_max"`
 	Uptime   int64   `json:"uptime"` // seconds
 	Detail   string  `json:"detail,omitempty"`
+	Node     string  `json:"node,omitempty"` // the Proxmox node a guest runs on
 }
 
 type Result struct {
@@ -39,7 +40,8 @@ type Result struct {
 	// Found is what runs on this system. FoundAll means the list is complete, so what is not in it is gone.
 	Found    []Found
 	FoundAll bool
-	Err      error // a failed check is a state, not a crash
+	Patched  time.Time // when packages were last upgraded, from the machine's own history
+	Err      error     // a failed check is a state, not a crash
 	Checked  time.Time
 }
 
