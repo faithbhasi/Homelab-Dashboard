@@ -73,7 +73,7 @@ func TestNotifyOnlyLockReplacesTheModeWall(t *testing.T) {
 			t.Errorf("%s must not exist any more: %d", gone, c)
 		}
 	}
-	_, a, _ := h.get("/settings/audit")
+	a := h.auditLog()
 	if !strings.Contains(a, "notify-only") {
 		t.Fatal("the lock must be audited")
 	}
@@ -230,7 +230,7 @@ func TestUpdateNowPreviewThenRunOverSSH(t *testing.T) {
 	if h.srv.Vault.Has(sched.JobKey(j.ID)) {
 		t.Error("the typed login must be wiped after the run")
 	}
-	_, a, _ := h.get("/settings/audit")
+	a := h.auditLog()
 	for _, w := range []string{"update-preview", "update-now"} {
 		if !strings.Contains(a, w) {
 			t.Errorf("audit lacks %s", w)
@@ -290,7 +290,7 @@ func TestRegistryLoginStoredEncryptedAndUsed(t *testing.T) {
 	if _, _, ok := h.srv.registryLogin("ghcr.io"); ok {
 		t.Fatal("still stored")
 	}
-	_, au, _ := h.get("/settings/audit")
+	au := h.auditLog()
 	if !strings.Contains(au, "registry-login-stored") || !strings.Contains(au, "registry-login-removed") || strings.Contains(au, "ghp_supersecret") {
 		t.Fatal("audit")
 	}
@@ -370,7 +370,7 @@ func TestMaintenanceWindowNeedsStepUpAndArmsJobs(t *testing.T) {
 	if js, _ = h.st.ActiveJobs(); len(js) != 0 {
 		t.Fatalf("jobs left after switching the window off: %d", len(js))
 	}
-	_, a, _ := h.get("/settings/audit")
+	a := h.auditLog()
 	for _, w := range []string{"window-saved", "window-off", "policy-change"} {
 		if !strings.Contains(a, w) {
 			t.Errorf("audit lacks %s", w)

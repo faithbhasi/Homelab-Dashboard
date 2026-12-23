@@ -483,15 +483,10 @@ func (s *Server) systemDelete(w http.ResponseWriter, r *http.Request, ses *Sess)
 // ---- alerts
 
 func (s *Server) alerts(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.renderAlerts(w, r, ses, "", "", 200)
+	s.renderAlerts(w, r, ses, flashFrom(r), "", 200)
 }
 
 func (s *Server) renderAlerts(w http.ResponseWriter, r *http.Request, ses *Sess, ok, bad string, status int) {
-	s.renderAlertsX(w, r, ses, ok, bad, status, nil)
-}
-
-// renderAlertsX is renderAlerts with extra page data (the new summary token, shown once).
-func (s *Server) renderAlertsX(w http.ResponseWriter, r *http.Request, ses *Sess, ok, bad string, status int, extra map[string]any) {
 	chans, _ := s.Store.Channels()
 	type row struct {
 		ID           int64
@@ -507,10 +502,7 @@ func (s *Server) renderAlertsX(w http.ResponseWriter, r *http.Request, ses *Sess
 		rows = append(rows, row{c.ID, c.Name, sch})
 	}
 	data := map[string]any{"Title": "Settings", "Tab": "alerts", "Rows": rows, "OK": ok, "Bad": bad,
-		"HasSummary": s.Store.Setting(settingSummarySHA, "") != "", "SummaryAt": s.Store.Setting(settingSummaryAt, ""), "ExtURL": s.Store.Setting("external_url", "")}
-	for k, v := range extra {
-		data[k] = v
-	}
+		"ExtURL": s.Store.Setting("external_url", ""), "AlertMode": s.Store.Setting("alert_mode", "daily"), "WeeklyDay": s.Store.Setting("weekly_day", "Monday"), "Days": weekdayNames}
 	s.render(w, r, ses, "alerts", status, data)
 }
 
@@ -574,24 +566,20 @@ func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 
 // ---- history, audit
 
-func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	rows, _ := s.Store.AuditList(300)
-	s.render(w, r, ses, "audit", 200, map[string]any{"Title": "Settings", "Tab": "audit", "Rows": rows})
-}
-
 // ---- settings
 
 var hhmm = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
+var weekdayNames = []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+
 var weekdays = map[string]bool{"Monday": true, "Tuesday": true, "Wednesday": true, "Thursday": true, "Friday": true, "Saturday": true, "Sunday": true}
 
 func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 	d := map[string]any{
-		"Title": "Settings", "ScanTime": s.Store.Setting("scan_time", "00:00"), "AlertMode": s.Store.Setting("alert_mode", "daily"),
-		"WeeklyDay": s.Store.Setting("weekly_day", "Monday"), "ArmHours": s.Store.Setting("arm_hours", "24"),
+		"Title": "Settings", "ScanTime": s.Store.Setting("scan_time", "00:00"), "ArmHours": s.Store.Setting("arm_hours", "24"),
 		"Second": ses.User.Second, "PushTested": s.Store.Setting("ha_push_tested", "") == "1", "PushAvailable": s.Push != nil && s.Push.Enabled(), "BackupLeft": len(ses.User.BackupHashes),
-		"OK": ok, "Bad": bad, "Days": []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
-		"SSO":    strings.HasPrefix(ses.User.Name, "oidc:"),
-		"Themes": themes, "DevAccents": devAccents, "ThemeName": themeName, "Accents": accents, "Densities": densities, "Sizes": sizes, "CornerSet": cornerSet, "AccentNow": s.appearance().Accent,
+		"OK": ok, "Bad": bad,
+		"SSO":        strings.HasPrefix(ses.User.Name, "oidc:"),
+		"HasSummary": s.Store.Setting(settingSummarySHA, "") != "", "SummaryAt": s.Store.Setting(settingSummaryAt, ""),
 		"LiveSecs": s.Store.Setting("live_every", "60"), "LiveOpts": liveOpts(s.Store.Setting("live_every", "60")), "KeepOpts": keepOpts, "KeepDays": strconv.Itoa(s.Store.SampleKeepDays()), "HoldDays": s.Store.Setting("hold_days", "7"), "SessionHours": s.Store.Setting("session_hours", "12"),
 		"ExternalURL": s.Store.Setting("external_url", ""), "Switches": secActions, "StoreLogins": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
 		"About": s.about(), "Registries": s.registryRows(),
@@ -616,7 +604,7 @@ func (s *Server) about() aboutInfo {
 }
 
 // Settings has one page per tab; the sub-navigation links them.
-var settingsTabPath = map[string]string{"general": "", "security": "/security", "appearance": "/appearance", "backup": "/backup"}
+var settingsTabPath = map[string]string{"general": "", "security": "/security", "backup": "/backup"}
 
 func settingsTabFor(action string) string {
 	switch action {
@@ -624,8 +612,6 @@ func settingsTabFor(action string) string {
 		return "security"
 	case "registryadd", "registrydel":
 		return "credentials"
-	case "appearance":
-		return "appearance"
 	case "download":
 		return "backup"
 	}
@@ -634,10 +620,8 @@ func settingsTabFor(action string) string {
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	d := s.settingsData(ses, flashFrom(r), "")
-	d["Tab"] = "general"
+	d["Tab"], d["Sub"] = "general", oneOf(r.URL.Query().Get("s"), generalSubs, "checks")
 	switch strings.TrimPrefix(r.URL.Path, "/settings") {
-	case "/appearance":
-		d["Tab"], d["Sub"] = "appearance", "theme"
 	case "/security":
 		d["Tab"] = "security"
 		s.securityData(d, ses, r.URL.Query().Get("s"))
@@ -656,6 +640,13 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	show := func(status int, ok, bad string) {
 		d := s.settingsData(ses, ok, bad)
 		d["Tab"] = tab
+		if tab == "general" {
+			if r.FormValue("group") == "alerts" {
+				s.renderAlerts(w, r, ses, ok, bad, status)
+				return
+			}
+			d["Sub"] = orStr(generalSubOf[r.FormValue("group")], "checks")
+		}
 		if tab == "security" {
 			s.securityData(d, ses, securitySubFor(r.FormValue("action")))
 		}
@@ -725,7 +716,14 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.SetSetting("weekly_day", day)
 		s.Store.SetSetting("arm_hours", strconv.Itoa(arm))
 		s.Store.Audit(s.actor(ses), "settings", fmt.Sprintf("scan %s, alerts %s, unlock window %dh", t, mode, arm))
-		redirect(w, r, back+flashParam("settings"))
+		switch g := r.FormValue("group"); g {
+		case "alerts":
+			redirect(w, r, "/settings/alerts"+flashParam("settings"))
+		case "limits", "url":
+			redirect(w, r, back+"?s="+generalSubOf[g]+"&m="+flashCode("settings"))
+		default:
+			redirect(w, r, back+flashParam("settings"))
+		}
 	case "codes":
 		s.saveCodes(w, r, ses, show)
 	case "session":
@@ -795,57 +793,6 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.SetUserBackup(ses.User.ID, hashes)
 		s.Store.Audit(s.actor(ses), "backup-codes-regenerated", "")
 		s.render(w, r, ses, "backup_codes", 200, map[string]any{"Title": "Your new backup codes", "Codes": codes})
-	case "appearance":
-		theme, accent, dens := r.FormValue("theme"), r.FormValue("accent"), r.FormValue("density")
-		// "Match my device" is a checkbox; the older form value theme=auto means the same.
-		match := r.FormValue("match") == "1" || theme == "auto"
-		if theme == "auto" {
-			theme = s.appearance().Pick
-		}
-		devAccent := r.FormValue("devaccent")
-		if devAccent == "" {
-			devAccent = s.appearance().DevAccent
-		}
-		brand := strings.TrimSpace(r.FormValue("title"))
-		// Text size and corners are optional in the form: an older form that omits them keeps the saved value.
-		cur := s.appearance()
-		size, corners := r.FormValue("size"), r.FormValue("corners")
-		if size == "" {
-			size = cur.Size
-		}
-		if corners == "" {
-			corners = cur.Corners
-		}
-		if brand == "" {
-			brand = "Lighthouse"
-		}
-		navMode, navHover := cur.Nav, cur.NavHover
-		if r.FormValue("navset") == "1" {
-			navMode, navHover = r.FormValue("nav"), r.FormValue("navhover") == "1"
-		}
-		switch {
-		case oneOf(navMode, navModes, "") == "":
-			show(400, "", "Pick one of the listed options.")
-			return
-		case oneOf(devAccent, devAccents, "") == "" || oneOf(theme, themes, "") == "" || oneOf(accent, accents, "") == "" || oneOf(dens, densities, "") == "" || oneOf(size, sizes, "") == "" || oneOf(corners, cornerSet, "") == "":
-			show(400, "", "Pick one of the listed options.")
-			return
-		case !brandRe.MatchString(brand):
-			show(400, "", "The name can be up to 30 letters, numbers, spaces or . _ ( ) & ' -")
-			return
-		}
-		s.Store.SetSetting("ui_theme", theme)
-		s.Store.SetSetting("ui_match", map[bool]string{true: "1", false: "0"}[match])
-		s.Store.SetSetting("ui_devaccent", devAccent)
-		s.Store.SetSetting("ui_accent", accent)
-		s.Store.SetSetting("ui_density", dens)
-		s.Store.SetSetting("ui_title", brand)
-		s.Store.SetSetting("ui_size", size)
-		s.Store.SetSetting("ui_corners", corners)
-		s.Store.SetSetting("ui_nav", navMode)
-		s.Store.SetSetting("ui_nav_hover", map[bool]string{true: "1", false: "0"}[navHover])
-		s.Store.Audit(s.actor(ses), "appearance", fmt.Sprintf("%s, %s, %s, %s, %s", theme, accent, dens, size, corners))
-		redirect(w, r, back+flashParam("saved"))
 	case "download":
 		// The snapshot holds every setting and the encrypted credentials. It is written to a private file
 		// that is removed straight after.
@@ -961,6 +908,12 @@ func (s *Server) holdDays() int {
 	}
 	return n
 }
+
+// generalSubs are the sub-tabs of General, and generalSubOf the one each card is on (alerts has its own tab).
+var (
+	generalSubs  = []string{"checks", "limits", "address", "about"}
+	generalSubOf = map[string]string{"refresh": "checks", "limits": "limits", "url": "address"}
+)
 
 // generalGroups are the cards of the General tab. Each card saves on its own: the group field says which one was
 // sent, and the fields of the others are filled in from what is stored, so one card never changes another.

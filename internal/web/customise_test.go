@@ -16,13 +16,9 @@ func TestGroupedOverviewAndFilter(t *testing.T) {
 		t.Fatalf("a javascript: address must be refused, got %d", c)
 	}
 	// per-group columns and tile size are saved with the board settings
-	form := url.Values{"csrf": {tok}, "title": {"Lighthouse"}, "cols": {"12"}, "mcols": {"3"}, "opacity": {"100"}, "bg_attach": {"fixed"}, "bg_size": {"cover"}, "bg_repeat": {"no-repeat"},
-		"primary_default": {"1"}, "secondary_default": {"1"}, "view": {"groups"}, "gname_0": {"Media"}, "gcols_0": {"3"}, "gsize_0": {"l"}, "gname_1": {"Apps"}, "gcols_1": {"0"}, "gsize_1": {"s"},
-		"css": {".app{outline:1px solid red}\n@import url(http://evil.example/x.css);"}}
-	if c, body := h.multipart("/board", map[string]string{"csrf": tok, "title": "Lighthouse", "cols": "12", "mcols": "3", "opacity": "100", "bg_attach": "fixed", "bg_size": "cover", "bg_repeat": "no-repeat",
-		"primary_default": "1", "secondary_default": "1", "view": "groups", "gname_0": "Media", "gcols_0": "3", "gsize_0": "l", "gname_1": "Apps", "gcols_1": "0", "gsize_1": "s",
-		"css": form.Get("css")}, nil); c != 303 && c != 200 {
-		t.Fatalf("board save: %d %.200s", c, body)
+	if c := h.look(tok, "advanced", map[string]string{"cols": "12", "mcols": "3", "gname_0": "Media", "gcols_0": "3", "gsize_0": "l", "gname_1": "Apps", "gcols_1": "0", "gsize_1": "s",
+		"css": ".app{outline:1px solid red}\n@import url(http://evil.example/x.css);"}, nil); c != 303 {
+		t.Fatalf("save: %d", c)
 	}
 	_, body, _ := h.get("/")
 	for _, want := range []string{`<h3>Media</h3>`, `class="agrid c3 zl"`, `class="agrid zs"`, "Media server", "Proxmox docs", `<script src="/static/filter.js"`} {

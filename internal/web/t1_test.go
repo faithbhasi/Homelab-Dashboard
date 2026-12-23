@@ -12,7 +12,7 @@ import (
 func TestRefreshUsageChoices(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
-	_, body, _ := h.get("/settings")
+	_, body, _ := h.get("/settings?s=limits")
 	for _, want := range []string{`<option value="0"`, `>Off<`, `Every minute`, `Every 3 minutes`, `Every 5 minutes`, `Every 15 minutes`, `name="sample_days"`, `24 hours`, `7 days`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Settings lacks %s", want)

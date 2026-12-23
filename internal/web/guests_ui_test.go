@@ -101,7 +101,7 @@ func TestProxmoxGuestPower(t *testing.T) {
 	if c, body := send(nil, "/guests/"+itoa(id)+"/pve1/lxc/101/start"); c != 502 || !strings.Contains(body, "VM.PowerMgmt") {
 		t.Fatalf("refused token: %d", c)
 	}
-	_, body, _ = h.get("/settings/audit")
+	body = h.auditLog()
 	for _, w := range []string{"guest-reboot", "guest-start-failed"} {
 		if !strings.Contains(body, w) {
 			t.Errorf("audit lacks %s", w)

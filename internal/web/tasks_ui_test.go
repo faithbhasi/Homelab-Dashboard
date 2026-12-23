@@ -135,7 +135,7 @@ func TestScheduleTasks(t *testing.T) {
 	if c := send("/schedules/storage", url.Values{"store": {"off"}}); c != 303 || h.st.TaskCred(ts[0].ID) != "" || h.st.Setting("task_cred_store", "0") != "0" {
 		t.Fatal("switching back must erase every stored token")
 	}
-	_, body, _ := h.get("/settings/audit")
+	body := h.auditLog()
 	if !strings.Contains(body, "task-create") || strings.Contains(body, "typed secret") {
 		t.Error("audit wrong or leaks the token")
 	}

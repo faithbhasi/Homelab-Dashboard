@@ -221,7 +221,7 @@ func TestHostKeyIsScannedShownAndPinnedWithoutRetypingTheLogin(t *testing.T) {
 	if tg, _ := e.h.st.Target(e.id); tg.Config["patch_host_key"] == "" || tg.Config["patch_addr"] != addr {
 		t.Fatal("the approved key must be pinned")
 	}
-	if _, a, _ := e.h.get("/settings/audit"); !strings.Contains(a, "access-saved") {
+	if a := e.h.auditLog(); !strings.Contains(a, "access-saved") {
 		t.Fatal("audit")
 	}
 }

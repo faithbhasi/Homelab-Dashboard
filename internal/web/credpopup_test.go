@@ -114,7 +114,7 @@ func TestSavedLoginIsForgottenWhenTheAddressChanges(t *testing.T) {
 	if g, _ := e.h.st.Job(j.ID); !g.Paused {
 		t.Fatal("a schedule without a login must pause")
 	}
-	if _, log, _ := e.h.get("/settings/audit"); !strings.Contains(log, "login-forgotten") {
+	if log := e.h.auditLog(); !strings.Contains(log, "login-forgotten") {
 		t.Fatal("not in the audit log")
 	}
 }

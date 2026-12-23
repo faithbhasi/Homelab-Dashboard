@@ -107,6 +107,12 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(`ALTER TABLE jobs ADD COLUMN target_kind TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if _, err := db.Exec(`ALTER TABLE audit ADD COLUMN info TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS audit_ts ON audit(ts)`); err != nil {
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	if err := migrateSessions(db); err != nil {
 		return nil, fmt.Errorf("migrate sessions: %w", err)
 	}
@@ -184,6 +190,24 @@ func scanUser(sc interface{ Scan(...any) error }) (*User, error) {
 
 func (s *Store) UserByName(name string) (*User, error) {
 	return scanUser(s.db.QueryRow(`SELECT `+userCols+` FROM users WHERE name=?`, name))
+}
+
+// Users is every account.
+func (s *Store) Users() ([]*User, error) {
+	rows, err := s.db.Query(`SELECT ` + userCols + ` FROM users ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) UserByID(id int64) (*User, error) {
@@ -621,10 +645,38 @@ func (s *Store) DeleteChannel(id int64) error {
 type AuditRow struct {
 	TS                    time.Time
 	Actor, Action, Detail string
+	Check                 *CheckRun // only for a check for updates
 }
 
-func (s *Store) Audit(actor, action, detail string) {
-	s.db.Exec(`INSERT INTO audit(ts,actor,action,detail) VALUES(?,?,?,?)`, ts(time.Now()), actor, action, detail)
+// CheckRun is what one check for updates did, for the audit log.
+type CheckRun struct {
+	Ms      int64      `json:"ms,omitempty"`
+	State   string     `json:"state,omitempty"` // "" finished, stopped (did not finish) or skipped
+	New     int        `json:"new,omitempty"`   // updates that were not known before
+	Systems []CheckSys `json:"systems,omitempty"`
+}
+
+type CheckSys struct {
+	Name  string `json:"name"`
+	State string `json:"state,omitempty"` // skipped: the check stopped before this one
+	Found int    `json:"found,omitempty"`
+	Err   string `json:"err,omitempty"`
+}
+
+func (s *Store) Audit(actor, action, detail string) { s.audit(time.Now(), actor, action, detail, "") }
+
+// AuditAt is Audit for something that happened earlier.
+func (s *Store) AuditAt(at time.Time, actor, action, detail string) {
+	s.audit(at, actor, action, detail, "")
+}
+
+func (s *Store) AuditCheck(actor, detail string, c CheckRun) {
+	b, _ := json.Marshal(c)
+	s.audit(time.Now(), actor, "scan", detail, string(b))
+}
+
+func (s *Store) audit(at time.Time, actor, action, detail, info string) {
+	s.db.Exec(`INSERT INTO audit(ts,actor,action,detail,info) VALUES(?,?,?,?,?)`, ts(at), actor, action, detail, info)
 }
 
 // Retention: how long old rows are kept. History is shown for 30 days on its page.
@@ -660,7 +712,22 @@ func (s *Store) Prune(now time.Time) int64 {
 }
 
 func (s *Store) AuditList(n int) ([]AuditRow, error) {
-	rows, err := s.db.Query(`SELECT ts,actor,action,detail FROM audit ORDER BY id DESC LIMIT ?`, n)
+	return s.auditRows(`ORDER BY id DESC LIMIT ?`, n)
+}
+
+// AuditBetween is every entry from one moment up to another, newest first.
+func (s *Store) AuditBetween(from, to time.Time) ([]AuditRow, error) {
+	return s.auditRows(`WHERE ts>=? AND ts<? ORDER BY ts DESC, id DESC`, ts(from), ts(to))
+}
+
+// AuditAny says whether anything was written in that time.
+func (s *Store) AuditAny(from, to time.Time) bool {
+	var one int
+	return s.db.QueryRow(`SELECT 1 FROM audit WHERE ts>=? AND ts<? LIMIT 1`, ts(from), ts(to)).Scan(&one) == nil
+}
+
+func (s *Store) auditRows(where string, args ...any) ([]AuditRow, error) {
+	rows, err := s.db.Query(`SELECT ts,actor,action,detail,info FROM audit `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -669,8 +736,12 @@ func (s *Store) AuditList(n int) ([]AuditRow, error) {
 	for rows.Next() {
 		var a AuditRow
 		var t int64
-		if err := rows.Scan(&t, &a.Actor, &a.Action, &a.Detail); err != nil {
+		var info string
+		if err := rows.Scan(&t, &a.Actor, &a.Action, &a.Detail, &info); err != nil {
 			return nil, err
+		}
+		if info != "" && json.Unmarshal([]byte(info), &a.Check) != nil {
+			a.Check = nil
 		}
 		a.TS = time.Unix(t, 0)
 		out = append(out, a)

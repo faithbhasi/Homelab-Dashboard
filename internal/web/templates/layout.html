@@ -1,12 +1,12 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-theme="{{.Ap.Theme}}" data-devaccent="{{.Ap.DevAccent}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-nav="{{.Ap.Nav}}" data-clock="{{.Ap.Clock}}">
+<html lang="en" data-theme="{{.Ap.Theme}}" data-devaccent="{{.Ap.DevAccent}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-font="{{.Ap.Font}}" data-card="{{.Ap.Card}}" data-nav="{{.Ap.Nav}}" data-clock="{{.Ap.Clock}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "auto"}}light dark{{else}}dark{{end}}">
 {{if .Meta}}<noscript><meta http-equiv="refresh" content="{{.Meta}};url={{.AutoURL}}"></noscript>{{end}}
 {{if .NoscriptRefresh}}<noscript><meta http-equiv="refresh" content="3;url={{.AutoURL}}"></noscript>{{end}}
-{{if .RefreshTo}}<meta http-equiv="refresh" content="2;url={{.RefreshTo}}">{{end}}
+{{if .RefreshTo}}<meta http-equiv="refresh" content="{{or .RefreshSecs 2}};url={{.RefreshTo}}">{{end}}
 <title>{{.Title}} · {{if .Board.TabTitle}}{{.Board.TabTitle}}{{else}}{{.Ap.Brand}}{{end}}</title>
 {{if and .Board.Favicon .Nav}}<link rel="icon" href="/board/img/favicon?v={{.Board.Favicon}}">{{else}}<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">{{end}}
 <link rel="stylesheet" href="/static/style.css">
@@ -19,7 +19,7 @@
 {{if .Nav}}<script src="/static/livelog.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/toast.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/logoctl.js" defer></script>{{end}}
-{{if .Nav}}<script src="/static/shell.js" defer></script><script src="/static/tree.js" defer></script><script src="/static/popup.js" defer></script><script src="/static/newflow.js" defer></script><script src="/static/updlg.js" defer></script><script src="/static/dropmenu.js" defer></script><script src="/static/apptiles.js" defer></script>{{end}}
+{{if .Nav}}<script src="/static/shell.js" defer></script><script src="/static/tree.js" defer></script><script src="/static/popup.js" defer></script><script src="/static/newflow.js" defer></script><script src="/static/audit.js" defer></script><script src="/static/look.js" defer></script><script src="/static/updlg.js" defer></script><script src="/static/dropmenu.js" defer></script><script src="/static/apptiles.js" defer></script>{{end}}
 {{if .Live}}<script src="/static/livepage.js" defer></script>{{end}}
 {{if .Nav}}<script src="/static/idle.js" defer data-csrf="{{.CSRF}}"></script>{{end}}
 {{if .Nav}}{{$p := .NavAt}}
@@ -47,7 +47,7 @@
     <a href="/">Overview</a><a href="/#attention">Notifications</a><a href="/automation?view=updates">Patching</a><a href="/#history">Check history</a>
     <a href="/systems">Systems</a><a href="/automation">Automation</a>
     <a href="/settings">Settings</a><a href="/settings/alerts">Alerts</a><a href="/systems/credentials">Credentials</a><a href="/settings/security">Security</a><a href="/settings/audit">Audit log</a><a href="/settings/backup">Backup</a>
-    <a href="/apps">Apps and bookmarks</a><a href="/settings/appearance/look">Look and CSS</a><a href="/start">Get started</a>
+    <a href="/apps">Apps and bookmarks</a><a href="/settings/appearance">Appearance</a><a href="/start">Get started</a>
   </nav>
   {{if .JumpSystems}}<nav aria-label="Systems"><b>Systems</b>{{range .JumpSystems}}<a href="/systems/{{.ID}}/details">{{.Name}}</a>{{end}}</nav>{{end}}
 </div>
@@ -103,8 +103,8 @@
 <a href="/settings/alerts"{{if eq .Tab "alerts"}} aria-current="page"{{end}}>Alerts</a>
 <a href="/settings/security"{{if eq .Tab "security"}} aria-current="page"{{end}}>Security</a>
 <a href="/settings/audit"{{if eq .Tab "audit"}} aria-current="page"{{end}}>Audit</a>
-<a href="/settings/backup"{{if eq .Tab "backup"}} aria-current="page"{{end}}>Backup</a>
 <a href="/settings/appearance"{{if eq .Tab "appearance"}} aria-current="page"{{end}}>Appearance</a>
+<a href="/settings/backup"{{if eq .Tab "backup"}} aria-current="page"{{end}}>Backup</a>
 </nav>{{end}}
 
 {{define "code"}}{{if .Show}}{{if .SSO}}<p class="msg bad">You signed in with single sign-on: <a href="/reauth">confirm with your identity provider</a> first, then come back and press the button within 5 minutes.</p>
@@ -122,4 +122,3 @@
 {{define "newmenu"}}<button type="button" class="sm" popovertarget="newauto">New</button>
 <div id="newauto" popover class="dropmenu" role="menu" aria-label="New"><a role="menuitem" href="/automation/new?what=update">Update</a><a role="menuitem" href="/automation/new?what=power">Restart / start / stop</a><a role="menuitem" href="/automation/new?what=script">Run a script</a></div>{{end}}
 {{define "tpick"}}<span class="tpick" data-kind="{{.Kind}}" data-label="{{.Label}}" data-tz="{{.TZ}}">{{if eq .Kind "datetime"}}<input type="date" name="{{.Name}}_date" value="{{.Date}}" min="{{.Min}}" aria-label="{{.Label}}, date"{{if .Required}} required{{end}}>{{end}}<input type="time" name="{{if eq .Kind "datetime"}}{{.Name}}_time{{else}}{{.Name}}{{end}}" value="{{.Time}}" aria-label="{{.Label}}, time"{{if .Required}} required{{end}}> <span class="tz help">{{.TZ}}</span></span>{{end}}
-{{define "looktabs"}}<nav class="seg subseg" aria-label="Appearance"><a href="/settings/appearance"{{if eq .Sub "theme"}} aria-current="page"{{end}}>Theme</a><a href="/settings/appearance/look"{{if eq .Sub "look"}} aria-current="page"{{end}}>Look and CSS</a></nav>{{end}}

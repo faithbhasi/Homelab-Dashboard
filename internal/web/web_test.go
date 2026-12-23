@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -87,6 +88,19 @@ func (h *harness) post(path string, v url.Values) (int, string, string) {
 		h.t.Fatal(err)
 	}
 	return h.read(resp)
+}
+
+// auditLog is every entry as it is stored: who, code name, detail.
+func (h *harness) auditLog() string {
+	rows, err := h.st.AuditList(1000)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, r := range rows {
+		fmt.Fprintf(&b, "%s %s %s\n", r.Actor, r.Action, r.Detail)
+	}
+	return b.String()
 }
 
 func (h *harness) csrf(path string) string {
@@ -310,7 +324,7 @@ func TestSystemsAlertsSettings(t *testing.T) {
 	if code, _, _ := h.post("/alerts", url.Values{"csrf": {tok}, "action": {"add"}, "name": {"x"}, "url": {"not a url"}}); code != 400 {
 		t.Fatalf("invalid alert URL accepted: %d", code)
 	}
-	if _, body, _ := h.get("/settings/audit"); !strings.Contains(body, "system-added") {
+	if body := h.auditLog(); !strings.Contains(body, "system-added") {
 		t.Fatalf("audit log missing entries")
 	}
 

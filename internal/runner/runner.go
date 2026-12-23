@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/notify"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
@@ -112,6 +113,7 @@ func (r *Runner) ScanOne(ctx context.Context, actor string, id int64) (Summary, 
 // Running() being true when it returns. It reports false when a scan is already running.
 func (r *Runner) StartScanAll(actor string) bool {
 	if !r.claim() {
+		r.skipped(actor, nil)
 		return false
 	}
 	go func() {
@@ -124,11 +126,35 @@ func (r *Runner) StartScanAll(actor string) bool {
 // StartScanOne is StartScanAll for one system.
 func (r *Runner) StartScanOne(actor string, id int64) bool {
 	t, err := r.Store.Target(id)
-	if err != nil || !r.claim() {
+	if err != nil {
+		return false
+	}
+	if !r.claim() {
+		r.skipped(actor, t)
 		return false
 	}
 	go r.scanClaimed(context.Background(), actor, []*store.Target{t})
 	return true
+}
+
+// skipped records a check somebody asked for while another one was running.
+func (r *Runner) skipped(actor string, t *store.Target) {
+	c := store.CheckRun{State: "skipped"}
+	if t != nil {
+		c.Systems = []store.CheckSys{{Name: t.Name, State: "skipped"}}
+	}
+	r.Store.AuditCheck(actor, "another check was running", c)
+}
+
+// openCheck holds who started the check that is running, so one that Lighthouse did not live to finish is recorded.
+const openCheck = "check_open"
+
+// Recover records a check that was cut off when Lighthouse stopped. Call it once, at the start.
+func (r *Runner) Recover() {
+	if who := r.Store.Setting(openCheck, ""); who != "" {
+		r.Store.AuditCheck(who, "Lighthouse stopped before it finished", store.CheckRun{State: "stopped"})
+		r.Store.SetSetting(openCheck, "")
+	}
 }
 
 func (r *Runner) claim() bool {
@@ -151,6 +177,10 @@ func (r *Runner) scan(ctx context.Context, actor string, targets []*store.Target
 func (r *Runner) scanClaimed(ctx context.Context, actor string, targets []*store.Target) (Summary, error) {
 	defer func() { r.mu.Lock(); r.running = false; r.Last = time.Now(); r.mu.Unlock() }()
 
+	r.Store.SetSetting(openCheck, orUnknown(actor))
+	defer r.Store.SetSetting(openCheck, "")
+	started := time.Now()
+	var run store.CheckRun
 	var sum Summary
 	var items []notify.Item
 	fresh := map[int64][]string{} // new items per system, to be forgotten again if the alert cannot be delivered
@@ -162,7 +192,9 @@ func (r *Runner) scanClaimed(ctx context.Context, actor string, targets []*store
 
 	for _, t := range targets {
 		if ctx.Err() != nil {
-			break
+			run.State = "stopped"
+			run.Systems = append(run.Systems, store.CheckSys{Name: t.Name, State: "skipped"})
+			continue
 		}
 		scanned[t.ID] = true
 		var secret []byte
@@ -170,13 +202,23 @@ func (r *Runner) scanClaimed(ctx context.Context, actor string, targets []*store
 			sec, err := r.Box.Open(t.SecretSealed, t.AAD())
 			if err != nil {
 				r.record(t, checks.Result{Checked: time.Now(), Err: err}, prev, &items, &sum, today, weekly, fresh, retryFail)
+				run.Systems = append(run.Systems, store.CheckSys{Name: t.Name, Err: err.Error()})
 				continue
 			}
 			secret = sec
 		}
 		res := r.safeCheck(ctx, t)(secret)
 		secrets.Zero(secret)
+		before := sum.Pending
 		r.record(t, res, prev, &items, &sum, today, weekly, fresh, retryFail)
+		cs := store.CheckSys{Name: t.Name, Found: sum.Pending - before}
+		if res.Err != nil {
+			cs.Err = jobs.Redact(res.Err.Error())
+			if len(cs.Err) > 300 {
+				cs.Err = strings.ToValidUTF8(cs.Err[:300], "") + "…"
+			}
+		}
+		run.Systems = append(run.Systems, cs)
 		if r.After != nil && res.Err == nil {
 			r.After(ctx, t, res)
 		}
@@ -227,8 +269,18 @@ func (r *Runner) scanClaimed(ctx context.Context, actor string, targets []*store
 	} else {
 		r.setUnalerted(scanned, nil)
 	}
-	r.Store.Audit(actor, "scan", fmt.Sprintf("%d checked, %d failed, %d pending, %d new", sum.Checked, sum.Failed, sum.Pending, sum.NewItems))
+	if len(targets) > 0 {
+		run.Ms, run.New = time.Since(started).Milliseconds(), sum.NewItems
+		r.Store.AuditCheck(actor, fmt.Sprintf("%d checked, %d failed, %d pending, %d new", sum.Checked, sum.Failed, sum.Pending, sum.NewItems), run)
+	}
 	return sum, nil
+}
+
+func orUnknown(actor string) string {
+	if actor == "" {
+		return "system"
+	}
+	return actor
 }
 
 func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*store.ResultRow, items *[]notify.Item, sum *Summary, today string, weekly bool, fresh map[int64][]string, retryFail map[int64]bool) {

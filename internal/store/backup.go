@@ -3,6 +3,7 @@ package store
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -89,6 +90,46 @@ func (s *Store) BackupTemp(dir string) (string, error) {
 		return "", err
 	}
 	return p, nil
+}
+
+// Healthy runs SQLite's own check of the whole file.
+func (s *Store) Healthy() bool {
+	var r string
+	return s.db.QueryRow(`PRAGMA quick_check(1)`).Scan(&r) == nil && r == "ok"
+}
+
+// RestoreFile is a checked backup in the data folder, waiting for the next start.
+const RestoreFile = "restore.db"
+
+// ApplyRestore swaps a waiting backup in as db, before the database is opened. What was there is kept in backups under a
+// before-restore name, which the daily clean-up leaves alone. It reports whether it did anything; on an error the old
+// database is still in place.
+func ApplyRestore(dataDir, db string, now time.Time) (bool, error) {
+	in := filepath.Join(dataDir, RestoreFile)
+	if _, err := os.Stat(in); err != nil {
+		return false, nil
+	}
+	if _, err := os.Stat(db); err == nil {
+		dir := filepath.Join(dataDir, "backups")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return false, err
+		}
+		old, err := Open(db)
+		if err != nil {
+			return false, err
+		}
+		err = old.Backup(filepath.Join(dir, "before-restore-"+now.Format("2006-01-02-150405")+".db"))
+		if err = errors.Join(err, old.Close()); err != nil {
+			return false, err
+		}
+		// Close folded these into the old database. Left behind, they would be read as part of the new one.
+		for _, x := range []string{"-wal", "-shm"} {
+			if err := os.Remove(db + x); err != nil && !os.IsNotExist(err) {
+				return false, err
+			}
+		}
+	}
+	return true, os.Rename(in, db)
 }
 
 // BackupInfo describes one snapshot file.

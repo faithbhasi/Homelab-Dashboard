@@ -89,7 +89,7 @@ func TestCredentialsPage(t *testing.T) {
 	if code, _, _ := h.post("/credentials/"+itoa(dkr)+"/rotate", url.Values{"csrf": {tok}, "secret": {newKey}}); code != 400 {
 		t.Fatalf("rotating a credential-less system: %d", code)
 	}
-	if _, body, _ := h.get("/settings/audit"); !strings.Contains(body, "credential-rotated") || !strings.Contains(body, "credential-tested") {
+	if body := h.auditLog(); !strings.Contains(body, "credential-rotated") || !strings.Contains(body, "credential-tested") {
 		t.Fatal("audit log missing credential actions")
 	}
 }

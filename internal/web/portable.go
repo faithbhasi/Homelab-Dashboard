@@ -49,7 +49,7 @@ var portableSettings = map[string]func(v string) (string, bool){
 			return "", false
 		}
 		for k, g := range m {
-			if len([]rune(k)) > 40 || g.Cols < 0 || g.Cols > 8 || oneOf(g.Size, groupSizes, "") == "" {
+			if len([]rune(k)) > 40 || g.Cols < 0 || g.Cols > 8 || g.Size != "" && oneOf(g.Size, groupSizes, "") == "" {
 				return "", false
 			}
 		}
@@ -70,12 +70,20 @@ var portableSettings = map[string]func(v string) (string, bool){
 		}
 		return v, oneOf(v, themes, "") != ""
 	},
-	"ui_match":     func(v string) (string, bool) { return v, v == "0" || v == "1" },
-	"ui_devaccent": func(v string) (string, bool) { return v, oneOf(v, devAccents, "") != "" },
-	"ui_accent":    func(v string) (string, bool) { return v, oneOf(v, accents, "") != "" },
-	"ui_density":   func(v string) (string, bool) { return v, oneOf(v, densities, "") != "" },
-	"ui_size":      func(v string) (string, bool) { return v, oneOf(v, sizes, "") != "" },
-	"ui_corners":   func(v string) (string, bool) { return v, oneOf(v, cornerSet, "") != "" },
+	"ui_match":      func(v string) (string, bool) { return v, v == "0" || v == "1" },
+	"ui_devaccent":  func(v string) (string, bool) { return v, oneOf(v, devAccents, "") != "" },
+	"ui_accent":     func(v string) (string, bool) { return v, oneOf(v, accents, "") != "" },
+	"ui_acc_l":      func(v string) (string, bool) { return v, oneOf(v, accents, "") != "" || hexRe.MatchString(v) },
+	"ui_acc_d":      func(v string) (string, bool) { return v, oneOf(v, accents, "") != "" || hexRe.MatchString(v) },
+	"ui_font":       func(v string) (string, bool) { return v, oneOf(v, fonts, "") != "" },
+	"ui_card":       func(v string) (string, bool) { return v, oneOf(v, cardSet, "") != "" },
+	"ui_tile":       func(v string) (string, bool) { return v, oneOf(v, groupSizes, "") != "" },
+	"board_bg_mode": func(v string) (string, bool) { return v, oneOf(v, bgModes, "") != "" },
+	"board_bg_blur": func(v string) (string, bool) { return v, atoiIn(v, 0, bgMaxBlur, -1) >= 0 },
+	"board_bg_dim":  func(v string) (string, bool) { return v, atoiIn(v, 0, bgMaxDim, -1) >= 0 },
+	"ui_density":    func(v string) (string, bool) { return v, oneOf(v, densities, "") != "" },
+	"ui_size":       func(v string) (string, bool) { return v, oneOf(v, sizes, "") != "" },
+	"ui_corners":    func(v string) (string, bool) { return v, oneOf(v, cornerSet, "") != "" },
 }
 
 func (s *Server) layoutExport(w http.ResponseWriter, r *http.Request, ses *Sess) {

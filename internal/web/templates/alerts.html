@@ -1,30 +1,29 @@
 {{define "content"}}
 {{template "setnav" .}}
-{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
-<details class="tip"><summary>About this page</summary>
-<p>Lighthouse sends a message when a <em>new</em> update appears or a check starts failing. It sends nothing while things stay the same. Channels use <a href="https://shoutrrr.nickfedor.com/services/overview/" rel="noreferrer">Shoutrrr</a> URLs: ntfy, Gotify, Telegram, Discord, Pushover, SMTP, Home Assistant and generic webhooks. Stored URLs are encrypted and never shown again.</p></details>
-{{if .Rows}}<table class="plain"><thead><tr><th>Name</th><th>Service</th><th></th></tr></thead><tbody>
-{{range .Rows}}<tr><td>{{.Name}}</td><td>{{.Scheme}}</td><td class="acts">
-  <form method="post" action="/alerts"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button name="action" value="test" class="secondary">Send test</button> <button name="action" value="delete" class="bad">Remove</button></form></td></tr>{{end}}
-</tbody></table>{{end}}
-<h2>Add a channel</h2>
+{{if .OK}}<p class="msg ok" role="status" data-toast>{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
+<div class="cards two-up">
+<form method="post" action="/settings" class="card">
+  <h2>When to send</h2>
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="alerts">
+  <fieldset><legend>Alerts</legend>
+    <label class="check"><input type="radio" name="alert_mode" value="daily"{{if ne .AlertMode "weekly"}} checked{{end}}> After a check, only when something is new</label>
+    <label class="check"><input type="radio" name="alert_mode" value="weekly"{{if eq .AlertMode "weekly"}} checked{{end}}> One summary a week</label></fieldset>
+  <label>Day of the weekly summary <select name="weekly_day">{{range .Days}}<option{{if eq . $.WeeklyDay}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <p class="help">New means an update that was not there before, or a check that starts failing. {{if .ExtURL}}Links in alerts open <code>{{.ExtURL}}</code>.{{else}}Alerts have no links until you set the <a href="/settings?s=address">external URL</a>.{{end}}</p>
+  <button>Save</button>
+</form>
 <form method="post" action="/alerts" class="card" autocomplete="off">
+  <h2>Add a channel</h2>
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="add">
   <label>Name <input name="name" required maxlength="40" placeholder="Phone"></label>
-  <label>Shoutrrr URL <span class="help">For example <code>ntfy://ntfy.sh/your-private-topic</code> or <code>generic+https://example/hook?template=json</code></span>
-    <input name="url" required placeholder="ntfy://…"></label>
+  <label>Address <span class="help">A <a href="https://shoutrrr.nickfedor.com/services/overview/" rel="noreferrer">Shoutrrr</a> URL for ntfy, Gotify, Telegram, Discord, Pushover, email, Home Assistant or a webhook. It is kept encrypted and never shown again.</span>
+    <input name="url" required placeholder="ntfy://ntfy.sh/your-private-topic"></label>
   <button>Save and send a test</button>
 </form>
-<h2>Links in alerts</h2>
-{{if .ExtURL}}<p class="help">Alerts carry links that open the exact update dialog, built from your address <code>{{.ExtURL}}</code> (Settings, General).</p>
-{{else}}<p class="help">Alerts have no links yet. Set the <b>external URL</b> in <a href="/settings">Settings, General</a> (for example <code>https://lighthouse.example.net</code>) and each alert will carry a link that opens the exact update dialog.</p>{{end}}
-<h2>Home Assistant summary</h2>
-<p class="help">A read-only JSON summary at <code>/api/summary</code> for a Home Assistant REST sensor. It has its own token that can read nothing else: counts, system names and when each was last checked, no addresses, credentials or update lists. Send it as <code>Authorization: Bearer &lt;token&gt;</code>.</p>
-{{if .NewToken}}<div class="card"><p><b>Your token</b> (shown once):</p><pre class="script">{{.NewToken}}</pre></div>{{end}}
-<form method="post" action="/settings/summary-token" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
-  <p class="help">{{if .HasSummary}}A token exists{{if .SummaryAt}} (made {{.SummaryAt}}){{end}}. Making a new one replaces it.{{else}}No token yet.{{end}}</p>
-  {{template "code" (alwaysCode $)}}
-  <button>{{if .HasSummary}}Make a new token{{else}}Make a token{{end}}</button>
-</form>
-{{if .HasSummary}}<form method="post" action="/settings/summary-token/revoke" class="inl"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary">Revoke the token</button></form>{{end}}
+<section class="card wide"><h2>Channels</h2>
+{{if .Rows}}<table class="plain chans"><thead><tr><th>Name</th><th>Service</th><th></th></tr></thead><tbody>
+{{range .Rows}}<tr><td>{{.Name}}</td><td>{{.Scheme}}</td><td class="acts">
+  <form method="post" action="/alerts"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button name="action" value="test" class="secondary sm">Send test</button> <button name="action" value="delete" class="secondary danger sm">Remove</button></form></td></tr>{{end}}
+</tbody></table>{{else}}<p class="help">No channel yet, so Lighthouse sends no alerts.</p>{{end}}</section>
+</div>
 {{end}}

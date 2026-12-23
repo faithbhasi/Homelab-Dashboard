@@ -1,84 +1,88 @@
 {{define "content"}}
 {{template "setnav" .}}
 {{if .OK}}<p class="msg ok" role="status" data-toast>{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
-{{if eq .Tab "appearance"}}
-{{template "looktabs" .}}
-<form method="post" action="/settings" class="card">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="appearance">
-  <label>Name in the header <span class="help">Shown in the header and the browser tab. Up to 30 characters.</span><input name="title" value="{{.Ap.Brand}}" maxlength="30" placeholder="Lighthouse"></label>
-  <fieldset class="thcards"><legend>Theme</legend><div class="thgrid">{{range .Themes}}<label class="thcard"><input type="radio" name="theme" value="{{.}}" {{if eq . $.Ap.Pick}}checked{{end}}><span class="thprev" data-t="{{.}}" aria-hidden="true"><i></i><b></b><u></u></span><span class="thname">{{index $.ThemeName .}}</span></label>{{end}}</div><div><label class="check"><input type="checkbox" name="match" value="1" {{if .Ap.Match}}checked{{end}}> Match my device <span class="help">Dark or Light, whichever your device uses</span></label></div></fieldset>
-  <fieldset class="seg"><legend>Dev theme accent</legend><div>{{range .DevAccents}}<label class="check"><input type="radio" name="devaccent" value="{{.}}" {{if eq . $.Ap.DevAccent}}checked{{end}}> {{if eq . "green"}}Neon green{{else}}Amber{{end}}</label>{{end}}</div></fieldset>
-  <fieldset><legend>Accent colour</legend><div class="swatches">{{range .Accents}}<label class="swatch {{.}}"><input type="radio" name="accent" value="{{.}}" {{if eq . $.AccentNow}}checked{{end}}><span>{{title .}}</span></label>{{end}}</div></fieldset>
-  <fieldset class="seg"><legend>Density</legend><div>{{range .Densities}}<label class="check"><input type="radio" name="density" value="{{.}}" {{if eq . $.Ap.Density}}checked{{end}}> {{if eq . "cozy"}}Roomy{{else}}Compact: more on screen{{end}}</label>{{end}}</div></fieldset>
-  <fieldset class="seg"><legend>Text size</legend><div>{{range .Sizes}}<label class="check"><input type="radio" name="size" value="{{.}}" {{if eq . $.Ap.Size}}checked{{end}}> {{if eq . "normal"}}Normal{{else}}Large: easier to read{{end}}</label>{{end}}</div></fieldset>
-  <fieldset class="seg"><legend>Corners</legend><div>{{range .CornerSet}}<label class="check"><input type="radio" name="corners" value="{{.}}" {{if eq . $.Ap.Corners}}checked{{end}}> {{if eq . "round"}}Rounded{{else}}Square{{end}}</label>{{end}}</div></fieldset>
-  <input type="hidden" name="navset" value="1"><fieldset class="seg"><legend>Menu</legend><div><label class="check"><input type="radio" name="nav" value="full" {{if eq .Ap.Nav "full"}}checked{{end}}> Icons and names</label><label class="check"><input type="radio" name="nav" value="rail" {{if eq .Ap.Nav "rail"}}checked{{end}}> Icons only</label></div></fieldset>
-  <button>Save appearance</button>
-</form>
-{{else if eq .Tab "security"}}{{template "securitytab" .}}
+{{if eq .Tab "security"}}{{template "securitytab" .}}
 {{else if eq .Tab "backup"}}
-<h2>Backup</h2>
+<div class="cards two-up">
 <form method="post" action="/settings" class="card" autocomplete="off">
+  <h2>Download a backup</h2>
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="download">
-  <p>A snapshot of every system, alert channel and setting is saved each day under <code>{{.About.DataDir}}/backups</code> (the newest 7 are kept). It sits on the same data volume, so your settings survive updating or recreating the container as long as that volume is kept. Download a copy to keep elsewhere. Stored credentials stay encrypted, so a restore also needs your <code>master.key</code>.</p>
+  <p class="help">One file with every system, login, schedule and setting. Logins in it stay encrypted, so keep a copy of <code>master.key</code> as well, in another place.</p>
   {{template "code" (alwaysCode $)}}
-  <button class="secondary">Download a snapshot</button>
+  <button>Download backup</button>
 </form>
+<form method="post" action="/settings/restore" enctype="multipart/form-data" class="card" autocomplete="off">
+  <h2>Restore a backup</h2>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <p class="help">Replaces everything here with the file. Lighthouse starts again and everyone signs in again. A copy of what is here now is kept first.</p>
+  <label>Backup file <input type="file" name="backup" accept=".db" required></label>
+  {{template "code" (alwaysCode $)}}
+  <button class="bad">Restore</button>
+</form>
+<section class="card">
+  <h2>Kept on this server</h2>
+  <p class="help">{{if .About.Backups}}{{plural (len .About.Backups) "daily copy" "daily copies"}}, the newest from {{day (index .About.Backups 0).Time}}, in <code>{{.About.DataDir}}/backups</code>.{{else}}No daily copy yet.{{end}} They stay on the disk Lighthouse uses, so also download one now and then.</p>
+</section>
 <section class="card" id="layout-file">
   <h2>Layout of the Overview</h2>
-  <p class="help">One JSON file with your apps, widgets, positions, colours, CSS and appearance. Uploaded pictures and saved logins are not in it. Importing replaces what you have now.</p>
-  <p class="actions"><a class="btn secondary" href="/board/export" download>Export layout</a></p>
-  <form method="post" action="/board/import" enctype="multipart/form-data" class="inl-form"><input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>Import a layout file <span class="help">Up to 512 KB.</span><input type="file" name="layout" accept="application/json,.json" required></label>
-    <button class="secondary">Import and replace</button></form>
+  <p class="help">Apps, widgets, positions and appearance in one file. No pictures and no logins. Importing replaces what you have now.</p>
+  <form method="post" action="/board/import" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Layout file <input type="file" name="layout" accept="application/json,.json" required></label>
+    <div class="actions"><button class="secondary">Import and replace</button> <a class="btn secondary" href="/board/export" download>Export layout</a></div></form>
 </section>
-<h2>About</h2>
+</div>
+{{else}}
+<nav class="seg subseg" aria-label="General"><a href="/settings"{{if eq .Sub "checks"}} aria-current="page"{{end}}>Checks and clock</a><a href="/settings?s=limits"{{if eq .Sub "limits"}} aria-current="page"{{end}}>Limits</a><a href="/settings?s=address"{{if eq .Sub "address"}} aria-current="page"{{end}}>Address</a><a href="/settings?s=about"{{if eq .Sub "about"}} aria-current="page"{{end}}>About</a></nav>
+{{if eq .Sub "limits"}}
+<form method="post" action="/settings" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="limits">
+  <label>Refresh usage every <span class="help">Reads state, CPU, memory and uptime. It looks up nothing on the internet. Off means only Check now reads it.</span>
+    <select name="live_every">{{range .LiveOpts}}<option value="{{.Secs}}"{{if eq .Secs $.LiveSecs}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <label>Keep usage history for <span class="help">Older readings are deleted.</span>
+    <select name="sample_days">{{range .KeepOpts}}<option value="{{.Secs}}"{{if eq .Secs $.KeepDays}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <label>Arm at most this far ahead, hours <span class="help">1 to 72.</span><input type="number" name="arm_hours" min="1" max="72" value="{{.ArmHours}}" class="num"></label>
+  <label>Hold a typed login in memory, days <span class="help">For armed tasks whose login is not saved. 1 to 30.</span><input type="number" name="hold_days" min="1" max="30" value="{{.HoldDays}}" class="num"></label>
+  <button>Save</button>
+</form>
+{{else if eq .Sub "address"}}
+<div class="cards two-up">
+<form method="post" action="/settings" class="card">
+  <h2>External URL</h2>
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="url">
+  <label>The address you open Lighthouse with <span class="help">Links in alerts use it. Leave empty for no links.</span><input type="url" name="external_url" value="{{.ExternalURL}}" placeholder="https://lighthouse.example.net" maxlength="200"></label>
+  <button>Save</button>
+</form>
+<section class="card">
+  <h2>Home Assistant summary</h2>
+  <p class="help">Counts, system names and last checks as JSON at <code>/api/summary</code>, for a REST sensor. Send the token as <code>Authorization: Bearer &lt;token&gt;</code>. It can read nothing else.</p>
+  {{if .NewToken}}<p><b>Your token</b>, shown once:</p><pre class="script">{{.NewToken}}</pre>{{end}}
+  <p>{{if .HasSummary}}A token exists{{if .SummaryAt}}, made {{.SummaryAt}}{{end}}. A new one replaces it.{{else}}No token yet.{{end}}</p>
+  <form method="post" action="/settings/summary-token" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">{{template "code" (alwaysCode $)}}<button>{{if .HasSummary}}Make a new token{{else}}Make a token{{end}}</button></form>
+  {{if .HasSummary}}<form method="post" action="/settings/summary-token/revoke" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary">Remove the token</button></form>{{end}}
+</section>
+</div>
+{{else if eq .Sub "about"}}
 <dl class="card about">
   <dt>Version</dt><dd>{{.Version}}</dd>
   <dt>Memory in use</dt><dd>{{.About.Memory}}</dd>
-  <dt>Data folder</dt><dd><code>{{.About.DataDir}}</code>{{if .About.DBSize}} · database {{.About.DBSize}}{{end}}</dd>
-  <dt>Daily snapshots</dt><dd>{{if .About.Backups}}{{len .About.Backups}} kept, newest {{(index .About.Backups 0).Name}}{{else}}none yet{{end}}</dd>
+  <dt>Data folder</dt><dd><code>{{.About.DataDir}}</code>{{if .About.DBSize}}, database {{.About.DBSize}}{{end}}</dd>
+  <dt>Daily copies</dt><dd>{{if .About.Backups}}{{len .About.Backups}} kept, newest {{(index .About.Backups 0).Name}}{{else}}None yet{{end}}</dd>
+  <dt>Fonts</dt><dd>Inter, Atkinson Hyperlegible and JetBrains Mono, under the <a href="/static/fonts/LICENSE.txt">SIL Open Font License</a></dd>
 </dl>
 {{else}}
-<h2>General</h2>
 <form method="post" action="/settings" class="card">
-  <h3>Refresh and clock</h3>
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="refresh">
-  <fieldset><legend>How often data is refreshed</legend>
-    <label class="check"><input type="radio" name="refresh" value="daily" {{if not .EveryOn}}checked{{end}}> Once a day, at the nightly check time below</label>
-    <label class="check"><input type="radio" name="refresh" value="every" {{if .EveryOn}}checked{{end}}> Every <input name="every_n" inputmode="numeric" size="4" value="{{.EveryN}}" aria-label="Refresh every" class="inl num"><select name="every_unit" aria-label="Unit" class="inl"><option value="minutes" {{if ne .EveryUnit "hours"}}selected{{end}}>minutes</option><option value="hours" {{if eq .EveryUnit "hours"}}selected{{end}}>hours</option></select></label>
-    <span class="help">From 5 minutes to 7 days. Each system can override this in its own settings. Shorter intervals mean more requests to your systems and registries.</span></fieldset>
-  <label>Nightly check time <span class="help">The container's time zone.</span>{{template "tpick" (timePick "scan_time" .ScanTime "Nightly check time")}}</label>
-  <fieldset><legend>Clock</legend>
-    <label class="check"><input type="radio" name="clock" value="24" {{if ne .Ap.Clock "12"}}checked{{end}}> 24-hour (15:30)</label>
-    <label class="check"><input type="radio" name="clock" value="12" {{if eq .Ap.Clock "12"}}checked{{end}}> 12-hour (3:30 PM)</label></fieldset>
-  <button>Save refresh and clock</button>
+  <fieldset><legend>Check for updates</legend>
+    <label class="check"><input type="radio" name="refresh" value="daily"{{if not .EveryOn}} checked{{end}}> Once a day, at the time below</label>
+    <label class="check"><input type="radio" name="refresh" value="every"{{if .EveryOn}} checked{{end}}> Every <input name="every_n" inputmode="numeric" size="4" value="{{.EveryN}}" aria-label="Check every" class="inl num"><select name="every_unit" aria-label="Unit" class="inl"><option value="minutes"{{if ne .EveryUnit "hours"}} selected{{end}}>minutes</option><option value="hours"{{if eq .EveryUnit "hours"}} selected{{end}}>hours</option></select></label>
+    <span class="help">From 5 minutes to 7 days. A system can have its own times. More checks mean more requests to your systems and registries.</span></fieldset>
+  <label>Daily check at {{template "tpick" (timePick "scan_time" .ScanTime "Daily check time")}}</label>
+  <fieldset class="seg"><legend>Clock</legend><div>
+    <label class="check"><input type="radio" name="clock" value="24"{{if ne .Ap.Clock "12"}} checked{{end}}> 24-hour (15:30)</label>
+    <label class="check"><input type="radio" name="clock" value="12"{{if eq .Ap.Clock "12"}} checked{{end}}> 12-hour (3:30 PM)</label></div></fieldset>
+  <button>Save</button>
 </form>
-<form method="post" action="/settings" class="card">
-  <h3>Alerts</h3>
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="alerts">
-  <label>Alerts
-    <select name="alert_mode"><option value="daily" {{if eq .AlertMode "daily"}}selected{{end}}>Daily, only when something is new</option><option value="weekly" {{if eq .AlertMode "weekly"}}selected{{end}}>One weekly summary</option></select></label>
-  <label>Weekly summary day <select name="weekly_day">{{range .Days}}<option {{if eq . $.WeeklyDay}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <button>Save alerts</button>
-</form>
-<form method="post" action="/settings" class="card">
-  <h3>Limits</h3>
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="limits">
-  <label>Refresh usage every <span class="help">State, CPU, memory and uptime, and the history behind the small graphs. Cheap: no registry lookups. Off means only Check now reads it.</span>
-    <select name="live_every">{{range .LiveOpts}}<option value="{{.Secs}}"{{if eq .Secs $.LiveSecs}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <label>Keep usage history for <span class="help">Older readings are deleted. Longer history uses a little more disk.</span>
-    <select name="sample_days">{{range .KeepOpts}}<option value="{{.Secs}}"{{if eq .Secs $.KeepDays}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <label>Longest time ahead for arming, hours <span class="help">How far in the future you can arm an update or a job. 1 to 72.</span><input type="number" name="arm_hours" min="1" max="72" value="{{.ArmHours}}"></label>
-  <label>Default time to hold a typed login, days <span class="help">How long an armed task keeps its login in memory. 1 to 30.</span><input type="number" name="hold_days" min="1" max="30" value="{{.HoldDays}}"></label>
-  <button>Save limits</button>
-</form>
-<form method="post" action="/settings" class="card">
-  <h3>External URL</h3>
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="url">
-  <label>External URL <span class="help">The address you use to open Lighthouse, such as https://lighthouse.example.net. Alert links use it. Leave empty for none.</span><input type="url" name="external_url" value="{{.ExternalURL}}" placeholder="https://lighthouse.example.net" maxlength="200"></label>
-  <button>Save external url</button>
-</form>
+{{end}}
 {{end}}
 {{end}}
 
@@ -86,8 +90,9 @@
 {{define "securitytab"}}
 <nav class="seg subseg" aria-label="Security"><a href="/settings/security"{{if eq .Sub "codes"}} aria-current="page"{{end}}>Codes and session</a><a href="/settings/security?s=activity"{{if eq .Sub "activity"}} aria-current="page"{{end}}>Sign-in activity</a><a href="/settings/security?s=account"{{if eq .Sub "account"}} aria-current="page"{{end}}>Account</a></nav>
 {{if eq .Sub "activity"}}{{template "secactivity" .}}{{else if eq .Sub "account"}}{{template "secaccount" .}}{{else}}
-<h2>Ask for password and authenticator code when</h2>
+<div class="cards two-up">
 <form method="post" action="/settings" class="card" autocomplete="off">
+  <h2>Ask for password and authenticator code when</h2>
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="codes">
   {{range .Switches}}<label class="check"><input type="checkbox" name="ask_{{.Key}}" value="1"{{if asks .Key}} checked{{end}}> {{.Label}}</label>
   {{end}}
@@ -98,15 +103,16 @@
   <div id="codes-ok" popover class="modal small"><header><h3>Save switches</h3><button type="button" class="icon" popovertarget="codes-ok" popovertargetaction="hide" aria-label="Close">×</button></header>
   <div class="pad"><p class="help">Needed only if you turn a switch off.</p>{{template "code" (codeOpt (alwaysCode $))}}<div class="actions"><button>Save switches</button></div></div></div>
 </form>
-<h2>Session</h2>
 <form method="post" action="/settings" class="card" autocomplete="off">
+  <h2>Session</h2>
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="session">
   <label>Sign out when idle <span class="help">Only real use counts, not the page refreshing itself. Running jobs carry on.</span><select name="idle_minutes">{{range .IdleOpts}}<option value="{{.Mins}}"{{if eq .Mins $.Idle}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <label>Longest session, hours <span class="help">How long one sign-in lasts, 1 to 168. Applies to your next sign-in.</span><input type="number" name="session_hours" min="1" max="168" value="{{.SessionHours}}"></label>
+  <label>Longest session, hours <span class="help">How long one sign-in lasts, 1 to 168. Applies to your next sign-in.</span><input type="number" name="session_hours" min="1" max="168" value="{{.SessionHours}}" class="num"></label>
   <div class="actions"><button type="button" class="secondary" popovertarget="session-ok">Save session</button></div>
   <div id="session-ok" popover class="modal small"><header><h3>Save session</h3><button type="button" class="icon" popovertarget="session-ok" popovertargetaction="hide" aria-label="Close">×</button></header>
   <div class="pad"><p class="help">Needed only if you make a time longer.</p>{{template "code" (codeOpt (alwaysCode $))}}<div class="actions"><button>Save session</button></div></div></div>
 </form>
+</div>
 {{end}}
 {{end}}
 

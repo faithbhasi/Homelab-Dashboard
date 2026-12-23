@@ -417,6 +417,20 @@ func (e *Engine) Tick(ctx context.Context) {
 	}
 }
 
+// SkipDue skips every armed job whose time is up to now, so that a restored backup does not repeat one that already ran.
+func (e *Engine) SkipDue(now time.Time, why string) error {
+	js, err := e.Store.ActiveJobs()
+	if err != nil {
+		return err
+	}
+	for _, j := range js {
+		if j.State == Armed && j.P("handoff") != "1" && !j.Next.IsZero() && !j.Next.After(now) {
+			e.skip(j, why)
+		}
+	}
+	return nil
+}
+
 func (e *Engine) skip(j *Job, why string) {
 	e.logOf(j.ID).Printf("Skipped: %s", why)
 	e.Store.Audit("schedule:"+j.Name, "task-skipped", j.Label+": "+why)

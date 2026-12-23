@@ -184,7 +184,7 @@ func TestLooseningASwitchAsksForPasswordAndCode(t *testing.T) {
 	if _, b, _ := h.get("/settings/security"); !strings.Contains(b, "Sign-in code is off") {
 		t.Error("the tab must say that the sign-in code is off")
 	}
-	if _, a, _ := h.get("/settings/audit"); !strings.Contains(a, "security-switches") {
+	if a := h.auditLog(); !strings.Contains(a, "security-switches") {
 		t.Error("the change must be in the audit log")
 	}
 }

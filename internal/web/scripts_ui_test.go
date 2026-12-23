@@ -98,7 +98,7 @@ func TestScriptsRunAndSchedule(t *testing.T) {
 	if runs != 1 || len(cmds) != 1 || cmds[0] != "journalctl --vacuum-time=14d" || dialUser != "root@10.0.0.9:22:a long ssh password for root!" {
 		t.Fatalf("run did not happen: runs=%d cmds=%v dial=%q", runs, cmds, dialUser)
 	}
-	_, body, _ := h.get("/settings/audit")
+	body := h.auditLog()
 	if !strings.Contains(body, "Run Clean logs on") || strings.Contains(body, "a long ssh password") {
 		t.Error("audit missing, or leaks the password")
 	}

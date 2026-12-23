@@ -451,7 +451,8 @@ func (s *Server) systemLog(name string) (out []AuditLine) {
 	rows, _ := s.Store.AuditList(300)
 	for _, a := range rows {
 		if len(out) < 6 && strings.Contains(a.Detail, name) {
-			out = append(out, AuditLine{a.TS, a.Action, a.Detail})
+			what, _, _ := auditWords(a.Action)
+			out = append(out, AuditLine{a.TS, what, a.Detail})
 		}
 	}
 	return out
