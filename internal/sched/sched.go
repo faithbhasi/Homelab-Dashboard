@@ -68,7 +68,7 @@ func New(st *store.Store, box *secrets.Box, v *secrets.Vault) *Scheduler {
 	s.Engine.Register(jobs.KindGuest, power{s})
 	s.Engine.Register(jobs.KindScript, power{s})
 	s.Engine.Register(jobs.KindContainer, container{s})
-	s.Engine.Register(jobs.KindOS, osUpdate{s})
+	s.Engine.Register(jobs.KindOS, systemUpdate{osUpdate{s}})
 	return s
 }
 

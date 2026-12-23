@@ -189,5 +189,17 @@ func PlanOS(tg *store.Target, reboot patch.Reboot, id string) (*OSPlan, error) {
 	return &OSPlan{Job: pj, Mode: mode, Commands: "# arms a one-shot systemd timer on the machine, which runs this script as root in 5 seconds:\n" + cmds}, nil
 }
 
+// PlanSystem is the parameters of a job that updates a machine, or Home Assistant. items is what the last check found.
+func PlanSystem(tg *store.Target, reboot patch.Reboot, id string, items []string) (map[string]string, error) {
+	if tg.Kind == "homeassistant" {
+		return haParams(items), nil
+	}
+	p, err := PlanOS(tg, reboot, id)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"job_id": p.Job.ID, "reboot": string(p.Job.Reboot), "commands": p.Commands, "target_name": tg.Name, "mode": string(p.Mode)}, nil
+}
+
 // ErrBusyText is shown when a second update is started while one is running.
 const ErrBusyText = "Another job is running. Lighthouse runs one job at a time. Open it from the Jobs page, wait for it to finish, then try again."

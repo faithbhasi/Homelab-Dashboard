@@ -365,7 +365,8 @@ func (s *Store) updateTarget(id int64, name string, cfg map[string]string, only 
 		return false, err
 	}
 	check := CheckMoved(was.Config, cfg)
-	login := moved(was.Config, cfg, "url", "host", "addr", "host_key", "patch_addr", "patch_host_key")
+	login := moved(was.Config, cfg, "url", "host", "addr", "host_key", "patch_addr", "patch_host_key") ||
+		was.Kind == "homeassistant" && check // its update login goes to the same address as its check
 	var what []string
 	if login {
 		what = append(what, "login")

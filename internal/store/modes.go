@@ -55,7 +55,11 @@ func (s *Store) ContainerPolicy(tid int64, name, image string) jobs.Policy {
 	if p := jobs.Policy(s.policies()[policyKey(tid, name)]); p.Valid() {
 		return p
 	}
-	return jobs.DefaultPolicy(jobs.Classify(image, name))
+	p := jobs.DefaultPolicy(jobs.Classify(image, name))
+	if t, err := s.Target(tid); p == jobs.PolicyManual && err == nil && t.Config["win_on"] == "1" && t.Config["win_all"] == "1" {
+		return jobs.PolicyAuto // "every container here may update by itself" (sched.Window.All)
+	}
+	return p
 }
 
 // ExplicitPolicy reports whether a person chose the policy (rather than the default applying).
