@@ -72,6 +72,7 @@ func ProxmoxCheck(ctx context.Context, c *http.Client, baseURL, node, tokenID, s
 	}
 	r.Resources = res
 	r.Found, r.FoundAll = PVEFound(res), len(res) > 0 // an empty reply is a token without rights, not an empty host
+	guestAddrs(ctx, c, baseURL, tokenID, secret, r.Found)
 	return r
 }
 
@@ -116,7 +117,7 @@ func ProxmoxResources(ctx context.Context, c *http.Client, baseURL, tokenID, sec
 				name = fmt.Sprintf("%s (%d)", d.Name, d.VMID)
 			}
 			res = append(res, Resource{Name: name, Type: d.Type, Status: d.Status, CPUPct: d.CPU * 100,
-				MemUsed: d.Mem, MemMax: d.MaxMem, DiskUsed: d.Disk, DiskMax: d.MaxDisk, Uptime: d.Uptime})
+				MemUsed: d.Mem, MemMax: d.MaxMem, DiskUsed: d.Disk, DiskMax: d.MaxDisk, Uptime: d.Uptime, Node: d.Node})
 		case "storage":
 			res = append(res, Resource{Name: d.Storage, Type: "storage", Status: d.Status, DiskUsed: d.Disk, DiskMax: d.MaxDisk, Detail: d.Node})
 		}

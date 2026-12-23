@@ -70,6 +70,10 @@ func ScanHostKey(ctx context.Context, addr string) (ssh.PublicKey, error) {
 	return nil, fmt.Errorf("could not read a host key from %s: %v", addr, err)
 }
 
+// aptHistory prints when packages were last upgraded, in seconds. The log is new every month, so the one
+// before it is read too. Both are readable without root.
+const aptHistory = `d=$( { zcat -f /var/log/apt/history.log.1.gz; cat /var/log/apt/history.log; } 2>/dev/null | awk '/^Start-Date:/{s=$2" "$3} /^Upgrade:/{u=s} END{print u}'); [ -n "$d" ] && date -d "$d" +%s`
+
 // AptWith is the full check. Besides pending packages it reads reboot-required,
 // root disk use and memory over the same connection.
 func AptWith(ctx context.Context, addr, user string, signer ssh.Signer, hostKey ssh.PublicKey, refresh bool) Result {
@@ -108,6 +112,11 @@ func AptWith(ctx context.Context, addr, user string, signer ssh.Signer, hostKey 
 	r.Pending = ParseAptList(out)
 	if _, err := run("test -f /var/run/reboot-required"); err == nil {
 		r.Notes = append(r.Notes, "reboot required")
+	}
+	if out, err := run(aptHistory); err == nil {
+		if n, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64); err == nil && n > 0 {
+			r.Patched = time.Unix(n, 0)
+		}
 	}
 	res := Resource{Name: addr, Type: "host", Status: "up"}
 	if out, err := run("df -P -B1 / | tail -n 1"); err == nil {
