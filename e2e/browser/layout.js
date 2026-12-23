@@ -44,6 +44,11 @@ const fs = require('fs');
     }
     await ctx.close();
   }
+  // signed out there is no menu beside the page, so the form belongs in the middle of the window
+  const out = await browser.newPage({ viewport: { width: 2560, height: 900 } });
+  await out.goto(base + '/login');
+  const off = await out.locator('form.card').evaluate(f => { const r = f.getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - document.documentElement.clientWidth / 2); });
+  if (off > 2) { console.error(`the sign-in form is ${off}px off the middle`); failed = true; }
   console.log(failed ? 'layout: FAILED' : 'layout ok');
   await browser.close();
   process.exit(failed ? 1 : 0);
