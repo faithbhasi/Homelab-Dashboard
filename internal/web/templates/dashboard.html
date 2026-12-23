@@ -4,7 +4,7 @@
 <div id="editmenu" popover class="dropmenu" role="menu" aria-label="Customise the overview">
   <a role="menuitem" href="/?edit=1">Edit layout</a><a role="menuitem" href="/apps">Apps and bookmarks</a><a role="menuitem" href="/widgets">Widgets</a></div>{{end}}{{end}}
 {{define "content"}}
-{{if .Guide}}<p class="msg guidebar" role="status"><b>Finish setting up Lighthouse</b> · {{.GuideDone}} of {{.GuideTotal}} steps done. <a class="btn sm" href="/start">Open the guide</a></p>{{end}}
+{{if .Guide}}<p class="msg guidebar" role="status"><b>Finish setting up Lighthouse</b><span>{{.GuideDone}} of {{.GuideTotal}} steps done</span><a class="btn sm" href="/start">Open the guide</a></p>{{end}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 {{if .Edit}}
 <div class="editbar card" id="editbar">
@@ -64,7 +64,7 @@
 {{define "apptile"}}<div class="app hc" data-id="{{.ID}}" data-name="{{.Name}} {{.Sub}} {{.Group}}"><a class="open" href="{{.URL}}" target="_blank" rel="noopener noreferrer" aria-describedby="{{.HC.ID}}">{{template "logotile" (tileOf .Name .Logo .Builtin .Icon)}}<span class="st">{{if .Dot}}<i class="dot {{.Dot}}"></i>{{end}}<b>{{.Name}}</b></span><span class="sr"> (opens in a new tab)</span></a>{{template "hcard" .HC}}</div>{{end}}
 
 {{define "widget"}}{{with .Widget}}<article class="card wg wg-{{.Type}}"{{if or (eq .Type "attention") (eq .Type "history")}} id="{{.Type}}"{{end}} data-i="w{{.ID}}" data-x="{{$.P.X}}" data-y="{{$.P.Y}}" data-w="{{$.P.W}}" data-h="{{$.P.H}}" data-minh="{{.Def.MinH}}" data-name="{{$.Name}}"{{if eq .Type "syslist"}} data-pin{{end}}>
-  {{if or .Head $.Edit}}<div class="wghead">{{if .Head}}<h2 class="group hc" tabindex="0" aria-describedby="{{.HeadH.ID}}">{{orStr .Title .Def.Label}}{{if eq .Type "attention"}} <span class="mut">{{.Ov.Count}}</span>{{else if eq .Type "history"}} <span class="mut">last 7 days</span>{{end}}{{template "hcard" .HeadH}}</h2>{{else}}<span></span>{{end}}{{if and (eq .Type "attention") .Ov.Pending (not $.Edit)}}<form method="post" action="/updates/pending" class="inl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/"><button class="sm">Update all</button></form>{{end}}{{if $.Edit}}<button type="button" class="icon wgset" data-nodrag popovertarget="ws-{{.ID}}" aria-label="Settings for {{orStr .Title .Def.Label}}">⚙</button>{{end}}</div>{{end}}
+  {{if or .Head $.Edit}}<div class="wghead">{{if .Head}}<h2 class="group hc" tabindex="0" aria-describedby="{{.HeadH.ID}}">{{orStr .Title .Def.Label}}{{if eq .Type "attention"}} <span class="mut">{{.Ov.Count}}</span>{{else if eq .Type "history"}} <span class="mut">last 7 days</span>{{end}}{{template "hcard" .HeadH}}</h2>{{else}}<span></span>{{end}}{{if and (eq .Type "attention") .Ov.Pending (not $.Edit)}}<form method="post" action="/updates/pending" class="inl"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/"><button class="sm">Update all</button></form>{{end}}{{if $.Edit}}<button type="button" class="icon wgset" data-nodrag popovertarget="ws-{{.ID}}" aria-label="Settings for {{orStr .Title .Def.Label}}"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>{{end}}</div>{{end}}
   {{template "wbody" .}}
 </article>{{end}}{{end}}
 

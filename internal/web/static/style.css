@@ -654,13 +654,13 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .updcount{margin:0 0 .6rem}.updfoot{margin-left:auto;align-self:center}.fielderr{margin:.25rem 0}.needlogin>summary{cursor:pointer}.selhint{align-self:center}
 .updbody .actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .updbody h3{margin:1.1rem 0 .4rem;font-size:1rem}.updbody h3:first-child{margin-top:0}
-.updbody h4{margin:.7rem 0 .25rem;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted,inherit)}
+.updbody h4{margin:.7rem 0 .25rem;font-size:.86rem}
 .updrow{margin:.3rem 0}
 .loglist{max-height:12rem;overflow:auto;font:.78rem/1.4 ui-monospace,monospace}
 /* ---- Hover cards: one shared component. Opens on hover and keyboard focus (a tap focuses on touch). ---- */
 .hc{position:relative;display:inline-flex;align-items:center;gap:.35rem;border-radius:6px;cursor:default}
 .hc:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.hcard{position:absolute;z-index:50;left:0;bottom:calc(100% + .45rem);width:max-content;max-width:min(22rem,80vw);display:flex;flex-direction:column;gap:.25rem;padding:.65rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);box-shadow:var(--lift,0 8px 24px rgb(0 0 0/.18));font-size:.82rem;font-weight:400;line-height:1.35;text-align:left;white-space:normal;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s,visibility 0s .12s}
+.hcard{position:absolute;z-index:50;left:0;bottom:calc(100% + .45rem);width:max-content;max-width:min(22rem,80vw);display:flex;flex-direction:column;gap:.25rem;padding:.65rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);box-shadow:var(--lift,0 8px 24px rgb(0 0 0/.18));font-size:.82rem;font-weight:400;line-height:1.35;text-align:left;white-space:normal;opacity:0;visibility:hidden;pointer-events:none}
 .hc:hover>.hcard,.hc:focus-within>.hcard{opacity:1;visibility:visible;transition:opacity .12s .15s,visibility 0s .15s}
 .hcard b{font-size:.86rem}
 .hcard .hrow{display:grid;grid-template-columns:7rem 1fr;gap:.5rem}
@@ -1223,3 +1223,14 @@ main>form.card select.inl{display:inline-block;min-width:0}
 .lookbtns .btn{text-align:center}
 @media(max-width:640px){.lookprev{grid-template-columns:3.2em minmax(0,1fr)}.lpnav b{display:none}}
 @media(max-width:640px){.setnav{gap:0;justify-content:space-between}.setnav a{padding:9px 4px;font-size:.84rem}}
+
+/* ---- polish: labels in sentence case, one text line, even gaps ---- */
+h2.group,h3.sub,.palette nav b{text-transform:none;letter-spacing:0;font-size:.86rem;color:var(--fg)}
+span.help,small.help{margin-top:0;margin-bottom:0}label:not(.check)>span.help{margin:.1rem 0 .35rem}
+label.check:has(small.help){align-items:flex-start}label.check:has(small.help)>input{margin-top:.2rem}
+.applist .logoctl:not(:has(+.moves)){grid-column:1/-1}
+ol.arrange li:only-child{grid-column:1/-1}
+.guidebar{padding-left:0}
+.nfnav,.popbody .list+.actions,.popbody ul+.actions{margin-top:16px}
+.thcard{margin:0}
+@media(max-width:640px){[data-theme=dev] .topbar h1{font-size:16px}[data-theme=dev] #pageact button.sm{padding:7px 6px;font-size:.78rem}}

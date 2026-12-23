@@ -88,7 +88,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	s.installRescan()
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "since": fmtSince, "uptime": fmtUptime,
-		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix, "timePick": timePick, "dateTimePick": dateTimePick,
+		"barClass": barClass, "width": barWidth, "title": strings.Title, "widgetName": func(key string) string { d, _ := widgetDef(key); return orStr(d.Label, key) }, "join": strings.Join, "hasPrefix": strings.HasPrefix, "timePick": timePick, "dateTimePick": dateTimePick,
 		"splitEvery": func(v string) (e struct{ N, Unit string }) {
 			if on, n, u := splitEvery(v); on {
 				e.N, e.Unit = strconv.Itoa(n), u
@@ -462,7 +462,6 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 		data["NavSettings"] = navSettings
 		data["User"] = ses.User.Name
 		data["Initial"] = initial(ses.User.Name)
-		data["ThemeSym"] = themeSym[ap.Pick]
 		data["ThemeNext"] = themeName[nextTheme(ap.Pick)]
 		data["ThemeNow"] = themeName[ap.Pick]
 		data["Badges"] = s.navBadges()

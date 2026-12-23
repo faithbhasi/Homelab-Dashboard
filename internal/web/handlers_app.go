@@ -405,7 +405,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		if res.Available != "" {
 			n++
 		}
-		f.Banner = "Saved. Connected successfully: " + plural(n, "update waiting", "updates waiting") + "."
+		f.Banner = "Saved. Connected, " + plural(n, "update waiting", "updates waiting") + "."
 		for _, nt := range res.Notes {
 			f.Banner += " Note: " + nt + "."
 		}

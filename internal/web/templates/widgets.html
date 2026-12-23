@@ -11,7 +11,7 @@
   {{range $i, $x := .Widgets}}{{$p := printf "%d" $x.ID}}
     <li>
       <span class="moves"><button name="act" value="up:{{$x.ID}}" class="secondary" aria-label="Move widget {{add1 $i}} up" {{if eq $i 0}}disabled{{end}}>↑</button><button name="act" value="down:{{$x.ID}}" class="secondary" aria-label="Move widget {{add1 $i}} down" {{if eq (add1 $i) (len $.Widgets)}}disabled{{end}}>↓</button></span>
-      <span class="who"><b>{{$x.Type | title}}</b></span>
+      <span class="who"><b>{{widgetName $x.Type}}</b></span>
       <label>Title <input name="title_{{$p}}" value="{{$x.Title}}" maxlength="40" placeholder="optional"></label>
       {{if eq $x.Type "clock"}}<label>Time zone <input name="tz_{{$p}}" value="{{index $x.Opt "tz"}}" placeholder="Europe/London"></label>{{end}}
       {{if eq $x.Type "weather"}}<label>Place name <input name="place_{{$p}}" value="{{index $x.Opt "place"}}" maxlength="40"></label>

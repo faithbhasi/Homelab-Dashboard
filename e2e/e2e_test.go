@@ -611,7 +611,7 @@ func TestEndToEnd(t *testing.T) {
 
 	ok("credentials: test, bad rotation refused, good rotation works", func(t *testing.T) {
 		p := a.get("/systems/credentials")
-		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "no credential needed", "Last changed"} {
+		for _, want := range []string{"Proxmox", "TrueNAS", "Home Assistant", "Docker VM OS", "Not needed", "Last changed"} {
 			if !strings.Contains(p.body, want) {
 				t.Errorf("credentials page missing %q", want)
 			}
