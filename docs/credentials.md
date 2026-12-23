@@ -21,7 +21,7 @@ Proxmox refreshes its update list on its own schedule. Lighthouse only reads it.
 1. Settings, People, Users: add `updmon` without Administrator.
 2. Sign in as that user and create a long-lived access token (profile, Security).
 
-Home Assistant has no read-only role. A non-administrator token can still call services such as `lock.unlock`. Use this token only here. To let Lighthouse also install updates, add a second token from an administrator: see [updates.md](updates.md#home-assistant). Prefer a webhook, not a token, for alerts and sign-in approval.
+Home Assistant has no read-only role. A non-administrator token can still call services such as `lock.unlock`. Use this token only here. To let Lighthouse also install updates, add a second token: see [updates.md](updates.md#home-assistant). Prefer a webhook, not a token, for alerts and sign-in approval.
 
 ## Debian or Ubuntu VM or LXC
 1. `adduser --disabled-password updmon`

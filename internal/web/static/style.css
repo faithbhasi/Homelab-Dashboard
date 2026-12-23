@@ -1235,3 +1235,6 @@ ol.arrange li:only-child{grid-column:1/-1}
 .nfnav,.popbody .list+.actions,.popbody ul+.actions{margin-top:16px}
 .thcard{margin:0}
 @media(max-width:640px){[data-theme=dev] .topbar h1{font-size:16px}[data-theme=dev] #pageact button.sm{padding:7px 6px;font-size:.78rem}}
+.when .days{display:flex;flex-wrap:wrap;gap:4px 16px}
+.when>div,.when>.help{margin:0 0 8px 28px}
+.when:not(:has([value=found]:checked)) .w-found,.when:not(:has([value=weekly]:checked)) .w-weekly,.when:not(:has([value=once]:checked)) .w-once,.when:has([value=found]:checked) .w-timed{display:none}

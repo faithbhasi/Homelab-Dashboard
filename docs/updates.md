@@ -71,7 +71,7 @@ Updates that run by themselves can break something while you are away. Keep back
 
 ### Home Assistant
 
-Home Assistant is updated through its own API, never over SSH, so it has no user name. It needs a **second** long-lived token, from an administrator account: sign in to Home Assistant, open your profile, **Security**, **Long-lived access tokens**, and paste it under **Credentials > Update login**. The token used for checks is refused there. An administrator token can do everything in Home Assistant, and Lighthouse keeps it encrypted like any saved login.
+Home Assistant is updated through its own API, never over SSH, so it has no user name. It needs a **second** long-lived token: sign in to Home Assistant as the user you made for Lighthouse, open the profile, **Security**, **Long-lived access tokens**, and paste it under **Credentials > Update login**. The token used for checks is refused there. If Home Assistant refuses to install with that user, make the token as an administrator instead; such a token can do everything in Home Assistant. Lighthouse keeps it encrypted like any saved login.
 
 It installs what Home Assistant offers under Settings > Updates: add-ons and devices first (that includes device firmware), then the Supervisor, Core and the operating system, with a backup first where Home Assistant can make one. The first failure stops the rest. Skip an update in Home Assistant to leave it out. There is no rollback from Lighthouse: restore the backup in Home Assistant.
 

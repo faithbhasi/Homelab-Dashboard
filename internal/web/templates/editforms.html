@@ -34,7 +34,7 @@
 </form>
 {{end}}{{end}}
 {{define "loginform"}}{{with .V}}{{if .CanUpdate}}
-<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">Administrator. Used to install updates and run scripts, never for checks. Not saved unless you save it here.</span></h3>
+<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">{{if not .Token}}Administrator. {{end}}Used to install updates and run scripts, never for checks. Not saved unless you save it here.</span></h3>
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}
 {{if .Locked}}<p class="help">Locked to Notify only, so no login is saved or used. Unlock it in its <a href="/systems/{{.T.ID}}/updates">update settings</a>.</p>
 {{else}}

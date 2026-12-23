@@ -10,7 +10,7 @@ one() {
   s=$1 w=$2 n=$s-$w
   case $s in
     security|found) t=Security ;;
-    popups|systems|layout|address) t=Systems ;;
+    popups|systems|layout|address|autoupdate) t=Systems ;;
     updatedialog|newflow) t=UpdateDialog ;;
     updateopeners) t=UpdateOpeners ;;
     logos|overview) t=Overview ;;

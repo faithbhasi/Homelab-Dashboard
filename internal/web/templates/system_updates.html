@@ -58,18 +58,19 @@
 <form method="post" action="/systems/{{.T.ID}}/window" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <label class="check"><input type="checkbox" name="on" value="1"{{if .Win.On}} checked{{end}}> Let this system update itself</label>
 <p class="help">Nobody is asked before each update, so an update that breaks something breaks it while you are away. Keep backups. You are told when one fails, and a failed one is not tried again by itself.</p>
-<fieldset class="seg"><legend>When</legend><div>
-<label class="check"><input type="radio" name="when" value="found"{{if .Win.Found}} checked{{end}}> As soon as one is found <span class="help">By a check, however often this system is checked. Never restarts the machine.</span></label>
-<label class="check"><input type="radio" name="when" value="weekly"{{if not (or .Win.Once .Win.Found)}} checked{{end}}> Every week on</label>
-{{range .Days}}<label class="check"><input type="checkbox" name="day_{{.Name}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}
-<label>at {{template "tpick" (timePick "start" .Win.Start "Start time")}}</label>
-<label class="check"><input type="radio" name="when" value="once"{{if .Win.Once}} checked{{end}}> Once, at</label>
-<label>{{template "tpick" (dateTimePick "at" .WinAt "Date and time")}}</label></div></fieldset>
-<label>Skip the run if it cannot start within <input name="late" value="{{.Win.Late}}" size="4" inputmode="numeric"> minutes of the start <span class="help">A run that is later than this (for example Lighthouse was off) is skipped, not fired at a surprising moment. 1 to 180.</span></label>
+<fieldset class="when"><legend>When</legend>
+<label class="check"><input type="radio" name="when" value="found"{{if or .Win.Found (not .Win.On)}} checked{{end}}> As soon as one is found</label>
+<p class="help w-found">Every check that finds something new installs it. The machine is never restarted.</p>
+<label class="check"><input type="radio" name="when" value="weekly"{{if and .Win.On (not .Win.Once) (not .Win.Found)}} checked{{end}}> Every week</label>
+<div class="w-weekly"><div class="days">{{range .Days}}<label class="check"><input type="checkbox" name="day_{{.Name}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}</div>
+<label>Start time {{template "tpick" (timePick "start" .Win.Start "Start time")}}</label></div>
+<label class="check"><input type="radio" name="when" value="once"{{if .Win.Once}} checked{{end}}> Once</label>
+<div class="w-once"><label>Date and time {{template "tpick" (dateTimePick "at" .WinAt "Date and time")}}</label></div>
+<label class="w-timed">Skip it when it cannot start within this many minutes <span class="help">For example because Lighthouse was off. 1 to 180.</span><input name="late" value="{{.Win.Late}}" size="4" inputmode="numeric"></label></fieldset>
 {{if not .Token}}<fieldset><legend>What it updates</legend>
-<label class="check"><input type="checkbox" name="os" value="1"{{if .Win.OS}} checked{{end}}> Operating system packages</label>
-<label class="check"><input type="checkbox" name="ctr" value="1"{{if .Win.Containers}} checked{{end}}> Containers you allowed to update by themselves (databases last)</label>
-{{if .IsDocker}}<label class="check"><input type="checkbox" name="all" value="1"{{if .Win.All}} checked{{end}}> Allow every container here, also ones added later <span class="help">Except databases, DNS servers and the ones you set yourself above.</span></label>{{end}}</fieldset>
+<label class="check"><input type="checkbox" name="os" value="1"{{if or .Win.OS (not (or .Win.On .IsDocker))}} checked{{end}}> Operating system packages</label>
+{{if .IsDocker}}<label class="check"><input type="checkbox" name="ctr" value="1"{{if or .Win.Containers (not .Win.On)}} checked{{end}}> Containers you allowed to update by themselves (databases last)</label>
+<label class="check"><input type="checkbox" name="all" value="1"{{if .Win.All}} checked{{end}}> Allow every container here, also ones added later <span class="help">Except databases, DNS servers and the ones you set yourself above.</span></label>{{end}}</fieldset>
 <fieldset><legend>Guardrails</legend>
 <p class="help">Always on: one update at a time, disk space check, health check after each container, stop at the first failure, an alert when something fails, and one-click rollback to the previous image.</p>
 <label>Require a Proxmox backup newer than <input name="backup" value="{{.Win.BackupHours}}" size="4" inputmode="numeric"> hours <span class="help">0 switches it off. Needs this system linked to its Proxmox guest.</span></label>
