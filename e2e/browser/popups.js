@@ -73,6 +73,27 @@ const fs = require('fs');
   if (await dlg.count()) bad('Cancel did not close the question');
   if (!(await row.count())) bad('Cancel removed the system');
 
+  // The details popup edits the system in place: address, port and logins, and saving stays in the popup
+  await page.goto(base + '/systems');
+  const pve = page.locator('.systbl tr', { has: page.locator('.nmt', { hasText: 'pve1' }) }).first();
+  await pve.locator('button.more').click();
+  await page.locator('.rowmenu:popover-open a', { hasText: 'Details' }).click();
+  const edit = dlg.locator('details.edit').first();
+  await edit.waitFor({ timeout: 5000 }).catch(() => bad('Details has nothing to edit'));
+  await page.screenshot({ path: `${outDir}/details-${W}.png` });
+  await edit.locator('summary').first().click();
+  if (await edit.locator('input[name=url]').inputValue() !== 'https://pve.invalid:8006') bad('Details does not show the address and port to edit');
+  await page.screenshot({ path: `${outDir}/details-edit-${W}.png` });
+  await dlg.locator('details.edit').nth(1).locator('summary').first().click();
+  if (!(await dlg.locator('details.edit input[name=addr]').isVisible())) bad('Details does not offer the update login');
+  await dlg.locator('details.edit').nth(1).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${outDir}/details-login-${W}.png` });
+  await edit.locator('input[name=name]').fill('pve1 (rack)');
+  for (const [k, v] of [['node', 'pve1'], ['token_id', 'watch@pve!lh'], ['secret', 'made-up']]) await edit.locator(`input[name=${k}]`).fill(v);
+  await edit.locator('button[value=save]').click();
+  await dlg.locator('text=/Saved/').first().waitFor({ timeout: 9000 }).catch(() => bad('saving in Details did not answer in the popup'));
+  if (new URL(page.url()).pathname !== '/systems') bad('saving in Details changed the page');
+
   // Forget is asked too
   await page.goto(base + '/systems/credentials');
   await page.locator('.credtbl a', { hasText: 'Change' }).first().click();

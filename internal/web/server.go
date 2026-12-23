@@ -103,10 +103,10 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	}
 	for _, e := range entries {
 		name := strings.TrimSuffix(strings.TrimPrefix(e, "templates/"), ".html")
-		if name == "layout" || name == "syslist" || name == "logincards" { // shared by every page
+		if name == "layout" || name == "syslist" || name == "logincards" || name == "editforms" { // shared by every page
 			continue
 		}
-		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/syslist.html", "templates/logincards.html", e)
+		t, err := template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/syslist.html", "templates/logincards.html", "templates/editforms.html", e)
 		if err != nil {
 			return nil, fmt.Errorf("template %s: %w", name, err)
 		}

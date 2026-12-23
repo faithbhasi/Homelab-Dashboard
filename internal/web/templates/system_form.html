@@ -5,38 +5,7 @@
 {{if .Banner}}<p class="msg {{if .BannerBad}}bad{{else}}ok{{end}}" role="status">{{.Banner}}</p>{{end}}
 <details class="card help-card" {{if not .ID}}open{{end}}><summary>{{if .Spec.SecretLabel}}How to create the read-only credential{{else}}How to set this up{{end}}</summary>
 <ol>{{range .Spec.Steps}}<li>{{.}}</li>{{end}}</ol></details>
-<form method="post" action="{{if .ID}}/systems/{{.ID}}{{else}}/systems/new{{end}}" class="card" autocomplete="off">
-  <input type="hidden" name="csrf" value="{{$.CSRF}}">
-  <input type="hidden" name="kind" value="{{.Kind}}">
-  {{if and (not .ID) (eq .Kind "docker")}}<input type="hidden" name="preview" value="1">{{end}}
-  {{with .Found}}<fieldset class="found"><legend>{{.What}}</legend><input type="hidden" name="picked" value="1">
-  {{if .Pages}}<p class="help">Ticked ones get a tile on the overview. All of them are listed under Systems.</p>{{template "foundrows" .Pages}}{{end}}
-  {{if .Rest}}<details><summary>{{len .Rest}} without a web page</summary><ul class="list">{{range .Rest}}<li>{{.Name}} <span class="help">{{.Image}}</span></li>{{end}}</ul></details>{{end}}
-  </fieldset>{{end}}
-  <label>Name <input name="name" value="{{.Name}}" required maxlength="40"></label>
-  {{$vals := .Values}}
-  <label>Group <span class="help">Optional. Systems in the same group are shown together on the overview.</span><input name="group" value="{{index $vals "group"}}" maxlength="24" placeholder="e.g. Rack, Cloud, Garage"></label>
-  {{range .Spec.Fields}}
-    {{if .Checkbox}}
-    <label class="check"><input type="checkbox" name="{{.Key}}" value="1" {{if eq (index $vals .Key) "1"}}checked{{end}}> {{.Label}}{{if .Help}} <span class="help">{{.Help}}</span>{{end}}</label>
-    {{else}}
-    <label>{{.Label}}{{if .Help}} <span class="help">{{.Help}}</span>{{end}}
-      <input name="{{.Key}}" value="{{index $vals .Key}}" placeholder="{{.Placeholder}}" {{if .Required}}required{{end}}></label>
-    {{end}}
-  {{end}}
-  {{$on := splitEvery (index $vals "poll_every")}}<label>Check every <span class="help">Empty uses the interval in Settings, General. From 5 minutes to 7 days.</span><span class="everyrow"><input name="every_n" inputmode="numeric" size="4" value="{{$on.N}}"><select name="every_unit" aria-label="Unit"><option value="minutes">minutes</option><option value="hours"{{if eq $on.Unit "hours"}} selected{{end}}>hours</option></select></span></label>
-  {{if index $vals "control"}}<div class="mfa ctlmfa card"><p class="help">Turning on power actions lets Lighthouse restart and stop things, so it asks for your password and a fresh authenticator code when you save. Leaving it as it is needs neither.</p>
-    {{template "code" (codeOpt (alwaysCode $))}}</div>{{end}}
-  {{if .Spec.SecretLabel}}
-  <label>{{.Spec.SecretLabel}} <span class="help">{{.Spec.SecretHelp}} {{if .HasSecret}}A secret is stored. Leave blank to keep it.{{end}}</span>
-    {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>
-  {{end}}
-  <div class="actions">
-    {{if or .Spec.Pin .Spec.HostKey}}<button name="action" value="fetch" class="secondary" formnovalidate>{{if .Spec.Pin}}Fetch certificate{{else}}Scan host key{{end}}</button>{{end}}
-    <button name="action" value="save">{{if and (not .ID) (eq .Kind "docker") (not .Found)}}Look for containers{{else}}Save and test connection{{end}}</button>
-    <a href="/systems">Back</a>
-  </div>
-</form>
+{{template "sysform" $}}
 {{if .ID}}
 <form method="post" action="/systems/{{.ID}}/delete" class="card danger"><input type="hidden" name="csrf" value="{{$.CSRF}}">
   <p>Stop watching this system and delete its stored credential.</p><button class="bad">Remove {{.Name}}</button></form>

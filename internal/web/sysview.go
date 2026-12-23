@@ -432,10 +432,13 @@ func (s *Server) systemDetails(w http.ResponseWriter, r *http.Request, ses *Sess
 			}
 			d := map[string]any{"Title": orStr(row.Show, row.Name), "R": row}
 			if row.Kind == "host" {
-				d["Log"] = s.systemLog(t.Name)
+				d["Log"], d["F"], d["V"] = s.systemLog(t.Name), formOf(t), s.credView(t)
 				if canRunOn(t.Kind) {
 					d["Machines"], d["RunsOn"] = s.machines(), s.runsOn()[t.ID]
 				}
+			}
+			if it, err := s.Store.Item(row.ItemID); err == nil && !row.Gone {
+				s.itemForm(d, it)
 			}
 			_, byName := s.Store.Samples(t.ID, time.Now().Add(-24*time.Hour))
 			d["Trend"], _ = spark(byName[row.R.Name], func(p store.Sample) int { return p.CPU })
