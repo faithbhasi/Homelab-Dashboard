@@ -9,7 +9,7 @@ const fs = require('fs');
   const [base, , ...cookies] = fs.readFileSync(infoFile, 'utf8').trim().split('\n');
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: W, height: W < 600 ? 844 : 900 } });
+  const ctx = await browser.newContext({ deviceScaleFactor: Number(process.env.SCALE || 1), reducedMotion: 'reduce', viewport: { width: W, height: W < 600 ? 844 : 900 } });
   await ctx.addCookies(cookies.filter(Boolean).map(c => { const [name, ...v] = c.split('='); return { name, value: v.join('='), url: base }; }));
   const page = await ctx.newPage();
   const errors = []; page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });

@@ -29,7 +29,7 @@
   <nav aria-label="Main">
     {{range $it := .Nav}}<a href="{{$it.Path}}"{{if or (eq $it.Path $p) (and (ne $it.Path "/") (hasPrefix $p (printf "%s/" $it.Path)))}} aria-current="page"{{end}} data-tip="{{$it.Label}}">{{template "icon" $it.Path}}<span>{{$it.Label}}</span>{{if index $.Badges $it.Path}}<em class="navbadge" aria-label="{{index $.Badges $it.Path}} waiting">{{index $.Badges $it.Path}}</em>{{end}}</a>{{end}}
   </nav>
-  <form class="navtoggle" method="post" action="/nav"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="navbtn" data-tip="{{if eq .Ap.Nav "full"}}Icons only{{else}}Icons and names{{end}}" aria-label="{{if eq .Ap.Nav "full"}}Collapse the menu to icons only{{else}}Expand the menu to show names{{end}}"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>{{if eq .Ap.Nav "full"}}Collapse{{else}}Expand{{end}}</span></button></form>
+  <form class="navtoggle" method="post" action="/nav"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Here}}"><button class="navbtn" data-tip="{{if eq .Ap.Nav "full"}}Icons only{{else}}Icons and names{{end}}" aria-label="{{if eq .Ap.Nav "full"}}Collapse the menu to icons only{{else}}Expand the menu to show names{{end}}"><svg class="ic" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg><span>{{if eq .Ap.Nav "full"}}Collapse{{else}}Expand{{end}}</span></button></form>
   <nav class="railend" aria-label="Settings"><a href="{{$.NavSettings.Path}}"{{if or (eq $.NavSettings.Path $p) (and (ne $.NavSettings.Path "/") (hasPrefix $p (printf "%s/" $.NavSettings.Path)))}} aria-current="page"{{end}} data-tip="{{$.NavSettings.Label}}">{{template "icon" $.NavSettings.Path}}<span>{{$.NavSettings.Label}}</span>{{if index $.Badges $.NavSettings.Path}}<em class="navbadge" aria-label="{{index $.Badges $.NavSettings.Path}} waiting">{{index $.Badges $.NavSettings.Path}}</em>{{end}}</a></nav>
 </aside>
 <div class="stage">
@@ -38,7 +38,7 @@
   <div class="topact">
     <div id="pageact">{{block "pageact" .}}{{end}}</div>
     <button type="button" class="find" popovertarget="jump" aria-label="Search and go to"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search or jump to</span></button>
-    <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button class="icon" title="Theme: {{.ThemeNow}}{{if .Ap.Match}} (matching your device){{end}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.ThemeNow}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
+    <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Here}}"><button class="icon" title="Theme: {{.ThemeNow}}{{if .Ap.Match}} (matching your device){{end}}. Click for {{.ThemeNext}}." aria-label="Theme: {{.ThemeNow}}. Switch to {{.ThemeNext}}.">{{.ThemeSym}}</button></form>
     <div class="topuser">{{template "usermenu" .}}</div>
   </div>
 </header>
@@ -55,7 +55,7 @@
 <dl class="facts keylist"><dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search and go to</dd><dt><kbd>/</kbd></dt><dd>Filter the apps</dd>
 <dt><kbd>g</kbd> then <kbd>o</kbd></dt><dd>Overview</dd><dt><kbd>g</kbd> then <kbd>s</kbd></dt><dd>Systems</dd><dt><kbd>g</kbd> then <kbd>a</kbd></dt><dd>Automation</dd><dt><kbd>g</kbd> then <kbd>j</kbd></dt><dd>Jobs</dd><dt><kbd>g</kbd> then <kbd>t</kbd></dt><dd>Settings</dd>
 <dt><kbd>?</kbd></dt><dd>This list</dd></dl></div>
-{{if .SecNotice}}<form method="post" action="/settings" class="msg secnotice"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="noticeok"><input type="hidden" name="next" value="{{.Next}}"><p>You now choose which actions ask for your password and code, and you are signed out after 30 minutes without use. <a href="/settings/security">Open Settings, Security</a>.</p><button class="secondary sm">Got it</button></form>{{end}}
+{{if .SecNotice}}<form method="post" action="/settings" class="msg secnotice"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="noticeok"><input type="hidden" name="next" value="{{.Here}}"><p>You now choose which actions ask for your password and code, and you are signed out after 30 minutes without use. <a href="/settings/security">Open Settings, Security</a>.</p><button class="secondary sm">Got it</button></form>{{end}}
 <main{{if .Live}} id="live" data-every="{{.LiveEvery}}"{{end}}>
 {{template "content" .}}
 </main>
@@ -94,7 +94,7 @@
 {{define "usermenu"}}<button type="button" class="avatar" popovertarget="usermenu" aria-label="Account of {{.User}}">{{.Initial}}</button>
 <div id="usermenu" popover class="dropmenu" role="menu" aria-label="Account">
   <p class="who">Signed in as <b>{{.User}}</b></p>
-  <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button role="menuitem">Theme: {{if .Ap.Match}}same as your device{{else}}{{.ThemeNow}}{{end}}<small>Switch to {{.ThemeNext}}</small></button></form>
+  <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Here}}"><button role="menuitem">Theme: {{if .Ap.Match}}same as your device{{else}}{{.ThemeNow}}{{end}}<small>Switch to {{.ThemeNext}}</small></button></form>
   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button role="menuitem">Sign out</button></form>
 </div>{{end}}
 

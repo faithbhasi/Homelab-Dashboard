@@ -65,8 +65,12 @@ const fs = require('fs');
   const menu = page.locator('.rowmenu:popover-open');
   const items = (await menu.locator('[role=menuitem]').allInnerTexts()).map(s => s.trim());
   for (const x of ['Update', 'Credentials', 'Restart', 'Stop', 'Edit', 'Details']) is(items.includes(x), 'the row menu lacks ' + x + ': ' + items);
-  const mb = await menu.boundingBox(), bb = await web.locator('button.more').boundingBox();
-  if (!phone) is(Math.abs(mb.x + mb.width - bb.x - bb.width) < 12 && (mb.y >= bb.y || mb.y + mb.height <= bb.y + 1), 'the row menu is not next to its button');
+  // it is put in place just after it opens
+  if (!phone) await until(async () => {
+    const mb = await menu.boundingBox(), bb = await web.locator('button.more').boundingBox();
+    return Math.abs(mb.x + mb.width - bb.x - bb.width) < 12 && (mb.y >= bb.y || mb.y + mb.height <= bb.y + 1);
+  }, 'the row menu is not next to its button');
+  const mb = await menu.boundingBox();
   is(mb.x >= 0 && mb.x + mb.width <= W && mb.y >= 0, 'the row menu leaves the screen');
   await page.keyboard.press('ArrowDown');
   is(await page.evaluate(() => document.activeElement.textContent.trim()) === 'Credentials', 'the arrow keys do not move through the menu');

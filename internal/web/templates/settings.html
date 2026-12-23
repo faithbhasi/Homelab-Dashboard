@@ -67,7 +67,7 @@
   <dt>Memory in use</dt><dd>{{.About.Memory}}</dd>
   <dt>Data folder</dt><dd><code>{{.About.DataDir}}</code>{{if .About.DBSize}}, database {{.About.DBSize}}{{end}}</dd>
   <dt>Daily copies</dt><dd>{{if .About.Backups}}{{len .About.Backups}} kept, newest {{(index .About.Backups 0).Name}}{{else}}None yet{{end}}</dd>
-  <dt>Fonts</dt><dd>Inter, Atkinson Hyperlegible and JetBrains Mono, under the <a href="/static/fonts/LICENSE.txt">SIL Open Font License</a></dd>
+  <dt>Fonts</dt><dd>Inter, Atkinson Hyperlegible and JetBrains Mono, under the <a href="/static/fonts/LICENSE.txt" target="_blank" rel="noopener">SIL Open Font License</a></dd>
 </dl>
 {{else}}
 <form method="post" action="/settings" class="card">

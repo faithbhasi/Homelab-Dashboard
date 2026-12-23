@@ -76,6 +76,9 @@ func TestARepeatingUpdateOffersToSaveTheLogin(t *testing.T) {
 	v := url.Values{"what": {"update"}, "sel": {id + ":c:web"}, "repeat": {"monthly"}, "month_day": {"31"}, "time": {"03:00"}}
 	page := e.flow(t, 200, v)
 	has(t, page, "on day 31 of every month, or its last day, at 03:00", `<input type="hidden" name="remember" value="1">`)
+	if !regexp.MustCompile(`Next runs: \w{3} \d+ \w{3}, \w{3} \d+ \w{3}, \w{3} \d+ \w{3}<`).MatchString(page) {
+		t.Error("the review must show the next three dates")
+	}
 	run := regexp.MustCompile(`action="(/updates/[0-9a-f]+/run)"`).FindStringSubmatch(page)[1]
 	v.Set("remember", "1")
 	v.Set("ssh_user_"+id, "faith")

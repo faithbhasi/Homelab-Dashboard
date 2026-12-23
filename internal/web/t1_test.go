@@ -120,3 +120,13 @@ func TestResourcesWidgetListsTheBusiestFirst(t *testing.T) {
 		t.Error("no CPU bar")
 	}
 }
+
+func TestCancelOnAPowerPageGoesBackToWhereYouCameFrom(t *testing.T) {
+	h := newHarness(t)
+	h.signedIn()
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://x", "control": "1"})
+	path := "/containers/" + itoa(id) + "/" + strings.Repeat("ab", 32) + "/restart?next=" + url.QueryEscape("/automation?view=jobs")
+	if c, body, _ := h.get(path); c != 200 || !strings.Contains(body, `href="/automation?view=jobs">Cancel</a>`) {
+		t.Errorf("Cancel must lead back: %d", c)
+	}
+}

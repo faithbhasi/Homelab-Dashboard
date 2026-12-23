@@ -88,6 +88,13 @@ func main() {
 	if created {
 		log.Printf("created a new master key. Back it up separately from the database: without it stored credentials cannot be read.")
 	}
+	// A large upload waits in a file. In the container /tmp is memory, which is capped, so use the data disk.
+	tmp := filepath.Join(dataDir, ".tmp")
+	os.RemoveAll(tmp) // left by a run that was cut off
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		log.Fatalf("data folder: %v", err)
+	}
+	os.Setenv("TMPDIR", tmp)
 	dbPath := filepath.Join(dataDir, "updmon.db")
 	if ok, err := store.ApplyRestore(dataDir, dbPath, time.Now()); err != nil {
 		log.Printf("the backup was not restored, the settings are as they were: %v", err)

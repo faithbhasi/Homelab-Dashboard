@@ -364,7 +364,7 @@ func (s *Server) protectedMax(limit int64, h func(http.ResponseWriter, *http.Req
 		if r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-				if err := r.ParseMultipartForm(limit); err != nil {
+				if err := r.ParseMultipartForm(min(limit, 8<<20)); err != nil { // the rest waits on disk
 					s.fail(w, r, ses, http.StatusRequestEntityTooLarge, "That upload is too large.")
 					return
 				}
@@ -448,9 +448,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	q := r.URL.Query()
 	q.Del("auto")
 	q.Del("m") // the one-off message is not part of the page to come back to
-	data["Next"] = r.URL.Path
+	data["Here"] = r.URL.Path
 	if len(q) > 0 {
-		data["Next"] = r.URL.Path + "?" + q.Encode()
+		data["Here"] = r.URL.Path + "?" + q.Encode()
 	}
 	q.Set("auto", "1") // the refresh without JavaScript is not someone using the page
 	data["AutoURL"] = r.URL.Path + "?" + q.Encode()

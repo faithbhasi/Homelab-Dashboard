@@ -4,6 +4,9 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-23
 
+- **Automation** Four tabs: **Updates**, **Armed & schedules**, **Jobs** and **Scripts**. Saved views and the search boxes are gone. **New** updates systems, runs a script or restarts, stops or shuts down containers, VMs and LXCs, now or once, daily, weekly or monthly.
+- **Settings** General, Alerts, Security, Audit, Appearance and Backup, with sub-tabs, and nothing scrolls on a 1440 x 900 screen. **Audit** reads as sentences grouped by day, week and month, and every check lists what each system gave. **Appearance** has a live preview, five ready-made looks, an accent for Light and one for Dark with a warning when it is hard to read, three fonts, card style, tile size, and a background gradient or picture with blur and dimming. **Backup** can restore a downloaded file. The separate Look and CSS page is gone.
+
 - **Overview** One **Check for updates** button in the top bar with the time of the last check; the page updates itself when a check or an update finishes. **Health** is one ring over every host, VM, LXC and container. **Notifications** keep their height and scroll inside. Apps and bookmarks are one section (existing bookmarks were moved into it), opened in a new tab, rearranged by dragging, with details on hover, focus or a long press. The systems table is always last. **Customise** has three items; the look moved to Settings > Appearance and layout export to Settings > Backup. Removed: Arrange tiles, the separate Bookmarks page and hiding a system from the Overview. The previous layout is kept as the preset "Before the update". How often one system is checked is now on its own form.
 
 ## 2026-12-22

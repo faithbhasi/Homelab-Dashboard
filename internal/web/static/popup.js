@@ -7,8 +7,8 @@
   if (typeof HTMLDialogElement === 'undefined' || !window.fetch || !window.DOMParser) return;
   var LH = (window.LH = window.LH || {});
   // the pages that open here, by path
-  var POPUP = /^\/(apps|widgets|board\/layout|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/(updates|credentials|credentials\/forget|details|delete|power\/\w+)|containers\/\d+\/\w+\/\w+|guests\/\d+\/[^/]+\/\w+\/\d+\/\w+|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose|scripts\/(new|\d+)|updates\/[0-9a-f]{12})$/;
-  var WIDE = /^\/(apps|widgets|board|automation\/new|jobs|scripts|updates|patch|systems\/\d+\/updates)/;
+  var POPUP = /^\/(start|apps|widgets|board\/layout|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/(updates|credentials|credentials\/forget|details|delete|power\/\w+)|containers\/\d+\/\w+\/\w+|guests\/\d+\/[^/]+\/\w+\/\d+\/\w+|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose|scripts\/(new|\d+)|updates\/[0-9a-f]{12})$/;
+  var WIDE = /^\/(start|apps|widgets|board|automation\/new|jobs|scripts|updates|patch|systems\/\d+\/updates)/;
   var dlg = null, body = null, title = null, opener = null, path = '', dirty = false, changed = false, turn = 0;
 
   function make() {

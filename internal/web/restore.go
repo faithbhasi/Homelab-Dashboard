@@ -133,6 +133,9 @@ func prepareRestore(tmp, final, actor string, me *store.User) error {
 		if err := errors.Join(st.DeleteUserSessions(u.ID), st.SetUserTOTPStep(u.ID, max(me.TOTPStep, u.TOTPStep))); err != nil {
 			return err
 		}
+		if u.ID != me.ID {
+			continue
+		}
 		// the same set of backup codes as now: those used since stay used
 		var left []string
 		for _, h := range u.BackupHashes {
@@ -140,7 +143,7 @@ func prepareRestore(tmp, final, actor string, me *store.User) error {
 				left = append(left, h)
 			}
 		}
-		if len(left) > 0 {
+		if len(left) > 0 || len(me.BackupHashes) == 0 {
 			if err := st.SetUserBackup(u.ID, left); err != nil {
 				return err
 			}

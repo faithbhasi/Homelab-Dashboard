@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
@@ -780,6 +781,38 @@ func TestEndToEnd(t *testing.T) {
 		}
 	})
 
+	secretsToHide := func() map[string]string {
+		return map[string]string{"proxmox secret": pveSecret, "truenas key": tnKey, "home assistant token": haToken, "rotated ha token": w.haToken,
+			"admin password": adminPW, "monitor ssh key": firstLine(w.lin.ClientPEM, 2), "admin ssh key": firstLine(w.admin.ClientPEM, 2), "webhook url": w.hook.URL[len("http://"):],
+			"totp secret (hex)": fmt.Sprintf("%x", totpSecret), "totp secret": base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(totpSecret), "a backup code": backupCodes[0]}
+	}
+	ok("no page shows a password, token or code", func(t *testing.T) {
+		seen, todo, n := map[string]bool{}, []string{"/", "/systems", "/systems/credentials", "/automation", "/settings", "/settings/audit", "/api/summary"}, 0
+		link := regexp.MustCompile(`(?:href|data-src|data-href)="(/[^"#]*)`)
+		for len(todo) > 0 && n < 400 {
+			p := html.UnescapeString(todo[0])
+			todo = todo[1:]
+			if seen[p] || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/go") {
+				continue
+			}
+			seen[p] = true
+			n++
+			body := a.get(p).body
+			for what, s := range secretsToHide() {
+				if s != "" && strings.Contains(html.UnescapeString(body), s) {
+					t.Errorf("%s is on %s", what, p)
+				}
+			}
+			for _, m := range link.FindAllStringSubmatch(body, -1) {
+				todo = append(todo, m[1])
+			}
+		}
+		if n < 30 {
+			t.Errorf("only %d pages were read", n)
+		}
+		t.Logf("read %d pages", n)
+	})
+
 	ok("a downloaded backup is restored, and Lighthouse starts again by itself", func(t *testing.T) {
 		tok := a.csrf("/settings/backup")
 		b := a.post("/settings", url.Values{"csrf": {tok}, "action": {"download"}, "lh_password": {adminPW}, "lh_code": {backupCodes[6]}})
@@ -872,12 +905,15 @@ func TestEndToEnd(t *testing.T) {
 			t.Logf("peak RSS: %d MB", rss/1024)
 		}
 		a.stop()
-		secretsToHide := map[string]string{"proxmox secret": pveSecret, "truenas key": tnKey, "home assistant token": haToken, "rotated ha token": w.haToken,
-			"admin password": adminPW, "monitor ssh key": firstLine(w.lin.ClientPEM, 2), "admin ssh key": firstLine(w.admin.ClientPEM, 2), "webhook url": w.hook.URL[len("http://"):],
-			"totp secret (hex)": fmt.Sprintf("%x", totpSecret), "setup code": ""}
-		delete(secretsToHide, "setup code")
+		secretsToHide := secretsToHide()
 		entries, _ := os.ReadDir(a.dataDir)
+		if len(entries) == 0 {
+			t.Error("the data folder is empty")
+		}
 		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
 			if e.Name() == "master.key" || e.Name() == "other.key" || e.Name() == "tls.key" || e.Name() == "tls.crt" {
 				continue
 			}
@@ -885,6 +921,15 @@ func TestEndToEnd(t *testing.T) {
 			for what, s := range secretsToHide {
 				if s != "" && bytes.Contains(b, []byte(s)) {
 					t.Errorf("%s found in plaintext in %s", what, e.Name())
+				}
+			}
+		}
+		copies, _ := filepath.Glob(filepath.Join(a.dataDir, "backups", "*"))
+		for _, f := range copies {
+			b, _ := os.ReadFile(f)
+			for what, s := range secretsToHide {
+				if s != "" && bytes.Contains(b, []byte(s)) {
+					t.Errorf("%s found in plaintext in %s", what, filepath.Base(f))
 				}
 			}
 		}

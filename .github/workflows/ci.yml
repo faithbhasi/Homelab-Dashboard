@@ -16,6 +16,19 @@ jobs:
       - run: CGO_ENABLED=0 GOARCH=arm GOARM=7 go build -o /dev/null ./cmd/updmon
       - uses: golang/govulncheck-action@v1
         with: { go-version-file: go.mod }
+  browser:
+    # Clicks through the app at 1440 and 390 pixels wide, against made-up systems.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: npm install -g playwright@1.63.0
+      - run: playwright install --with-deps chromium
+      - run: bash e2e/browser/run.sh "$RUNNER_TEMP/shots"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: screenshots, path: "${{ runner.temp }}/shots", retention-days: 5 }
   image:
     # The release workflow builds this same Dockerfile; build and start it here too, so a broken
     # image is found in a pull request and not on release day.

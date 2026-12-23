@@ -457,7 +457,7 @@ main{background:radial-gradient(60rem 22rem at 85% -6rem,color-mix(in srgb,var(-
 .modal .tip{margin:0 0 1rem}
 .toolbar{display:flex;flex-wrap:wrap;gap:.6rem;margin:0 0 .5rem}
 .sm{padding:.3rem .75rem;font-size:.85rem;border-radius:8px}
-td.acts{text-align:right}
+td.acts,th.acts{text-align:right}
 td.acts>*{vertical-align:middle}td.acts form,td.acts>a,td.acts>button,td.acts>details{display:inline-block;margin:0 0 0 .4rem}
 .subtabs{display:inline-flex;gap:.2rem;padding:.25rem;margin:0 0 1.4rem;background:var(--soft);border-radius:11px;max-width:100%;overflow-x:auto}
 .subtabs a{padding:.4rem .95rem;border-radius:8px;color:var(--mut);text-decoration:none;font-weight:560;font-size:.92rem;white-space:nowrap}
@@ -1216,9 +1216,10 @@ form:not(:has([name=bg_mode][value=picture]:checked)) .onlypic{display:none}
 .lookprev[data-tile="s"] .lptiles .lt{--s:34px;font-size:12px}.lookprev[data-tile="l"] .lptiles .lt{--s:58px;font-size:19px}
 .lprow{display:flex;gap:8px}.lookprev .btn{padding:.45em .9em;font-size:1em;border-radius:min(var(--r),8px);cursor:default}
 .lookprev .btn:not(.secondary){background:var(--acc);color:var(--accfg)}.lookprev .btn.secondary{background:var(--card);color:var(--acc);border:1px solid var(--line)}
-@media(max-width:980px){.lookgrid{grid-template-columns:minmax(0,1fr)}.lookside{position:static}}
+@media(max-width:1180px){.lookgrid{grid-template-columns:minmax(0,1fr)}.lookside{position:static}}
 @media(max-width:640px){.lookbtns>*{flex:1}.lookbtns>:first-child{flex-basis:100%}}
-main>form.card select,.two-up select{display:block;width:auto;min-width:12rem;max-width:100%}
+main>form.card select,.two-up select{display:block;width:auto;min-width:min(12rem,100%);max-width:100%}
 main>form.card select.inl{display:inline-block;min-width:0}
 .lookbtns .btn{text-align:center}
 @media(max-width:640px){.lookprev{grid-template-columns:3.2em minmax(0,1fr)}.lpnav b{display:none}}
+@media(max-width:640px){.setnav{gap:0;justify-content:space-between}.setnav a{padding:9px 4px;font-size:.84rem}}

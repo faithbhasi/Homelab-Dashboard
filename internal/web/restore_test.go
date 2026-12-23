@@ -89,3 +89,32 @@ func TestRestoreRefusesABackupOfAnotherMasterKey(t *testing.T) {
 		t.Errorf("another key: %v", err)
 	}
 }
+
+func TestRestoreKeepsUsedBackupCodesUsed(t *testing.T) {
+	for name, x := range map[string]struct{ then, now, want []string }{
+		"some used":   {[]string{"a", "b", "c"}, []string{"b", "c"}, []string{"b", "c"}},
+		"all used":    {[]string{"a", "b"}, nil, nil},
+		"a newer set": {[]string{"a", "b"}, []string{"x", "y"}, []string{"a", "b"}}, // the password of then comes back too
+	} {
+		h := newHarness(t)
+		h.login()
+		h.st.SetUserBackup(1, x.then)
+		file, out := filepath.Join(t.TempDir(), "b.db"), filepath.Join(t.TempDir(), "out.db")
+		if err := h.st.Backup(file); err != nil {
+			t.Fatal(err)
+		}
+		h.st.SetUserBackup(1, x.now)
+		me, _ := h.st.UserByID(1)
+		if err := prepareRestore(file, out, "admin", me); err != nil {
+			t.Fatal(err)
+		}
+		st, err := store.Open(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u, _ := st.UserByID(1); strings.Join(u.BackupHashes, ",") != strings.Join(x.want, ",") {
+			t.Errorf("%s: %v", name, u.BackupHashes)
+		}
+		st.Close()
+	}
+}
