@@ -36,7 +36,9 @@
     if (!a || !a.href || a.target === '_blank' || a.hasAttribute('data-popup') || a.hasAttribute('download')) return null;
     var u;
     try { u = new URL(a.href, location.href); } catch (e) { return null; }
-    if (u.origin !== location.origin || !POPUP.test(u.pathname)) return null;
+    if (u.origin !== location.origin) return null;
+    if (u.pathname === '/systems' && u.searchParams.get('add') === 'host') return u; // the Host kinds, part of Add a system
+    if (!POPUP.test(u.pathname)) return null;
     return u;
   }
 
@@ -121,12 +123,14 @@
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
     if (dlg && dlg.contains(a)) return;
+    var sd = a.closest('dialog.sysdlg'); // a link in the details popup replaces it
     if (a.closest('.rail, .topbar nav, footer')) return; // the main sections stay pages
     var u = popupURL(a);
     if (!u) return;
     e.preventDefault();
     var menu = a.closest('[popover]'); if (menu && menu.hidePopover) { try { menu.hidePopover(); } catch (x) { } }
-    open(u.href, a);
+    if (sd) sd.close();
+    open(u.href, sd ? null : a);
   });
   LH.popup = { open: open, close: close };
 })();

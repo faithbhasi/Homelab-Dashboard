@@ -245,8 +245,8 @@ func TestSystemsAlertsSettings(t *testing.T) {
 			t.Errorf("GET %s: %d", p, code)
 		}
 	}
-	if _, body, _ := h.get("/systems"); !strings.Contains(body, "<b>LXC</b>") || !strings.Contains(body, "<b>Container</b>") || strings.Contains(body, "Proxmox VE</b>") {
-		t.Error("systems page should offer Host, VM, LXC and Container first")
+	if _, body, _ := h.get("/systems"); !strings.Contains(body, "<b>LXC</b>") || !strings.Contains(body, "<b>Container</b>") || !strings.Contains(body, "Proxmox VE</b>") || !strings.Contains(body, `data-align="left"`) {
+		t.Error("the Add system drop-down should list every type directly, with VM, LXC and Container")
 	}
 	if _, body, _ := h.get("/systems?add=host"); !strings.Contains(body, "Proxmox VE</b>") || !strings.Contains(body, "TrueNAS</b>") || strings.Contains(body, "Docker</b>") {
 		t.Error("the host step should list the host kinds")

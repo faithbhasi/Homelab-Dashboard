@@ -92,6 +92,10 @@ func TestServeSystemsForBrowser(t *testing.T) {
 				{Name: "plex", Type: "qemu", Status: "running", CPUPct: 30, MemUsed: 2 << 30, MemMax: 4 << 30, DiskUsed: 20 << 30, DiskMax: 64 << 30, Uptime: 9 * 3600},
 				{Name: "dns", Type: "lxc", Status: "running", CPUPct: 2, MemUsed: 64 << 20, MemMax: 256 << 20, Uptime: 14 * 86400}}}
 	}
+	// a Proxmox system without a stored token (its credential page offers Rotate) and one finished job (its log opens in a popup)
+	if pid, err := h.st.CreateTarget("pve1", "proxmox", map[string]string{"url": "https://pve.invalid:8006"}); err == nil {
+		h.st.SaveJob(&jobs.Job{Name: "Update pve1", Kind: jobs.KindOS, TargetID: pid, TargetKind: "host", Action: "update", Label: "Update pve1", State: jobs.Done, Actor: "admin"})
+	}
 	// a fake Docker socket proxy, so the container rows have their power actions
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
