@@ -4,6 +4,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-23
 
+- **Polish** Labels in sentence case, small text on the same line as the name beside it, even gaps above buttons, line icons for the theme button and widget settings, and widgets listed by their real names. Tooltips no longer flash when a page loads.
 - **Automation** Four tabs: **Updates**, **Armed & schedules**, **Jobs** and **Scripts**. Saved views and the search boxes are gone. **New** updates systems, runs a script or restarts, stops or shuts down containers, VMs and LXCs, now or once, daily, weekly or monthly.
 - **Settings** General, Alerts, Security, Audit, Appearance and Backup, with sub-tabs, and nothing scrolls on a 1440 x 900 screen. **Audit** reads as sentences grouped by day, week and month, and every check lists what each system gave. **Appearance** has a live preview, five ready-made looks, an accent for Light and one for Dark with a warning when it is hard to read, three fonts, card style, tile size, and a background gradient or picture with blur and dimming. **Backup** can restore a downloaded file. The separate Look and CSS page is gone.
 

@@ -58,15 +58,15 @@
 {{if .Stored}}<p class="help">A login is stored (user <b>{{.Stored}}</b>). Leave the password empty to use it.</p>{{else}}<p class="help">Typed for this update, kept in memory, wiped when it ends.</p>{{end}}
 {{if and .HasOS (not .Helper)}}<p class="help">A stored login can run operating system updates only through the helper script on the machine. <a href="/systems/{{.TID}}/credentials">Set up saved updates for this machine</a> first.</p>{{end}}
 </details></article>{{end}}
-<label class="check"><input type="checkbox" name="remember" value="1"{{if eq .Remember "1"}} checked{{end}}> Save this login <span class="help">encrypted on disk, so a later update or a schedule needs no typing</span></label>
+<label class="check"><input type="checkbox" name="remember" value="1"{{if eq .Remember "1"}} checked{{end}}> <span>Save this login<small class="help">Encrypted on disk, so a later update or a schedule needs no typing</small></span></label>
 </section>
 <section class="updright" aria-label="When">
 <h3>When</h3>
 <fieldset class="whenbox">
 <legend class="sr">When to update</legend>
-<label class="check"><input type="radio" name="pane" value="now"{{if ne .When "at"}} checked{{end}}> <b>Update now</b> <span class="help">starts straight away and the output appears here</span></label>
+<label class="check"><input type="radio" name="pane" value="now"{{if ne .When "at"}} checked{{end}}> <span><b>Update now</b><small class="help">Starts straight away and the output appears here</small></span></label>
 <p class="help nowhint">Nothing else to set.</p>
-<label class="check"><input type="radio" name="pane" value="at"{{if eq .When "at"}} checked{{end}}> <b>Arm an update</b> <span class="help">once, at a date and time you choose</span></label>
+<label class="check"><input type="radio" name="pane" value="at"{{if eq .When "at"}} checked{{end}}> <span><b>Arm an update</b><small class="help">Once, at a date and time you choose</small></span></label>
 <fieldset class="armpane" id="armpane"><legend class="sr">Arm an update</legend>
 <label>Date and time {{template "tpick" (dateTimePick "at" .At "Date and time")}}</label>
 <p class="help">A typed login waits in memory until then (at most the hours set in Settings). With Save this login ticked there is no limit.</p>

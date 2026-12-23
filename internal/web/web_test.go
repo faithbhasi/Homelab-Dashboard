@@ -273,7 +273,7 @@ func TestSystemsAlertsSettings(t *testing.T) {
 	}
 	// docker needs no secret: add one
 	code, body, _ := h.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"docker"}, "name": {"Docker VM"}, "url": {"http://10.0.0.1:2375"}, "action": {"save"}})
-	if code != 200 || !strings.Contains(body, "Connected successfully") {
+	if code != 200 || !strings.Contains(body, "Saved. Connected, ") {
 		t.Fatalf("add docker: %d %.400s", code, body)
 	}
 	// the secret is stored sealed, and never echoed back

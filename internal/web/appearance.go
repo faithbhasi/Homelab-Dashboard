@@ -39,7 +39,6 @@ var (
 	accents   = []string{"blue", "violet", "teal", "green", "orange", "pink"}
 	brandRe   = regexp.MustCompile(`^[A-Za-z0-9 ._()&'-]{1,30}$`)
 	groupRe   = regexp.MustCompile(`^[A-Za-z0-9 ._()&'-]{0,24}$`)
-	themeSym  = map[string]string{"light": "☀", "dark": "☾", "dev": ">_"}
 	themeName = map[string]string{"light": "Light", "dark": "Dark", "dev": "Dev / Metrics"}
 )
 

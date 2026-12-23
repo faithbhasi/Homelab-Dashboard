@@ -29,7 +29,7 @@ func TestCredentialsPage(t *testing.T) {
 
 	// the page lists both and never shows a secret
 	code, body, _ := h.get("/systems/credentials")
-	if code != 200 || !strings.Contains(body, "NAS") || !strings.Contains(body, "no credential needed") {
+	if code != 200 || !strings.Contains(body, "NAS") || !strings.Contains(body, "Not needed") {
 		t.Fatalf("credentials page: %d", code)
 	}
 	if strings.Contains(body, oldKey) {
