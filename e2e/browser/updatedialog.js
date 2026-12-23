@@ -41,7 +41,7 @@ const fs = require('fs');
   await page.waitForSelector('#updlayer .pill.ok', { timeout: 20000 });
   await page.screenshot({ path: `${outDir}/popup-done-dark-${W}.png`, fullPage: true });
   if (!(await page.locator('#updlayer h4', { hasText: 'Commands' }).count())) bad('no Commands section');
-  if (!(await page.locator('#updlayer h4', { hasText: 'Log' }).count())) bad('no Log section');
+  if (!(await page.locator('#updlayer summary', { hasText: 'Log' }).count())) bad('no Log section');
   if (navs !== before) bad(`the page navigated ${navs - before} times`);
   await page.keyboard.press('Escape');
   if (await page.locator('#updlayer').count()) bad('Escape did not close the popup');

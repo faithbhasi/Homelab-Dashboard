@@ -586,7 +586,6 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .systools label{display:flex;flex-direction:column;gap:.2rem;font-size:.8rem;color:var(--mut)}
 .systools label.chk{flex-direction:row;align-items:center;gap:.35rem;align-self:center}
 .systools select,.systools input[type=search]{min-width:7rem}
-.selbar{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:end;position:sticky;top:.5rem;z-index:2;padding:.6rem .8rem;margin:0 0 .75rem;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 
 /* the systems list: one flex row per system, fixed column widths so the columns line up */
 
@@ -717,7 +716,6 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .autobar{align-items:center;gap:.6rem;flex-wrap:wrap}
 .autobar .seg{margin:0}
 
-.newbtn{anchor-name:--newbtn}
 
 .jobtbl td{vertical-align:top}
 .jobtbl td:nth-child(6){max-width:24rem;overflow-wrap:anywhere}
@@ -816,7 +814,6 @@ button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(-
 
 @media (max-width:760px){.updgrid{grid-template-columns:1fr}}
 
-a.btn.newbtn{text-decoration:none}
 
 /* Settings: theme cards and the "Saved" toast */
 .thgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem;margin:.4rem 0}
@@ -880,7 +877,6 @@ form:not(:has(input[name=control]:checked)) .ctlmfa{display:none}
 
 .scroll{max-width:100%}
 @media(max-width:900px){
-.autoseg{flex-wrap:wrap;max-width:100%}
 }
 .seg{flex-wrap:wrap;max-width:100%}
 
@@ -991,7 +987,7 @@ tbody tr:hover{background:var(--soft)}
 .systbl th .hd{display:inline-flex;align-items:center;gap:1px}
 .systbl .hs{color:inherit;text-decoration:none;padding:2px 0}.systbl .hs:hover{color:var(--fg)}
 .systbl th[aria-sort=ascending] .hs::after{content:" ↑"}.systbl th[aria-sort=descending] .hs::after{content:" ↓"}
-.systbl th:not([aria-sort=none]),.systbl th.on,.systbl th.on .hs{color:var(--acc)}
+.systbl th[aria-sort=ascending],.systbl th[aria-sort=descending],.systbl th.on,.systbl th.on .hs{color:var(--acc)}
 .systbl .hm{display:inline-grid;place-items:center;width:20px;height:20px;min-height:0;padding:0;background:none;color:inherit;box-shadow:none;border-radius:5px}
 .systbl .hm::before{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
 .systbl .hm:hover,.systbl .hm[aria-expanded=true]{background:var(--soft)}
@@ -1056,7 +1052,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 }
 @media(pointer:coarse){.systbl .hs{padding:10px 0;display:inline-block}.systbl .hm,button.tw{min-width:28px;min-height:32px}.dropmenu [role^=menuitem]{min-height:44px}button.avatar{min-height:0}input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px}}
 @media(pointer:coarse){a.btn:not([hidden]){display:inline-flex;align-items:center;justify-content:center}}
-@container (max-width:720px){.systbl td.acts>a.btn{display:none}}
+@container (max-width:720px){.systbl:not(.uptbl) td.acts>a.btn{display:none}}
 
 /* ---- the Overview ---- */
 .lastchk{white-space:nowrap}
@@ -1154,3 +1150,5 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 @media(max-width:640px){.nfwhen{grid-template-columns:1fr}.nfpick{flex-wrap:wrap}.nfsteps{font-size:.86rem}}
 @container (max-width:720px){.uptbl th:nth-child(4),.uptbl .c-pat,.uptbl th:nth-child(2),.uptbl .c-host{display:none}}
 @media(max-width:640px){.uptbl thead{display:none}.uptbl tbody tr{grid-template-columns:minmax(0,1fr) auto}.uptbl .nmc{grid-column:1}.uptbl td.c-upd{grid-area:1/2}.uptbl td.acts{grid-area:2/1/3/3;text-align:left;padding:4px 0 0 36px}}
+@media(max-width:640px){.uptbl tbody tr:first-child{border-top:0}.uptbl td.acts>*{margin:0 6px 0 0}.setnav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.setnav a{flex:none;white-space:nowrap;padding:9px 10px}}
+.jobcard header.bar-row{justify-content:flex-start}.jobcard>p{overflow-wrap:anywhere}

@@ -70,6 +70,10 @@ func newWhenEnv(t *testing.T, mode string, cfg map[string]string) *whenEnv {
 	h := newHarness(t)
 	e := &whenEnv{h: h, sec: h.login()}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" { // start, stop, restart
+			w.WriteHeader(204)
+			return
+		}
 		json.NewEncoder(w).Encode([]map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64))})
 	}))
 	t.Cleanup(proxy.Close)
@@ -315,7 +319,7 @@ func TestUpdatePopupHasTwoPanesAndTheStatusShowsCommandsThenLog(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if !strings.Contains(body, "<h4>Commands</h4>") || !strings.Contains(body, "<h4>Log</h4>") || strings.Index(body, "<h4>Commands</h4>") > strings.Index(body, "<h4>Log</h4>") {
+	if !strings.Contains(body, "<h4>Commands</h4>") || !strings.Contains(body, "<summary>Log</summary>") || strings.Index(body, "<h4>Commands</h4>") > strings.Index(body, "<summary>Log</summary>") {
 		t.Error("the status must show Commands, then Log")
 	}
 }

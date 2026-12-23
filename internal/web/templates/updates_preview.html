@@ -1,20 +1,19 @@
 {{define "content"}}
 <div class="updscrim">
 <dialog open class="updlg" aria-labelledby="updt">
-<header class="updhead"><h2 id="updt">{{if .Status}}Update{{else}}Update now{{end}}</h2><a class="icon" href="{{.Back}}" aria-label="Close">×</a></header>
+<header class="updhead"><h2 id="updt">{{if .Status}}{{.Title}}{{else}}Update now{{end}}</h2><a class="icon" href="{{.Back}}" aria-label="Close">×</a></header>
 <div class="updbody"{{if .Status}} data-batch="{{.Batch}}"{{end}}>
 {{if .Status}}
 {{range .Status}}<article class="card jobcard"><header class="bar-row">{{template "logotile" (tileOf .System 0 "" "")}} <b>{{.J.Name}}</b> <span class="help">{{.System}}</span> <span class="pill {{.Pill}}" id="jp{{.J.ID}}">{{.J.State}}</span> <span class="help logstatus" id="ls{{.J.ID}}" aria-live="polite">{{if .Stream}}(live){{end}}</span></header>
 {{if .Summary}}<p><b>{{.Summary}}</b></p>{{end}}
 {{if .J.LastMsg}}<p class="help">{{.J.LastMsg}}</p>{{end}}
 {{if .Commands}}<h4>Commands</h4><pre class="script">{{.Commands}}</pre>{{end}}
-<h4>Log</h4>
-<details class="logfold"{{if or .Stream (not .J.LastOK) (eq (len $.Status) 1)}} open{{end}}><summary>Show or hide the log</summary>
+<details class="logfold"{{if or .Stream (not .J.LastOK) (eq (len $.Status) 1)}} open{{end}}><summary>Log</summary>
 <div class="logwrap"><pre class="joblog" aria-label="Log of {{.J.Name}}"{{if .Stream}} data-stream="/jobs/{{.J.ID}}/stream?after={{.After}}" data-pill="jp{{.J.ID}}" data-status="ls{{.J.ID}}"{{end}}>{{range .Log}}<span class="l-{{.Level}}">{{.Time}} {{.Line}}</span>
 {{end}}</pre>{{if .Stream}}<button type="button" class="jumplatest secondary sm" hidden>Jump to latest</button>{{end}}</div>
 {{if and .Stream (not .Log)}}<p class="help lognone">Waiting for the first line…</p>{{end}}
 </details></article>{{end}}
-{{if .NoscriptRefresh}}<p class="help">Closing this window does not stop the update. It keeps running and you can come back to it under Jobs.</p>{{end}}
+{{if .NoscriptRefresh}}<p class="help">Closing this window does not stop it. It keeps running and you can come back to it under Jobs.</p>{{end}}
 {{if .RebootTID}}<p class="msg ok" role="status"><b>Reboot needed.</b> The machine needs a restart to finish. <a class="btn secondary" href="/systems/{{.RebootTID}}/power/reboot">Reboot</a></p>{{end}}
 <div class="actions"><a class="btn secondary" href="{{.Back}}">Close</a><span class="updfoot help"><a href="/updates/{{.Batch}}?page=1">Open as a page</a>{{range .Status}}{{if eq (print .J.State) "armed"}} · <a href="/automation">Armed and schedules</a>{{end}}{{end}}</span></div>
 {{else}}

@@ -640,7 +640,11 @@ func (s *Server) renderBatchStatus(w http.ResponseWriter, r *http.Request, ses *
 			rebootTID = r.J.TargetID
 		}
 	}
-	data := map[string]any{"RebootTID": rebootTID, "Title": "Update", "Batch": batch, "Status": rows, "Back": localPath(r.FormValue("next"), "/systems"), "NoscriptRefresh": live || s.rescanPending()}
+	title := "Update"
+	if len(rows) == 1 && rows[0].J.Action != "update" { // a restart, a script...
+		title = rows[0].J.Label
+	}
+	data := map[string]any{"RebootTID": rebootTID, "Title": title, "Batch": batch, "Status": rows, "Back": localPath(r.FormValue("next"), "/systems"), "NoscriptRefresh": live || s.rescanPending()}
 	s.render(w, r, ses, "updates_preview", 200, data)
 }
 

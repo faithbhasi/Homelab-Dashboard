@@ -226,7 +226,7 @@ func (e *Engine) drive(ctx context.Context, j *Job, x Executor, l *Log) {
 		return
 	}
 	if err := x.Execute(ctx, j, l); err != nil {
-		fail("Update", err)
+		fail(strings.ToUpper(j.Action[:1])+j.Action[1:], err) // Update, Restart, Run...: an action is never empty here
 		return
 	}
 	if j.State == Running && j.P("handoff") != "1" {
