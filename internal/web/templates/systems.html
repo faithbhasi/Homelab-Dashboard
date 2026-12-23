@@ -10,6 +10,7 @@
 <p><a href="/systems">Back</a></p>
 {{else}}
 {{range .CtlErrs}}<p class="msg bad" role="alert">{{.}}</p>{{end}}
+{{if .Offers}}<p class="msg" role="status">Lighthouse found web pages on {{.Offers}}. <a href="/tiles/choose">Choose which get a tile</a></p>{{end}}
 {{template "systools" (lp .L .)}}
 <p><button type="button" popovertarget="addsys">Add system</button></p>
 {{if .Shown}}

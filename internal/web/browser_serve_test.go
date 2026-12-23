@@ -2,7 +2,7 @@ package web
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/base32"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 )
 
 // TestServeForBrowser starts the app with a signed-in session and a slow fake job, writes the address and the
@@ -168,12 +169,10 @@ func TestServeAppsForBrowser(t *testing.T) {
 	}
 	// one app with a picture, and one system whose check failed, for e2e/browser/overview2.js
 	if lid, err := h.st.AddLogo("pic", "image/png", tinyPNG); err == nil {
-		var apps []App
-		json.Unmarshal([]byte(h.st.Setting("apps", "[]")), &apps)
+		apps := h.srv.loadApps()
 		if len(apps) > 0 {
 			apps[0].Logo = lid
-			b, _ := json.Marshal(apps)
-			h.st.SetSetting("apps", string(b))
+			h.srv.saveApps(apps)
 		}
 	}
 	// what an older version stored: a raw registry error about Lighthouse's own image and about another one
@@ -199,4 +198,39 @@ func TestServeAppsForBrowser(t *testing.T) {
 	}
 	os.WriteFile(info, []byte(h.ts.URL+"\n1\n"+cookie), 0o600)
 	time.Sleep(time.Duration(n) * time.Second)
+}
+
+// TestServeSecurityForBrowser serves a Docker system whose machine is not confirmed yet and a NAS, for
+// e2e/browser/security.js. Creating the file <info>.idle makes the session almost idle. The third line of
+// the info file is the authenticator secret. Same switches as TestServeForBrowser.
+func TestServeSecurityForBrowser(t *testing.T) {
+	info, secs := os.Getenv("UPDMON_BROWSER_INFO"), os.Getenv("UPDMON_BROWSER_SECS")
+	if info == "" || secs == "" {
+		t.Skip("set UPDMON_BROWSER_INFO and UPDMON_BROWSER_SECS to serve the app for a browser")
+	}
+	n, _ := strconv.Atoi(secs)
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": hostKeyServer(t)})
+	e.h.st.SetSetting(settingSecNotice, "1")
+	stub := e.h.srv.Runner.Check
+	e.h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
+		if kind == "docker" && cfg["host_addr"] != "" { // found.js adds a host with its own fake Docker API
+			return runner.RunCheck(ctx, kind, cfg, secret)
+		}
+		return stub(ctx, kind, cfg, secret)
+	}
+	e.reply = func(cmd string) string { return "0\n" }
+	e.h.st.CreateTarget("nas1", "truenas", map[string]string{"host": "10.0.0.2"})
+	e.h.post("/login", url.Values{"username": {"admin"}, "password": {"not the password"}})
+	var cookie string
+	for _, c := range e.h.c.Jar.Cookies(mustURL(e.h.ts.URL)) {
+		cookie += c.Name + "=" + c.Value + "\n"
+	}
+	os.WriteFile(info, []byte(e.h.ts.URL+"\n"+itoa(e.id)+"\n"+base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(e.sec)+"\n"+cookie), 0o600)
+	for end := time.Now().Add(time.Duration(n) * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if os.Remove(info+".idle") == nil {
+			for _, x := range e.h.st.Sessions() {
+				e.h.st.TouchSession(x.ID, time.Now().Add(-29*time.Minute-15*time.Second))
+			}
+		}
+	}
 }

@@ -3,16 +3,9 @@
 <form method="post" action="/schedules/storage" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="store" value="{{if .StoreLogins}}off{{else}}on{{end}}">
   <p>Keep stored logins encrypted: <b>{{if .StoreLogins}}on{{else}}off. Logins are held in memory only.{{end}}</b></p>
-  <span class="help">On means armed tasks survive a restart. Turning it on asks for your password and a code. Turning it off erases every stored login.</span>
+  <span class="help">On means armed tasks survive a restart. Turning it off erases every stored login.</span>
+  {{if not .StoreLogins}}{{template "code" (needCode $ "savelogin")}}{{end}}
   <button class="secondary">{{if .StoreLogins}}Turn off and erase{{else}}Turn on{{end}}</button>
-</form>
-<h2>Update now</h2>
-<form method="post" action="/settings" class="card" autocomplete="off">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="updatemfa">
-  <label class="check"><input type="checkbox" name="mfa" value="1" {{if .MFAUpdateNow}}checked{{end}}> Also require my password and an authenticator code for Update now</label>
-  <span class="help">Off by default: Update now, restarts, VM power and Run now only need you to be signed in. Arming and scheduling always ask for both. Turning this off asks for them once.</span>
-  {{if and .MFAUpdateNow (not .SSO)}}<label>Password <input type="password" name="lh_password" autocomplete="current-password"></label><label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>{{end}}
-  <button>Save</button>
 </form>
 <h2>Registry logins</h2>
 <div class="card">
@@ -23,27 +16,8 @@
     <label>Registry <input name="host" placeholder="ghcr.io" required></label>
     <label>User name <input name="reg_user" required autocomplete="off"></label>
     <label>Access token <input type="password" name="reg_secret" required autocomplete="new-password"></label>
-    {{if not .SSO}}<label>Your password <input type="password" name="lh_password" required autocomplete="current-password"></label>
-    <label>Authenticator code <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{else}}<p class="help">You signed in with single sign-on: <a href="/reauth?next=/settings">confirm with your identity provider</a> first, then save within 5 minutes.</p>{{end}}
+    {{template "code" (needCode $ "savelogin")}}
     <button>Store registry login</button>
   </form>
 </div>
-{{if not .SSO}}
-<h2>Second check at sign-in</h2>
-<form method="post" action="/settings" class="card">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="second">
-  <label class="check"><input type="radio" name="second" value="totp" {{if ne .Second "push"}}checked{{end}}> Authenticator app code</label>
-  {{if .PushAvailable}}<label class="check"><input type="radio" name="second" value="push" {{if eq .Second "push"}}checked{{end}} {{if not .PushTested}}disabled{{end}}> Approval prompt on my phone (Home Assistant){{if not .PushTested}} <span class="help">Off until a test prompt has worked.</span>{{end}}</label>{{else}}<p class="help">Phone approval is off. It needs the Home Assistant webhook settings in the container configuration.</p>{{end}}
-  <button>Save</button>
-</form>
-{{if .PushAvailable}}<form method="post" action="/settings" class="card"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="pushtest"><p>{{if .PushTested}}Phone approval has been tested.{{else}}Phone approval is configured but untested.{{end}} Send a test prompt to your phone and tap the number shown.</p><button class="secondary">Send a test prompt</button></form>{{end}}
-<h2>Change password</h2>
-<form method="post" action="/settings" class="card" autocomplete="off">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="password">
-  <label>Current password <input type="password" name="current" required autocomplete="current-password"></label>
-  <label>New password <span class="help">At least 12 characters.</span><input type="password" name="new" required minlength="12" autocomplete="new-password"></label>
-  <label>Repeat new password <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
-  <button>Change password and sign out everywhere</button>
-</form>
-{{end}}
 {{end}}

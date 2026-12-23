@@ -670,7 +670,10 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("no fingerprint to approve: %s", banner(scan.body))
 		}
 		trust := url.Values{"trust_" + id: {html.UnescapeString(fp[1])}}
-		// arming for a time needs the password and a fresh authenticator code
+		// with its switch on, arming for a time needs the password and a fresh authenticator code
+		if p := a.post("/settings", url.Values{"csrf": {tok}, "action": {"codes"}, "ask_signin": {"1"}, "ask_power": {"1"}, "ask_arm": {"1"}}); p.code != 303 {
+			t.Fatalf("turning a switch on: %d", p.code)
+		}
 		if p := a.post(dlg+"/run", form(trust)); p.code != 401 {
 			t.Fatalf("arming without a password and code: %d", p.code)
 		}

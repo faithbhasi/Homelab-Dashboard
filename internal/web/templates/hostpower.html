@@ -8,9 +8,7 @@
 <details><summary>Use a private key instead</summary>
 <label>SSH private key <textarea name="ssh_key" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
 <label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label></details>
-{{if .SSO}}<p class="msg bad">Single sign-on account: <a href="/reauth">confirm with your identity provider</a> first, then press the button.</p>
-{{else}}<label>Your Lighthouse password <input type="password" name="lh_password" required autocomplete="current-password"></label>
-<label>Authenticator code <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{end}}
+{{template "code" (needCode $ "power")}}
 <div class="actions"><button class="bad">{{.Label}} {{.T.Name}}</button> <a class="btn secondary" href="{{.Next}}">Cancel</a></div>
 </form>
 {{end}}

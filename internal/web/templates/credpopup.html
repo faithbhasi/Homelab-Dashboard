@@ -1,0 +1,48 @@
+{{define "content"}}{{with .V}}
+{{if .Of}}<p><b>{{.Of}}</b> uses the login of <a href="/systems/{{.T.ID}}/credentials">{{.T.Name}}</a>. It has none of its own: it is checked and updated through {{.T.Name}}.</p>
+<div class="actions"><a class="btn" href="/systems/{{.T.ID}}/credentials">Credentials for {{.T.Name}}</a></div>
+{{else}}
+{{if $.Flash}}<p class="msg ok" role="status">{{$.Flash}}</p>{{end}}
+<section class="card" aria-labelledby="cr-check"><h3 id="cr-check">Check credential <span class="help">Read-only. Used to look for updates and usage, never to install anything.</span></h3>
+{{if .CheckE}}<p class="msg bad" role="alert">{{.CheckE}}</p>{{end}}{{if .CheckOK}}<p class="msg ok" role="status">{{.CheckOK}}</p>{{end}}
+{{if .Spec.SecretLabel}}
+<p>{{if .CheckSaved}}Saved login: <b>{{.CheckName}}</b>{{if not .CheckAt.IsZero}}, changed {{ago .CheckAt}}{{end}}.{{else}}Nothing saved.{{end}}</p>
+<form method="post" action="/systems/{{.T.ID}}/credentials" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<details{{if or .CheckE (not .CheckSaved)}} open{{end}}><summary>{{if .CheckSaved}}Change{{else}}Add{{end}}</summary>
+<label>New {{.Spec.SecretLabel}} <span class="help">{{.Spec.Least}}. It is tested first and saved only if it works.</span>
+{{if .Spec.SecretArea}}<textarea name="secret" rows="5" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>
+<div class="actions"><button name="action" value="check-save">Test and save</button></div></details>
+<div class="actions credacts"><button class="secondary" name="action" value="check-test">Test</button>{{if .CheckSaved}}<button class="secondary danger" name="action" value="check-forget">Forget</button>{{end}}</div></form>
+{{else}}<p class="help">This kind of system needs none.</p>
+<form method="post" action="/systems/{{.T.ID}}/credentials" class="actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary" name="action" value="check-test">Test the connection</button></form>{{end}}
+</section>
+{{if .CanUpdate}}
+<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">Administrator. Used to install updates and run scripts, never for checks. Not saved unless you save it here.</span></h3>
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}
+{{if .Locked}}<p class="help">Locked to Notify only, so no login is saved or used. Unlock it in its <a href="/systems/{{.T.ID}}/updates">update settings</a>.</p>
+{{else}}
+<p>{{if .Login}}Saved login: <b>{{.Login}}</b>, changed {{ago .LoginAt}}.{{else}}Nothing saved. You type the login for each update.{{end}}</p>
+<form method="post" action="/systems/{{.T.ID}}/credentials" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{if .Pinned}}<details><summary>Machine <code>{{.Addr}}</code></summary>
+<p class="help">Host key <code>{{.Fpr}}</code>. A new address or key erases the saved login.</p>{{end}}
+<label>Machine address <span class="help">The machine itself, not a container.</span><input name="addr" value="{{.Addr}}" placeholder="192.168.1.20" autocomplete="off"></label>
+{{if .Scan}}<p class="help">Compare this fingerprint with <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on the machine.</p><p><code>{{.Scan}}</code></p>
+<label class="check"><input type="checkbox" name="trust" value="{{.Scan}}" required> This is the right machine</label>{{end}}
+<div class="actions"><button name="action" value="pin"{{if .Pinned}} class="secondary"{{end}}>{{if .Scan}}Confirm the machine{{else}}Read its host key{{end}}</button></div>
+{{if .Pinned}}</details>{{end}}
+</form>
+{{if .Pinned}}<form method="post" action="/systems/{{.T.ID}}/credentials" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>SSH user <input name="ssh_user" value="{{.User}}" autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
+<details><summary>Use a private key instead</summary><label>SSH private key <textarea name="ssh_key" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label></details>
+{{template "code" (codeOpt (needCode $ "savelogin" "script"))}}
+{{if .Lines}}<ul class="list testlines" role="status">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<div class="actions credacts"><button name="action" value="login-save">{{if .Login}}Change{{else}}Save{{end}}</button><button class="secondary" name="action" value="login-test">Test</button>{{if .Login}}<button class="secondary danger" name="action" value="login-forget">Forget</button>{{end}}</div>
+{{if .Helper}}<p class="help">Set up for saved updates: the helper is installed, so the saved login can also update the operating system.</p>
+{{else}}<div class="setup"><p><b>Set up saved updates for this machine</b> <span class="help">A saved login may update the operating system only through a small helper script. This signs in once with the login typed above, installs the helper and a sudo rule for {{if .Login}}{{.Login}}{{else}}that user, and saves the login{{end}}.</span></p>
+<details><summary>What is installed</summary><p class="help">The script <code>/usr/local/sbin/lighthouse-arm</code> and the rule <code>/etc/sudoers.d/lighthouse</code>. Both are shown in full in the <a href="/systems/{{.T.ID}}/updates">update settings</a>.</p></details>
+<button class="secondary" name="action" value="setup">Set up saved updates</button></div>{{end}}
+</form>{{end}}{{end}}
+</section>{{end}}
+{{end}}{{end}}{{end}}

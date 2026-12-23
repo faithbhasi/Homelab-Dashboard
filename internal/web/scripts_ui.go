@@ -93,9 +93,9 @@ type errString string
 
 func (e errString) Error() string { return string(e) }
 
-// confirmScripts is the password and authenticator check, answering on the Scripts page.
-func (s *Server) confirmScripts(w http.ResponseWriter, r *http.Request, ses *Sess, what string) bool {
-	if code, msg := s.stepUp(r, ses, what); code != 0 {
+// confirmScripts is guard, answering on the Scripts page.
+func (s *Server) confirmScripts(w http.ResponseWriter, r *http.Request, ses *Sess, what string, asks ...string) bool {
+	if code, msg := s.guard(r, ses, what, asks...); code != 0 {
 		s.renderScripts(w, r, ses, msg, code)
 		return false
 	}
@@ -120,7 +120,11 @@ func (s *Server) scriptSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderScripts(w, r, ses, "That script is longer than 16 KB.", 400)
 		return
 	}
-	if !s.confirmScripts(w, r, ses, "script-save") {
+	asks := []string{askScript}
+	if len(s.scriptTasks(id)) > 0 {
+		asks = append(asks, askSchedule) // the new commands would run on that schedule
+	}
+	if !s.confirmScripts(w, r, ses, "script-save", asks...) {
 		return
 	}
 	newID, err := s.Store.SaveScript(id, name, body)
@@ -132,6 +136,18 @@ func (s *Server) scriptSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-saved"))
 }
 
+// scriptTasks are the schedules that run a saved script.
+func (s *Server) scriptTasks(id int64) []*store.Task {
+	var out []*store.Task
+	tasks, _ := s.Store.Tasks()
+	for _, t := range tasks {
+		if t.Kind == "script" && t.Subject == strconv.FormatInt(id, 10) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	sc, err := s.Store.Script(id)
@@ -139,13 +155,12 @@ func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.fail(w, r, ses, 404, "No such script.")
 		return
 	}
+	if !s.confirmScripts(w, r, ses, "script-delete") {
+		return
+	}
 	// its scheduled tasks go with it, so wipe their held logins first
-	if tasks, _ := s.Store.Tasks(); tasks != nil {
-		for _, t := range tasks {
-			if t.Kind == "script" && t.Subject == strconv.FormatInt(id, 10) {
-				s.Vault.Wipe(sched.VaultKey(t.ID))
-			}
-		}
+	for _, t := range s.scriptTasks(id) {
+		s.Vault.Wipe(sched.VaultKey(t.ID))
 	}
 	s.Store.DeleteScript(id)
 	s.Store.Audit(s.actor(ses), "script-delete", sc.Name)
@@ -176,7 +191,7 @@ func (s *Server) scriptRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderScripts(w, r, ses, cerr.Error()+" Nothing was run.", 400)
 		return
 	}
-	if code, msg := s.act(r, ses); code != 0 {
+	if code, msg := s.guard(r, ses, "script-run", askScript); code != 0 {
 		zeroCred(&cred)
 		s.renderScripts(w, r, ses, msg, code)
 		return

@@ -4,9 +4,7 @@
 {{if .Warn}}<p class="help">{{.Warn}}</p>{{end}}
 {{if .Proxmox}}<label>Proxmox token ID <span class="help">user@realm!tokenname, with VM.PowerMgmt on this guest. Used once, never kept.</span> <input name="token_id" required autocomplete="off"></label>
 <label>Proxmox token secret <input type="password" name="token_secret" required autocomplete="off"></label>{{end}}
-{{if .NeedMFA}}{{if .SSO}}<p class="msg bad">Single sign-on account: <a href="/reauth">confirm with your identity provider</a> first, then press the button.</p>
-{{else}}<label>Your Lighthouse password <input type="password" name="lh_password" required autocomplete="current-password"></label>
-<label>Authenticator code <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{end}}{{end}}
+{{if .NeedMFA}}{{template "code" (needCode $ "power")}}{{end}}
 <div class="actions"><button{{if .Bad}} class="bad"{{end}}>{{.Label}} {{.Name}}</button> <a class="btn secondary" href="{{.Next}}">Cancel</a></div>
 </form>
 {{end}}

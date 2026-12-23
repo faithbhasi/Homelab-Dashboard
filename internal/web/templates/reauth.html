@@ -1,9 +1,9 @@
 {{define "content"}}
-{{if .Done}}<p class="msg ok" role="status">Confirmed. You have five minutes to arm or schedule one thing. Go back and repeat the action.</p>{{end}}
+{{if .Done}}<p class="msg ok" role="status">Confirmed. You have five minutes to do one thing. Go back and repeat the action.</p>{{end}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
-<p>Arming a system, storing a login and creating a schedule let Lighthouse act later without being asked, so they need a fresh confirmation. A local account types its Lighthouse password and an authenticator code. A single sign-on account signs in again at its identity provider.</p>
+<p>Some actions need a fresh confirmation (Settings, Security). A local account types its Lighthouse password and an authenticator code. A single sign-on account signs in again at its identity provider.</p>
 {{if .Local}}<p class="help">You are signed in with a local account, so there is nothing to do here: type your password and a code on the form you were using.</p>
 {{else if .Enabled}}<form method="post" action="/reauth"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Sign in again at your identity provider</button></form>
 <p class="help">One confirmation covers one action and lasts five minutes.</p>
-{{else}}<p class="msg bad">Single sign-on is not configured on this server. Use a local account to arm or schedule.</p>{{end}}
+{{else}}<p class="msg bad">Single sign-on is not configured on this server. Use a local account.</p>{{end}}
 {{end}}

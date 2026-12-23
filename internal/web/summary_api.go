@@ -100,7 +100,7 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 // summaryTokenMake makes a new token, replacing any earlier one. It is a standing credential, so it asks for the
 // password and a fresh code like the other credentials do. The token is shown once, on the answer.
 func (s *Server) summaryTokenMake(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	if code, msg := s.stepUp(r, ses, "summary-token"); code != 0 {
+	if code, msg := s.guardStrict(r, ses, "summary-token"); code != 0 {
 		s.renderAlertsX(w, r, ses, "", msg, code, nil)
 		return
 	}
@@ -114,6 +114,10 @@ func (s *Server) summaryTokenMake(w http.ResponseWriter, r *http.Request, ses *S
 }
 
 func (s *Server) summaryTokenRevoke(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if code, msg := s.act(r, ses); code != 0 {
+		s.renderAlertsX(w, r, ses, "", msg, code, nil)
+		return
+	}
 	s.Store.SetSetting(settingSummarySHA, "")
 	s.Store.SetSetting(settingSummaryAt, "")
 	s.Store.Audit(s.actor(ses), "summary-token-revoked", "read-only JSON summary token")

@@ -6,7 +6,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -166,7 +165,7 @@ func TestAPictureHasNoTintedSquareBehindIt(t *testing.T) {
 	h := newHarness(t)
 	h.login()
 	id, _ := h.st.AddLogo("pic", "image/png", tinyPNG)
-	h.st.SetSetting("apps", `[{"id":1,"name":"Firefox","url":"http://x","logo":`+strconv.FormatInt(id, 10)+`},{"id":2,"name":"Plex","url":"http://y"}]`)
+	h.srv.saveApps([]App{{ID: 1, Name: "Firefox", URL: "http://x", Logo: id}, {ID: 2, Name: "Plex", URL: "http://y"}})
 	_, body, _ := h.get("/")
 	if !strings.Contains(body, `class="glyph hue`) {
 		t.Skip("apps are not drawn as glyph tiles here")

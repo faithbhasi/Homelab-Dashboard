@@ -36,8 +36,11 @@ type Result struct {
 	// Partial means part of the check could not be done (one registry was unreachable, say), so the
 	// pending list may be missing items that are really still pending.
 	Partial bool
-	Err     error // a failed check is a state, not a crash
-	Checked time.Time
+	// Found is what runs on this system. FoundAll means the list is complete, so what is not in it is gone.
+	Found    []Found
+	FoundAll bool
+	Err      error // a failed check is a state, not a crash
+	Checked  time.Time
 }
 
 func (r Result) UpdateAvailable() bool { return r.Available != "" || len(r.Pending) > 0 }

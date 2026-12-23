@@ -70,20 +70,9 @@ func (s *Server) guestAct(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 400, "That is not a guest or an action Lighthouse knows.")
 		return
 	}
-	if code, msg := s.act(r, ses); code != 0 {
+	if code, msg := s.guard(r, ses, "guest_"+action, powerAsk(action)...); code != 0 {
 		s.renderGuests(w, r, ses, msg, code)
 		return
-	}
-	// shutting down, rebooting or cutting the power of a VM or LXC needs the password and a fresh code
-	if action != "start" {
-		class := "power_shutdown"
-		if action == "reboot" {
-			class = "power_reboot"
-		}
-		if code, msg := s.stepUp(r, ses, class); code != 0 {
-			s.renderGuests(w, r, ses, msg, code)
-			return
-		}
 	}
 	tokID, tokSecret := strings.TrimSpace(r.FormValue("token_id")), strings.TrimSpace(r.FormValue("token_secret"))
 	if tokID == "" || tokSecret == "" {

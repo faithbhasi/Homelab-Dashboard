@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,7 +17,10 @@ import (
 )
 
 type Store struct {
-	db *sql.DB
+	// OnForget is told, after the change is saved, that a system moved and which of its credentials were
+	// erased for it: "login", "check" or both.
+	OnForget func(old *Target, what string)
+	db       *sql.DB
 
 	logMu   sync.Mutex
 	logWake chan struct{} // closed and replaced each time a job log line is added, so streams wake at once
@@ -69,7 +73,11 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1) // tiny app; one connection avoids lock contention
+	db.SetMaxOpenConns(1)                          // tiny app; one connection avoids lock contention
+	if err := migrateItems(db, path); err != nil { // first: it copies the database before anything is changed
+		db.Close()
+		return nil, err
+	}
 	if _, err := db.Exec(schema); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
@@ -94,6 +102,9 @@ func Open(path string) (*Store, error) {
 	}
 	if _, err := db.Exec(`ALTER TABLE jobs ADD COLUMN target_kind TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	if err := migrateSessions(db); err != nil {
+		return nil, fmt.Errorf("migrate sessions: %w", err)
 	}
 	st := &Store{db: db}
 	if err := st.migrateLegacy(); err != nil {
@@ -206,56 +217,6 @@ func (s *Store) SetUserPassword(id int64, salt, hash []byte, mem, iters uint32) 
 	return err
 }
 
-// ---- sessions
-
-type Session struct {
-	ID      string // sha256 hex of the cookie token
-	UserID  int64
-	Stage   string // "pw" (password ok, second check pending) or "full"
-	CSRF    string
-	Expires time.Time
-	Extra   string
-}
-
-func (s *Store) CreateSession(x Session) error {
-	_, err := s.db.Exec(`INSERT INTO sessions(id,user_id,stage,csrf,expires,created,extra) VALUES(?,?,?,?,?,?,?)`,
-		x.ID, x.UserID, x.Stage, x.CSRF, ts(x.Expires), ts(time.Now()), x.Extra)
-	return err
-}
-
-func (s *Store) Session(id string) (*Session, error) {
-	var x Session
-	var exp int64
-	err := s.db.QueryRow(`SELECT id,user_id,stage,csrf,expires,extra FROM sessions WHERE id=?`, id).Scan(&x.ID, &x.UserID, &x.Stage, &x.CSRF, &exp, &x.Extra)
-	if err != nil {
-		return nil, err
-	}
-	x.Expires = time.Unix(exp, 0)
-	if time.Now().After(x.Expires) {
-		s.DeleteSession(id)
-		return nil, sql.ErrNoRows
-	}
-	return &x, nil
-}
-
-func (s *Store) PromoteSession(id string, newID string, expires time.Time) error {
-	_, err := s.db.Exec(`UPDATE sessions SET id=?, stage='full', expires=? WHERE id=?`, newID, ts(expires), id)
-	return err
-}
-
-func (s *Store) SetSessionExtra(id, extra string) error {
-	_, err := s.db.Exec(`UPDATE sessions SET extra=? WHERE id=?`, extra, id)
-	return err
-}
-
-func (s *Store) DeleteSession(id string) { s.db.Exec(`DELETE FROM sessions WHERE id=?`, id) }
-
-func (s *Store) DeleteUserSessions(userID int64) {
-	s.db.Exec(`DELETE FROM sessions WHERE user_id=?`, userID)
-}
-
-func (s *Store) PurgeSessions() { s.db.Exec(`DELETE FROM sessions WHERE expires<?`, ts(time.Now())) }
-
 // ---- targets
 
 type Target struct {
@@ -327,8 +288,7 @@ func (s *Store) CreateTarget(name, kind string, cfg map[string]string) (int64, e
 }
 
 func (s *Store) UpdateTarget(id int64, name string, cfg map[string]string) error {
-	cj, _ := json.Marshal(cfg)
-	_, err := s.db.Exec(`UPDATE targets SET name=?, config=? WHERE id=?`, name, string(cj), id)
+	_, err := s.updateTarget(id, name, cfg, nil)
 	return err
 }
 
@@ -336,13 +296,78 @@ func (s *Store) UpdateTarget(id int64, name string, cfg map[string]string) error
 // same system (same name and creation time), so a slow background job cannot overwrite a new system that was
 // given the id of one that was deleted meanwhile. It reports whether the row was changed.
 func (s *Store) UpdateTargetIf(old *Target, name string, cfg map[string]string) (bool, error) {
-	cj, _ := json.Marshal(cfg)
-	res, err := s.db.Exec(`UPDATE targets SET name=?, config=? WHERE id=? AND name=? AND created=?`, name, string(cj), old.ID, old.Name, ts(old.Created))
+	return s.updateTarget(old.ID, name, cfg, old)
+}
+
+func moved(old, now map[string]string, keys ...string) bool {
+	for _, k := range keys {
+		if strings.TrimSpace(old[k]) != strings.TrimSpace(now[k]) {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckMoved reports whether the change points the check credential at another machine.
+func CheckMoved(old, now map[string]string) bool {
+	return moved(old, now, "url", "host", "addr", "host_key", "tls_pin")
+}
+
+// updateTarget also erases what was saved for the machine the row pointed at before, in the same
+// transaction: a password must never be sent to an address or key it was not given for.
+func (s *Store) updateTarget(id int64, name string, cfg map[string]string, only *Target) (bool, error) {
+	tx, err := s.db.Begin()
 	if err != nil {
 		return false, err
 	}
-	n, _ := res.RowsAffected()
-	return n == 1, nil
+	defer tx.Rollback()
+	was, err := scanTarget(tx.QueryRow(`SELECT `+targetCols+` FROM targets WHERE id=?`, id))
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && only != nil && (was.Name != only.Name || ts(was.Created) != ts(only.Created))) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	check := CheckMoved(was.Config, cfg)
+	login := moved(was.Config, cfg, "url", "host", "addr", "host_key", "patch_addr", "patch_host_key")
+	var what []string
+	if login {
+		what = append(what, "login")
+		if was.Config["patch_host_key"] != "" && cfg["helper"] != "" { // the other machine may not have it
+			c := map[string]string{}
+			for k, v := range cfg {
+				c[k] = v
+			}
+			delete(c, "helper")
+			cfg = c
+		}
+		if _, err := tx.Exec(`DELETE FROM creds WHERE key=?`, "ssh:"+strconv.FormatInt(id, 10)); err != nil {
+			return false, err
+		}
+		if _, err := tx.Exec(`UPDATE jobs SET cred_sealed='' WHERE target_id=?`, id); err != nil {
+			return false, err
+		}
+	}
+	if check {
+		what = append(what, "check")
+		if _, err := tx.Exec(`DELETE FROM creds WHERE key=?`, "pve-snap:"+strconv.FormatInt(id, 10)); err != nil {
+			return false, err
+		}
+		if _, err := tx.Exec(`UPDATE targets SET secret_sealed='', secret_changed=0 WHERE id=?`, id); err != nil {
+			return false, err
+		}
+	}
+	cj, _ := json.Marshal(cfg)
+	if _, err := tx.Exec(`UPDATE targets SET name=?, config=? WHERE id=?`, name, string(cj), id); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if len(what) > 0 && s.OnForget != nil {
+		s.OnForget(was, strings.Join(what, " "))
+	}
+	return true, nil
 }
 
 func (s *Store) SetTargetSecret(id int64, sealed string) error {
@@ -360,6 +385,13 @@ func (s *Store) SetPatchEnabled(id int64, on bool) error {
 }
 
 func (s *Store) DeleteTarget(id int64) error {
+	if err := s.dropItems(id); err != nil {
+		return err
+	}
+	// SQLite gives the id of the last system to the next one, which must not inherit its logins
+	if _, err := s.db.Exec(`DELETE FROM creds WHERE key IN (?,?)`, "ssh:"+strconv.FormatInt(id, 10), "pve-snap:"+strconv.FormatInt(id, 10)); err != nil {
+		return err
+	}
 	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM job_log WHERE job_id IN (SELECT id FROM jobs WHERE target_id=?)`, `DELETE FROM jobs WHERE target_id=?`, `DELETE FROM samples WHERE target_id=?`, `DELETE FROM script_runs WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
 		if _, err := s.db.Exec(q, id); err != nil {
 			return err
@@ -610,6 +642,7 @@ func (s *Store) Prune(now time.Time) int64 {
 		{`DELETE FROM samples WHERE rowid IN (SELECT rowid FROM samples ORDER BY ts ASC LIMIT (SELECT MAX(COUNT(*)-?1,0) FROM samples))`, SampleRowCap},
 		{`DELETE FROM history WHERE day < ?`, now.AddDate(0, 0, -HistoryDays).Format("2006-01-02")},
 		{`DELETE FROM audit WHERE ts < ?`, ts(now.AddDate(0, 0, -AuditDays))},
+		{`DELETE FROM signins WHERE ts < ?`, ts(now.AddDate(0, 0, -AuditDays))},
 		{`DELETE FROM runs WHERE finished > 0 AND finished < ?`, ts(now.AddDate(0, 0, -RunDays))},
 	} {
 		if r, err := s.db.Exec(q.sql, q.arg); err == nil {

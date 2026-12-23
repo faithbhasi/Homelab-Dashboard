@@ -82,6 +82,7 @@ func TestNotifyOnlyLockReplacesTheModeWall(t *testing.T) {
 func TestContainerPolicyDefaultsAndAutoNeedsStepUp(t *testing.T) {
 	h := newHarness(t)
 	sec := h.login()
+	h.askAll()
 	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
 	if p := h.st.ContainerPolicy(id, "db", "postgres:16"); p != jobs.PolicyNever {
 		t.Fatalf("databases default to never, got %s", p)
@@ -115,35 +116,6 @@ func TestContainerPolicyDefaultsAndAutoNeedsStepUp(t *testing.T) {
 	}
 	if c, _, _ := h.post(path, f(url.Values{"policy": {"sometimes"}})); c != 400 {
 		t.Fatalf("bad policy: %d", c)
-	}
-}
-
-func TestUpdateNowMFAToggle(t *testing.T) {
-	h := newHarness(t)
-	sec := h.login()
-	tok := h.csrf("/settings")
-	if h.st.Setting(SettingMFAUpdateNow, "0") != "0" {
-		t.Fatal("must be off by default")
-	}
-	if c, _, _ := h.post("/settings", url.Values{"csrf": {tok}, "action": {"updatemfa"}, "mfa": {"1"}}); c != 303 {
-		t.Fatalf("turn on: %d", c)
-	}
-	if h.st.Setting(SettingMFAUpdateNow, "0") != "1" {
-		t.Fatal("not on")
-	}
-	// turning it off is loosening protection: it needs the password and a code
-	if c, _, _ := h.post("/settings", url.Values{"csrf": {tok}, "action": {"updatemfa"}}); c != 401 {
-		t.Fatalf("turn off without step-up: %d", c)
-	}
-	if c, _, _ := h.post("/settings", h.stepVals(sec, tok, 30, url.Values{"action": {"updatemfa"}})); c != 303 {
-		t.Fatalf("turn off: %d", c)
-	}
-	if h.st.Setting(SettingMFAUpdateNow, "0") != "0" {
-		t.Fatal("not off")
-	}
-	_, a, _ := h.get("/settings/audit")
-	if !strings.Contains(a, "update-now-mfa") {
-		t.Fatal("audit")
 	}
 }
 
@@ -265,7 +237,7 @@ func TestUpdateNowPreviewThenRunOverSSH(t *testing.T) {
 		}
 	}
 	// with the MFA toggle on, Update now asks for the password and a code
-	h.st.SetSetting(SettingMFAUpdateNow, "1")
+	h.askFor(askUpdate)
 	c2, _, loc := h.post("/systems/"+itoa(id)+"/update", url.Values{"csrf": {tok}, "item": {"c:web"}})
 	if c2 != 303 || !strings.HasPrefix(loc, "/updates/") {
 		t.Fatalf("second preview: %d %q", c2, loc)
@@ -278,6 +250,7 @@ func TestUpdateNowPreviewThenRunOverSSH(t *testing.T) {
 func TestRegistryLoginStoredEncryptedAndUsed(t *testing.T) {
 	h := newHarness(t)
 	sec := h.login()
+	h.askAll()
 	tok := h.csrf("/settings")
 	add := url.Values{"action": {"registryadd"}, "host": {"https://GHCR.io/"}, "reg_user": {"faith"}, "reg_secret": {"ghp_supersecret"}}
 	a := url.Values{"csrf": {tok}}
@@ -326,6 +299,7 @@ func TestRegistryLoginStoredEncryptedAndUsed(t *testing.T) {
 func TestMaintenanceWindowNeedsStepUpAndArmsJobs(t *testing.T) {
 	h := newHarness(t)
 	sec := h.login()
+	h.askAll()
 	var mu sync.Mutex
 	ctrs := []map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64))}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -442,6 +416,7 @@ func TestSystemsPageHasNoUpdateControlsAndPatchingTabHasThem(t *testing.T) {
 
 func TestContainerSwitchesMapToThePolicyAndOnlyTheWindowNeedsACode(t *testing.T) {
 	h, tok, sec := listHarnessSec(t)
+	h.askAll()
 	ts, _ := h.st.Targets()
 	id := ts[0].ID
 	post := func(extra url.Values) int {

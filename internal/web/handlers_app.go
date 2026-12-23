@@ -226,6 +226,14 @@ type formState struct {
 	BannerBad bool
 	Error     string
 	Patch     bool
+	Found     *foundList // a Docker host being added: what runs on it, before it is saved
+}
+
+func hostOnly(a string) string {
+	if h, _, err := net.SplitHostPort(a); err == nil {
+		return h
+	}
+	return strings.Trim(a, "[]")
 }
 
 func (s *Server) renderSystemForm(w http.ResponseWriter, r *http.Request, ses *Sess, f formState, status int) {
@@ -255,6 +263,10 @@ func (s *Server) systemForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	vals := map[string]string{}
 	for _, f := range spec.Fields {
 		vals[f.Key] = f.Default
+	}
+	// Lighthouse usually runs on the Docker host, so the address in the browser is that machine's
+	if h := hostOnly(r.Host); spec.Kind == "docker" && net.ParseIP(h) != nil && !net.ParseIP(h).IsLoopback() {
+		vals["host_addr"] = h
 	}
 	s.renderSystemForm(w, r, ses, formState{Kind: spec.Kind, Spec: spec, Values: vals}, 200)
 }
@@ -303,9 +315,9 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		f.Values[fld.Key] = v
 	}
 	f.Values["group"] = strings.TrimSpace(r.FormValue("group"))
-	if existing != nil { // the arrange page owns these; editing a system must not lose them
-		for _, k := range tileKeys {
-			if v, ok := existing.Config[k]; ok {
+	if existing != nil { // what other pages keep in here (the update address, the mode, the tile) stays
+		for k, v := range existing.Config {
+			if _, ok := f.Values[k]; !ok {
 				f.Values[k] = v
 			}
 		}
@@ -341,7 +353,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	// turning on power control lets Lighthouse restart and stop things: it needs the password and a fresh code
 	if f.Values["control"] == "1" && (existing == nil || existing.Config["control"] != "1") {
-		if code, msg := s.stepUp(r, ses, "control-enable"); code != 0 {
+		if code, msg := s.guardStrict(r, ses, "control-enable"); code != 0 {
 			f.Error = msg
 			s.renderSystemForm(w, r, ses, f, code)
 			return
@@ -369,6 +381,34 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 	}
 
+	moved := existing != nil && store.CheckMoved(existing.Config, f.Values)
+	if moved && existing.SecretSealed != "" && secret == "" {
+		bad("The address or key changed, so the saved " + spec.SecretLabel + " is not sent there. Enter it again to save this change.")
+		return
+	}
+	// an update address that came from the old address goes with it, and is read again below
+	if existing != nil {
+		was := guessAddr(existing)
+		now := *existing
+		now.Config = f.Values
+		pinned := strings.TrimSuffix(strings.Trim(existing.Config["patch_addr"], "[]"), ":22")
+		if pinned != "" && (was != guessAddr(&now) || (kind == "linux" && moved)) && (pinned == was || pinned == existing.Config["addr"]) {
+			moved = true
+			for _, k := range []string{"patch_addr", "patch_host_key", "ssh_cand_key"} {
+				delete(f.Values, k)
+			}
+		}
+	}
+
+	picked := r.FormValue("picked") == "1"
+	if existing == nil && kind == "docker" && r.FormValue("preview") == "1" && !picked {
+		if l, err := s.previewFound(r.Context(), f.Values); err == nil {
+			f.Found = l
+			s.renderSystemForm(w, r, ses, f, 200)
+			return
+		} // not reachable: save it and say so, as for every other kind
+	}
+
 	var id int64
 	var err error
 	if existing == nil {
@@ -377,6 +417,9 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 		s.Store.Audit(s.actor(ses), "system-added", f.Name+" ("+kind+")")
+		if kind == "docker" { // until the owner has seen what runs there
+			s.Store.SetSetting(askTilesKey(id), "1")
+		}
 		go s.captureSSH(id) // remember where to connect for updates, from addresses already known
 	} else {
 		id = existing.ID
@@ -385,6 +428,9 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 		s.Store.Audit(s.actor(ses), "system-edited", f.Name)
+		if moved {
+			go s.captureSSH(id)
+		}
 	}
 	t, _ := s.Store.Target(id)
 	if secret != "" {
@@ -409,6 +455,10 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if res.Err != nil {
 		f.Banner, f.BannerBad = "Saved, but the connection test failed: "+res.Err.Error(), true
 	} else {
+		s.syncItems(r.Context(), t, res)
+		if picked && existing == nil {
+			s.applyPicks(id, r.Form["page"], r.Form["tile"])
+		}
 		n := len(res.Pending)
 		if res.Available != "" {
 			n++
@@ -475,6 +525,10 @@ func (s *Server) systemDelete(w http.ResponseWriter, r *http.Request, ses *Sess)
 		if r.FormValue("confirm") != "1" {
 			s.renderConfirm(w, r, ses, confirmPage{Title: "Remove " + t.Name + "?", Action: "/systems/" + strconv.FormatInt(id, 10) + "/delete", Next: "/systems/" + strconv.FormatInt(id, 10),
 				Targets: []string{t.Name}, Lines: []string{"Lighthouse stops watching " + t.Name + " and deletes its stored credential.", "Jobs and schedules for it stop working. The machine itself is not touched."}, Button: "Remove " + t.Name}, "", 200)
+			return
+		}
+		if code, msg := s.act(r, ses); code != 0 {
+			s.fail(w, r, ses, code, msg)
 			return
 		}
 		s.Store.DeleteTarget(id)
@@ -656,8 +710,8 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"SSO":    strings.HasPrefix(ses.User.Name, "oidc:"),
 		"Themes": themes, "DevAccents": devAccents, "ThemeName": themeName, "Accents": accents, "Densities": densities, "Sizes": sizes, "CornerSet": cornerSet, "AccentNow": s.appearance().Accent,
 		"LiveSecs": s.Store.Setting("live_every", "60"), "LiveOpts": liveOpts(s.Store.Setting("live_every", "60")), "KeepOpts": keepOpts, "KeepDays": strconv.Itoa(s.Store.SampleKeepDays()), "HoldDays": s.Store.Setting("hold_days", "7"), "SessionHours": s.Store.Setting("session_hours", "12"),
-		"ExternalURL": s.Store.Setting("external_url", ""), "StoreLogins": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
-		"About": s.about(), "MFAUpdateNow": s.Store.Setting(SettingMFAUpdateNow, "0") == "1", "Registries": s.registryRows(),
+		"ExternalURL": s.Store.Setting("external_url", ""), "Switches": secActions, "StoreLogins": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
+		"About": s.about(), "Registries": s.registryRows(),
 	}
 	d["EveryOn"], d["EveryN"], d["EveryUnit"] = splitEvery(s.Store.Setting("scan_every", "0"))
 	return d
@@ -679,15 +733,17 @@ func (s *Server) about() aboutInfo {
 }
 
 // Settings has one page per tab; the sub-navigation links them.
-var settingsTabPath = map[string]string{"general": "", "credentials": "/credentials", "appearance": "/appearance", "backup": "/backup"}
+var settingsTabPath = map[string]string{"general": "", "credentials": "/credentials", "security": "/security", "appearance": "/appearance", "backup": "/backup"}
 
 func settingsTabFor(action string) string {
 	switch action {
-	case "updatemfa", "registryadd", "registrydel", "second", "pushtest", "password":
+	case "codes", "session", "signout", "signoutothers", "newtotp", "confirmtotp", "second", "pushtest", "password", "backup":
+		return "security"
+	case "registryadd", "registrydel":
 		return "credentials"
 	case "appearance":
 		return "appearance"
-	case "backup", "download":
+	case "download":
 		return "backup"
 	}
 	return "general"
@@ -699,6 +755,9 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	switch strings.TrimPrefix(r.URL.Path, "/settings") {
 	case "/appearance":
 		d["Tab"] = "appearance"
+	case "/security":
+		d["Tab"] = "security"
+		s.securityData(d, ses, r.URL.Query().Get("s"))
 	case "/backup":
 		d["Tab"] = "backup"
 	}
@@ -711,15 +770,15 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	show := func(status int, ok, bad string) {
 		d := s.settingsData(ses, ok, bad)
 		d["Tab"] = tab
+		if tab == "security" {
+			s.securityData(d, ses, securitySubFor(r.FormValue("action")))
+		}
 		if tab == "credentials" {
 			d["Rows"], d["Days"] = s.credRows(), int(rotateAfter.Hours()/24)
 			s.render(w, r, ses, "credentials", status, d)
 			return
 		}
 		s.render(w, r, ses, "settings", status, d)
-	}
-	checkPW := func() bool {
-		return !strings.HasPrefix(ses.User.Name, "oidc:") && auth.Verify(r.FormValue("current"), ses.User.Salt, ses.User.Hash, auth.Params{MemKiB: ses.User.MemKiB, Time: ses.User.Iters})
 	}
 	switch r.FormValue("action") {
 	case "general":
@@ -740,7 +799,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			show(400, "", "Unlock window must be between 1 and 72 hours.")
 			return
 		}
-		live, hold, sess := formInt(r, "live_every", 60), formInt(r, "hold_days", 7), formInt(r, "session_hours", 12)
+		live, hold := formInt(r, "live_every", 60), formInt(r, "hold_days", 7)
 		ext := strings.TrimRight(strings.TrimSpace(r.FormValue("external_url")), "/")
 		switch {
 		case live != 0 && (live < 15 || live > 3600):
@@ -752,9 +811,6 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		case hold < 1 || hold > 30:
 			show(400, "", "Hold time must be between 1 and 30 days.")
 			return
-		case sess < 1 || sess > 168:
-			show(400, "", "Sign-out time must be between 1 and 168 hours.")
-			return
 		case !validExternalURL(ext):
 			show(400, "", "The external URL must start with http:// or https:// and have no path, for example https://lighthouse.example.net.")
 			return
@@ -764,7 +820,6 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			s.Store.SetSetting("sample_days", v)
 		}
 		s.Store.SetSetting("hold_days", strconv.Itoa(hold))
-		s.Store.SetSetting("session_hours", strconv.Itoa(sess))
 		s.Store.SetSetting("external_url", ext)
 		every := "0"
 		if r.FormValue("refresh") == "every" {
@@ -785,28 +840,21 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.SetSetting("arm_hours", strconv.Itoa(arm))
 		s.Store.Audit(s.actor(ses), "settings", fmt.Sprintf("scan %s, alerts %s, unlock window %dh", t, mode, arm))
 		redirect(w, r, back+flashParam("settings"))
-	case "updatemfa":
-		want := r.FormValue("mfa") == "1"
-		was := s.Store.Setting(SettingMFAUpdateNow, "0") == "1"
-		if code, msg := s.act(r, ses); code != 0 {
-			show(code, "", msg)
-			return
-		}
-		if was && !want { // loosening a protection needs the same proof as arming
-			if code, msg := s.stepUp(r, ses, "mfa-update-now-off"); code != 0 {
-				show(code, "", msg)
-				return
-			}
-		}
-		v := "0"
-		if want {
-			v = "1"
-		}
-		s.Store.SetSetting(SettingMFAUpdateNow, v)
-		s.Store.Audit(s.actor(ses), "update-now-mfa", "required: "+v)
-		redirect(w, r, back+flashParam("settings"))
+	case "codes":
+		s.saveCodes(w, r, ses, show)
+	case "session":
+		s.saveSessionLimits(w, r, ses, show)
+	case "signout", "signoutothers":
+		s.signOutDevice(w, r, ses, show)
+	case "newtotp":
+		s.newTOTP(w, r, ses, show)
+	case "confirmtotp":
+		s.confirmTOTP(w, r, ses)
+	case "noticeok":
+		s.Store.SetSetting(settingSecNotice, "0")
+		redirect(w, r, localPath(r.FormValue("next"), "/settings/security"))
 	case "registryadd":
-		if code, msg := s.stepUp(r, ses, "registry-store"); code != 0 {
+		if code, msg := s.guard(r, ses, "registry-store", askSaveLogin); code != 0 {
 			show(code, "", msg)
 			return
 		}
@@ -834,14 +882,17 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 	case "password":
 		np := r.FormValue("new")
 		switch {
-		case !checkPW():
-			s.Store.Audit(s.actor(ses), "password-change-failed", "wrong current password")
-			show(401, "", "The current password is wrong.")
+		case strings.HasPrefix(ses.User.Name, "oidc:"):
+			show(400, "", "A single sign-on account has no password here.")
 		case auth.CheckPassword(np) != nil:
 			show(400, "", auth.CheckPassword(np).Error())
 		case np != r.FormValue("confirm"):
 			show(400, "", "The two new passwords do not match.")
 		default:
+			if code, msg := s.guardStrict(r, ses, "password-change"); code != 0 {
+				show(code, "", msg)
+				return
+			}
 			salt, key := auth.Hash(np, auth.Default)
 			s.Store.SetUserPassword(ses.User.ID, salt, key, auth.Default.MemKiB, auth.Default.Time)
 			s.Store.DeleteUserSessions(ses.User.ID) // sign out everywhere, including here
@@ -850,9 +901,8 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			redirect(w, r, "/login")
 		}
 	case "backup":
-		if !checkPW() {
-			s.Store.Audit(s.actor(ses), "backup-regenerate-failed", "wrong password")
-			show(401, "", "The password is wrong.")
+		if code, msg := s.guardStrict(r, ses, "backup-codes"); code != 0 {
+			show(code, "", msg)
 			return
 		}
 		codes, hashes := auth.NewBackupCodes(10)
@@ -911,16 +961,10 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.Store.Audit(s.actor(ses), "appearance", fmt.Sprintf("%s, %s, %s, %s, %s", theme, accent, dens, size, corners))
 		redirect(w, r, back+flashParam("saved"))
 	case "download":
-		// The snapshot holds every setting and the encrypted credentials, so it needs the password,
-		// is rate limited, is written to a private file that is removed straight after, and is audited.
-		if err := s.byUser.Allow("backup:" + ses.User.Name); err != nil {
-			show(429, "", err.Error())
-			return
-		}
-		if !checkPW() {
-			s.byUser.Fail("backup:" + ses.User.Name)
-			s.Store.Audit(s.actor(ses), "backup-download-failed", "wrong password")
-			show(401, "", "The password is wrong.")
+		// The snapshot holds every setting and the encrypted credentials. It is written to a private file
+		// that is removed straight after.
+		if code, msg := s.guardStrict(r, ses, "backup-download"); code != 0 {
+			show(code, "", msg)
 			return
 		}
 		p, err := s.Store.BackupTemp(filepath.Join(s.DataDir, "backups"))
@@ -963,9 +1007,13 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			show(400, "", "Test phone approval first. It stays off until a test prompt has worked.")
 			return
 		}
+		if code, msg := s.guardStrict(r, ses, "second-check"); code != 0 {
+			show(code, "", msg)
+			return
+		}
 		s.Store.SetUserSecond(ses.User.ID, v)
 		s.Store.Audit(s.actor(ses), "second-check-changed", v)
-		redirect(w, r, back+flashParam("settings"))
+		redirect(w, r, back+"?s=account&m="+flashCode("settings"))
 	default:
 		redirect(w, r, back)
 	}
@@ -985,10 +1033,13 @@ func (s *Server) pushTest(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.Store.SetSessionExtra(ses.S.ID, "")
 		s.Store.SetSetting("ha_push_tested", "1")
 		s.Store.Audit(s.actor(ses), "push-test-ok", "phone approval tested")
-		redirect(w, r, "/settings"+flashParam("pushok"))
+		redirect(w, r, "/settings/security?s=account&m="+flashCode("pushok"))
 	case "denied", "expired":
 		s.Store.SetSessionExtra(ses.S.ID, "")
-		s.render(w, r, ses, "settings", 200, s.settingsData(ses, "", "The test prompt was "+st+". Check the Home Assistant automation and try again."))
+		d := s.settingsData(ses, "", "The test prompt was "+st+". Check the Home Assistant automation and try again.")
+		d["Tab"] = "security"
+		s.securityData(d, ses, "account")
+		s.render(w, r, ses, "settings", 200, d)
 	default:
 		s.render(w, r, ses, "push_wait", 200, map[string]any{"Title": "Approve the test prompt", "Number": s.Push.Number(ch), "RefreshTo": "/settings/pushtest"})
 	}
@@ -1030,7 +1081,7 @@ func (s *Server) holdDays() int {
 var generalGroups = map[string][]string{
 	"refresh": {"refresh", "every_n", "every_unit", "scan_time", "clock"},
 	"alerts":  {"alert_mode", "weekly_day"},
-	"limits":  {"live_every", "sample_days", "arm_hours", "hold_days", "session_hours"},
+	"limits":  {"live_every", "sample_days", "arm_hours", "hold_days"},
 	"url":     {"external_url"},
 }
 
@@ -1047,7 +1098,7 @@ func (s *Server) fillGeneral(r *http.Request) {
 	cur := map[string]string{
 		"scan_time": s.Store.Setting("scan_time", "00:00"), "clock": s.Store.Setting("clock", "24"), "alert_mode": s.Store.Setting("alert_mode", "daily"),
 		"weekly_day": s.Store.Setting("weekly_day", "Monday"), "arm_hours": s.Store.Setting("arm_hours", "24"), "live_every": s.Store.Setting("live_every", "60"), "sample_days": s.Store.Setting("sample_days", "1"),
-		"hold_days": s.Store.Setting("hold_days", "7"), "session_hours": s.Store.Setting("session_hours", "12"), "external_url": s.Store.Setting("external_url", ""),
+		"hold_days": s.Store.Setting("hold_days", "7"), "external_url": s.Store.Setting("external_url", ""),
 	}
 	if on, n, unit := splitEvery(s.Store.Setting("scan_every", "0")); on {
 		cur["refresh"], cur["every_n"], cur["every_unit"] = "every", strconv.Itoa(n), unit

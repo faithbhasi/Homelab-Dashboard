@@ -75,6 +75,9 @@ func (s *Server) jobStream(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	keep := time.NewTimer(streamKeepalive)
 	defer keep.Stop()
 	for {
+		if !s.stillIn(ses) {
+			return
+		}
 		wake := s.Store.LogWake() // taken before reading, so a line added meanwhile still wakes the next wait
 		j, err := s.Store.Job(id)
 		if err != nil {

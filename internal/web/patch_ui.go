@@ -137,6 +137,9 @@ func scanErr(addr string, err error) string {
 }
 
 func guessAddr(t *store.Target) string {
+	if h := strings.TrimSpace(t.Config["host_addr"]); h != "" {
+		return h
+	}
 	a := t.Config["addr"]
 	if a == "" {
 		a = t.Config["url"]
@@ -193,6 +196,10 @@ func (s *Server) timerCancel(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	run, err := s.Store.Job(rid)
 	if err != nil || run.Kind != jobs.KindOS || (run.State != jobs.Armed && run.State != jobs.Running) {
 		s.fail(w, r, ses, 404, "That job is not armed.")
+		return
+	}
+	if code, msg := s.act(r, ses); code != 0 {
+		s.fail(w, r, ses, code, msg)
 		return
 	}
 	sp := planOf(run)

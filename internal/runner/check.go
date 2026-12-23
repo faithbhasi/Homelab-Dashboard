@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"net/url"
 	"strings"
 	"time"
 
@@ -48,7 +49,7 @@ func RunCheck(ctx context.Context, kind string, cfg map[string]string, secret []
 				manual[n] = true
 			}
 		}
-		r = checks.Docker(ctx, checks.HTTPClient(nil, 60*time.Second), cfg["url"], checks.DockerOpts{ManualOnly: manual, Stats: cfg["stats"] != "0"})
+		r = checks.Docker(ctx, checks.HTTPClient(nil, 60*time.Second), cfg["url"], checks.DockerOpts{ManualOnly: manual, Stats: cfg["stats"] != "0", Host: DockerHost(cfg)})
 	default:
 		r = checks.Result{Checked: time.Now(), Err: fmt.Errorf("unknown system type %q", kind)}
 	}
@@ -60,6 +61,23 @@ func RunCheck(ctx context.Context, kind string, cfg map[string]string, secret []
 		}
 	}
 	return r
+}
+
+// DockerHost is the address of the machine a Docker system runs on, for links to published ports: the one
+// typed, else the one used for updates, else the proxy's own address when that is an IP address.
+func DockerHost(cfg map[string]string) string {
+	for _, a := range []string{cfg["host_addr"], cfg["patch_addr"]} {
+		if a = strings.TrimSpace(a); a != "" {
+			if h, _, err := net.SplitHostPort(a); err == nil {
+				a = h
+			}
+			return strings.Trim(a, "[]")
+		}
+	}
+	if u, err := url.Parse(cfg["url"]); err == nil && net.ParseIP(u.Hostname()) != nil && !net.ParseIP(u.Hostname()).IsLoopback() {
+		return u.Hostname()
+	}
+	return ""
 }
 
 func TLSFor(cfg map[string]string) *tls.Config {

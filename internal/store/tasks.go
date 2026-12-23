@@ -155,12 +155,12 @@ func (s *Store) ClearTaskCreds() error {
 	return err
 }
 
-// ProveTask records that a person confirmed the task with a password and an authenticator code.
-func (s *Store) ProveTask(id int64, by string) error {
+// ProveTask records who armed the task, and whether they typed a password and a code for it (the switch may be off).
+func (s *Store) ProveTask(id int64, by string, coded bool) error {
 	j, err := s.Job(id)
 	if err != nil {
 		return err
 	}
-	j.Prove(by, time.Now())
+	j.Prove(by, time.Now(), coded)
 	return s.SaveJob(j)
 }

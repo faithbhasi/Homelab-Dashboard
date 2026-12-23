@@ -77,7 +77,7 @@ func TestExitedContainerShowsOnOverviewWithinTwoIntervals(t *testing.T) {
 		t.Fatalf("expected a running container first: %.3000s", page)
 	}
 	// the page reloads on the live interval, with the one meta refresh tag
-	if metas(page) != 1 || !strings.Contains(page, `content="60"`) {
+	if metas(page) != 1 || !strings.Contains(page, `content="60;url=`) {
 		t.Errorf("the Overview must reload on the live interval with one meta tag, got %d: %.0s", metas(page), page)
 	}
 	const every = 100 * time.Millisecond

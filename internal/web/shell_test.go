@@ -91,19 +91,19 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 	tok := h.signedIn()
 	base := func() url.Values {
 		return url.Values{"csrf": {tok}, "action": {"general"}, "scan_time": {"03:00"}, "alert_mode": {"daily"}, "weekly_day": {"Monday"}, "arm_hours": {"24"}, "refresh": {"daily"},
-			"live_every": {"30"}, "hold_days": {"3"}, "session_hours": {"8"}, "external_url": {"https://lighthouse.example.net/"}}
+			"live_every": {"30"}, "hold_days": {"3"}, "external_url": {"https://lighthouse.example.net/"}}
 	}
 	if c, _, _ := h.post("/settings", base()); c != 303 {
 		t.Fatalf("save: %d", c)
 	}
 	_, body, _ := h.get("/settings")
-	for _, want := range []string{`<option value="30" selected>Every 30 seconds (as set before)`, `value="3"`, `value="8"`, `value="https://lighthouse.example.net"`} {
+	for _, want := range []string{`<option value="30" selected>Every 30 seconds (as set before)`, `value="3"`, `value="https://lighthouse.example.net"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("General lacks %s", want)
 		}
 	}
 	_, logins, _ := h.get("/settings/credentials")
-	for _, want := range []string{"Keep stored logins encrypted", "Also require my password", "Registry logins", "Change password"} {
+	for _, want := range []string{"Keep stored logins encrypted", "Registry logins"} {
 		if !strings.Contains(logins, want) {
 			t.Errorf("Logins & credentials lacks %s", want)
 		}
@@ -117,7 +117,7 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 	if !strings.Contains(body, `value="https://other.example.net"`) || !strings.Contains(body, `<option value="30" selected>Every 30 seconds (as set before)`) {
 		t.Error("saving the URL card must not change the limits")
 	}
-	for k, v := range map[string]string{"live_every": "5", "hold_days": "99", "session_hours": "0", "external_url": "https://x.example/path"} {
+	for k, v := range map[string]string{"live_every": "5", "hold_days": "99", "external_url": "https://x.example/path"} {
 		f := base()
 		f.Set(k, v)
 		if c, _, _ := h.post("/settings", f); c != 400 {

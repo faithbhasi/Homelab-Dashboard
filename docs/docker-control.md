@@ -27,7 +27,7 @@ Keep the risk small:
 ## What Lighthouse does
 
 - Only start, restart and stop. Nothing else is ever sent, and only to a container id that Lighthouse has just listed.
-- **Start** needs only that you are signed in. **Restart** and **stop** need your Lighthouse password and a fresh authenticator code, typed for that action. All of them keep the CSRF token and rate limit, and every attempt is in the audit log. Scheduling an action later also needs the password and a code.
+- **Start** needs only that you are signed in. **Restart** and **stop** ask for your password and a fresh authenticator code, unless you switched that off in **Settings > Security**. All of them keep the CSRF token and rate limit, and every attempt is in the audit log. Scheduling an action later also needs the password and a code.
 - Wrong attempts count against the same lockout as sign-in. Every attempt, allowed or refused, is in the **Audit** log.
 - Lighthouse refuses to stop its own container.
 - Single sign-on accounts work too. Where a password and code are required (arming and scheduling) they confirm with their identity provider again, or use a local account.

@@ -29,6 +29,7 @@ func (fakeExec) Close() error { return nil }
 func TestScriptsRunAndSchedule(t *testing.T) {
 	h := newHarness(t)
 	sec, _ := h.setupAdmin()
+	h.askAll()
 	tok := h.csrf("/")
 	h.post("/logout", url.Values{"csrf": {tok}})
 	h.signIn(sec, 30)

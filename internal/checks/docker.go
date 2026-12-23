@@ -17,6 +17,8 @@ import (
 type DockerOpts struct {
 	// ManualOnly names containers whose updates must be flagged "read the release notes first".
 	ManualOnly map[string]bool
+	// Host is the machine's own address, for links to published ports.
+	Host string
 	// Stats turns on per-container CPU and memory readings (one extra call per running container).
 	Stats bool
 }
@@ -29,6 +31,9 @@ type dockerContainer struct {
 	State   string
 	Status  string
 	Labels  map[string]string
+	Ports   []dockerPort
+
+	NetworkSettings struct{ Networks map[string]dockerNet }
 }
 
 func getJSON(ctx context.Context, c *http.Client, url string, out any) error {
@@ -93,6 +98,8 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 	if Live(ctx) {
 		return dockerLive(ctx, c, base, list, info.MemTotal, o, r)
 	}
+
+	r.Found, r.FoundAll = foundContainers(list, dockerDrivers(ctx, c, base), o.Host), true
 
 	// 1. image inspect, once per image id
 	digests := map[string][]string{}

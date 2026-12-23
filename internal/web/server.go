@@ -49,6 +49,7 @@ type Server struct {
 	byUser    *auth.Limiter
 	acts      *auth.Limiter // counts normal actions, which need no password
 	setupMu   sync.Mutex
+	appsMu    sync.Mutex // held from reading the list of apps to writing it back
 	secondMu  sync.Mutex // serialises spending of second-check codes
 	setupCode string
 
@@ -87,7 +88,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "since": fmtSince, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix, "timePick": timePick, "dateTimePick": dateTimePick,
-		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun, "tileOf": tileOf, "logoCtl": logoCtl,
+		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun, "tileOf": tileOf, "logoCtl": logoCtl, "needCode": s.needCode, "maybeCode": s.maybeCode, "alwaysCode": s.alwaysCode, "taskCode": s.taskCode, "asks": s.asksAny, "codeOpt": func(c codeAsk) codeAsk { c.Req = false; return c },
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
@@ -104,7 +105,13 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 		}
 		s.pages[name] = t
 	}
+	st.OnForget = s.forgotten
+	// people upgrading are told once that the switches exist and that idle sessions now end
+	if st.CountUsers() > 0 && st.Setting(settingSecNotice, "") == "" {
+		st.SetSetting(settingSecNotice, "1")
+	}
 	s.routes()
+	s.registerItemRoutes()
 	s.installRegistryAuth()
 	return s, nil
 }
@@ -174,6 +181,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /reauth", s.protected(s.reauthStart))
 	s.mux.HandleFunc("GET /totp/setup", s.enrolForm)
 	s.mux.HandleFunc("POST /totp/setup", s.enrolPost)
+	s.mux.HandleFunc("GET /alive", s.protected(s.alive))
+	s.mux.HandleFunc("POST /alive", s.protected(s.alive))
 	s.mux.HandleFunc("POST /logout", s.protected(s.logout))
 	s.mux.HandleFunc("POST /theme", s.protected(s.themeToggle))
 	s.mux.HandleFunc("POST /nav", s.protected(s.navToggle))
@@ -195,6 +204,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /systems/{id}", s.protected(s.systemForm))
 	s.mux.HandleFunc("POST /systems/{id}", s.protected(s.systemSave))
 	s.mux.HandleFunc("POST /systems/{id}/delete", s.protected(s.systemDelete))
+	s.mux.HandleFunc("GET /systems/{id}/credentials", s.protected(s.credPopup))
+	s.mux.HandleFunc("POST /systems/{id}/credentials", s.protected(s.credPopupPost))
 	s.mux.HandleFunc("POST /credentials/{id}/test", s.protected(s.credentialTest))
 	s.mux.HandleFunc("GET /credentials/{id}/rotate", s.protected(s.rotateForm))
 	s.mux.HandleFunc("POST /credentials/{id}/rotate", s.protected(s.rotatePost))
@@ -203,6 +214,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /settings/audit", s.protected(s.auditPage))
 	s.mux.HandleFunc("GET /settings/appearance", s.protected(s.settings))
 	s.mux.HandleFunc("GET /settings/backup", s.protected(s.settings))
+	s.mux.HandleFunc("GET /settings/security", s.protected(s.settings))
 	// Old addresses keep working: each page now lives inside another one.
 	s.moved("/alerts", "/settings/alerts")
 	s.moved("/credentials", "/settings/credentials")
@@ -287,6 +299,10 @@ func (s *Server) session(r *http.Request) *Sess {
 	if err != nil {
 		return nil
 	}
+	if ss.Stage == "full" && s.sessionLeft(ss) <= 0 {
+		s.Store.DeleteSession(ss.ID)
+		return nil
+	}
 	u, err := s.Store.UserByID(ss.UserID)
 	if err != nil {
 		return nil
@@ -295,10 +311,10 @@ func (s *Server) session(r *http.Request) *Sess {
 }
 
 // newSession creates a session in the given stage and sets its cookie.
-func (s *Server) newSession(w http.ResponseWriter, userID int64, stage string, ttl time.Duration) (*store.Session, error) {
+func (s *Server) newSession(w http.ResponseWriter, r *http.Request, userID int64, stage string, ttl time.Duration) (*store.Session, error) {
 	token, id := auth.NewToken()
 	csrfTok, _ := auth.NewToken()
-	ss := store.Session{ID: id, UserID: userID, Stage: stage, CSRF: csrfTok, Expires: time.Now().Add(ttl)}
+	ss := store.Session{ID: id, UserID: userID, Stage: stage, CSRF: csrfTok, Expires: time.Now().Add(ttl), IP: s.clientIP(r), UA: userAgent(r)}
 	if err := s.Store.CreateSession(ss); err != nil {
 		return nil, err
 	}
@@ -346,6 +362,7 @@ func (s *Server) protectedMax(limit int64, h func(http.ResponseWriter, *http.Req
 				return
 			}
 		}
+		s.touchSession(r, ses)
 		s.Runner.Touch() // a person is here: the live poll keeps running for the next ten minutes
 		h(w, r, ses)
 	}
@@ -424,11 +441,14 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	// Pages that belong to a section keep that section lit in the sidebar.
 	data["NavAt"] = navAt(r.URL.Path)
 	q := r.URL.Query()
+	q.Del("auto")
 	q.Del("m") // the one-off message is not part of the page to come back to
 	data["Next"] = r.URL.Path
 	if len(q) > 0 {
 		data["Next"] = r.URL.Path + "?" + q.Encode()
 	}
+	q.Set("auto", "1") // the refresh without JavaScript is not someone using the page
+	data["AutoURL"] = r.URL.Path + "?" + q.Encode()
 	ap := s.appearance()
 	data["Ap"] = ap
 	data["Board"] = s.board()
@@ -441,6 +461,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 		data["ThemeNext"] = themeName[nextTheme(ap.Pick)]
 		data["ThemeNow"] = themeName[ap.Pick]
 		data["Badges"] = s.navBadges()
+		data["SecNotice"] = s.Store.Setting(settingSecNotice, "0") == "1"
 	}
 	if ses != nil {
 		data["CSRF"] = ses.S.CSRF
@@ -471,6 +492,7 @@ var flashes = map[string]string{
 	"saved":            "Saved.",
 	"imported":         "Layout imported.",
 	"deleted":          "Removed.",
+	"signedout":        "Signed out.",
 	"settings":         "Saved.",
 	"pushok":           "Phone approval works. You can now choose it as the second check.",
 	"rotated":          "Rotated. The new credential was tested before the old one was replaced.",

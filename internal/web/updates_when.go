@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -17,9 +18,8 @@ import (
 )
 
 // previewRun confirms the update dialog. The person ticked what to update and chose when: now, at a set
-// time, or on a schedule. Running now needs only the session. Arming for a time, scheduling, and
-// remembering a login each let Lighthouse act without being asked, so they need the password and a fresh
-// code. Before anything starts, Lighthouse pins the host key if it is not pinned yet (showing the
+// time, or on a schedule. Each of those, and saving the login, has its own switch in Settings >
+// Security. Before anything starts, Lighthouse pins the host key if it is not pinned yet (showing the
 // fingerprint), signs in once to check the login, and shows any preflight warnings with a confirm box.
 func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	batch := r.PathValue("batch")
@@ -50,7 +50,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		show(400, "Tick at least one thing to update.", nil)
 		return
 	}
-	when := r.FormValue("when")
+	when, pressAgain := r.FormValue("when"), false
 	remember := r.FormValue("remember") == "1"
 	switch when {
 	case "", "now":
@@ -60,17 +60,34 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		show(400, "Choose when to update: now, at a set time, or on a schedule.", nil)
 		return
 	}
-	// the password and a code are asked for only when Lighthouse is to act by itself or keep a login
-	if when == "at" || when == "window" || remember {
-		what := "update-" + when
-		if when == "now" {
-			what = "remember-login"
+	asks := []string{map[string]string{"now": askUpdate, "at": askArm, "window": askSchedule}[when]}
+	if remember {
+		asks = append(asks, askSaveLogin)
+	}
+	for _, j := range js {
+		if rb := j.P("reboot"); rb != "" && rb != string(patch.RebootNever) {
+			asks = append(asks, askPower)
 		}
-		if code, msg := s.stepUp(r, ses, what); code != 0 {
-			show(code, msg, nil)
-			return
+	}
+	// a code works once, so when the host key or a warning needs a second press, the first one still counts:
+	// same session, same update, same kind of action, for five minutes
+	proof, proofKey := strings.Join(asks, " "), "proof:"+batch+":"+ses.S.ID
+	proven := s.Vault.With(proofKey, func(b []byte) error {
+		if string(b) != proof {
+			return errors.New("another action")
 		}
-	} else if code, msg := s.actUpdateNow(r, ses); code != 0 {
+		return nil
+	}) == nil
+	if s.asksAny(asks...) && !proven {
+		defer func() {
+			if pressAgain {
+				s.Vault.Put(proofKey, []byte(proof), 5*time.Minute)
+			}
+		}()
+	} else {
+		asks = nil
+	}
+	if code, msg := s.guard(r, ses, "update-"+when, asks...); code != 0 {
 		show(code, msg, nil)
 		return
 	}
@@ -162,7 +179,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 				ttl = horizon
 			}
 			if max, _ := strconv.Atoi(s.Store.Setting("arm_hours", "24")); when == "at" && !remember && storedUser == "" && horizon > time.Duration(max)*time.Hour {
-				show(400, fmt.Sprintf("A login typed for a later run is held in memory, so it can wait at most %d hours (Settings). Choose an earlier time, or tick Remember this login.", max), nil)
+				show(400, fmt.Sprintf("A login typed for a later run is held in memory, so it can wait at most %d hours (Settings). Choose an earlier time, or tick Save this login.", max), nil)
 				zeroCred(&c)
 				return
 			}
@@ -191,10 +208,10 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		switch {
 		case remember && !haveTyped:
-			show(400, tg.Name+": type the SSH login to remember. Nothing was started.", nil)
+			show(400, tg.Name+": type the SSH login to save. Nothing was started.", nil)
 			return
 		case when == "window" && !remember && storedUser == "":
-			show(400, tg.Name+": a schedule runs by itself, so it needs a stored login. Type the login and tick Remember this login. Nothing was started.", nil)
+			show(400, tg.Name+": a schedule runs by itself, so it needs a stored login. Type the login and tick Save this login. Nothing was started.", nil)
 			return
 		case !haveTyped && storedUser == "":
 			show(400, tg.Name+": type the SSH login for this update. Nothing was started.", nil)
@@ -202,7 +219,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		// a stored login may run OS updates only through the helper script: without it the login is a root shell
 		if hasOS && (remember || (!haveTyped && storedUser != "")) && tg.Config["helper"] != "1" {
-			show(400, tg.Name+": a stored login may run operating system updates only when the helper is installed on the machine (otherwise a stored login is a root shell). Install it from the system's update settings, or untick Remember this login and type the login each time.", nil)
+			show(400, tg.Name+": a stored login may run operating system updates only when the helper is installed on the machine (otherwise a stored login is a root shell). Press Credentials on the system to set that up, or untick Save this login and type the login each time.", nil)
 			return
 		}
 		// the host key: scan and pin it when it is not pinned yet, showing the fingerprint
@@ -224,6 +241,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			}
 			line, fpr := checks.HostKeyLine(pk)
 			if r.FormValue("trust_"+strconv.FormatInt(tid, 10)) != fpr {
+				pressAgain = true
 				show(200, "", map[string]any{"Scan": []scanNote{{TID: tid, Name: tg.Name, Addr: addr, Fingerprint: fpr}}})
 				return
 			}
@@ -248,7 +266,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			break
 		}
 		if tg, err := s.Store.Target(tid); err == nil && !tg.Mode().AtLeast(jobs.TrustArmed) && typed[tid] == nil {
-			show(400, tg.Name+": no stored login to use. Type the login and tick Remember this login.", nil)
+			show(400, tg.Name+": no stored login to use. Type the login and tick Save this login.", nil)
 			return
 		}
 	}
@@ -301,14 +319,16 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		ex.Close()
 		cancel()
-		if u := strings.TrimSpace(r.FormValue("ssh_user_" + strconv.FormatInt(tid, 10))); u != "" {
+		if u := strings.TrimSpace(r.FormValue("ssh_user_" + strconv.FormatInt(tid, 10))); u != "" && (remember || s.storedUser(tid) == "") {
 			s.Store.SetSetting("ssh_user:"+strconv.FormatInt(tid, 10), u) // prefilled next time; not a secret
 		}
 	}
 	if len(warns) > 0 && r.FormValue("confirm_warn") != "1" {
+		pressAgain = true
 		show(200, "", map[string]any{"Warns": warns})
 		return
 	}
+	s.Vault.Wipe(proofKey)
 	actor := s.actor(ses)
 	// everything checked out: now change things. Unticked jobs are closed, a remembered login is stored
 	for _, j := range all {
@@ -323,10 +343,11 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			if c == nil {
 				continue
 			}
-			blob := sched.EncodeCred(*c)
-			sealed := s.Box.Seal(blob, store.CredAAD(sched.SSHCredKey(tid)))
-			secrets.Zero(blob)
-			if err := s.Store.SetCred(sched.SSHCredKey(tid), sealed); err != nil {
+			tg, err := s.Store.Target(tid)
+			if err == nil {
+				err = s.saveLogin(actor, tg, *c)
+			}
+			if err != nil {
 				show(500, err.Error(), nil)
 				return
 			}
@@ -337,9 +358,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			if tg, err := s.Store.Target(tid); err == nil && !tg.Mode().AtLeast(to) {
 				s.Store.SetMode(tid, to)
 			}
-			s.Store.Audit(actor, "ssh-login-stored", fmt.Sprintf("%s: user %s (encrypted)", s.targetNames()[tid], c.User))
 		}
-		s.Store.SetSetting(SettingMFAUpdateNow, "1") // while a login is stored, Update now asks for the password and a code too
 	} else if when == "window" {
 		for _, tid := range order {
 			if tg, err := s.Store.Target(tid); err == nil && !tg.Mode().AtLeast(jobs.TrustScheduled) {
@@ -388,7 +407,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 // loginFor is the login to try for a job in the preflight: the one just typed, or the stored one.
 func (s *Server) loginFor(j *jobs.Job, tg *store.Target, typed *patch.Cred) (patch.Cred, error) {
 	if typed != nil {
-		return patch.Cred{User: typed.User, Password: append([]byte(nil), typed.Password...), Key: append([]byte(nil), typed.Key...), Passphrase: append([]byte(nil), typed.Passphrase...)}, nil
+		return copyCred(*typed), nil
 	}
 	return s.Sched.Login(j, tg)
 }

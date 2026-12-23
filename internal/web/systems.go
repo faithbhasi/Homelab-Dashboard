@@ -25,7 +25,11 @@ type sysRow struct {
 	N         int
 	Kind      string // host, container, vm, lxc
 	KindLabel string
-	Name      string
+	Name      string // the name Docker or Proxmox uses, which actions need
+	Show      string // the name the owner gave it, if any
+	ItemID    int64  // its row in the items table
+	URL       string // its web page
+	Gone      bool   // it was not in the last check
 	Sub       string // type of host, or image
 	Host      string
 	HostID    int64

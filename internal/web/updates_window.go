@@ -14,8 +14,8 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
-// Maintenance windows and the Proxmox snapshot token. Both let Lighthouse act without being asked, so
-// saving either needs the password and a fresh code. Switching a window off needs neither.
+// Maintenance windows and the Proxmox snapshot token. Saving either falls
+// under its switch in Settings > Security. Switching a window off never asks.
 
 var winDayNames = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}
 var winDayLabels = []string{"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"}
@@ -113,7 +113,7 @@ func (s *Server) windowSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderUpdateSettings(w, r, ses, t, err.Error(), 400, nil)
 		return
 	}
-	if code, msg := s.stepUp(r, ses, "window-save"); code != 0 {
+	if code, msg := s.guard(r, ses, "window-save", askSchedule); code != 0 {
 		s.renderUpdateSettings(w, r, ses, t, msg, code, nil)
 		return
 	}
@@ -164,7 +164,7 @@ func (s *Server) snapshotToken(w http.ResponseWriter, r *http.Request, ses *Sess
 		s.renderUpdateSettings(w, r, ses, t, "Enter the token ID (user@realm!name) and its secret.", 400, nil)
 		return
 	}
-	if code, msg := s.stepUp(r, ses, "snapshot-token-store"); code != 0 {
+	if code, msg := s.guard(r, ses, "snapshot-token-store", askSaveLogin); code != 0 {
 		s.renderUpdateSettings(w, r, ses, t, msg, code, nil)
 		return
 	}

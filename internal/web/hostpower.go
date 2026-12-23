@@ -11,8 +11,8 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 )
 
-// hostPower is the reboot and shut down of a whole machine over SSH. It always needs the password and a
-// fresh authenticator code, and the SSH login is typed for this one action and never kept.
+// hostPower is the reboot and shut down of a whole machine over SSH. The restart switch decides
+// whether it asks for the password and a code, and the SSH login is typed for this one action and never kept.
 var hostPowerCmds = map[string]struct{ cmd, class, label, done string }{
 	"reboot":   {"systemctl reboot", "power_reboot", "Reboot", "is rebooting"},
 	"shutdown": {"systemctl poweroff", "power_shutdown", "Shut down", "is shutting down"},
@@ -47,11 +47,7 @@ func (s *Server) hostPowerRun(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.fail(w, r, ses, 404, "No such system or action.")
 		return
 	}
-	if code, msg := s.act(r, ses); code != 0 {
-		s.hostPowerRender(w, r, ses, msg, code)
-		return
-	}
-	if code, msg := s.stepUp(r, ses, hp.class); code != 0 {
+	if code, msg := s.guard(r, ses, hp.class, askPower); code != 0 {
 		s.hostPowerRender(w, r, ses, msg, code)
 		return
 	}

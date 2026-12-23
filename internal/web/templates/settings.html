@@ -15,23 +15,15 @@
   <button>Save appearance</button>
 </form>
 <p class="help">Apps, widgets, background and layout export are under <a href="/board">Board look</a>.</p>
+{{else if eq .Tab "security"}}{{template "securitytab" .}}
 {{else if eq .Tab "backup"}}
-{{if not .SSO}}
-<h2>Backup codes</h2>
-<form method="post" action="/settings" class="card" autocomplete="off">
-  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="backup">
-  <p>{{plural .BackupLeft "code" "codes"}} left. Making new ones cancels the old ones.</p>
-  <label>Your password <input type="password" name="current" required autocomplete="current-password"></label>
-  <button>Make new backup codes</button>
-</form>
 <h2>Backup</h2>
 <form method="post" action="/settings" class="card" autocomplete="off">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="download">
   <p>A snapshot of every system, alert channel and setting is saved each day under <code>{{.About.DataDir}}/backups</code> (the newest 7 are kept). It sits on the same data volume, so your settings survive updating or recreating the container as long as that volume is kept. Download a copy to keep elsewhere. Stored credentials stay encrypted, so a restore also needs your <code>master.key</code>.</p>
-  <label>Your password <input type="password" name="current" required autocomplete="current-password"></label>
+  {{template "code" (alwaysCode $)}}
   <button class="secondary">Download a snapshot</button>
 </form>
-{{end}}
 <h2>About</h2>
 <dl class="card about">
   <dt>Version</dt><dd>{{.Version}}</dd>
@@ -63,7 +55,7 @@
   <button>Save alerts</button>
 </form>
 <form method="post" action="/settings" class="card">
-  <h3>Limits and sessions</h3>
+  <h3>Limits</h3>
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="limits">
   <label>Refresh usage every <span class="help">State, CPU, memory and uptime, and the history behind the small graphs. Cheap: no registry lookups. Off means only Check now reads it.</span>
     <select name="live_every">{{range .LiveOpts}}<option value="{{.Secs}}"{{if eq .Secs $.LiveSecs}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
@@ -71,8 +63,7 @@
     <select name="sample_days">{{range .KeepOpts}}<option value="{{.Secs}}"{{if eq .Secs $.KeepDays}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
   <label>Longest time ahead for arming, hours <span class="help">How far in the future you can arm an update or a job. 1 to 72.</span><input type="number" name="arm_hours" min="1" max="72" value="{{.ArmHours}}"></label>
   <label>Default time to hold a typed login, days <span class="help">How long an armed task keeps its login in memory. 1 to 30.</span><input type="number" name="hold_days" min="1" max="30" value="{{.HoldDays}}"></label>
-  <label>Sign out after, hours <span class="help">How long a sign-in lasts. 1 to 168. Applies to your next sign-in.</span><input type="number" name="session_hours" min="1" max="168" value="{{.SessionHours}}"></label>
-  <button>Save limits and sessions</button>
+  <button>Save limits</button>
 </form>
 <form method="post" action="/settings" class="card">
   <h3>External URL</h3>
@@ -83,3 +74,72 @@
 {{end}}
 {{end}}
 
+
+{{define "securitytab"}}
+<nav class="seg subseg" aria-label="Security"><a href="/settings/security"{{if eq .Sub "codes"}} aria-current="page"{{end}}>Codes and session</a><a href="/settings/security?s=activity"{{if eq .Sub "activity"}} aria-current="page"{{end}}>Sign-in activity</a><a href="/settings/security?s=account"{{if eq .Sub "account"}} aria-current="page"{{end}}>Account</a></nav>
+{{if eq .Sub "activity"}}{{template "secactivity" .}}{{else if eq .Sub "account"}}{{template "secaccount" .}}{{else}}
+<h2>Ask for password and authenticator code when</h2>
+<form method="post" action="/settings" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="codes">
+  {{range .Switches}}<label class="check"><input type="checkbox" name="ask_{{.Key}}" value="1"{{if asks .Key}} checked{{end}}> {{.Label}}</label>
+  {{end}}
+  {{if not (asks "signin")}}<p class="help"><b>Sign-in code is off.</b></p>{{else}}<div class="riskbox"><p class="msg bad">Anyone who learns your password can sign in and run updates. You can turn the other switches on, so a stolen password alone is not enough.</p>
+  <label class="check"><input type="checkbox" name="risk" value="1"> I accept the risk</label></div>{{end}}
+  <p class="help">Turning a switch off always asks for your password and a code. So do changing the password or authenticator, and making or downloading backups.</p>
+  <div class="actions"><button type="button" class="secondary" popovertarget="codes-ok">Save switches</button></div>
+  <div id="codes-ok" popover class="modal small"><header><h3>Save switches</h3><button type="button" class="icon" popovertarget="codes-ok" popovertargetaction="hide" aria-label="Close">×</button></header>
+  <div class="pad"><p class="help">Needed only if you turn a switch off.</p>{{template "code" (codeOpt (alwaysCode $))}}<div class="actions"><button>Save switches</button></div></div></div>
+</form>
+<h2>Session</h2>
+<form method="post" action="/settings" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="session">
+  <label>Sign out when idle <span class="help">Only real use counts, not the page refreshing itself. Running jobs carry on.</span><select name="idle_minutes">{{range .IdleOpts}}<option value="{{.Mins}}"{{if eq .Mins $.Idle}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <label>Longest session, hours <span class="help">How long one sign-in lasts, 1 to 168. Applies to your next sign-in.</span><input type="number" name="session_hours" min="1" max="168" value="{{.SessionHours}}"></label>
+  <div class="actions"><button type="button" class="secondary" popovertarget="session-ok">Save session</button></div>
+  <div id="session-ok" popover class="modal small"><header><h3>Save session</h3><button type="button" class="icon" popovertarget="session-ok" popovertargetaction="hide" aria-label="Close">×</button></header>
+  <div class="pad"><p class="help">Needed only if you make a time longer.</p>{{template "code" (codeOpt (alwaysCode $))}}<div class="actions"><button>Save session</button></div></div></div>
+</form>
+{{end}}
+{{end}}
+
+{{define "secactivity"}}
+<h2>Sign-ins</h2>
+{{if .Signins}}<div class="scroll"><table class="plain signins"><thead><tr><th>Result</th><th>Time</th><th>User</th><th>IP address</th><th>Browser</th></tr></thead><tbody>
+{{range .Signins}}<tr{{if not .OK}} class="bad"{{end}}><td><span class="pill {{if .OK}}ok{{else}}failed{{end}}">{{.Result}}</span></td><td class="mono">{{.TS.Format "2006-01-02 15:04"}}</td><td>{{.User}}</td><td class="mono">{{.IP}}</td><td>{{.Browser}}</td></tr>{{end}}
+</tbody></table></div>{{else}}<p class="help">Nothing recorded yet. Sign-ins are recorded from now on.</p>{{end}}
+<h2>Signed-in devices</h2>
+<ul class="card devices">{{range .Devices}}<li><div><b>{{.Browser}}</b>{{if .This}} <span class="pill ok">This device</span>{{end}}<br><span class="help">{{.User}} · {{if .IP}}{{.IP}} · {{end}}last used {{ago .LastSeen}} · signed in {{ago .Created}}</span></div>
+{{if not .This}}<form method="post" action="/settings"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="signout"><input type="hidden" name="device" value="{{.Ref}}"><button class="secondary sm">Sign out</button></form>{{end}}</li>{{end}}</ul>
+{{if gt (len .Devices) 1}}<form method="post" action="/settings" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="signoutothers"><button class="bad">Sign out all others</button></form>{{end}}
+{{end}}
+
+{{define "secaccount"}}
+{{if .SSO}}<p class="help">You signed in with single sign-on. Your password and second check are managed by your identity provider.</p>{{else}}
+<ul class="card devices">
+<li><div><b>Password</b><br><span class="help">Changing it signs you out everywhere.</span></div><button type="button" class="secondary sm" popovertarget="acc-pw">Change…</button></li>
+<li><div><b>Authenticator</b><br><span class="help">Set up a new phone or app. The old one works until the new one is confirmed.</span></div><button type="button" class="secondary sm" popovertarget="acc-totp">Set up new…</button></li>
+<li><div><b>Backup codes</b><br><span class="help">{{plural .BackupLeft "code" "codes"}} left.</span></div><button type="button" class="secondary sm" popovertarget="acc-codes">Make new…</button></li>
+<li><div><b>Phone approval</b><br><span class="help">{{if not .PushAvailable}}Off. It needs the Home Assistant webhook settings in the container configuration.{{else if eq .Second "push"}}On: signing in sends a prompt to your phone.{{else if .PushTested}}Tested, not in use.{{else}}Not tested yet.{{end}}</span></div>{{if .PushAvailable}}<button type="button" class="secondary sm" popovertarget="acc-push">Open…</button>{{end}}</li>
+</ul>
+<div id="acc-pw" popover class="modal small"><header><h3>Change password</h3><button type="button" class="icon" popovertarget="acc-pw" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/settings" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="password">
+{{template "code" (alwaysCode $)}}
+<label>New password <span class="help">At least 12 characters.</span><input type="password" name="new" required minlength="12" autocomplete="new-password"></label>
+<label>Repeat new password <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
+<div class="actions"><button>Change password</button></div></form></div>
+<div id="acc-totp" popover class="modal small"><header><h3>Set up a new authenticator</h3><button type="button" class="icon" popovertarget="acc-totp" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/settings" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="newtotp">
+<p class="help">Confirm with your present authenticator or a backup code. Then you get a new code to scan.</p>{{template "code" (alwaysCode $)}}
+<div class="actions"><button>Continue</button></div></form></div>
+<div id="acc-codes" popover class="modal small"><header><h3>Make new backup codes</h3><button type="button" class="icon" popovertarget="acc-codes" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/settings" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="backup">
+<p class="help">The old codes stop working.</p>{{template "code" (alwaysCode $)}}
+<div class="actions"><button>Make new backup codes</button></div></form></div>
+{{if .PushAvailable}}<div id="acc-push" popover class="modal small"><header><h3>Phone approval</h3><button type="button" class="icon" popovertarget="acc-push" popovertargetaction="hide" aria-label="Close">×</button></header>
+<form method="post" action="/settings"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="pushtest"><p class="help">Send a test prompt to your phone and tap the number shown. Phone approval stays off until a test has worked.</p><button class="secondary">Send a test prompt</button></form>
+<form method="post" action="/settings" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="second">
+<label class="check"><input type="radio" name="second" value="totp"{{if ne .Second "push"}} checked{{end}}> Authenticator app code</label>
+<label class="check"><input type="radio" name="second" value="push"{{if eq .Second "push"}} checked{{end}}{{if not .PushTested}} disabled{{end}}> Approval prompt on my phone</label>
+{{template "code" (alwaysCode $)}}<div class="actions"><button>Save</button></div></form></div>{{end}}
+{{end}}
+{{end}}

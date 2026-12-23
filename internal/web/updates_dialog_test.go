@@ -45,21 +45,6 @@ func TestRememberWithOSNeedsTheHelper(t *testing.T) {
 	}
 }
 
-func TestStoredLoginTurnsOnMFAForUpdateNow(t *testing.T) {
-	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "helper": "1"})
-	loc := e.preview(t, url.Values{"item": {"c:web"}})
-	form := e.typed()
-	form.Set("remember", "1")
-	form.Set("when", "now")
-	if c, b, _ := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, form)); c != 303 {
-		t.Fatalf("remember: %d %.300s", c, b)
-	}
-	loc = e.preview(t, url.Values{"item": {"c:web"}})
-	if c, _, _ := e.h.post(loc+"/run", url.Values{"csrf": {e.tok}}); c != 401 {
-		t.Fatalf("with a stored login, a plain update now must ask for proof: %d", c)
-	}
-}
-
 func TestLegacyPatchURLsRedirect(t *testing.T) {
 	e := newWhenEnv(t, "manual", nil)
 	id := itoa(e.id)

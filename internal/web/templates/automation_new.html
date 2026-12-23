@@ -40,10 +40,8 @@
 <div class="actions"><a class="btn" href="{{.Flow}}&amp;step=confirm">Next: confirm</a> <a class="btn secondary" href="{{.Flow}}&amp;step=when">Back</a></div>
 
 {{else}}
-<h2>Confirm it is you</h2>
+<h2>Create it</h2>
 <p class="reviewline"><b>{{.Summary}}</b></p>
-<p class="help">Setting up something that runs without you asks for your Lighthouse password and a fresh authenticator code.</p>
-{{if not .Local}}<p class="msg bad">Single sign-on account: <a href="/reauth">confirm with your identity provider</a> first, then press the button.</p>{{end}}
 {{if eq .What "update"}}
 {{if .NoLogin}}<p class="msg bad">A recurring update needs a stored login for {{.Target}}. <a href="/systems/{{.WinID}}/updates">Store one in its update settings</a> first.</p>{{end}}
 <form method="post" action="/systems/{{.WinID}}/window" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="on" value="1"><input type="hidden" name="os" value="1"><input type="hidden" name="ctr" value="1">
@@ -56,8 +54,7 @@
 {{if eq .What "script"}}<p class="help">A script needs the SSH login it will use (it runs as root).</p><label>SSH user <input name="ssh_user" value="root" autocomplete="off"></label><label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label><label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label><label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>{{end}}
 {{if or (eq .Kind "VM") (eq .Kind "LXC") (eq .What "script")}}<label>Hold it for (days, 1 to 30) <input name="valid_days" value="{{.HoldDays}}" inputmode="numeric"></label>{{end}}
 {{end}}
-{{if .Local}}<label>Your Lighthouse password <input type="password" name="lh_password" required autocomplete="current-password"></label>
-<label>Authenticator code <span class="help">A code works once.</span> <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{end}}
+{{if eq .What "script"}}{{template "code" (needCode $ "schedule" "script")}}{{else if and (ne .What "update") (ne .Action "start")}}{{template "code" (needCode $ "schedule" "power")}}{{else}}{{template "code" (needCode $ "schedule")}}{{end}}
 <div class="actions"><button{{if .NoLogin}} disabled{{end}}>Create it</button> <a class="btn secondary" href="{{.Flow}}&amp;step=review">Back</a></div></form>
 {{end}}
 </div>

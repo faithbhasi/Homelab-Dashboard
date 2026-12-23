@@ -70,8 +70,9 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 	raw, b32 := auth.NewTOTPSecret()
 	s.Store.SetUserTOTP(u.ID, s.Box.Seal([]byte(b32), totpAAD(u.ID)), false, nil)
 	secrets.Zero(raw)
+	s.Store.SetSetting(settingSecNotice, "0")
 	s.Store.Audit(name, "setup", "first administrator created from "+ip)
-	if _, err := s.newSession(w, u.ID, "enrol", 30*time.Minute); err != nil {
+	if _, err := s.newSession(w, r, u.ID, "enrol", 30*time.Minute); err != nil {
 		s.fail(w, r, nil, 500, err.Error())
 		return
 	}
@@ -157,6 +158,7 @@ func (s *Server) enrolPost(w http.ResponseWriter, r *http.Request) {
 	s.Store.SetUserTOTP(ses.User.ID, ses.User.TOTPSealed, true, hashes)
 	s.Store.SetUserTOTPStep(ses.User.ID, step)
 	s.Store.Audit(ses.User.Name, "totp-enrolled", "")
+	s.signin(r, ses.User.Name, true, "Signed in with a new authenticator")
 	if err := s.promote(w, ses); err != nil {
 		s.fail(w, r, ses, 500, err.Error())
 		return
@@ -188,6 +190,10 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		show(429, err.Error())
 		return
 	}
+	shown := name // a name nobody has may be a password typed in the wrong box, so it is not kept
+	if _, err := s.Store.UserByName(name); err != nil {
+		shown = "unknown name"
+	}
 	if err := s.byUser.Allow(name); err != nil {
 		show(429, err.Error())
 		return
@@ -200,19 +206,28 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		auth.BurnHash(pw, auth.Default) // same timing for unknown users
 	}
 	if !ok {
-		s.byIP.Fail(ip)
-		if s.byUser.Fail(name) {
-			s.Store.Audit("system", "lockout", "user "+clip(name)+" locked after repeated failures from "+ip)
+		ipLocked := s.byIP.Fail(ip)
+		if s.byUser.Fail(name) || ipLocked {
+			s.Store.Audit("system", "lockout", "user "+clip(shown)+" locked after repeated failures from "+ip)
+			s.signin(r, clip(shown), false, "Locked out")
+		} else {
+			s.signin(r, clip(shown), false, "Wrong password")
 		}
-		s.Store.Audit("system", "login-failed", "user "+clip(name)+" from "+ip)
+		s.Store.Audit("system", "login-failed", "user "+clip(shown)+" from "+ip)
 		show(401, "Wrong user name or password.")
 		return
 	}
-	stage, to := "pw", "/login/second"
+	stage, to, ttl := "pw", "/login/second", 15*time.Minute
 	if !u.TOTPConfirmed {
 		stage, to = "enrol", "/totp/setup"
+	} else if !s.asks(askSignIn) {
+		stage, to, ttl = "full", "/", s.sessionTTL()
+		s.byUser.Reset(name)
+		s.Store.Audit(u.Name, "login", "from "+ip+", password only: the sign-in code is off")
+		s.byIP.Reset(ip)
+		s.signin(r, u.Name, true, "Signed in with the password only")
 	}
-	if _, err := s.newSession(w, u.ID, stage, 15*time.Minute); err != nil {
+	if _, err := s.newSession(w, r, u.ID, stage, ttl); err != nil {
 		show(500, err.Error())
 		return
 	}
@@ -274,8 +289,13 @@ func (s *Server) secondPost(w http.ResponseWriter, r *http.Request) {
 	code := strings.TrimSpace(r.FormValue("code"))
 	used, ok := s.checkSecond(ses.User.ID, code)
 	if !ok {
-		s.byUser.Fail(key)
-		s.byIP.Fail(ip)
+		result := "Wrong code"
+		ipLocked := s.byIP.Fail(ip)
+		if s.byUser.Fail(key) || ipLocked {
+			result = "Locked out"
+			s.Store.Audit("system", "lockout", "second check of user "+ses.User.Name+" locked after repeated failures from "+ip)
+		}
+		s.signin(r, ses.User.Name, false, result)
 		s.Store.Audit("system", "second-check-failed", "user "+ses.User.Name+" from "+ip)
 		s.renderSecond(w, r, ses, "That code is not right or was already used.", 401)
 		return
@@ -325,6 +345,7 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, ses *Sess, 
 	s.byUser.Reset("2fa:" + ses.User.Name)
 	s.byIP.Reset(s.clientIP(r))
 	s.Store.Audit(ses.User.Name, "login", "from "+s.clientIP(r)+" with "+how)
+	s.signin(r, ses.User.Name, true, "Signed in with "+how)
 	redirect(w, r, "/")
 }
 
@@ -377,6 +398,7 @@ func (s *Server) pushStatus(w http.ResponseWriter, r *http.Request) {
 		s.Store.SetSessionExtra(ses.S.ID, "")
 		if st == "denied" {
 			s.Store.Audit(ses.User.Name, "push-denied", "sign-in approval was denied or the wrong number was tapped")
+			s.signin(r, ses.User.Name, false, "Denied on the phone")
 		}
 		msg := "The prompt expired."
 		if st == "denied" {
@@ -422,6 +444,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.byIP.Fail(ip)
 		s.Store.Audit("system", "sso-failed", err.Error())
+		s.signin(r, "single sign-on", false, "Single sign-on failed")
 		s.render(w, r, nil, "login", 401, map[string]any{"Title": "Sign in", "Error": "Single sign-on failed: " + err.Error()})
 		return
 	}
@@ -438,11 +461,12 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// the provider already enforced its own second check
-	if _, err := s.newSession(w, u.ID, "full", 12*time.Hour); err != nil {
+	if _, err := s.newSession(w, r, u.ID, "full", s.sessionTTL()); err != nil {
 		s.render(w, r, nil, "login", 500, map[string]any{"Title": "Sign in", "Error": err.Error()})
 		return
 	}
 	s.Store.Audit(name, "login", "from "+ip+" with single sign-on")
+	s.signin(r, name, true, "Signed in with single sign-on")
 	redirect(w, r, "/")
 }
 
