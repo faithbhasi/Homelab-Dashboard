@@ -1,8 +1,9 @@
+{{define "pageact"}}{{if .Edit}}<a class="btn sm" href="/">Done</a>{{else}}<button type="button" class="secondary sm" popovertarget="editmenu">Customise</button>
+<div id="editmenu" popover class="dropmenu" role="menu" aria-label="Customise the overview">
+  <a role="menuitem" href="/?edit=1">Edit layout</a><a role="menuitem" href="/apps">Apps</a><a role="menuitem" href="/bookmarks">Bookmarks</a><a role="menuitem" href="/widgets">Widgets</a><a role="menuitem" href="/arrange">Which systems show</a><a role="menuitem" href="/board">Look and CSS</a><a role="menuitem" href="/board/export">Export layout</a></div>{{end}}{{end}}
 {{define "content"}}
 {{if .Guide}}<p class="msg guidebar" role="status"><b>Finish setting up Lighthouse</b> · {{.GuideDone}} of {{.GuideTotal}} steps done. <a class="btn sm" href="/start">Open the guide</a></p>{{end}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
-{{if not .Edit}}<div id="editmenu" popover class="dropmenu" role="menu" aria-label="Customise the overview">
-  <a role="menuitem" href="/?edit=1">Edit layout</a><a role="menuitem" href="/apps">Apps</a><a role="menuitem" href="/bookmarks">Bookmarks</a><a role="menuitem" href="/widgets">Widgets</a><a role="menuitem" href="/arrange">Which systems show</a><a role="menuitem" href="/board">Look and CSS</a><a role="menuitem" href="/board/export">Export layout</a></div>{{end}}
 {{if .Edit}}
 <div class="editbar card" id="editbar">
   <noscript><p class="msg bad">Dragging needs JavaScript, which is off in this browser. <a href="/board/layout">Set positions with a form</a> instead. Everything else here works without it.</p></noscript>
@@ -101,7 +102,7 @@
   {{else if eq .Type "systile"}}{{if .Card}}{{with .Card}}<div class="systile"><p><span class="dot {{if eq .Status "ok"}}ok{{else if eq .Status "updates"}}warn{{else if eq .Status "failed"}}bad{{end}}" aria-hidden="true"></span><a href="/systems/{{.T.ID}}"><b>{{.T.Name}}</b></a></p><p class="help">{{.Spec.Title}}</p>
     <p>{{if eq .Status "failed"}}<span class="pill bad">check failed</span>{{else if .Pending}}<span class="pill updates">{{plural .Pending "update" "updates"}}</span>{{else if eq .Status "ok"}}<span class="pill ok">up to date</span>{{else}}<span class="help">not checked</span>{{end}}</p>{{if .Up}}<p class="help">{{.Up}} up{{if .Down}}, {{.Down}} down{{end}}</p>{{end}}</div>{{end}}{{else}}<p class="help">Pick a system in this widget's settings.</p>{{end}}
   {{else if eq .Type "lhealth"}}<dl class="facts lhealth">{{range .HL}}<dt>{{.Label}}</dt><dd><span class="dot {{.Tone}}" aria-hidden="true"></span>{{.Value}}{{if .Hint}}<br><span class="help">{{.Hint}}</span>{{end}}</dd>{{end}}</dl>
-  {{else if eq .Type "syslist"}}{{if .SL.AnyHosts}}{{template "systools" (lp .SL .)}}{{if .SL.Shown}}{{template "syslist" (lp .SL .)}}{{else}}<p class="help">Nothing matches. <a href="/">Show everything</a>.</p>{{end}}{{else}}<p class="help">Nothing is being watched yet. <a href="/systems">Add a system</a>.</p>{{end}}
+  {{else if eq .Type "syslist"}}{{if .SL.AnyHosts}}{{if .SL.Rows}}{{template "syslist" (lp .SL .)}}{{else}}<p class="help">Nothing matches. <a href="/">Show everything</a>.</p>{{end}}{{else}}<p class="help">Nothing is being watched yet. <a href="/systems">Add a system</a>.</p>{{end}}
   {{else if eq .Type "containers"}}{{if .Missing}}<p class="help">No checked Docker system to show. <a href="/systems">Add one</a> or run a check.</p>{{else}}
     <div class="scroll"><table class="res"><thead><tr><th>Container</th><th>State</th><th>Host</th><th>CPU</th><th>Memory</th></tr></thead><tbody>{{range .Rows}}<tr><td class="name">{{.Name}}</td><td><span class="dot {{.Status}}"></span>{{.Status}}</td><td>{{.Host}}</td><td>{{if .CPU}}{{pct .CPU}}{{else}}-{{end}}</td><td>{{if .Mem}}{{bytes .Mem}}{{else}}-{{end}}</td></tr>{{end}}</tbody></table></div>
     <p class="help">{{if gt .Total (len .Rows)}}Showing {{len .Rows}} of {{.Total}} containers.{{else}}{{.Total}} {{noun .Total "container" "containers"}}.{{end}}</p>{{end}}

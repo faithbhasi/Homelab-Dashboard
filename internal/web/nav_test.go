@@ -12,7 +12,7 @@ func TestNavToggleIsSavedOnTheServer(t *testing.T) {
 	if _, body, _ := h.get("/systems"); !strings.Contains(body, `data-nav="full"`) || !strings.Contains(body, `action="/nav"`) {
 		t.Fatal("the menu starts with icons and names and has a toggle")
 	}
-	if c, _, loc := h.post("/nav", url.Values{"csrf": {tok}, "next": {"/systems?q=a"}}); c != 303 || loc != "/systems?q=a" {
+	if c, _, loc := h.post("/nav", url.Values{"csrf": {tok}, "next": {"/systems?type=vm"}}); c != 303 || loc != "/systems?type=vm" {
 		t.Fatalf("toggle: %d %q", c, loc)
 	}
 	_, body, _ := h.get("/systems")

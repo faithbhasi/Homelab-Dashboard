@@ -85,13 +85,26 @@ func TestServeSystemsForBrowser(t *testing.T) {
 	n, _ := strconv.Atoi(secs)
 	h, _ := listHarness(t)
 	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
-		return checks.Result{Checked: time.Now().Add(-time.Hour), System: kind, Installed: "Docker 29",
-			Pending: []string{"web: newer image behind ghcr.io/x/web:latest"},
-			Resources: []checks.Resource{
-				{Name: "web", Type: "container", Status: "running", CPUPct: 12, MemUsed: 100 << 20, MemMax: 512 << 20, Uptime: 3 * 86400},
-				{Name: "db", Type: "container", Status: "exited"},
-				{Name: "plex", Type: "qemu", Status: "running", CPUPct: 30, MemUsed: 2 << 30, MemMax: 4 << 30, DiskUsed: 20 << 30, DiskMax: 64 << 30, Uptime: 9 * 3600},
-				{Name: "dns", Type: "lxc", Status: "running", CPUPct: 2, MemUsed: 64 << 20, MemMax: 256 << 20, Uptime: 14 * 86400}}}
+		if kind == "proxmox" {
+			guest := func(id, name, typ, state string, cpu float64, used, size int64) checks.Resource {
+				return checks.Resource{Name: name + " (" + id + ")", Type: typ, Status: state, Node: "pve1", CPUPct: cpu, MemUsed: used << 20, MemMax: size << 20, Uptime: 9 * 3600}
+			}
+			return checks.Result{Checked: time.Now().Add(-5 * time.Minute), System: kind, Installed: "Proxmox VE 9.1", FoundAll: true, Patched: time.Now().Add(-72 * time.Hour),
+				Resources: []checks.Resource{{Name: "pve1", Type: "node", Status: "online", CPUPct: 9, MemUsed: 11 << 30, MemMax: 32 << 30},
+					guest("101", "docker", "qemu", "running", 4, 2900, 9600), guest("102", "home-assistant", "qemu", "running", 3, 1400, 4096), guest("110", "dns", "lxc", "running", .3, 64, 512), guest("111", "test-box", "lxc", "stopped", 0, 0, 0)},
+				Found: []checks.Found{{Kind: "qemu", Key: "101", Name: "docker", State: "running", Addrs: []string{"192.0.2.50"}}, {Kind: "qemu", Key: "102", Name: "home-assistant", State: "running", Addrs: []string{"192.0.2.51"}},
+					{Kind: "lxc", Key: "110", Name: "dns", State: "running", Addrs: []string{"192.0.2.53"}}, {Kind: "lxc", Key: "111", Name: "test-box", State: "stopped"}}}
+		}
+		res := checks.Result{Checked: time.Now().Add(-time.Hour), System: kind, Installed: "Docker 29", FoundAll: true, Pending: []string{"web: newer image behind ghcr.io/x/web:latest"}}
+		for n, name := range []string{"web", "db", "plex", "immich", "adguard-home"} {
+			c := checks.Resource{Name: name, Type: "container", Status: "running", CPUPct: float64(1 + n*n), MemUsed: int64(100+150*n) << 20, MemMax: 9600 << 20, Uptime: 3 * 86400}
+			if name == "db" {
+				c = checks.Resource{Name: name, Type: "container", Status: "exited"}
+			}
+			res.Resources = append(res.Resources, c)
+			res.Found = append(res.Found, checks.Found{Kind: "container", Key: name, Name: name, State: c.Status, Image: name + ":latest", Version: "sha256:" + name})
+		}
+		return res
 	}
 	// a Proxmox system without a stored token (its credential page offers Rotate) and one finished job (its log opens in a popup)
 	if pid, err := h.st.CreateTarget("pve1", "proxmox", map[string]string{"url": "https://pve.invalid:8006"}); err == nil {
@@ -106,7 +119,7 @@ func TestServeSystemsForBrowser(t *testing.T) {
 		w.Write([]byte(`[{"Id":"` + ctrID + `","Names":["/web"],"Image":"nginx","ImageID":"sha256:x","State":"running","Status":"Up 2 hours"}]`))
 	}))
 	defer proxy.Close()
-	h.st.UpdateTarget(1, "Docker-VM", map[string]string{"url": proxy.URL, "control": "1"})
+	h.st.UpdateTarget(1, "Docker-VM", map[string]string{"url": proxy.URL, "control": "1", "host_addr": "192.0.2.50"})
 	h.post("/scan", url.Values{"csrf": {h.csrf("/systems")}})
 	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
 		time.Sleep(50 * time.Millisecond)
@@ -121,7 +134,7 @@ func TestServeSystemsForBrowser(t *testing.T) {
 		v := float64(10 + (i*7)%30)
 		h.st.AddSamplesEvery(1, time.Now().Add(-time.Duration(48-i)*30*time.Minute), []checks.Resource{
 			{Name: "web", Type: "container", CPUPct: v, MemUsed: 100 << 20, MemMax: 512 << 20},
-			{Name: "plex", Type: "qemu", CPUPct: v * 2, MemUsed: 2 << 30, MemMax: 4 << 30}}, 0)
+			{Name: "plex", Type: "container", CPUPct: v * 2, MemUsed: 2 << 30, MemMax: 4 << 30}}, 0)
 	}
 	var cookie string
 	for _, c := range h.c.Jar.Cookies(mustURL(h.ts.URL)) {

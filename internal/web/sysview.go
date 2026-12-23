@@ -1,10 +1,11 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -14,37 +15,27 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
-// The Systems page filters and sorts on the server from query parameters, so a view is a link you can
-// bookmark and nothing needs a script.
+// The systems table filters and sorts on the server from query parameters, so nothing needs a script. The
+// Systems page draws it as a tree, the Overview as a flat list with what needs attention first.
 
 type sysView struct {
-	Q, Type, State, Updates, Mode, Sort string
-	Host                                int64
-	Group                               bool // under their host or one flat list
-	ByType                              bool // under Hosts, VMs, LXCs and Containers (the Systems page default)
-	Compact                             bool
-	Cols                                []string // the columns shown, in order; all of sysCols when not chosen
-	P                                   string   // prefix of the query parameters, so the Overview list and the search box do not clash
+	Sort                       string // a column, or "" for what needs attention first
+	Desc                       bool
+	Type, State, Updates, Host string
+	P                          string // prefix of the query parameters, so the Overview table does not clash with the page's own
 }
 
-// sysCols are the columns a list can show besides the name, in order. The column chooser picks from them.
-var sysCols = []struct{ Key, Label string }{{"type", "Type"}, {"host", "Where"}, {"state", "Status"}, {"cpu", "CPU"}, {"ram", "RAM"}, {"disk", "Disk"}, {"updates", "Updates"}, {"lastupd", "Last updated"}, {"checked", "Last checked"}, {"reboot", "Uptime"}}
-
-func (v sysView) Has(col string) bool {
-	for _, c := range v.Cols {
-		if c == col {
-			return true
-		}
-	}
-	return false
-}
+var sysCols = []struct {
+	Key, Label string
+	Num, Desc  bool // Desc: the first click puts the highest or newest on top
+}{{"name", "Name", false, false}, {"status", "Status", false, false}, {"host", "Host", false, false}, {"cpu", "CPU", true, true}, {"ram", "RAM", true, true},
+	{"updates", "Updates", false, true}, {"checked", "Last checked", false, true}, {"patched", "Last patched", false, true}}
 
 var (
-	sysTypes   = []string{"host", "container", "vm", "lxc"}
-	sysStates  = []string{"running", "stopped", "down"}
+	sysTypes   = []string{"host", "vm", "lxc", "container"}
+	sysStates  = []string{"running", "waiting", "stopped"}
 	sysUpdates = []string{"pending", "current", "failed"}
 	sysModes   = []string{"notify", "manual", "armed", "scheduled"}
-	sysSorts   = []string{"attention", "name", "state", "cpu", "memory", "checked"}
 )
 
 func lastValue(q url.Values, k string) string {
@@ -54,248 +45,278 @@ func lastValue(q url.Values, k string) string {
 	return ""
 }
 
-func parseSysView(r *http.Request) sysView { return parseSysViewP(r, "") }
+func sortCookie(p string) string { return "lh_sort" + strings.TrimSuffix("_"+p, "_") }
 
-// parseSysViewP reads a view whose parameters all start with prefix (the Overview list uses "sl_").
-func parseSysViewP(r *http.Request, p string) sysView {
+// parseSysView reads the view whose parameters start with p. Without a sort in the address the last one used
+// in this browser counts.
+func parseSysView(r *http.Request, p string) sysView {
 	q := r.URL.Query()
-	v := sysView{
-		P:       p,
-		Q:       strings.TrimSpace(lastValue(q, p+"q")),
-		Type:    oneOf(lastValue(q, p+"type"), sysTypes, ""),
-		State:   oneOf(lastValue(q, p+"state"), sysStates, ""),
-		Updates: oneOf(lastValue(q, p+"updates"), sysUpdates, ""),
-		Mode:    oneOf(lastValue(q, p+"mode"), sysModes, ""),
-		Sort:    oneOf(lastValue(q, p+"sort"), sysSorts, "attention"),
-		Compact: lastValue(q, p+"compact") == "1",
+	v := sysView{P: p}
+	if p == "" { // the Overview only sorts
+		v.Sort = "name"
+		v.Type, v.State = oneOf(lastValue(q, "type"), sysTypes, ""), oneOf(lastValue(q, "state"), sysStates, "")
+		v.Updates, v.Host = oneOf(lastValue(q, "updates"), sysUpdates, ""), clean(lastValue(q, "host"), 80)
 	}
-	switch g := lastValue(q, p+"group"); {
-	case g == "0":
-	case g == "type" || (g == "" && p == ""):
-		v.ByType = true
-	default:
-		v.Group = true
+	key, dir := lastValue(q, p+"sort"), lastValue(q, p+"dir")
+	if c, err := r.Cookie(sortCookie(p)); err == nil && !q.Has(p+"sort") {
+		key, dir, _ = strings.Cut(c.Value, ".")
 	}
-	for _, c := range q[p+"col"] {
-		for _, d := range sysCols {
-			if c == d.Key && !v.Has(c) {
-				v.Cols = append(v.Cols, c)
-			}
+	for _, c := range sysCols {
+		if c.Key == key {
+			v.Sort, v.Desc = key, dir == "desc"
 		}
 	}
-	if len(v.Cols) == 0 {
-		for _, d := range sysCols {
-			v.Cols = append(v.Cols, d.Key)
-		}
-	}
-	if len(v.Q) > 60 {
-		v.Q = v.Q[:60]
-	}
-	v.Host, _ = strconv.ParseInt(lastValue(q, p+"host"), 10, 64)
 	return v
 }
 
-// Query is the view as a query string, leaving out what is the default.
-func (v sysView) Query() string {
-	q := url.Values{}
-	if v.Q != "" {
-		q.Set(v.P+"q", v.Q)
-	}
-	for k, x := range map[string]string{"type": v.Type, "state": v.State, "updates": v.Updates, "mode": v.Mode} {
-		if x != "" {
-			q.Set(v.P+k, x)
-		}
-	}
-	if v.Host != 0 {
-		q.Set(v.P+"host", strconv.FormatInt(v.Host, 10))
-	}
-	if v.Sort != "attention" {
-		q.Set(v.P+"sort", v.Sort)
-	}
-	switch {
-	case v.ByType && v.P != "":
-		q.Set(v.P+"group", "type")
-	case v.Group && v.P == "":
-		q.Set(v.P+"group", "1")
-	case !v.ByType && !v.Group:
-		q.Set(v.P+"group", "0")
-	}
-	if v.Compact {
-		q.Set(v.P+"compact", "1")
-	}
-	if len(v.Cols) > 0 && len(v.Cols) != len(sysCols) {
-		q[v.P+"col"] = v.Cols
-	}
-	return q.Encode()
-}
-
-func (v sysView) Active() bool {
-	return v.Q != "" || v.Type != "" || v.State != "" || v.Updates != "" || v.Mode != "" || v.Host != 0
-}
+func (v sysView) Active() bool { return v.Type+v.State+v.Updates+v.Host != "" }
 
 // match reports whether a row passes every filter.
-func (v sysView) match(row sysRow) bool {
-	if v.Q != "" && !strings.Contains(strings.ToLower(row.Name+" "+row.Show+" "+row.Sub+" "+row.Host+" "+row.KindLabel), strings.ToLower(v.Q)) {
-		return false
-	}
-	switch {
-	case v.Type != "" && v.Type != row.Kind,
-		v.State != "" && v.State != row.StateKind,
-		v.Updates != "" && v.Updates != row.UpdKind,
-		v.Mode != "" && v.Mode != row.Mode,
-		v.Host != 0 && v.Host != row.HostID:
-		return false
-	}
-	return true
+func (v sysView) match(r sysRow) bool {
+	return (v.Type == "" || v.Type == r.Kind) && (v.State == "" || v.State == r.StateKind) &&
+		(v.Updates == "" || v.Updates == r.UpdKind) && (v.Host == "" || v.Host == r.Host)
 }
 
-func (v sysView) less(a, b sysRow) bool {
+// compare orders two rows by the chosen column. A row without a value there comes last either way.
+func (v sysView) compare(a, b sysRow) int {
+	name := func(r sysRow) string { return strings.ToLower(orStr(r.Show, r.Name)) }
+	val := func(r sysRow) (float64, bool) {
+		switch v.Sort {
+		case "cpu":
+			return r.R.CPUPct, r.R.CPUPct > 0
+		case "ram":
+			return float64(r.R.MemUsed), r.R.MemMax > 0
+		case "updates":
+			return float64(r.Pending) + map[string]float64{"failed": .5}[r.UpdKind], r.UpdKind != ""
+		case "checked":
+			return float64(r.Checked.Unix()), !r.Checked.IsZero()
+		case "patched":
+			return float64(r.Patched.Unix()), !r.Patched.IsZero()
+		case "":
+			return float64(r.Attn), true
+		}
+		return 0, true
+	}
+	x, okx := val(a)
+	y, oky := val(b)
+	switch {
+	case okx != oky:
+		return map[bool]int{true: -1, false: 1}[okx]
+	case okx && x != y:
+		if v.Desc {
+			x, y = y, x
+		}
+		return cmp.Compare(x, y)
+	}
+	c := 0
 	switch v.Sort {
 	case "name":
-		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
-	case "state":
-		return a.StateText < b.StateText
-	case "cpu":
-		return a.R.CPUPct > b.R.CPUPct
-	case "memory":
-		return a.R.MemUsed > b.R.MemUsed
-	case "checked":
-		return a.Checked.After(b.Checked)
+		c = cmp.Compare(name(a), name(b))
+	case "status":
+		c = cmp.Compare(a.StateText, b.StateText)
+	case "host":
+		c = cmp.Compare(strings.ToLower(a.Host), strings.ToLower(b.Host))
 	}
-	return a.Attn < b.Attn
-}
-
-func (v sysView) sortRows(rows []sysRow) {
-	sort.SliceStable(rows, func(i, j int) bool { return v.less(rows[i], rows[j]) })
+	if v.Desc {
+		c = -c
+	}
+	return cmp.Or(c, cmp.Compare(name(a), name(b)))
 }
 
 type sysGroup struct {
 	Host     sysRow
 	Children []sysRow
-	Match    bool // the host itself passes the filters
+}
+
+// tree puts every system under the machine it runs on: Proxmox, its VMs and LXCs, the systems the owner
+// confirmed run on one of those, and their containers. A machine is kept when something on it matches.
+func (v sysView) tree(groups []sysGroup, runsOn map[int64]int64) []sysRow {
+	on := map[int64][]sysGroup{}
+	var top []sysGroup
+	known := map[int64]bool{}
+	for _, g := range groups {
+		for _, c := range g.Children {
+			known[c.ItemID] = c.Kind == "vm" || c.Kind == "lxc"
+		}
+	}
+	for _, g := range groups {
+		if vm := runsOn[g.Host.HostID]; vm != 0 && known[vm] {
+			on[vm] = append(on[vm], g)
+		} else {
+			top = append(top, g)
+		}
+	}
+	type node struct {
+		row  sysRow
+		kids []sysGroup
+	}
+	var walk func(gs []sysGroup, depth int, host string) []sysRow
+	walk = func(gs []sysGroup, depth int, host string) (out []sysRow) {
+		slices.SortStableFunc(gs, func(a, b sysGroup) int { return v.compare(a.Host, b.Host) })
+		for _, g := range gs {
+			g.Host.Host = host
+			var under []sysRow
+			slices.SortStableFunc(g.Children, v.compare)
+			for _, c := range g.Children {
+				var below []sysRow
+				if c.ItemID != 0 {
+					below = walk(on[c.ItemID], depth+2, orStr(c.Show, c.Name))
+				}
+				if v.match(c) || len(below) > 0 {
+					c.Depth, c.Kids = depth+1, len(below) > 0
+					under = append(append(under, c), below...)
+				}
+			}
+			if v.match(g.Host) || len(under) > 0 {
+				g.Host.Depth, g.Host.Kids = depth, len(under) > 0
+				out = append(append(out, g.Host), under...)
+			}
+		}
+		return out
+	}
+	return walk(top, 0, "")
+}
+
+func (v sysView) flat(groups []sysGroup) (out []sysRow) {
+	for _, g := range groups {
+		out = append(append(out, g.Host), g.Children...)
+	}
+	slices.SortStableFunc(out, v.compare)
+	return out
 }
 
 func stateKind(status string) string {
 	switch status {
 	case "running", "online", "ok", "ONLINE":
 		return "running"
-	case "stopped", "exited", "paused", "offline", "OFFLINE":
-		return "stopped"
-	case "dead", "failed", "unavailable":
-		return "down"
+	case "":
+		return ""
 	}
-	return ""
+	return "stopped"
+}
+
+var stateWords = map[string]string{"online": "Running", "exited": "Stopped", "offline": "Stopped", "dead": "Stopped", "created": "Not started"}
+
+// setState gives a row its colour and word: green runs, orange runs with an update or a restart waiting, red is
+// off or cannot be reached.
+func (r *sysRow) setState(status string, waiting, restart bool) {
+	r.StateKind = stateKind(status)
+	r.StateText = stateWords[status]
+	if r.StateText == "" && status != "" {
+		r.StateText = strings.ToUpper(status[:1]) + status[1:]
+	}
+	switch {
+	case r.StateKind == "":
+		r.State, r.StateText, r.Attn = "", "Not checked", 3
+	case r.StateKind != "running":
+		r.State, r.Attn = "bad", 1
+	case restart || waiting:
+		r.State, r.StateKind, r.Attn = "warn", "waiting", 0
+		if restart {
+			r.StateText = "Restart needed"
+		}
+	default:
+		r.State, r.Attn = "ok", 2
+	}
+}
+
+var unreachable = regexp.MustCompile(`(?i)dial |timeout|deadline|refused|no route|unreachable|no such host|EOF`)
+
+// lastPatched picks the newer of what Lighthouse did itself and what a check noticed, and says which.
+func lastPatched(job time.Time, d store.ItemInfo) (time.Time, string) {
+	seen := time.Unix(d.Patched, 0)
+	switch {
+	case d.Patched == 0 && job.IsZero():
+		return time.Time{}, "Lighthouse has not seen an update of it yet."
+	case d.Patched == 0, !job.IsZero() && seen.Sub(job) < time.Hour: // the check after an update notices that update
+		return job, "updated from Lighthouse"
+	}
+	return seen, d.PatchedBy
+}
+
+// usageOf adds up what a system uses: the machine's own figures when it reports them, else its containers.
+func usageOf(res []checks.Resource) (u checks.Resource) {
+	for _, x := range res {
+		switch x.Type {
+		case "node", "host":
+			return x
+		case "container":
+			u.CPUPct += x.CPUPct
+			u.MemUsed += x.MemUsed
+			u.MemMax = max(u.MemMax, x.MemMax)
+		}
+	}
+	return u
 }
 
 // buildSystems turns the cards and the live lookups into host rows and their children.
 func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
-	logs := map[string][]AuditLine{}
-	if rows, err := s.Store.AuditList(300); err == nil {
-		for _, a := range rows {
-			for _, c := range cs {
-				if len(logs[c.T.Name]) < 6 && strings.Contains(a.Detail, c.T.Name) {
-					logs[c.T.Name] = append(logs[c.T.Name], AuditLine{a.TS, a.Action, a.Detail})
-				}
-			}
-		}
-	}
-	lastUpd := s.Store.LastUpdates()
+	jobsDone := s.Store.LastUpdates()
 	items := map[int64][]store.Item{}
 	if all, err := s.Store.Items(0); err == nil {
 		for _, i := range all {
 			items[i.TargetID] = append(items[i.TargetID], i)
 		}
 	}
+	next := runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))
 	var out []sysGroup
 	for i := range cs {
-		c := cs[i]
-		_, byName := s.Store.Samples(c.T.ID, time.Now().Add(-24*time.Hour))
-		trendOf := func(name string) string {
-			pts, _ := spark(byName[name], func(p store.Sample) int { return p.CPU })
-			return pts
-		}
-		st := map[string]string{"ok": "ok", "updates": "warn", "failed": "bad", "unchecked": ""}[c.Status]
-		txt := map[string]string{"ok": "up to date", "updates": plural(c.Pending, "update", "updates"), "failed": "check failed", "unchecked": "not checked"}[c.Status]
-		mode := s.modeOf(c.T)
-		var checked time.Time
-		if c.R != nil {
-			checked = c.R.Checked
-		}
-		upd := map[string]string{"ok": "current", "updates": "pending", "failed": "failed"}[c.Status]
-		sk := map[string]string{"ok": "running", "updates": "running", "failed": "down"}[c.Status]
+		c := &cs[i]
 		id := strconv.FormatInt(c.T.ID, 10)
-		host := sysRow{Kind: "host", KindLabel: "Host", Name: c.T.Name, Sub: c.Spec.Title, HostID: c.T.ID, Group: c.Group, State: st, StateText: txt, C: &c,
-			Patchable: patchable[c.T.Kind], PatchOn: c.T.PatchEnabled, Pending: c.Pending, Checking: c.Checking, Checked: checked, Mode: mode, ModeLabel: modeLabels[mode], Sel: id,
-			Attn: map[string]int{"failed": 0, "updates": 1, "ok": 3, "unchecked": 4}[c.Status], StateKind: sk, UpdKind: upd, Log: logs[c.T.Name]}
-		if c.R != nil && len(c.R.Resources) > 0 {
-			var cpu float64
-			var n int
-			for _, x := range c.R.Resources {
-				if x.CPUPct > 0 {
-					cpu += x.CPUPct
-					n++
+		host := sysRow{Kind: "host", KindLabel: c.Spec.Title, Name: c.T.Name, HostID: c.T.ID, Group: c.Group, C: c, Sel: id, Checking: c.Checking,
+			Patchable: patchable[c.T.Kind], Pending: c.Pending, UpdKind: map[string]string{"ok": "current", "updates": "pending", "failed": "failed"}[c.Status]}
+		status, restart := "", false
+		if c.R != nil {
+			host.Checked, host.Sec, host.R = c.R.Checked, hasSecurity(c.R.Pending), usageOf(c.R.Resources)
+			status = "running"
+			if !c.R.OK {
+				status = "check failed"
+				if unreachable.MatchString(c.R.Err) {
+					status = "unreachable"
 				}
 			}
-			if n > 0 {
-				host.R.CPUPct = cpu / float64(n)
-			}
+			restart = slices.Contains(c.R.Notes, "reboot required")
 		}
-		if c.R != nil {
-			host.Sec = hasSecurity(c.R.Pending)
-		}
-		host.LastUpd = lastUpd[id]
-		if c.R != nil {
-			for _, x := range c.R.Resources {
-				if x.Type == "node" {
-					host.Trend = trendOf(x.Name)
-					break
-				}
-			}
-		}
+		// what waits on a Docker host is its containers' images, and their own rows say so
+		host.setState(status, host.UpdKind == "pending" && c.T.Kind != "docker", restart)
 		g := sysGroup{Host: host}
+		add := func(r sysRow) {
+			r.HostID, r.C, r.Checked, r.Checking = c.T.ID, c, host.Checked, c.Checking
+			r.Host = cmp.Or(r.R.Node, c.T.Name)
+			g.Children = append(g.Children, r)
+		}
 		child := func(kind, label string, res checks.Resource, ci *ctrlInfo, sel string) {
-			sk := stateKind(res.Status)
-			attn := 3
-			if sk != "running" && sk != "" {
-				attn = 2
-			}
+			r := sysRow{Kind: kind, KindLabel: label, Name: res.Name, Sub: res.Detail, R: res, Ctl: ci, Sel: sel, Group: c.Group}
 			// A container's pending image and check problems belong on its own row; the host only rolls them up.
-			var items, issues []string
-			cupd := ""
-			pre := res.Name + ": "
 			if kind == "container" && c.R != nil {
-				for _, p := range c.R.Pending {
-					if strings.HasPrefix(p, pre) {
-						items = append(items, strings.TrimPrefix(p, pre))
-					}
-				}
-				for _, nt := range c.R.Notes {
-					if strings.HasPrefix(nt, pre) && strings.Contains(nt, "could not") {
-						issues = append(issues, strings.TrimPrefix(nt, pre))
-					}
-				}
 				local := false
+				for _, p := range c.R.Pending {
+					if t, ok := strings.CutPrefix(p, res.Name+": "); ok {
+						r.Items = append(r.Items, t)
+					}
+				}
 				for _, nt := range c.R.Notes {
-					if strings.HasPrefix(nt, pre) && strings.Contains(nt, checks.BuiltLocallyMark) {
-						local = true
+					if t, ok := strings.CutPrefix(nt, res.Name+": "); ok {
+						if strings.Contains(t, "could not") {
+							r.Issues = append(r.Issues, t)
+						}
+						local = local || strings.Contains(t, checks.BuiltLocallyMark)
 					}
 				}
 				switch {
-				case len(items) > 0:
-					cupd, attn = "pending", 1
-				case len(issues) == 0 && local:
-					cupd = "local"
-				case len(issues) > 0:
-					cupd, attn = "failed", 1
+				case len(r.Items) > 0:
+					r.UpdKind = "pending"
+				case len(r.Issues) > 0:
+					r.UpdKind = "failed"
+				case local:
+					r.UpdKind = "local"
 				case c.Status != "unchecked":
-					cupd = "current"
+					r.UpdKind = "current"
 				}
 			}
-			npend := len(items)
-			g.Children = append(g.Children, sysRow{Kind: kind, KindLabel: label, Name: res.Name, Sub: res.Detail, Host: c.T.Name, HostID: c.T.ID, Group: c.Group,
-				State: res.Status, StateText: res.Status, R: res, HasRes: true, Ctl: ci, C: &c, Checked: checked, Mode: mode, ModeLabel: modeLabels[mode],
-				Sel: sel, Attn: attn, StateKind: sk, UpdKind: cupd, Pending: npend, Items: items, Issues: issues, Checking: c.Checking, Sec: hasSecurity(items),
-				LastUpd: lastUpd[id+"/"+res.Name], Trend: trendOf(res.Name)})
+			r.Pending, r.Sec = len(r.Items), hasSecurity(r.Items)
+			r.setState(res.Status, r.UpdKind == "pending", false)
+			add(r)
 		}
 		used := map[*ctrlInfo]bool{}
 		if c.R != nil {
@@ -304,8 +325,7 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 				if kind == "" {
 					continue
 				}
-				key := "g"
-				sel := id + ":g:" + res.Name
+				key, sel := "g", id+":g:"+res.Name
 				if kind == "container" {
 					key, sel = "d", id+":c:"+res.Name
 				}
@@ -319,9 +339,27 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 				child(kind, label, res, ci, sel)
 			}
 		}
+		var extra []*ctrlInfo
+		for _, ci := range live {
+			if ci.TID == c.T.ID && !used[ci] {
+				extra = append(extra, ci)
+			}
+		}
+		slices.SortFunc(extra, func(a, b *ctrlInfo) int { return cmp.Compare(a.Name, b.Name) })
+		for _, ci := range extra {
+			sel := id + ":c:" + ci.Name
+			if !ci.Docker {
+				sel = id + ":g:" + guestSel(ci.Base)
+			}
+			child(ci.Kind, ci.KindLabel, checks.Resource{Name: ci.Name, Status: ci.State, Detail: ci.Image}, ci, sel)
+		}
 		for _, it := range items[c.T.ID] {
 			kind, label := kindFor(it.Kind)
 			if kind == "" {
+				if it.Kind == "host" {
+					g.Host.ItemID, g.Host.URL = it.ID, it.URL()
+					g.Host.Patched, g.Host.PatchedBy = lastPatched(jobsDone[id], it.Detected)
+				}
 				continue
 			}
 			name := it.Key
@@ -329,45 +367,24 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 				name = it.Detected.Name + " (" + it.Key + ")"
 			}
 			n := slices.IndexFunc(g.Children, func(r sysRow) bool { return r.Kind == kind && r.Name == name && r.ItemID == 0 })
-			switch {
-			case it.Missing && n < 0:
-				g.Children = append(g.Children, sysRow{Kind: kind, KindLabel: label, Name: name, Show: it.Name(), Sub: it.Detected.Image, Host: c.T.Name, HostID: c.T.ID, Group: it.Group(), C: &c,
-					State: "missing", StateText: "Not found", Attn: 2, StateKind: "stopped", ItemID: it.ID, URL: it.URL(), Gone: true, Checked: checked})
-			case n >= 0 && !it.Missing:
+			if n < 0 && it.Missing {
+				add(sysRow{Kind: kind, KindLabel: label, Name: name, Sub: it.Detected.Image, Sel: id + ":i:" + itoa(it.ID), State: "bad", StateText: "Not found", StateKind: "stopped", Attn: 1, Gone: true})
+				n = len(g.Children) - 1
+			}
+			if n >= 0 && it.Missing == g.Children[n].Gone {
 				r := &g.Children[n]
 				r.ItemID, r.URL = it.ID, it.URL()
+				r.Patched, r.PatchedBy = lastPatched(jobsDone[id+"/"+it.Key], it.Detected)
 				if _, ok := it.Edited["name"]; ok {
 					r.Show = it.Name()
 				}
 			}
 		}
-		var extra []*ctrlInfo
-		for _, ci := range live {
-			if ci.TID == c.T.ID && !used[ci] {
-				extra = append(extra, ci)
-			}
-		}
-		sort.Slice(extra, func(i, j int) bool { return extra[i].Name < extra[j].Name })
-		for _, ci := range extra {
-			sel := id + ":c:" + ci.Name
-			if !ci.Docker {
-				sel = id + ":g:" + guestSel(ci.Base)
-			}
-			r := checks.Resource{Name: ci.Name, Status: ci.State, Detail: ci.Image}
-			child(ci.Kind, ci.KindLabel, r, ci, sel)
+		s.hoverFor(&g.Host, next)
+		for i := range g.Children {
+			s.hoverFor(&g.Children[i], next)
 		}
 		out = append(out, g)
-	}
-	next := runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))
-	for gi := range out {
-		g := &out[gi]
-		c := cs[gi]
-		s.hoverFor(&g.Host, &c, nil, nil, nil, next)
-		for ci := range g.Children {
-			ch := &g.Children[ci]
-			res := ch.R
-			s.hoverFor(ch, &c, &res, ch.Issues, ch.Items, next)
-		}
 	}
 	return out
 }
@@ -381,50 +398,63 @@ func guestSel(base string) string {
 	return ""
 }
 
-// applyView filters and sorts the groups. With group off it also returns one flat list.
-func (v sysView) apply(groups []sysGroup) (shown []sysGroup, flat []sysRow) {
-	for _, g := range groups {
-		g.Match = v.match(g.Host)
-		var kids []sysRow
-		for _, ch := range g.Children {
-			if v.match(ch) {
-				kids = append(kids, ch)
-			}
-		}
-		if !g.Match && len(kids) == 0 {
-			continue
-		}
-		v.sortRows(kids)
-		g.Children = kids
-		shown = append(shown, g)
-	}
-	sort.SliceStable(shown, func(i, j int) bool { return v.less(shown[i].Host, shown[j].Host) })
-	if !v.Group {
-		for _, g := range shown {
-			if g.Match {
-				flat = append(flat, g.Host)
-			}
-			flat = append(flat, g.Children...)
-		}
-		v.sortRows(flat)
-	}
-	return shown, flat
-}
-
 func (s *Server) systemsPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	s.renderSystems(w, r, ses, "", 200)
 }
 
 func (s *Server) renderSystems(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
-	L := s.sysListData(r, "", "/systems", true)
+	L := s.sysListData(w, r, "", "/systems", true)
 	L["CSRF"] = ses.S.CSRF
-	v := L["V"].(sysView)
 	s.render(w, r, ses, "systems", status, map[string]any{
-		"Title": "Systems", "Offers": s.offerNames(), "L": L, "V": v, "CtlErrs": L["CtlErrs"],
-		"Specs": specList, "Host": r.URL.Query().Get("add") == "host", "Flash": flashFrom(r), "Error": errMsg, "Next": L["Next"],
-		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "AnyHosts": L["AnyHosts"], "Shown": L["Shown"],
-		"ApplyOn": applyEnabled, "ModesOn": modesEnabled,
+		"Title": "Systems", "Offers": s.offerNames(), "L": L, "Suggest": s.suggestRunsOn(),
+		"Specs": specList, "Host": r.URL.Query().Get("add") == "host", "Flash": flashFrom(r), "Error": errMsg,
 	})
+}
+
+// systemDetails shows everything Lighthouse knows about one row of the table.
+func (s *Server) systemDetails(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	t := s.credTarget(w, r, ses)
+	if t == nil {
+		return
+	}
+	cs, err := s.cards()
+	if err != nil {
+		s.fail(w, r, ses, 500, err.Error())
+		return
+	}
+	cs = slices.DeleteFunc(cs, func(c card) bool { return c.T.ID != t.ID })
+	live, _ := s.liveControls(r.Context(), t.ID)
+	sel := cmp.Or(r.URL.Query().Get("sel"), itoa(t.ID))
+	for _, g := range s.buildSystems(cs, live) {
+		for _, row := range append([]sysRow{g.Host}, g.Children...) {
+			if row.Sel != sel {
+				continue
+			}
+			d := map[string]any{"Title": orStr(row.Show, row.Name), "R": row}
+			if row.Kind == "host" {
+				d["Log"] = s.systemLog(t.Name)
+				if canRunOn(t.Kind) {
+					d["Machines"], d["RunsOn"] = s.machines(), s.runsOn()[t.ID]
+				}
+			}
+			_, byName := s.Store.Samples(t.ID, time.Now().Add(-24*time.Hour))
+			d["Trend"], _ = spark(byName[row.R.Name], func(p store.Sample) int { return p.CPU })
+			s.render(w, r, ses, "sysdetails", 200, d)
+			return
+		}
+	}
+	s.fail(w, r, ses, 404, "That is no longer on the list.")
+}
+
+// systemLog is the recent activity that names a system.
+func (s *Server) systemLog(name string) (out []AuditLine) {
+	rows, _ := s.Store.AuditList(300)
+	for _, a := range rows {
+		if len(out) < 6 && strings.Contains(a.Detail, name) {
+			out = append(out, AuditLine{a.TS, a.Action, a.Detail})
+		}
+	}
+	return out
 }
 
 func qmark(q string) string {
@@ -433,8 +463,6 @@ func qmark(q string) string {
 	}
 	return "?" + q
 }
-
-var sortLabels = []struct{ Key, Label string }{{"attention", "Needs attention first"}, {"name", "Name"}, {"state", "State"}, {"cpu", "CPU"}, {"memory", "Memory"}, {"checked", "Last checked"}}
 
 // hasSecurity says whether any pending update is marked as a security update (apt lists them from the
 // security archive, and the reports say so).
@@ -445,28 +473,4 @@ func hasSecurity(items []string) bool {
 		}
 	}
 	return false
-}
-
-// catGroup is one section of the Systems page: all the hosts, all the VMs, and so on.
-type catGroup struct {
-	Title string
-	Rows  []sysRow
-}
-
-var catOrder = []struct{ Kind, Title string }{{"host", "Hosts"}, {"vm", "VMs"}, {"lxc", "LXCs"}, {"container", "Containers"}}
-
-func categorise(flat []sysRow) []catGroup {
-	var out []catGroup
-	for _, c := range catOrder {
-		g := catGroup{Title: c.Title}
-		for _, r := range flat {
-			if r.Kind == c.Kind {
-				g.Rows = append(g.Rows, r)
-			}
-		}
-		if len(g.Rows) > 0 {
-			out = append(out, g)
-		}
-	}
-	return out
 }

@@ -345,6 +345,9 @@ func (s *Store) dropItems(target int64) error {
 	if err := s.SetSetting("ask_tiles:"+strconv.FormatInt(target, 10), ""); err != nil { // the id can be used again
 		return err
 	}
+	if err := s.SetSetting("runs_on:"+strconv.FormatInt(target, 10), ""); err != nil {
+		return err
+	}
 	return s.dropItemsWhere(`target_id=?`, target)
 }
 

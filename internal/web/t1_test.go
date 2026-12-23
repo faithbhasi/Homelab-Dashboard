@@ -79,27 +79,7 @@ func TestEveryOverviewEndsWithTheSystemsTable(t *testing.T) {
 	}
 }
 
-func TestOverviewListIsReadOnlyAndSystemsPageActs(t *testing.T) {
-	h, _ := listHarness(t)
-	_, ov, _ := h.get("/")
-	if !strings.Contains(ov, `class="syslist`) {
-		t.Fatal("the Overview has no systems list")
-	}
-	for _, want := range []string{">Name<", ">Type<", ">Where<", ">Status<", ">CPU<", ">RAM<", ">Disk<", ">Updates<", "Last updated", "Last checked", "Uptime"} {
-		if !strings.Contains(ov, want) {
-			t.Errorf("Overview list lacks the column %s", want)
-		}
-	}
-	if strings.Contains(ov, `class="rowmenu"`) || strings.Contains(ov, ">Actions<") {
-		t.Error("the Overview list must not offer actions")
-	}
-	_, sy, _ := h.get("/systems")
-	if !strings.Contains(sy, `class="rowmenu"`) || !strings.Contains(sy, "/static/sysdlg.js") {
-		t.Error("the Systems page keeps its actions and opens details in a popup")
-	}
-}
-
-func TestRowsDrawTheirCPUTrend(t *testing.T) {
+func TestDetailsDrawTheCPUTrend(t *testing.T) {
 	h, _ := listHarness(t)
 	for i := 0; i < 20; i++ {
 		h.st.AddSamplesEvery(1, time.Now().Add(-time.Duration(20-i)*30*time.Minute), []checks.Resource{{Name: "web", Type: "container", CPUPct: float64(5 + i%7)}}, 0)
@@ -107,9 +87,9 @@ func TestRowsDrawTheirCPUTrend(t *testing.T) {
 	if _, by := h.st.Samples(1, time.Now().Add(-24*time.Hour)); len(by["web"]) < 15 {
 		t.Fatalf("samples were not stored: %v", by)
 	}
-	_, body, _ := h.get("/systems")
+	_, body, _ := h.get("/systems/1/details?sel=1:c:web")
 	if !strings.Contains(body, `aria-label="CPU of web, last day"`) {
-		t.Error("the container row has no CPU graph")
+		t.Error("the details have no CPU graph")
 	}
 }
 

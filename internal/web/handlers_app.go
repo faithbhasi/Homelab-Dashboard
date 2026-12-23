@@ -170,7 +170,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		if items[i].Kind == "widget" {
 			items[i].Widget.CSRF, items[i].Widget.EditMode = ses.S.CSRF, edit
 			if items[i].Widget.Type == "syslist" {
-				items[i].Widget.SL = s.sysListData(r, "sl_", "/", false)
+				items[i].Widget.SL = s.sysListData(w, r, "sl_", "/", false)
 				items[i].Widget.SL["CSRF"] = ses.S.CSRF
 			}
 			clock = clock || items[i].Widget.Type == "clock"
@@ -522,9 +522,9 @@ func (s *Server) fetchHelper(w http.ResponseWriter, r *http.Request, ses *Sess, 
 func (s *Server) systemDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if t, err := s.Store.Target(id); err == nil {
-		if r.FormValue("confirm") != "1" {
+		if r.Method != "POST" || r.FormValue("confirm") != "1" {
 			s.renderConfirm(w, r, ses, confirmPage{Title: "Remove " + t.Name + "?", Action: "/systems/" + strconv.FormatInt(id, 10) + "/delete", Next: "/systems/" + strconv.FormatInt(id, 10),
-				Targets: []string{t.Name}, Lines: []string{"Lighthouse stops watching " + t.Name + " and deletes its stored credential.", "Jobs and schedules for it stop working. The machine itself is not touched."}, Button: "Remove " + t.Name}, "", 200)
+				Targets: []string{t.Name}, Lines: []string{"Lighthouse stops watching " + t.Name + " and erases every credential it saved for it.", "Jobs and schedules for it stop working. The machine itself is not touched."}, Button: "Remove " + t.Name}, "", 200)
 			return
 		}
 		if code, msg := s.act(r, ses); code != 0 {
@@ -733,7 +733,7 @@ func (s *Server) about() aboutInfo {
 }
 
 // Settings has one page per tab; the sub-navigation links them.
-var settingsTabPath = map[string]string{"general": "", "credentials": "/credentials", "security": "/security", "appearance": "/appearance", "backup": "/backup"}
+var settingsTabPath = map[string]string{"general": "", "security": "/security", "appearance": "/appearance", "backup": "/backup"}
 
 func settingsTabFor(action string) string {
 	switch action {
@@ -767,6 +767,9 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request, ses *Sess) {
 func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	tab := settingsTabFor(r.FormValue("action"))
 	back := "/settings" + settingsTabPath[tab]
+	if tab == "credentials" {
+		back = "/systems/credentials"
+	}
 	show := func(status int, ok, bad string) {
 		d := s.settingsData(ses, ok, bad)
 		d["Tab"] = tab
@@ -774,7 +777,7 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			s.securityData(d, ses, securitySubFor(r.FormValue("action")))
 		}
 		if tab == "credentials" {
-			d["Rows"], d["Days"] = s.credRows(), int(rotateAfter.Hours()/24)
+			d["Title"], d["Rows"], d["Days"] = "Systems", s.credRows(), int(rotateAfter.Hours()/24)
 			s.render(w, r, ses, "credentials", status, d)
 			return
 		}

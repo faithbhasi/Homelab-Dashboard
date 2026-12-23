@@ -1,23 +1,23 @@
 {{define "logincards"}}
-<h2>Stored logins</h2>
-<form method="post" action="/schedules/storage" class="card">
+<div class="card setrows">
+<form method="post" action="/schedules/storage" class="setrow">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="store" value="{{if .StoreLogins}}off{{else}}on{{end}}">
-  <p>Keep stored logins encrypted: <b>{{if .StoreLogins}}on{{else}}off. Logins are held in memory only.{{end}}</b></p>
-  <span class="help">On means armed tasks survive a restart. Turning it off erases every stored login.</span>
-  {{if not .StoreLogins}}{{template "code" (needCode $ "savelogin")}}{{end}}
+  <div><b>Keep stored logins encrypted: {{if .StoreLogins}}on{{else}}off{{end}}</b>
+  <p class="help">{{if .StoreLogins}}Armed tasks survive a restart. Turning it off erases every stored login.{{else}}Logins are held in memory only. On means armed tasks survive a restart.{{end}}</p>
+  {{if not .StoreLogins}}{{template "code" (needCode $ "savelogin")}}{{end}}</div>
   <button class="secondary">{{if .StoreLogins}}Turn off and erase{{else}}Turn on{{end}}</button>
 </form>
-<h2>Registry logins</h2>
-<div class="card">
-  <p class="help">Optional. With a read-only access token for GHCR or Docker Hub, update checks work for private images instead of failing with DENIED or UNAUTHORIZED. The token is stored encrypted, is sent only to its own registry, and is never shown again. Use a token that can only read packages.</p>
-  {{range .Registries}}<form method="post" action="/settings" class="row"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="registrydel"><input type="hidden" name="host" value="{{.Host}}"><span><b>{{.Host}}</b> as {{.User}}</span> <button class="secondary">Remove</button></form>{{else}}<p class="help">No registry logins stored.</p>{{end}}
-  <form method="post" action="/settings" autocomplete="off">
+{{range .Registries}}<form method="post" action="/settings" class="setrow"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="action" value="registrydel"><input type="hidden" name="host" value="{{.Host}}"><div><b>{{.Host}}</b> as {{.User}}<p class="help">Registry login</p></div><button class="secondary">Remove</button></form>{{end}}
+<div class="setrow"><div><b>Registry logins</b>
+  <p class="help">Optional, for private images on GHCR or Docker Hub. Use a token that can only read packages. It is stored encrypted, sent only to its own registry and never shown again.{{if not .Registries}} No registry logins stored.{{end}}</p>
+  <details><summary>Add a registry login</summary>
+  <form method="post" action="/settings" autocomplete="off" class="cols3">
     <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="registryadd">
     <label>Registry <input name="host" placeholder="ghcr.io" required></label>
     <label>User name <input name="reg_user" required autocomplete="off"></label>
     <label>Access token <input type="password" name="reg_secret" required autocomplete="new-password"></label>
     {{template "code" (needCode $ "savelogin")}}
     <button>Store registry login</button>
-  </form>
+  </form></details></div></div>
 </div>
 {{end}}

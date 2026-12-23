@@ -74,8 +74,11 @@ func ScanHostKey(ctx context.Context, addr string) (ssh.PublicKey, error) {
 // before it is read too. Both are readable without root.
 const aptHistory = `d=$( { zcat -f /var/log/apt/history.log.1.gz; cat /var/log/apt/history.log; } 2>/dev/null | awk '/^Start-Date:/{s=$2" "$3} /^Upgrade:/{u=s} END{print u}'); [ -n "$d" ] && date -d "$d" +%s`
 
+// cpuTwice prints the processor time spent busy and idle, twice, a second apart: the use is the difference.
+const cpuTwice = `for i in 1 2; do awk '/^cpu /{printf "%.0f %.0f\n", $2+$3+$4+$7+$8+$9, $5+$6}' /proc/stat; [ $i = 2 ] || sleep 1; done`
+
 // AptWith is the full check. Besides pending packages it reads reboot-required,
-// root disk use and memory over the same connection.
+// root disk use, memory and processor use over the same connection.
 func AptWith(ctx context.Context, addr, user string, signer ssh.Signer, hostKey ssh.PublicKey, refresh bool) Result {
 	r := Result{System: "apt:" + addr, Checked: time.Now()}
 	cfg := &ssh.ClientConfig{
@@ -130,6 +133,12 @@ func AptWith(ctx context.Context, addr, user string, signer ssh.Signer, hostKey 
 			total, _ := strconv.ParseInt(f[0], 10, 64)
 			avail, _ := strconv.ParseInt(f[1], 10, 64)
 			res.MemMax, res.MemUsed = total*1024, (total-avail)*1024
+		}
+	}
+	if out, err := run(cpuTwice); err == nil {
+		var busy0, idle0, busy1, idle1 float64
+		if n, _ := fmt.Sscan(out, &busy0, &idle0, &busy1, &idle1); n == 4 && busy1+idle1 > busy0+idle0 {
+			res.CPUPct = (busy1 - busy0) * 100 / (busy1 - busy0 + idle1 - idle0)
 		}
 	}
 	if out, err := run("cut -d. -f1 /proc/uptime"); err == nil {

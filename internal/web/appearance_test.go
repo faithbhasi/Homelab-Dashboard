@@ -92,8 +92,8 @@ func TestGroupsHeadingsAndValidation(t *testing.T) {
 	if c := add("Bad", "<img src=x>"); c != 400 {
 		t.Fatalf("a group with markup must be refused, got %d", c)
 	}
-	_, body, _ := h.get("/systems")
-	if !strings.Contains(body, "Host · Rack") || !strings.Contains(body, "Loose") {
+	_, body, _ := h.get("/systems/1/details")
+	if !strings.Contains(body, "<dt>Group</dt><dd>Rack</dd>") {
 		t.Errorf("a host's own group label is missing")
 	}
 }

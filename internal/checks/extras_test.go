@@ -206,6 +206,8 @@ func TestScanHostKeyAndAptKey(t *testing.T) {
 			return "libc6/stable 2.41-2 amd64 [upgradable from: 2.41-1]\n", 0
 		case strings.HasPrefix(cmd, "df"):
 			return "/dev/sda1 100000000000 40000000000 60000000000 40% /\n", 0
+		case strings.Contains(cmd, "/proc/stat"):
+			return "1000 9000\n1025 9075\n", 0
 		case strings.Contains(cmd, "MemTotal"):
 			return "8000000\n2000000\n", 0
 		case strings.Contains(cmd, "/proc/uptime"):
@@ -234,7 +236,7 @@ func TestScanHostKeyAndAptKey(t *testing.T) {
 		t.Fatalf("notes %q", r.Notes)
 	}
 	h := r.Resources[0]
-	if h.DiskUsed != 40000000000 || h.MemMax != 8000000*1024 || h.MemUsed != 6000000*1024 || h.Uptime != 86400 {
+	if h.DiskUsed != 40000000000 || h.MemMax != 8000000*1024 || h.MemUsed != 6000000*1024 || h.Uptime != 86400 || h.CPUPct != 25 {
 		t.Fatalf("%+v", h)
 	}
 	// a changed host key must be refused
