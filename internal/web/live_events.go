@@ -51,6 +51,9 @@ func (s *Server) liveEvents(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		case <-r.Context().Done():
 			return
 		case <-tick.C:
+			if !s.stillIn(ses) {
+				return
+			}
 			if sig := s.liveSignature(); sig != last {
 				last, quiet = sig, 0
 				if !write("event: change\ndata: {}\n\n") {

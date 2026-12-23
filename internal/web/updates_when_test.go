@@ -120,6 +120,7 @@ func (e *whenEnv) preview(t *testing.T, extra url.Values) string {
 
 func TestArmForATimeNeedsPasswordAndCodeAndHoldsTheLogin(t *testing.T) {
 	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	e.h.askFor(askArm, askSchedule, askSaveLogin)
 	sec := e.sec
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
 	at := time.Now().Add(3 * time.Hour).Format("2006-01-02T15:04")
@@ -161,6 +162,7 @@ func TestArmForATimeNeedsPasswordAndCodeAndHoldsTheLogin(t *testing.T) {
 // code), or stored earlier. Nobody has to switch a mode first.
 func TestScheduleNeedsAStoredLoginAndSetsItUpItself(t *testing.T) {
 	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "helper": "1"})
+	e.h.askFor(askArm, askSchedule, askSaveLogin)
 	sec := e.sec
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
 	tid := itoa(e.id)
@@ -185,9 +187,6 @@ func TestScheduleNeedsAStoredLoginAndSetsItUpItself(t *testing.T) {
 	}
 	if tg, _ := e.h.st.Target(e.id); tg.Mode() != jobs.TrustScheduled {
 		t.Fatalf("scheduling sets the system up for it: %s", tg.Mode())
-	}
-	if e.h.st.Setting(SettingMFAUpdateNow, "0") != "1" {
-		t.Error("while a login is stored, Update now must ask for the password and a code too")
 	}
 	_, page, _ := e.h.get(strings.TrimSuffix(loc, "/run"))
 	if !strings.Contains(page, "Every Mon at 03:30") {
@@ -225,6 +224,7 @@ func TestHostKeyIsScannedShownAndPinnedWithoutRetypingTheLogin(t *testing.T) {
 
 func TestPreflightWarningsNeedAConfirmBox(t *testing.T) {
 	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	e.h.askFor()
 	tid := itoa(e.id)
 	loc := e.preview(t, url.Values{"reboot": {"if-needed"}})
 	form := url.Values{"csrf": {e.tok}, "ssh_user_" + tid: {"faith"}, "ssh_password_" + tid: {"pw"}}
@@ -243,6 +243,7 @@ func TestPreflightWarningsNeedAConfirmBox(t *testing.T) {
 
 func TestSheetHidesPasswordFieldsWithHasAndAppBadgeOpensIt(t *testing.T) {
 	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	e.h.askFor(askArm)
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
 	_, page, _ := e.h.get(loc)
 	for _, want := range []string{`name="pane" value="now"`, `name="pane" value="at"`, `name="when" value="now"`, `name="when" value="at"`, `class="mfa`, `Arm an update`, `Commands`} {
@@ -251,7 +252,7 @@ func TestSheetHidesPasswordFieldsWithHasAndAppBadgeOpensIt(t *testing.T) {
 		}
 	}
 	_, css, _ := e.h.get("/static/style.css")
-	if !strings.Contains(css, ".updlg:has(input[name=pane][value=at]:checked) .mfa") {
+	if !strings.Contains(css, ".updlg:has(input[name=pane][value=at]:checked) .mat") {
 		t.Error("the CSS must show the password and code fields only for Arm")
 	}
 	// the app tile badge link opens the sheet for just that container
@@ -344,5 +345,25 @@ func TestHostRebootNeedsPasswordAndCodeAndSendsTheCommand(t *testing.T) {
 	defer e.mu.Unlock()
 	if len(e.cmds) != 1 || e.cmds[0] != "systemctl reboot" {
 		t.Fatalf("commands: %v", e.cmds)
+	}
+}
+
+// The host key and the preflight warnings each need a second press. A code works once, so the password and
+// code typed on the first press must still count on the second.
+func TestASecondPressDoesNotAskForANewCode(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
+	e.h.askFor(askUpdate)
+	loc := e.preview(t, url.Values{"reboot": {"if-needed"}})
+	form := e.h.stepVals(e.sec, e.tok, 30, e.typed())
+	form.Set("when", "now")
+	if c, b, _ := e.h.post(loc+"/run", form); c != 200 || !strings.Contains(b, `name="confirm_warn"`) {
+		t.Fatalf("warnings: %d", c)
+	}
+	if c, _, _ := e.h.post(loc+"/run", url.Values{"csrf": {e.tok}, "confirm_warn": {"1"}, "when": {"at"}, "remember": {"1"}}); c == 303 {
+		t.Fatal("the confirmation covers only what was asked for")
+	}
+	e.h.askFor(askUpdate)
+	if c, _, _ := e.h.post(loc+"/run", url.Values{"csrf": {e.tok}, "confirm_warn": {"1"}, "when": {"now"}}); c != 303 {
+		t.Fatalf("confirmed: %d", c)
 	}
 }

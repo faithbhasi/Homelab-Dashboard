@@ -8,12 +8,7 @@
 <h3 class="sub">This is exactly what it allows</h3>
 <ul class="list">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>
 {{if .Warning}}<p class="msg bad">{{.Warning}}</p>{{end}}
-{{if .StepUp}}
-<p class="help">This lets Lighthouse act without being asked each time, so confirm it is you.</p>
-{{if $.SSO}}<p class="msg bad">You signed in with single sign-on. <a href="/reauth">Confirm with your identity provider</a> first, then press the button below within five minutes. A local account types its password and a code instead.</p>
-{{else}}<label>Your Lighthouse password <input type="password" name="lh_password" required autocomplete="current-password"></label>
-<label>Authenticator code <span class="help">Six digits, or a backup code. A code works once.</span> <input name="lh_code" inputmode="numeric" required autocomplete="one-time-code"></label>{{end}}
-{{else}}<p class="help">Going this way needs no password or code. It is written to the audit log.</p>{{end}}
+{{if .StepUp}}{{template "code" (alwaysCode $)}}{{end}}
 <div class="actions"><button>{{.Button}}</button> <a class="btn secondary" href="{{.Next}}">Cancel</a></div>
 </form>
 {{end}}

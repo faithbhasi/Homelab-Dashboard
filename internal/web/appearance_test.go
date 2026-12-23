@@ -100,22 +100,23 @@ func TestGroupsHeadingsAndValidation(t *testing.T) {
 
 func TestSnapshotDownloadNeedsPasswordAndLeavesNothingBehind(t *testing.T) {
 	h := newHarness(t)
-	tok := h.signedIn()
+	sec := h.login()
+	tok := h.csrf("/settings")
 	dl := func(v url.Values) (int, string) {
 		c, b, _ := h.post("/settings", v)
 		return c, b
 	}
-	if c, _ := dl(url.Values{"action": {"download"}, "current": {goodPW}}); c != 403 {
+	if c, _ := dl(url.Values{"action": {"download"}, "lh_password": {goodPW}}); c != 403 {
 		t.Fatalf("no CSRF token: %d", c)
 	}
-	resp, err := h.c.PostForm(h.ts.URL+"/settings", url.Values{"csrf": {tok}, "action": {"download"}, "current": {"wrong password!!"}})
+	resp, err := h.c.PostForm(h.ts.URL+"/settings", url.Values{"csrf": {tok}, "action": {"download"}, "lh_password": {"wrong password!!"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if code, body, _ := h.read(resp); code != 401 || strings.HasPrefix(body, "SQLite") || resp.Header.Get("Content-Disposition") != "" {
 		t.Fatalf("a wrong password must not yield a file: %d", code)
 	}
-	resp, err = h.c.PostForm(h.ts.URL+"/settings", url.Values{"csrf": {tok}, "action": {"download"}, "current": {goodPW}})
+	resp, err = h.c.PostForm(h.ts.URL+"/settings", h.stepVals(sec, tok, 30, url.Values{"action": {"download"}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +137,7 @@ func TestSnapshotDownloadNeedsPasswordAndLeavesNothingBehind(t *testing.T) {
 		t.Errorf("backup folder should be empty, has %d", len(entries))
 	}
 	_, audit, _ := h.get("/settings/audit")
-	if !strings.Contains(audit, "backup-downloaded") || !strings.Contains(audit, "backup-download-failed") {
+	if !strings.Contains(audit, "backup-downloaded") || !strings.Contains(audit, "backup-download-denied") {
 		t.Errorf("both the failed and the successful download must be audited")
 	}
 }

@@ -110,16 +110,14 @@
 <input type="hidden" name="csrf" value="{{$p.CSRF}}">
 {{if not .Ctl.Docker}}<label>Proxmox token ID <span class="help">user@realm!tokenname, with VM.PowerMgmt on this guest.</span> <input name="token_id" required autocomplete="off"></label>
 <label>Proxmox token secret <input type="password" name="token_secret" required autocomplete="off"></label>{{end}}
-{{if .Ctl.Running}}<p class="help">Restart, stop, shut down and reboot ask for your password and a fresh authenticator code. Start does not.</p>
-<label>Your Lighthouse password <input type="password" name="lh_password" autocomplete="current-password"></label>
-<label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label>{{end}}
+{{if .Ctl.Running}}{{template "code" (needCode $p "power")}}{{end}}
 <div class="actions">
 {{if .Ctl.Docker}}{{if .Ctl.Running}}<button>Restart {{.Name}}</button><button class="bad" formaction="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/stop">Stop {{.Name}}</button>{{else}}<button>Start {{.Name}}</button>{{end}}
 {{else}}{{if .Ctl.Running}}<button>Shut down {{.Name}}</button><button class="secondary" formaction="{{.Ctl.Base}}/reboot">Reboot {{.Name}}</button><button class="bad" formaction="{{.Ctl.Base}}/stop">Force stop {{.Name}}</button>{{else}}<button>Start {{.Name}}</button>{{end}}{{end}}
 </div>
 {{if not .Ctl.Docker}}<p class="help">Shut down and reboot ask the guest to do it cleanly. Force stop cuts the power and can lose unsaved data.</p>{{end}}
 </form>
-{{else}}<p class="help">Control is off for this system. Tick <i>{{if eq .Kind "container"}}Allow start and stop{{else}}Allow power actions{{end}}</i> in its <a href="/systems/{{.HostID}}">settings</a> to start, stop or restart it here. Each action then asks for your password and a fresh authenticator code.</p>{{end}}{{end}}
+{{else}}<p class="help">Control is off for this system. Tick <i>{{if eq .Kind "container"}}Allow start and stop{{else}}Allow power actions{{end}}</i> in its <a href="/systems/{{.HostID}}">settings</a> to start, stop or restart it here.</p>{{end}}{{end}}
 {{end}}
 </div>{{end}}{{end}}
 

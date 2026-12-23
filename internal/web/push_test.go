@@ -60,7 +60,7 @@ func TestPushSecondFactor(t *testing.T) {
 	if code, _, loc := h.get("/settings/pushtest"); code != 303 || !strings.HasPrefix(loc, "/settings") {
 		t.Fatalf("approved test: %d %q", code, loc)
 	}
-	if code, _, _ := h.post("/settings", url.Values{"csrf": {tok}, "action": {"second"}, "second": {"push"}}); code != 303 {
+	if code, _, _ := h.post("/settings", h.stepVals(sec, tok, 30, url.Values{"action": {"second"}, "second": {"push"}})); code != 303 {
 		t.Fatalf("tested push not selectable: %d", code)
 	}
 

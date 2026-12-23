@@ -25,8 +25,7 @@
     {{end}}
   {{end}}
   {{if index $vals "control"}}<div class="mfa ctlmfa card"><p class="help">Turning on power actions lets Lighthouse restart and stop things, so it asks for your password and a fresh authenticator code when you save. Leaving it as it is needs neither.</p>
-    <label>Your Lighthouse password <input type="password" name="lh_password" autocomplete="current-password"></label>
-    <label>Authenticator code <input name="lh_code" inputmode="numeric" autocomplete="one-time-code"></label></div>{{end}}
+    {{template "code" (codeOpt (alwaysCode $))}}</div>{{end}}
   {{if .Spec.SecretLabel}}
   <label>{{.Spec.SecretLabel}} <span class="help">{{.Spec.SecretHelp}} {{if .HasSecret}}A secret is stored. Leave blank to keep it.{{end}}</span>
     {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>

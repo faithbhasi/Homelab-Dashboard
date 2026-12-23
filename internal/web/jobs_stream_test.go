@@ -193,7 +193,7 @@ func TestJobPageStreamsInsteadOfReloading(t *testing.T) {
 	if !strings.Contains(body, `data-stream="/jobs/`+itoa(j.ID)+`/stream?after=1"`) || !strings.Contains(body, "/static/livelog.js") {
 		t.Fatal("the live page must load the stream script and know where the log stands")
 	}
-	if strings.Contains(strings.ReplaceAll(body, `<noscript><meta http-equiv="refresh" content="3"></noscript>`, ""), `http-equiv="refresh"`) {
+	if strings.Count(body, `http-equiv="refresh"`) != strings.Count(body, `<noscript><meta http-equiv="refresh" content="3;url=/jobs/`) {
 		t.Fatal("only the no-JavaScript fallback may reload the page")
 	}
 	j.State = jobs.Done

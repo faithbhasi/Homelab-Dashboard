@@ -132,7 +132,7 @@ func TestAddSettingsDuplicateRemoveAndPresets(t *testing.T) {
 	}
 	// the page refreshes at the shortest interval a widget asks for
 	post("/board/widget/"+wid(h.srv.loadWidgets()[0].ID), url.Values{"common_" + wid(h.srv.loadWidgets()[0].ID): {"1"}, "refresh_" + wid(h.srv.loadWidgets()[0].ID): {"30"}})
-	if _, body, _ := h.get("/"); !strings.Contains(body, `http-equiv="refresh" content="30"`) {
+	if _, body, _ := h.get("/"); !strings.Contains(body, `http-equiv="refresh" content="30;url=`) {
 		t.Error("refresh interval not used")
 	}
 	// presets replace the widgets

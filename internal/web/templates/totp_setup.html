@@ -6,9 +6,10 @@
   <p class="help">Cannot scan? Type this key into the app instead:</p>
   <p><code class="secretkey">{{.Secret}}</code></p>
 </div>
-<form method="post" action="/totp/setup" class="card narrow" autocomplete="off">
+<form method="post" action="{{if .Replace}}/settings{{else}}/totp/setup{{end}}" class="card narrow" autocomplete="off">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <label>Six-digit code <input name="code" inputmode="numeric" required autofocus autocomplete="one-time-code"></label>
+  {{if .Replace}}<input type="hidden" name="action" value="confirmtotp"><p class="help">Your old authenticator keeps working until you confirm this one. Other devices are signed out then.</p>{{end}}
+  <label>Six-digit code <input name="{{if .Replace}}newcode{{else}}code{{end}}" inputmode="numeric" required autofocus autocomplete="one-time-code"></label>
   <button>Confirm and continue</button>
 </form>
 {{end}}

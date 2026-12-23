@@ -61,16 +61,9 @@ func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.fail(w, r, ses, 400, "That is not a container or an action Lighthouse knows.")
 		return
 	}
-	if code, msg := s.act(r, ses); code != 0 {
+	if code, msg := s.guard(r, ses, "container_"+action, powerAsk(action)...); code != 0 {
 		s.renderContainers(w, r, ses, msg, code)
 		return
-	}
-	// stopping or restarting a container needs the password and a fresh code
-	if action != "start" {
-		if code, msg := s.stepUp(r, ses, "container_"+action); code != 0 {
-			s.renderContainers(w, r, ses, msg, code)
-			return
-		}
 	}
 	// look the container up again: the name in the audit log must be the real one
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)

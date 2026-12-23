@@ -503,7 +503,7 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 	}
 	groups := []previewGroup{{"Containers", cont}, {"Operating system", osr}}
 	data := map[string]any{"Included": len(rows), "Asked": len(rows) + len(skipped), "Unticked": map[int64]bool{}, "Groups": groups, "Remember": r.FormValue("remember"), "AlsoOS": also, "Title": "Update now: check the commands", "Batch": batch, "Rows": rows, "Skipped": skipped,
-		"Needs": nl, "Error": errMsg, "Busy": busy, "MFA": s.mfaUpdateNow(), "Back": localPath(r.FormValue("next"), "/systems"),
+		"Needs": nl, "Error": errMsg, "Busy": busy, "Back": localPath(r.FormValue("next"), "/systems"),
 		"SSO": strings.HasPrefix(ses.User.Name, "oidc:"), "When": "now", "Days": dayBoxes(0x3e), "Start": "03:00", "Late": 10, "At": time.Now().Add(2 * time.Hour).Truncate(time.Hour).Format("2006-01-02T15:04")}
 	for _, e := range extra {
 		for k, v := range e {
@@ -691,7 +691,7 @@ func (s *Server) jobRollback(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		s.fail(w, r, ses, 404, "No such container update.")
 		return
 	}
-	if code, msg := s.act(r, ses); code != 0 {
+	if code, msg := s.guard(r, ses, "rollback", askUpdate); code != 0 {
 		s.renderJobs(w, r, ses, id, msg, code)
 		return
 	}

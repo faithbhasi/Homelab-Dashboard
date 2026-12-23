@@ -114,17 +114,21 @@ func (s *Server) tasksPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	s.renderAutomation(w, r, ses, "", 200)
 }
 
-// confirm checks the signed-in person's password and a fresh authenticator code. On failure it has
-// already answered the request.
-func (s *Server) confirm(w http.ResponseWriter, r *http.Request, ses *Sess, what string) bool {
-	if code, msg := s.stepUp(r, ses, what); code != 0 {
-		if code == http.StatusForbidden {
-			msg = "Scheduling needs a local account with a password and an authenticator app. Single sign-on accounts cannot confirm it."
-		}
+// confirm is guard, answering on the Automation page. On failure it has already answered the request.
+func (s *Server) confirm(w http.ResponseWriter, r *http.Request, ses *Sess, what string, asks ...string) bool {
+	if code, msg := s.guard(r, ses, what, asks...); code != 0 {
 		s.renderAutomation(w, r, ses, msg, code)
 		return false
 	}
 	return true
+}
+
+// taskAsks are the switches a scheduled task falls under: its own kind, plus any the caller names.
+func taskAsks(t *store.Task, more ...string) []string {
+	if t.Kind == "script" {
+		return append(more, askScript)
+	}
+	return powerAsk(t.Action, more...)
 }
 
 func parseDays(r *http.Request) int {
@@ -228,7 +232,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderAutomation(w, r, ses, "Give the task a name, at least one day and a time like 03:00. Nothing was changed.", 400)
 		return
 	}
-	if !s.confirm(w, r, ses, "task-create") {
+	if !s.confirm(w, r, ses, "task-create", taskAsks(t, askSchedule)...) {
 		return
 	}
 	var cred string
@@ -264,7 +268,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderAutomation(w, r, ses, err.Error(), 400)
 		return
 	}
-	s.Store.ProveTask(id, s.actor(ses)) // a person confirmed it with password and code (confirm above)
+	s.Store.ProveTask(id, s.actor(ses), s.asksAny(taskAsks(t, askSchedule)...)) // confirm above let it through
 	if t.Kind == "guest" || t.Kind == "script" {
 		s.Vault.Put(sched.VaultKey(id), []byte(cred), ttl)
 		s.keepCred(id, cred)
@@ -292,7 +296,7 @@ func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 400, "Only Proxmox and script tasks need a credential.")
 		return
 	}
-	if !s.confirm(w, r, ses, "task-arm") {
+	if !s.confirm(w, r, ses, "task-arm", taskAsks(t, askSchedule)...) {
 		return
 	}
 	cred, ttl, ok := s.armCredential(w, r, ses, t.Kind)
@@ -306,7 +310,7 @@ func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) taskPause(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	if t := s.loadTask(w, r, ses); t != nil {
+	if t := s.loadTask(w, r, ses); t != nil && s.confirm(w, r, ses, "task-pause") {
 		s.Store.SetTaskEnabled(t.ID, false, time.Time{})
 		s.Store.Audit(s.actor(ses), "task-pause", t.Name)
 		redirect(w, r, "/automation?view=schedules&m="+flashCode("task-paused"))
@@ -314,7 +318,7 @@ func (s *Server) taskPause(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) taskResume(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	if t := s.loadTask(w, r, ses); t != nil {
+	if t := s.loadTask(w, r, ses); t != nil && s.confirm(w, r, ses, "task-resume", taskAsks(t, askSchedule)...) {
 		s.Store.SetTaskEnabled(t.ID, true, sched.NextDue(time.Now(), t.Days, t.At))
 		s.Store.Audit(s.actor(ses), "task-resume", t.Name)
 		redirect(w, r, "/automation?view=schedules&m="+flashCode("task-resumed"))
@@ -322,7 +326,7 @@ func (s *Server) taskResume(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	if t := s.loadTask(w, r, ses); t != nil {
+	if t := s.loadTask(w, r, ses); t != nil && s.confirm(w, r, ses, "task-delete") {
 		s.Vault.Wipe(sched.VaultKey(t.ID))
 		s.Store.DeleteTask(t.ID)
 		s.Store.Audit(s.actor(ses), "task-delete", t.Name)
@@ -330,14 +334,13 @@ func (s *Server) taskDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 }
 
-// taskRunNow runs a task once, now. It is a normal action: no password or code, but rate limited and audited.
+// taskRunNow runs a task once, now. What it does decides which switch it falls under.
 func (s *Server) taskRunNow(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	t := s.loadTask(w, r, ses)
 	if t == nil {
 		return
 	}
-	if code, msg := s.act(r, ses); code != 0 {
-		s.renderAutomation(w, r, ses, msg, code)
+	if !s.confirm(w, r, ses, "task-run", taskAsks(t)...) {
 		return
 	}
 	if err := s.Sched.Engine.Run(r.Context(), t.ID, s.actor(ses)); err != nil {
@@ -381,15 +384,18 @@ func (s *Server) keepCred(id int64, cred string) {
 }
 
 // taskStorage switches "keep the Proxmox token encrypted so tasks survive a restart" on or off.
-// Switching it on needs the password and a code. Switching it off erases every stored token at once.
+// Switching it off erases every stored token at once.
 func (s *Server) taskStorage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if r.FormValue("store") == "on" {
-		if !s.confirm(w, r, ses, "task-storage") {
+		if !s.confirm(w, r, ses, "task-storage-on", askSaveLogin) {
 			return
 		}
 		s.Store.SetSetting(sched.SettingStoreCred, "1")
 		s.Store.Audit(s.actor(ses), "task-storage-on", "Proxmox task tokens will be kept encrypted when armed")
 		redirect(w, r, "/automation?view=schedules&m="+flashCode("task-storage-on"))
+		return
+	}
+	if !s.confirm(w, r, ses, "task-storage-off") {
 		return
 	}
 	s.Store.SetSetting(sched.SettingStoreCred, "0")

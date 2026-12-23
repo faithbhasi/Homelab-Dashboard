@@ -739,7 +739,7 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .sheet:has(input[name=when][value=now]:checked) .whenat,.sheet:has(input[name=when][value=now]:checked) .whenwin,.sheet:has(input[name=when][value=at]:checked) .whenwin,.sheet:has(input[name=when][value=window]:checked) .whenat{display:none}
 /* the password and code are asked for only when Lighthouse is to act by itself or keep a login */
 .updlg .mfa{display:none}
-.updlg:has(input[name=pane][value=at]:checked) .mfa,.updlg:has(input[name=remember]:checked) .mfa,.updlg .mfa.always{display:block}
+.updlg:has(input[name=pane][value=now]:checked) .mnow,.updlg:has(input[name=pane][value=at]:checked) .mat,.updlg:has(input[name=remember]:checked) .msave{display:block}
 /* two panes: connect on the left, when on the right; the arm pane is greyed until chosen */
 .updgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:1.25rem}
 .updgrid>section{min-width:0}
@@ -1148,3 +1148,12 @@ body.dragtiles{user-select:none;cursor:grabbing}
 .poplg .popbody>:first-child{margin-top:0}
 .dropmenu a small{display:block;margin-top:.1rem;color:var(--muted,inherit);font-size:.78rem;line-height:1.3;max-width:20rem}
 .dropmenu[data-align]{min-width:16rem}
+/* Settings > Security */
+.riskbox{display:none}
+form:not(:has(input[name=ask_signin]:checked)) .riskbox{display:block}
+.devices{list-style:none;margin:0;padding:0}
+.devices li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid var(--line)}
+.devices li:first-child{border-top:0}
+.signins tr.bad td{background:color-mix(in srgb,var(--bad) 9%,transparent)}
+.secnotice{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.secnotice p{margin:0}

@@ -43,6 +43,6 @@
 <label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" spellcheck="false"></textarea></label>
 <label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>{{end}}
-<button class="secondary">Roll back to the previous image</button></form>{{end}}
+{{template "code" (needCode $ "update")}}<button class="secondary">Roll back to the previous image</button></form>{{end}}
 {{if $.CanRun}}<p class="help">This job was previewed but not started. <a href="/updates/{{.J.Batch}}">Open its preview</a>.</p>{{end}}
 {{end}}{{end}}

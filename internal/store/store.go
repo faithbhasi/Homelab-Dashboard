@@ -99,6 +99,9 @@ func Open(path string) (*Store, error) {
 	if _, err := db.Exec(`ALTER TABLE jobs ADD COLUMN target_kind TEXT NOT NULL DEFAULT ''`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if err := migrateSessions(db); err != nil {
+		return nil, fmt.Errorf("migrate sessions: %w", err)
+	}
 	st := &Store{db: db}
 	if err := st.migrateLegacy(); err != nil {
 		return nil, fmt.Errorf("migrate jobs: %w", err)
@@ -209,56 +212,6 @@ func (s *Store) SetUserPassword(id int64, salt, hash []byte, mem, iters uint32) 
 	_, err := s.db.Exec(`UPDATE users SET salt=?, hash=?, mem_kib=?, iters=? WHERE id=?`, salt, hash, mem, iters, id)
 	return err
 }
-
-// ---- sessions
-
-type Session struct {
-	ID      string // sha256 hex of the cookie token
-	UserID  int64
-	Stage   string // "pw" (password ok, second check pending) or "full"
-	CSRF    string
-	Expires time.Time
-	Extra   string
-}
-
-func (s *Store) CreateSession(x Session) error {
-	_, err := s.db.Exec(`INSERT INTO sessions(id,user_id,stage,csrf,expires,created,extra) VALUES(?,?,?,?,?,?,?)`,
-		x.ID, x.UserID, x.Stage, x.CSRF, ts(x.Expires), ts(time.Now()), x.Extra)
-	return err
-}
-
-func (s *Store) Session(id string) (*Session, error) {
-	var x Session
-	var exp int64
-	err := s.db.QueryRow(`SELECT id,user_id,stage,csrf,expires,extra FROM sessions WHERE id=?`, id).Scan(&x.ID, &x.UserID, &x.Stage, &x.CSRF, &exp, &x.Extra)
-	if err != nil {
-		return nil, err
-	}
-	x.Expires = time.Unix(exp, 0)
-	if time.Now().After(x.Expires) {
-		s.DeleteSession(id)
-		return nil, sql.ErrNoRows
-	}
-	return &x, nil
-}
-
-func (s *Store) PromoteSession(id string, newID string, expires time.Time) error {
-	_, err := s.db.Exec(`UPDATE sessions SET id=?, stage='full', expires=? WHERE id=?`, newID, ts(expires), id)
-	return err
-}
-
-func (s *Store) SetSessionExtra(id, extra string) error {
-	_, err := s.db.Exec(`UPDATE sessions SET extra=? WHERE id=?`, extra, id)
-	return err
-}
-
-func (s *Store) DeleteSession(id string) { s.db.Exec(`DELETE FROM sessions WHERE id=?`, id) }
-
-func (s *Store) DeleteUserSessions(userID int64) {
-	s.db.Exec(`DELETE FROM sessions WHERE user_id=?`, userID)
-}
-
-func (s *Store) PurgeSessions() { s.db.Exec(`DELETE FROM sessions WHERE expires<?`, ts(time.Now())) }
 
 // ---- targets
 
@@ -617,6 +570,7 @@ func (s *Store) Prune(now time.Time) int64 {
 		{`DELETE FROM samples WHERE rowid IN (SELECT rowid FROM samples ORDER BY ts ASC LIMIT (SELECT MAX(COUNT(*)-?1,0) FROM samples))`, SampleRowCap},
 		{`DELETE FROM history WHERE day < ?`, now.AddDate(0, 0, -HistoryDays).Format("2006-01-02")},
 		{`DELETE FROM audit WHERE ts < ?`, ts(now.AddDate(0, 0, -AuditDays))},
+		{`DELETE FROM signins WHERE ts < ?`, ts(now.AddDate(0, 0, -AuditDays))},
 		{`DELETE FROM runs WHERE finished > 0 AND finished < ?`, ts(now.AddDate(0, 0, -RunDays))},
 	} {
 		if r, err := s.db.Exec(q.sql, q.arg); err == nil {

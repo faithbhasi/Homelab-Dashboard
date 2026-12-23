@@ -316,7 +316,7 @@ func TestSystemsAlertsSettings(t *testing.T) {
 
 	// password change signs everything out
 	var loc string
-	code, _, loc = h.post("/settings", url.Values{"csrf": {tok}, "action": {"password"}, "current": {goodPW}, "new": {"an even longer passphrase here"}, "confirm": {"an even longer passphrase here"}})
+	code, _, loc = h.post("/settings", h.stepVals(sec, tok, 30, url.Values{"action": {"password"}, "new": {"an even longer passphrase here"}, "confirm": {"an even longer passphrase here"}}))
 	if code != 303 || loc != "/login" {
 		t.Fatalf("password change: %d %q", code, loc)
 	}

@@ -156,20 +156,17 @@ func (s *Server) changePolicies(w http.ResponseWriter, r *http.Request, ses *Ses
 	if policy != "default" {
 		lines, title = []string{p.Allows()}, map[string]string{"auto": "Let Lighthouse update this container by itself?", "manual": "Allow updates only when you press Update now?", "never": "Stop Lighthouse updating this container?"}[policy]
 	}
-	c := confirmPage{Title: title, Action: action, Next: next, Lines: lines, Targets: list, StepUp: p == jobs.PolicyAuto, Button: "Save",
+	c := confirmPage{Title: title, Action: action, Next: next, Lines: lines, Targets: list, StepUp: p == jobs.PolicyAuto && s.asks(askSchedule), Button: "Save",
 		Hidden: append([][2]string{{"policy", policy}}, hidden...)}
 	if r.FormValue("confirm") != "1" {
 		s.renderConfirm(w, r, ses, c, "", 200)
 		return
 	}
-	var code int
-	var msg string
+	var asks []string
 	if p == jobs.PolicyAuto {
-		code, msg = s.stepUp(r, ses, "policy-auto")
-	} else {
-		code, msg = s.act(r, ses)
+		asks = []string{askSchedule} // a schedule may now update it
 	}
-	if code != 0 {
+	if code, msg := s.guard(r, ses, "policy-"+policy, asks...); code != 0 {
 		s.renderConfirm(w, r, ses, c, msg, code)
 		return
 	}
@@ -279,8 +276,7 @@ func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, se
 	user := acc["user"]
 	data := map[string]any{"Title": "Updates for " + t.Name, "T": t, "Info": s.updateInfo(t), "Acc": acc, "Fpr": fpr, "Stored": s.storedUser(t.ID),
 		"Ctrs": ctrs, "CtrErr": cerr, "Error": errMsg, "Flash": flashFrom(r), "SSO": strings.HasPrefix(ses.User.Name, "oidc:"),
-		"Sudoers": updater.Sudoers(user), "AuthKey": updater.AuthorizedKeyExample(user), "Helper": updater.HelperScript(), "IsDocker": t.Kind == "docker",
-		"MFA": s.mfaUpdateNow()}
+		"Sudoers": updater.Sudoers(user), "AuthKey": updater.AuthorizedKeyExample(user), "Helper": updater.HelperScript(), "IsDocker": t.Kind == "docker"}
 	win := sched.WindowOf(t)
 	data["SnapToken"] = false
 	if g := s.Sched.GuestOf(t); g != nil {
@@ -389,7 +385,7 @@ func (s *Server) loginStore(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	defer func() { secrets.Zero(cred.Password); secrets.Zero(cred.Key); secrets.Zero(cred.Passphrase) }()
-	if code, msg := s.stepUp(r, ses, "ssh-login-store"); code != 0 {
+	if code, msg := s.guard(r, ses, "ssh-login-store", askSaveLogin); code != 0 {
 		s.renderUpdateSettings(w, r, ses, t, msg, code, nil)
 		return
 	}
@@ -403,7 +399,6 @@ func (s *Server) loginStore(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if !t.Mode().AtLeast(jobs.TrustArmed) {
 		s.Store.SetMode(t.ID, jobs.TrustArmed) // a stored login is what Armed means; nobody has to pick it
 	}
-	s.Store.SetSetting(SettingMFAUpdateNow, "1") // while a login is stored, Update now asks for the password and a code too
 	s.Store.Audit(s.actor(ses), "ssh-login-stored", t.Name+": user "+cred.User+" (encrypted)")
 	redirect(w, r, "/systems/"+itoa(t.ID)+"/updates"+flashParam("login-stored"))
 }

@@ -84,9 +84,8 @@
 {{range .Rows}}{{$id := .T.ID}}
 <div id="run-{{$id}}" popover class="modal"><header><h3>{{.T.Name}}</h3><button type="button" class="icon" popovertarget="run-{{$id}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/schedules/{{$id}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-<p class="help">{{.T.Label}}. Run now needs no password. Arming does: it lets Lighthouse act later without being asked, so confirm it with your password and an authenticator code.</p>
-<label>Your Lighthouse password <span class="help">only to arm</span> <input type="password" name="password" autocomplete="current-password"></label>
-<label>Authenticator code <span class="help">only to arm</span> <input name="code" inputmode="numeric" autocomplete="one-time-code"></label>
+<p class="help">{{.T.Label}}. Arming lets Lighthouse run it later by itself.</p>
+{{if or (eq .T.Kind "guest") (eq .T.Kind "script")}}{{template "code" (taskCode $ .T "schedule")}}{{else}}{{template "code" (taskCode $ .T)}}{{end}}
 {{if eq .T.Kind "guest"}}<p class="help">To arm (or re-arm), also type its Proxmox token. <b>Run now</b> uses the armed token.</p>
 <label>Proxmox token ID <input name="token_id" autocomplete="off"></label>
 <label>Proxmox token secret <input type="password" name="token_secret" autocomplete="off"></label>
@@ -101,7 +100,7 @@
 <div class="actions"><button>Run now</button><button formaction="/schedules/{{$id}}/arm" class="secondary">Arm with this login</button></div>
 {{else}}<div class="actions"><button>Run now</button></div>{{end}}
 </form>
-<div class="actions pad">{{if .T.Enabled}}<form method="post" action="/schedules/{{$id}}/pause"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Pause</button></form>{{else}}<form method="post" action="/schedules/{{$id}}/resume"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Resume</button></form>{{end}}
+<div class="actions pad">{{if .T.Enabled}}<form method="post" action="/schedules/{{$id}}/pause"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Pause</button></form>{{else}}<form method="post" action="/schedules/{{$id}}/resume"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "code" (taskCode $ .T "schedule")}}<button class="secondary sm">Resume</button></form>{{end}}
 <button type="button" class="secondary sm" popovertarget="rm-{{$id}}">Remove…</button></div></div>
 <div id="rm-{{$id}}" popover class="modal small"><header><h3>Remove {{.T.Name}}?</h3><button type="button" class="icon" popovertarget="rm-{{$id}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <p class="help">It stops running and any held credential is wiped.</p>
@@ -124,13 +123,12 @@
 <label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
 <label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>
-<button>Run {{.S.Name}}</button></form></div>{{end}}
+{{template "code" (needCode $ "script")}}<button>Run {{.S.Name}}</button></form></div>{{end}}
 <div id="sedit-{{$sid}}" popover class="modal"><header><h3>Edit {{.S.Name}}</h3><button type="button" class="icon" popovertarget="sedit-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/scripts/{{$sid}}/edit" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Name <input name="name" value="{{.S.Name}}" required maxlength="60"></label>
 <label>Commands <textarea name="body" rows="10" required spellcheck="false">{{.S.Body}}</textarea></label>
-<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
-<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+{{template "code" (needCode $ "script" "schedule")}}
 <button>Save changes</button></form></div>
 <div id="srm-{{$sid}}" popover class="modal small"><header><h3>Remove {{.S.Name}}?</h3><button type="button" class="icon" popovertarget="srm-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <p class="help">Its schedules are removed with it.</p>
@@ -144,8 +142,7 @@
 <p class="help"><b>Scripts run as root.</b> Plain shell, up to {{.MaxKB}} KB, run with <code>sh -c</code>.</p>
 <label>Name <input name="name" required maxlength="60" placeholder="Clean old logs"></label>
 <label>Commands <textarea name="body" rows="8" required spellcheck="false" placeholder="journalctl --vacuum-time=14d"></textarea></label>
-<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
-<label>Authenticator code <span class="help">A code works once.</span> <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+{{template "code" (needCode $ "script")}}
 <button>Save script</button></form></div>
 
 <div id="storage" popover class="modal"><header><h3>Where tokens and SSH logins are kept</h3><button type="button" class="icon" popovertarget="storage" popovertargetaction="hide" aria-label="Close">×</button></header>
@@ -154,8 +151,7 @@
 {{else}}<p><b>Memory only (default).</b> Nothing secret is written to disk. A restart or the end of the validity period pauses Proxmox and script tasks until you arm them again.</p>
 <form method="post" action="/schedules/storage" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="store" value="on">
 <p class="help">Keep them encrypted instead and tasks survive restarts, at the cost of a stored (encrypted) credential. It applies to tokens you arm after switching it on.</p>
-<label>Your Lighthouse password <input type="password" name="password" required autocomplete="current-password"></label>
-<label>Authenticator code <input name="code" inputmode="numeric" required autocomplete="one-time-code"></label>
+{{template "code" (needCode $ "savelogin")}}
 <button>Keep logins encrypted</button></form>{{end}}</div>
 {{end}}
 

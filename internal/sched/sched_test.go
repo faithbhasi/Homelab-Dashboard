@@ -75,7 +75,7 @@ func (e *env) add(t *testing.T, action string) int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.st.ProveTask(id, "tester")
+	e.st.ProveTask(id, "tester", true)
 	return id
 }
 
@@ -162,7 +162,7 @@ func TestGuestTaskNeedsArmedCredential(t *testing.T) {
 	e.st.SetTargetSecret(id, box.Seal([]byte("read only secret read only secret"), tg.AAD()))
 	tid, _ := e.st.CreateTask(&store.Task{Name: "g", Kind: "guest", TargetID: id, Node: "pve1", CType: "qemu", Subject: "100", Label: "Rack/web reboot",
 		Action: "reboot", Days: 1, At: "03:00", Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
-	e.st.ProveTask(tid, "tester")
+	e.st.ProveTask(tid, "tester", true)
 	e.s.Tick(context.Background())
 	tk, _ := e.st.Task(tid)
 	if len(posts) != 0 || tk.LastOK || !strings.Contains(tk.LastMsg, "Arm the task again") {
@@ -197,7 +197,7 @@ func TestStoredCredentialSurvivesRestartOnlyWhenSwitchedOn(t *testing.T) {
 	e.st.SetTargetSecret(id, box.Seal([]byte("read only secret read only secret"), tg.AAD()))
 	tid, _ := e.st.CreateTask(&store.Task{Name: "g", Kind: "guest", TargetID: id, Node: "pve1", CType: "qemu", Subject: "100", Label: "Rack/web reboot",
 		Action: "reboot", Days: 1, At: "03:00", Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
-	e.st.ProveTask(tid, "tester")
+	e.st.ProveTask(tid, "tester", true)
 	e.st.SetTaskCred(tid, box.Seal([]byte("admin@pve!power\nstored secret"), store.TaskCredAAD(tid)))
 	// vault empty (as after a restart) and the setting off: the stored copy must be ignored
 	e.s.Tick(context.Background())
@@ -220,7 +220,7 @@ func TestPowerJobWithoutProofIsNotRunByTheClock(t *testing.T) {
 		Action: "restart", Days: 1, At: "03:00", Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
 	e.s.Tick(context.Background())
 	tk, _ := e.st.Task(id)
-	if len(e.posts) != 0 || tk.LastOK || !strings.Contains(tk.LastMsg, "no proof") {
+	if len(e.posts) != 0 || tk.LastOK || !strings.Contains(tk.LastMsg, "no record of who") {
 		t.Fatalf("an unproven restart must not run: %v %+v", e.posts, tk)
 	}
 	// starting needs no proof
