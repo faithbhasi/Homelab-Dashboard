@@ -24,6 +24,9 @@ const fs = require('fs');
           if (r.width > 0 && r.right > innerWidth + 1 && !e.closest('[popover],.sr,.skip,details:not([open]) > :not(summary)')) out.wide.push(e.tagName + '.' + String(e.className).slice(0, 24));
         });
         document.querySelectorAll('main .scroll, main table').forEach(e => { if (e.closest('details:not([open]) > :not(summary)')) return; if (e.scrollWidth > e.clientWidth + 1) out.scrolls.push(e.className || e.tagName); });
+        // a column that is hidden at this width hides its heading too
+        const shown = r => [...r.cells].filter(c => c.getBoundingClientRect().width > 0).length;
+        document.querySelectorAll('main .systbl').forEach(t => { const h = t.tHead.rows[0], b = t.tBodies[0].rows[0]; if (innerWidth > 640 && b && b.cells.length === h.cells.length && shown(h) !== shown(b)) out.wide.push('headings ' + shown(h) + ', cells ' + shown(b)); });
         return out;
       });
       if (o.page > 0 || o.wide.length || o.scrolls.length) { console.error(`${W} ${url}: ${JSON.stringify(o)}`); failed = true; }

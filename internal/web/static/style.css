@@ -1153,7 +1153,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .nfnav{justify-content:flex-start}
 .runout{border-top:1px solid var(--line);padding:10px 0}
 @media(max-width:640px){.nfwhen{grid-template-columns:1fr}.nfpick{flex-wrap:wrap}.nfsteps{font-size:.86rem}}
-@container (max-width:720px){.uptbl th:nth-child(4),.uptbl .c-pat,.uptbl th:nth-child(2),.uptbl .c-host{display:none}}
+@container (max-width:960px){.uptbl th:nth-child(4){display:none}}@container (max-width:830px){.uptbl th:nth-child(2){display:none}}@container (max-width:720px){.uptbl .nmc,.uptbl .nmc *{white-space:normal;overflow-wrap:anywhere}.uptbl .nmc{min-width:8rem}}
 @media(max-width:640px){.uptbl thead{display:none}.uptbl tbody tr{grid-template-columns:minmax(0,1fr) auto}.uptbl .nmc{grid-column:1}.uptbl td.c-upd{grid-area:1/2}.uptbl td.acts{grid-area:2/1/3/3;text-align:left;padding:4px 0 0 36px}}
 @media(max-width:640px){.uptbl tbody tr:first-child{border-top:0}.uptbl td.acts>*{margin:0 6px 0 0}.setnav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.setnav a{flex:none;white-space:nowrap;padding:9px 10px}}
 .jobcard header.bar-row{justify-content:flex-start}.jobcard>p{overflow-wrap:anywhere}
