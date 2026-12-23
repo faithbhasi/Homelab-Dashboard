@@ -219,7 +219,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		// a stored login may run OS updates only through the helper script: without it the login is a root shell
 		if hasOS && (remember || (!haveTyped && storedUser != "")) && tg.Config["helper"] != "1" {
-			show(400, tg.Name+": a stored login may run operating system updates only when the helper is installed on the machine (otherwise a stored login is a root shell). Install it from the system's update settings, or untick Save this login and type the login each time.", nil)
+			show(400, tg.Name+": a stored login may run operating system updates only when the helper is installed on the machine (otherwise a stored login is a root shell). Press Credentials on the system to set that up, or untick Save this login and type the login each time.", nil)
 			return
 		}
 		// the host key: scan and pin it when it is not pinned yet, showing the fingerprint
@@ -319,7 +319,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		ex.Close()
 		cancel()
-		if u := strings.TrimSpace(r.FormValue("ssh_user_" + strconv.FormatInt(tid, 10))); u != "" {
+		if u := strings.TrimSpace(r.FormValue("ssh_user_" + strconv.FormatInt(tid, 10))); u != "" && (remember || s.storedUser(tid) == "") {
 			s.Store.SetSetting("ssh_user:"+strconv.FormatInt(tid, 10), u) // prefilled next time; not a secret
 		}
 	}
@@ -343,10 +343,11 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			if c == nil {
 				continue
 			}
-			blob := sched.EncodeCred(*c)
-			sealed := s.Box.Seal(blob, store.CredAAD(sched.SSHCredKey(tid)))
-			secrets.Zero(blob)
-			if err := s.Store.SetCred(sched.SSHCredKey(tid), sealed); err != nil {
+			tg, err := s.Store.Target(tid)
+			if err == nil {
+				err = s.saveLogin(actor, tg, *c)
+			}
+			if err != nil {
 				show(500, err.Error(), nil)
 				return
 			}
@@ -357,7 +358,6 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			if tg, err := s.Store.Target(tid); err == nil && !tg.Mode().AtLeast(to) {
 				s.Store.SetMode(tid, to)
 			}
-			s.Store.Audit(actor, "ssh-login-stored", fmt.Sprintf("%s: user %s (encrypted)", s.targetNames()[tid], c.User))
 		}
 	} else if when == "window" {
 		for _, tid := range order {
@@ -407,7 +407,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 // loginFor is the login to try for a job in the preflight: the one just typed, or the stored one.
 func (s *Server) loginFor(j *jobs.Job, tg *store.Target, typed *patch.Cred) (patch.Cred, error) {
 	if typed != nil {
-		return patch.Cred{User: typed.User, Password: append([]byte(nil), typed.Password...), Key: append([]byte(nil), typed.Key...), Passphrase: append([]byte(nil), typed.Passphrase...)}, nil
+		return copyCred(*typed), nil
 	}
 	return s.Sched.Login(j, tg)
 }

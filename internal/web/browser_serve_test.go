@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/base32"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -196,4 +197,32 @@ func TestServeAppsForBrowser(t *testing.T) {
 	}
 	os.WriteFile(info, []byte(h.ts.URL+"\n1\n"+cookie), 0o600)
 	time.Sleep(time.Duration(n) * time.Second)
+}
+
+// TestServeSecurityForBrowser serves a Docker system whose machine is not confirmed yet and a NAS, for
+// e2e/browser/security.js. Creating the file <info>.idle makes the session almost idle. The third line of
+// the info file is the authenticator secret. Same switches as TestServeForBrowser.
+func TestServeSecurityForBrowser(t *testing.T) {
+	info, secs := os.Getenv("UPDMON_BROWSER_INFO"), os.Getenv("UPDMON_BROWSER_SECS")
+	if info == "" || secs == "" {
+		t.Skip("set UPDMON_BROWSER_INFO and UPDMON_BROWSER_SECS to serve the app for a browser")
+	}
+	n, _ := strconv.Atoi(secs)
+	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": hostKeyServer(t)})
+	e.h.st.SetSetting(settingSecNotice, "1")
+	e.reply = func(cmd string) string { return "0\n" }
+	e.h.st.CreateTarget("nas1", "truenas", map[string]string{"host": "10.0.0.2"})
+	e.h.post("/login", url.Values{"username": {"admin"}, "password": {"not the password"}})
+	var cookie string
+	for _, c := range e.h.c.Jar.Cookies(mustURL(e.h.ts.URL)) {
+		cookie += c.Name + "=" + c.Value + "\n"
+	}
+	os.WriteFile(info, []byte(e.h.ts.URL+"\n"+itoa(e.id)+"\n"+base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(e.sec)+"\n"+cookie), 0o600)
+	for end := time.Now().Add(time.Duration(n) * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if os.Remove(info+".idle") == nil {
+			for _, x := range e.h.st.Sessions() {
+				e.h.st.TouchSession(x.ID, time.Now().Add(-29*time.Minute-15*time.Second))
+			}
+		}
+	}
 }

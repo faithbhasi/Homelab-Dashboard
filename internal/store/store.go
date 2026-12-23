@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -16,7 +17,10 @@ import (
 )
 
 type Store struct {
-	db *sql.DB
+	// OnForget is told, after the change is saved, that a system moved and which of its credentials were
+	// erased for it: "login", "check" or both.
+	OnForget func(old *Target, what string)
+	db       *sql.DB
 
 	logMu   sync.Mutex
 	logWake chan struct{} // closed and replaced each time a job log line is added, so streams wake at once
@@ -284,8 +288,7 @@ func (s *Store) CreateTarget(name, kind string, cfg map[string]string) (int64, e
 }
 
 func (s *Store) UpdateTarget(id int64, name string, cfg map[string]string) error {
-	cj, _ := json.Marshal(cfg)
-	_, err := s.db.Exec(`UPDATE targets SET name=?, config=? WHERE id=?`, name, string(cj), id)
+	_, err := s.updateTarget(id, name, cfg, nil)
 	return err
 }
 
@@ -293,13 +296,78 @@ func (s *Store) UpdateTarget(id int64, name string, cfg map[string]string) error
 // same system (same name and creation time), so a slow background job cannot overwrite a new system that was
 // given the id of one that was deleted meanwhile. It reports whether the row was changed.
 func (s *Store) UpdateTargetIf(old *Target, name string, cfg map[string]string) (bool, error) {
-	cj, _ := json.Marshal(cfg)
-	res, err := s.db.Exec(`UPDATE targets SET name=?, config=? WHERE id=? AND name=? AND created=?`, name, string(cj), old.ID, old.Name, ts(old.Created))
+	return s.updateTarget(old.ID, name, cfg, old)
+}
+
+func moved(old, now map[string]string, keys ...string) bool {
+	for _, k := range keys {
+		if strings.TrimSpace(old[k]) != strings.TrimSpace(now[k]) {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckMoved reports whether the change points the check credential at another machine.
+func CheckMoved(old, now map[string]string) bool {
+	return moved(old, now, "url", "host", "addr", "host_key", "tls_pin")
+}
+
+// updateTarget also erases what was saved for the machine the row pointed at before, in the same
+// transaction: a password must never be sent to an address or key it was not given for.
+func (s *Store) updateTarget(id int64, name string, cfg map[string]string, only *Target) (bool, error) {
+	tx, err := s.db.Begin()
 	if err != nil {
 		return false, err
 	}
-	n, _ := res.RowsAffected()
-	return n == 1, nil
+	defer tx.Rollback()
+	was, err := scanTarget(tx.QueryRow(`SELECT `+targetCols+` FROM targets WHERE id=?`, id))
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && only != nil && (was.Name != only.Name || ts(was.Created) != ts(only.Created))) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	check := CheckMoved(was.Config, cfg)
+	login := moved(was.Config, cfg, "url", "host", "addr", "host_key", "patch_addr", "patch_host_key")
+	var what []string
+	if login {
+		what = append(what, "login")
+		if was.Config["patch_host_key"] != "" && cfg["helper"] != "" { // the other machine may not have it
+			c := map[string]string{}
+			for k, v := range cfg {
+				c[k] = v
+			}
+			delete(c, "helper")
+			cfg = c
+		}
+		if _, err := tx.Exec(`DELETE FROM creds WHERE key=?`, "ssh:"+strconv.FormatInt(id, 10)); err != nil {
+			return false, err
+		}
+		if _, err := tx.Exec(`UPDATE jobs SET cred_sealed='' WHERE target_id=?`, id); err != nil {
+			return false, err
+		}
+	}
+	if check {
+		what = append(what, "check")
+		if _, err := tx.Exec(`DELETE FROM creds WHERE key=?`, "pve-snap:"+strconv.FormatInt(id, 10)); err != nil {
+			return false, err
+		}
+		if _, err := tx.Exec(`UPDATE targets SET secret_sealed='', secret_changed=0 WHERE id=?`, id); err != nil {
+			return false, err
+		}
+	}
+	cj, _ := json.Marshal(cfg)
+	if _, err := tx.Exec(`UPDATE targets SET name=?, config=? WHERE id=?`, name, string(cj), id); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	if len(what) > 0 && s.OnForget != nil {
+		s.OnForget(was, strings.Join(what, " "))
+	}
+	return true, nil
 }
 
 func (s *Store) SetTargetSecret(id int64, sealed string) error {
@@ -318,6 +386,10 @@ func (s *Store) SetPatchEnabled(id int64, on bool) error {
 
 func (s *Store) DeleteTarget(id int64) error {
 	if err := s.dropItems(id); err != nil {
+		return err
+	}
+	// SQLite gives the id of the last system to the next one, which must not inherit its logins
+	if _, err := s.db.Exec(`DELETE FROM creds WHERE key IN (?,?)`, "ssh:"+strconv.FormatInt(id, 10), "pve-snap:"+strconv.FormatInt(id, 10)); err != nil {
 		return err
 	}
 	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM job_log WHERE job_id IN (SELECT id FROM jobs WHERE target_id=?)`, `DELETE FROM jobs WHERE target_id=?`, `DELETE FROM samples WHERE target_id=?`, `DELETE FROM script_runs WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {

@@ -49,7 +49,8 @@ For a trusted certificate, run it behind your reverse proxy with `UPDMON_TLS=off
 
 - Stored credentials are encrypted with AES-256-GCM using a key file in `/data` that is never in the database. Back up `master.key` separately.
 - Every stored secret needs at least 25 characters (spaces allowed), and the monitoring credentials are read-only.
-- Nothing powerful is stored unless you opt in. Admin credentials for patching are typed per job, held in memory for minutes, used once and wiped. A stored login (needed for armed updates and maintenance windows) is a dedicated, low-privilege SSH login kept encrypted, and needs your password and an authenticator code. See [docs/patching.md](docs/patching.md).
+- Nothing powerful is stored unless you opt in. Admin credentials for patching are typed per job, held in memory for minutes, used once and wiped. A stored login (needed for armed updates and maintenance windows) is a dedicated, low-privilege SSH login kept encrypted. Changing the address or host key of a system erases it. See [docs/patching.md](docs/patching.md).
+- **Settings > Security** chooses which actions ask for your password and a code, signs you out when idle (30 minutes by default), and lists sign-ins and signed-in devices.
 - Sign-in is a password plus a second check: an authenticator app, or an approval tap on your phone through Home Assistant (off until you test it). Optional OIDC single sign-on.
 - Strict Content-Security-Policy (see [Scripts](#scripts)), no external assets, CSRF tokens, rate limits, hashed session tokens, an audit log of every change.
 
@@ -57,13 +58,15 @@ Details and the threat model are in [SECURITY.md](SECURITY.md).
 
 ## Scripts
 
-Pages work without JavaScript. Five small same-origin files in `/static` add conveniences and nothing depends on them:
+Pages work without JavaScript. Small same-origin files in `/static` add conveniences and nothing depends on them:
 
 - `filter.js` (every page): filters apps and bookmarks as you type, `/` focuses the filter box, Ctrl or Cmd with K opens the jump menu. It makes no requests and stores nothing.
 - `board.js` (only on Overview edit mode): drags and resizes tiles and widgets, then puts the result in the Save form. Without it use *Set positions with a form*. It makes no requests.
 - `livelog.js` (only on a job page while the job has not finished): shows the job's log line by line as it is produced, over a same-origin Server-Sent Events stream (`/jobs/{id}/stream`, needs your session). Without it the page reloads every few seconds instead. Log lines are redacted and shown as text.
 - `livepage.js` (Overview, Systems, Automation): while a check or job runs, when a result comes in and once a minute it fetches the page again in the background and swaps in only the parts that changed (so "Check now" shows a "Checking for updates…" animation and then the new time and counts, with no reload). A signed-in event stream (`/live/events`) tells it when to fetch; it carries no data. Without it the page reloads itself every few seconds while something runs, using a meta refresh inside `<noscript>`.
 - `clockpick.js` (every page with a time field): a calendar and a digital clock (scroll columns, free typing) on top of the plain date and time inputs, in the 12 or 24-hour style chosen in Settings. The form still posts a date as `YYYY-MM-DD` and a time as `HH:MM`, read in the container's time zone, which is shown next to the value. Without it the browser's own date and time inputs are used. It makes no requests.
+
+- `idle.js` (every page once signed in): tells the server about real use at most once a minute, and warns one minute before you are signed out for being idle. The server decides; without the script you are still signed out.
 
 The policy is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`: no inline script or style, nothing from other origins.
 

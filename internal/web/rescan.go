@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -304,43 +303,4 @@ func (s *Server) liveRefreshSecs() int {
 		return 0
 	}
 	return int(s.Runner.LiveEvery() / time.Second)
-}
-
-// osScan is what the last read of a Docker host's packages found. Lighthouse reads them only when the
-// system has a stored SSH login; without one the host is simply not checked.
-type osScan struct {
-	At     time.Time `json:"at"`
-	Items  []string  `json:"items,omitempty"`
-	Reboot bool      `json:"reboot,omitempty"`
-	Err    string    `json:"err,omitempty"`
-}
-
-func osScanKey(tid int64) string { return "os_scan:" + strconv.FormatInt(tid, 10) }
-
-// scanDockerOS runs after each system's check. For a Docker host with a stored SSH login it reads the
-// pending packages and remembers them.
-func (s *Server) scanDockerOS(ctx context.Context, t *store.Target) {
-	if t.Kind != "docker" || s.Store.Cred(sched.SSHCredKey(t.ID)) == "" {
-		return
-	}
-	sc := osScan{At: time.Now()}
-	p, err := s.Sched.CheckOS(ctx, t)
-	if err != nil {
-		sc.Err = sched.Plain(err)
-	} else {
-		sc.Items, sc.Reboot = p.Items, p.Reboot
-	}
-	if b, err := json.Marshal(sc); err == nil {
-		s.Store.SetSetting(osScanKey(t.ID), string(b))
-	}
-}
-
-// osScanOf is the last read of a Docker host's packages, if there is one.
-func (s *Server) osScanOf(tid int64) (osScan, bool) {
-	var sc osScan
-	raw := s.Store.Setting(osScanKey(tid), "")
-	if raw == "" || json.Unmarshal([]byte(raw), &sc) != nil || sc.At.IsZero() {
-		return sc, false
-	}
-	return sc, true
 }

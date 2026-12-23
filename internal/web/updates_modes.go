@@ -366,12 +366,7 @@ func (s *Server) loginStore(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			s.renderUpdateSettings(w, r, ses, t, msg, code, nil)
 			return
 		}
-		s.Store.SetCred(sched.SSHCredKey(t.ID), "")
-		s.stepDown(t, t.Mode(), jobs.TrustManual)
-		if t.Mode().AtLeast(jobs.TrustArmed) {
-			s.Store.SetMode(t.ID, jobs.TrustManual)
-		}
-		s.Store.Audit(s.actor(ses), "ssh-login-removed", t.Name)
+		s.forgetLogin(s.actor(ses), t)
 		redirect(w, r, "/systems/"+itoa(t.ID)+"/updates"+flashParam("login-removed"))
 		return
 	}
@@ -389,17 +384,10 @@ func (s *Server) loginStore(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderUpdateSettings(w, r, ses, t, msg, code, nil)
 		return
 	}
-	blob := sched.EncodeCred(cred)
-	sealed := s.Box.Seal(blob, store.CredAAD(sched.SSHCredKey(t.ID)))
-	secrets.Zero(blob)
-	if err := s.Store.SetCred(sched.SSHCredKey(t.ID), sealed); err != nil {
-		s.renderUpdateSettings(w, r, ses, t, err.Error(), 500, nil)
+	if err := s.saveLogin(s.actor(ses), t, cred); err != nil {
+		s.renderUpdateSettings(w, r, ses, t, err.Error(), 400, nil)
 		return
 	}
-	if !t.Mode().AtLeast(jobs.TrustArmed) {
-		s.Store.SetMode(t.ID, jobs.TrustArmed) // a stored login is what Armed means; nobody has to pick it
-	}
-	s.Store.Audit(s.actor(ses), "ssh-login-stored", t.Name+": user "+cred.User+" (encrypted)")
 	redirect(w, r, "/systems/"+itoa(t.ID)+"/updates"+flashParam("login-stored"))
 }
 

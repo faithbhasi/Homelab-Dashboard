@@ -57,7 +57,7 @@
 <label>SSH private key <textarea name="ssh_key_{{.TID}}" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
 <label>Key passphrase <input type="password" name="ssh_passphrase_{{.TID}}" autocomplete="new-password"></label></details>
 {{if .Stored}}<p class="help">A login is stored (user <b>{{.Stored}}</b>). Leave the password empty to use it.</p>{{else}}<p class="help">Typed for this update, kept in memory, wiped when it ends.</p>{{end}}
-{{if and .HasOS (not .Helper)}}<p class="help">A stored login can run operating system updates only through the helper script on the machine. Install it from the <a href="/systems/{{.TID}}/updates">update settings</a> first.</p>{{end}}
+{{if and .HasOS (not .Helper)}}<p class="help">A stored login can run operating system updates only through the helper script on the machine. <a href="/systems/{{.TID}}/credentials">Set up saved updates for this machine</a> first.</p>{{end}}
 </details></article>{{end}}
 <label class="check"><input type="checkbox" name="remember" value="1"{{if eq .Remember "1"}} checked{{end}}> Save this login <span class="help">encrypted on disk, so a later update or a schedule needs no typing</span></label>
 </section>

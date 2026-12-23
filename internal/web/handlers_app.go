@@ -381,6 +381,25 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 	}
 
+	moved := existing != nil && store.CheckMoved(existing.Config, f.Values)
+	if moved && existing.SecretSealed != "" && secret == "" {
+		bad("The address or key changed, so the saved " + spec.SecretLabel + " is not sent there. Enter it again to save this change.")
+		return
+	}
+	// an update address that came from the old address goes with it, and is read again below
+	if existing != nil {
+		was := guessAddr(existing)
+		now := *existing
+		now.Config = f.Values
+		pinned := strings.TrimSuffix(strings.Trim(existing.Config["patch_addr"], "[]"), ":22")
+		if pinned != "" && (was != guessAddr(&now) || (kind == "linux" && moved)) && (pinned == was || pinned == existing.Config["addr"]) {
+			moved = true
+			for _, k := range []string{"patch_addr", "patch_host_key", "ssh_cand_key"} {
+				delete(f.Values, k)
+			}
+		}
+	}
+
 	picked := r.FormValue("picked") == "1"
 	if existing == nil && kind == "docker" && r.FormValue("preview") == "1" && !picked {
 		if l, err := s.previewFound(r.Context(), f.Values); err == nil {
@@ -409,6 +428,9 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 		s.Store.Audit(s.actor(ses), "system-edited", f.Name)
+		if moved {
+			go s.captureSSH(id)
+		}
 	}
 	t, _ := s.Store.Target(id)
 	if secret != "" {

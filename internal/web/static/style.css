@@ -1157,3 +1157,9 @@ form:not(:has(input[name=ask_signin]:checked)) .riskbox{display:block}
 .signins tr.bad td{background:color-mix(in srgb,var(--bad) 9%,transparent)}
 .secnotice{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .secnotice p{margin:0}
+.subseg{margin-bottom:1.25rem}
+.idlewarn .pad{padding:1rem 1.25rem 1.25rem}
+.popbody>section.card h3{margin-top:0}
+.popbody section.card details{margin:.75rem 0}
+.credacts{margin:1rem 0}
+.popbody .setup{border-top:1px solid var(--line);padding-top:1rem}

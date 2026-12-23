@@ -413,7 +413,8 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 			n := &loginNeed{TID: tg.ID, Name: tg.Name, Locked: tg.NotifyOnly(), Helper: tg.Config["helper"] == "1"}
 			_, _, aerr := sched.SSHEndpoint(tg)
 			n.NoAddr = aerr != nil
-			n.Addr, n.Pinned = tg.Config["patch_addr"], tg.Config["patch_host_key"] != ""
+			n.Addr, n.User = s.guessLogin(tg)
+			n.Pinned = tg.Config["patch_host_key"] != ""
 			if pk, _, _, _, err := parseAuthorizedKey(tg.Config["patch_host_key"]); err == nil {
 				n.Fpr = checksFingerprint(pk)
 			}
@@ -422,7 +423,6 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 					n.Cand = checksFingerprint(pk)
 				}
 			}
-			n.User = s.Store.Setting("ssh_user:"+strconv.FormatInt(tg.ID, 10), tg.Config["patch_user"])
 			n.Stored = s.storedUser(tg.ID)
 			needs[tg.ID] = n
 			order = append(order, tg.ID)
@@ -526,19 +526,11 @@ func (s *Server) policyNote(j *jobs.Job) string {
 
 // storedUser is the user name of the stored encrypted SSH login of a system, or "".
 func (s *Server) storedUser(tid int64) string {
-	sealed := s.Store.Cred(sched.SSHCredKey(tid))
-	if sealed == "" {
-		return ""
-	}
-	b, err := s.Box.Open(sealed, store.CredAAD(sched.SSHCredKey(tid)))
+	c, err := s.storedLogin(tid)
 	if err != nil {
 		return ""
 	}
-	defer secrets.Zero(b)
-	c, err := sched.DecodeCred(b)
-	if err != nil {
-		return ""
-	}
+	defer zeroCred(&c)
 	return c.User
 }
 

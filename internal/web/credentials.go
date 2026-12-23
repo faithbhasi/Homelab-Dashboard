@@ -3,7 +3,6 @@ package web
 import (
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
@@ -115,36 +114,9 @@ func (s *Server) rotatePost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if t == nil {
 		return
 	}
-	sp := specs[t.Kind]
-	if sp.SecretLabel == "" {
-		s.fail(w, r, ses, 400, "This kind of system has no stored credential.")
+	if err := s.saveCheck(r.Context(), s.actor(ses), t, r.FormValue("secret")); err != nil {
+		s.renderRotate(w, r, ses, t, err.Error(), 400)
 		return
 	}
-	secret := r.FormValue("secret")
-	if sp.SecretArea {
-		secret = normalisePEM(secret)
-	} else {
-		secret = strings.TrimSpace(secret) // a pasted token often carries a trailing newline
-	}
-	bad := func(m string) { s.renderRotate(w, r, ses, t, m, 400) }
-	if secret == "" {
-		bad(sp.SecretLabel + " is required.")
-		return
-	}
-	plain := []byte(secret)
-	res := s.Runner.Check(r.Context(), t.Kind, t.Config, plain)
-	if res.Err != nil {
-		secrets.Zero(plain)
-		bad("The new credential did not work, so nothing was changed: " + res.Err.Error())
-		return
-	}
-	err := s.Store.SetTargetSecret(t.ID, s.Box.Seal(plain, t.AAD()))
-	secrets.Zero(plain)
-	if err != nil {
-		bad(err.Error())
-		return
-	}
-	s.Vault.Wipe("target:" + strconv.FormatInt(t.ID, 10))
-	s.Store.Audit(s.actor(ses), "credential-rotated", t.Name)
 	redirect(w, r, "/settings/credentials"+flashParam("rotated"))
 }

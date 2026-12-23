@@ -54,6 +54,7 @@
 <a role="menuitem" href="/systems/{{.HostID}}">{{if eq .Kind "host"}}Open system{{else}}Open its host{{end}}</a>
 {{if .Pending}}<a role="menuitem" href="/updates/start?sel={{.Sel}}">Update…</a>{{end}}
 {{if .ItemID}}{{if .URL}}<a role="menuitem" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Open web page</a>{{end}}<a role="menuitem" href="/items/{{.ItemID}}">{{if .Gone}}Remove…{{else if .URL}}Edit…{{else}}Add address…{{end}}</a>{{end}}
+<a role="menuitem" href="/systems/{{.HostID}}/credentials{{if .ItemID}}?item={{.ItemID}}{{end}}">Credentials…</a>
 {{if eq .Kind "host"}}<a role="menuitem" href="/systems/{{.HostID}}/updates">Update settings</a><a role="menuitem" data-popup href="/systems/{{.HostID}}/power/reboot">Reboot…</a><a role="menuitem" data-popup href="/systems/{{.HostID}}/power/shutdown">Shut down…</a>
 <form method="post" action="/scan/{{.HostID}}" data-live-form><input type="hidden" name="csrf" value="{{$L.CSRF}}"><button role="menuitem" class="link">Check now</button></form>{{end}}
 {{if .Ctl}}{{if .Ctl.Docker}}{{if .Ctl.Running}}<a role="menuitem" data-popup href="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/restart?n={{.Name}}">Restart…</a><a role="menuitem" data-popup href="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/stop?n={{.Name}}">Stop…</a>{{else}}<a role="menuitem" data-popup href="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/start?n={{.Name}}">Start…</a>{{end}}

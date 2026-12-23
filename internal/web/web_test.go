@@ -281,10 +281,10 @@ func TestSystemsAlertsSettings(t *testing.T) {
 	if p, err := h.box.Open(nas.SecretSealed, nas.AAD()); err != nil || string(p) != long {
 		t.Fatalf("sealed secret does not round-trip: %v", err)
 	}
-	// editing with a blank secret keeps it
-	h.post("/systems/"+itoa(nas.ID), url.Values{"csrf": {tok}, "name": {"NAS"}, "host": {"10.0.0.3"}, "action": {"save"}})
+	// editing with a blank secret keeps it (a new address asks for it again: see credpopup_test.go)
+	h.post("/systems/"+itoa(nas.ID), url.Values{"csrf": {tok}, "name": {"NAS"}, "host": {nas.Config["host"]}, "group": {"Storage"}, "action": {"save"}})
 	nas, _ = h.st.Target(nas.ID)
-	if nas.Config["host"] != "10.0.0.3" || nas.SecretSealed == "" {
+	if nas.Config["group"] != "Storage" || nas.SecretSealed == "" {
 		t.Fatalf("edit lost data: %+v", nas)
 	}
 

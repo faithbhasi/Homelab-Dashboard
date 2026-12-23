@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -12,10 +11,7 @@ import (
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
-	"golang.org/x/crypto/ssh"
 )
 
 // The waits are short for every test, and set before any test starts so that a re-check left running
@@ -302,45 +298,5 @@ func TestOSButtonHiddenWhenCurrent(t *testing.T) {
 	h.st.SetSetting(osUpdatedKey(id), time.Now().Add(-osUpdatedTTL-time.Hour).Format(time.RFC3339))
 	if _, body, _ = h.get("/automation?view=scripts"); !strings.Contains(body, "Update the operating system") {
 		t.Fatal("the button should come back once the old result is too old to trust")
-	}
-}
-
-type aptExec struct{ out *string }
-
-func (a aptExec) Root(ctx context.Context, cmd string) (string, error) {
-	if strings.Contains(cmd, "reboot-required") {
-		return "", errors.New("exit 1")
-	}
-	return *a.out, nil
-}
-func (aptExec) Close() error { return nil }
-
-// With a stored SSH login a scan reads a Docker host's packages, and the OS row shows what it found.
-func TestDockerHostOSPendingFromStoredLogin(t *testing.T) {
-	h := newHarness(t)
-	h.signedIn()
-	const hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dkTrHzmpK"
-	id, _ := h.st.CreateTarget("Docker-VM", "docker", map[string]string{"url": "http://10.0.0.1:2375", "patch_addr": "10.0.0.9", "patch_host_key": hostKey})
-	tg, _ := h.st.Target(id)
-	out := "Listing...\nlibc6/stable 2.2 amd64 [upgradable from: 2.1]\n"
-	h.srv.Sched.Dial = func(ctx context.Context, addr string, hk ssh.PublicKey, c patch.Cred) (patch.Executor, error) {
-		return aptExec{&out}, nil
-	}
-	h.srv.scanDockerOS(context.Background(), tg) // no stored login: nothing is read
-	if _, ok := h.srv.osScanOf(id); ok {
-		t.Fatal("read a host's packages without a stored login")
-	}
-	blob, _ := json.Marshal(map[string]any{"U": "admin", "P": []byte("pw")})
-	h.st.SetCred(sched.SSHCredKey(id), h.srv.Box.Seal(blob, store.CredAAD(sched.SSHCredKey(id))))
-	h.srv.scanDockerOS(context.Background(), tg)
-	_, body, _ := h.get("/automation?view=scripts")
-	if !strings.Contains(body, "Update the operating system") || strings.Contains(body, "not checked by Lighthouse") {
-		t.Fatal("a pending package should show the OS update button with a count")
-	}
-	out = "Listing...\n"
-	h.srv.scanDockerOS(context.Background(), tg)
-	_, body, _ = h.get("/automation?view=scripts")
-	if strings.Contains(body, "Update the operating system") || !strings.Contains(body, "up to date (read over SSH") {
-		t.Fatal("nothing pending should hide the button")
 	}
 }

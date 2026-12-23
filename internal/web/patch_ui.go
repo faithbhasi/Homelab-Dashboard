@@ -137,6 +137,9 @@ func scanErr(addr string, err error) string {
 }
 
 func guessAddr(t *store.Target) string {
+	if h := strings.TrimSpace(t.Config["host_addr"]); h != "" {
+		return h
+	}
 	a := t.Config["addr"]
 	if a == "" {
 		a = t.Config["url"]

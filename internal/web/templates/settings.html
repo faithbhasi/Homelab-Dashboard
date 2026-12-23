@@ -104,8 +104,8 @@
 
 {{define "secactivity"}}
 <h2>Sign-ins</h2>
-{{if .Signins}}<div class="scroll"><table class="plain signins"><thead><tr><th>Time</th><th>User</th><th>IP address</th><th>Browser</th><th>Result</th></tr></thead><tbody>
-{{range .Signins}}<tr{{if not .OK}} class="bad"{{end}}><td class="mono">{{.TS.Format "2006-01-02 15:04"}}</td><td>{{.User}}</td><td class="mono">{{.IP}}</td><td>{{.Browser}}</td><td><span class="pill {{if .OK}}ok{{else}}failed{{end}}">{{.Result}}</span></td></tr>{{end}}
+{{if .Signins}}<div class="scroll"><table class="plain signins"><thead><tr><th>Result</th><th>Time</th><th>User</th><th>IP address</th><th>Browser</th></tr></thead><tbody>
+{{range .Signins}}<tr{{if not .OK}} class="bad"{{end}}><td><span class="pill {{if .OK}}ok{{else}}failed{{end}}">{{.Result}}</span></td><td class="mono">{{.TS.Format "2006-01-02 15:04"}}</td><td>{{.User}}</td><td class="mono">{{.IP}}</td><td>{{.Browser}}</td></tr>{{end}}
 </tbody></table></div>{{else}}<p class="help">Nothing recorded yet. Sign-ins are recorded from now on.</p>{{end}}
 <h2>Signed-in devices</h2>
 <ul class="card devices">{{range .Devices}}<li><div><b>{{.Browser}}</b>{{if .This}} <span class="pill ok">This device</span>{{end}}<br><span class="help">{{.User}} · {{if .IP}}{{.IP}} · {{end}}last used {{ago .LastSeen}} · signed in {{ago .Created}}</span></div>

@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -11,8 +10,8 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
-	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/homelab-dashboard/internal/updater"
 )
 
 // captureSSH remembers where to connect for updates when a system is added, using addresses Lighthouse
@@ -82,6 +81,23 @@ func (s *Server) previewTest(w http.ResponseWriter, r *http.Request, ses *Sess) 
 
 // testConnection runs the four checks for one system and returns what it found.
 func (s *Server) testConnection(r *http.Request, j *jobs.Job, tg *store.Target) []string {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	return s.tryLogin(ctx, tg, func() (patch.Cred, error) {
+		suffix := "_" + itoa(tg.ID)
+		if r.FormValue("ssh_password"+suffix) != "" || r.FormValue("ssh_key"+suffix) != "" {
+			return sshCredFrom(r, suffix)
+		}
+		c, err := s.loginFor(j, tg, nil)
+		if err != nil {
+			err = errString("no login to try: type the SSH user and password above, or store a login.")
+		}
+		return c, err
+	})
+}
+
+// tryLogin runs the four checks with the login that login returns, which it zeroes.
+func (s *Server) tryLogin(ctx context.Context, tg *store.Target, login func() (patch.Cred, error)) []string {
 	name := tg.Name + ": "
 	addr, hk, err := sched.SSHEndpoint(tg)
 	if err != nil {
@@ -93,8 +109,6 @@ func (s *Server) testConnection(r *http.Request, j *jobs.Job, tg *store.Target) 
 		return []string{"✓ " + name + "address " + a, "✗ " + name + "its host key is not pinned yet. Press Confirm and approve the fingerprint, or scan it in the update settings."}
 	}
 	out := []string{"✓ " + name + "address " + addr}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
 	pk, err := checks.ScanHostKey(ctx, addr)
 	if err != nil {
 		return append(out, "✗ "+name+"could not reach the machine: "+sched.Plain(err))
@@ -104,31 +118,23 @@ func (s *Server) testConnection(r *http.Request, j *jobs.Job, tg *store.Target) 
 	}
 	_, fpr := checks.HostKeyLine(pk)
 	out = append(out, "✓ "+name+"host key matches the pinned one ("+fpr+")")
-	var typed *patch.Cred
-	suffix := "_" + strconv.FormatInt(tg.ID, 10)
-	if r.FormValue("ssh_password"+suffix) != "" || r.FormValue("ssh_key"+suffix) != "" {
-		c, err := sshCredFrom(r, suffix)
-		if err != nil {
-			return append(out, "✗ "+name+err.Error())
-		}
-		typed = &c
-	}
-	cred, err := s.loginFor(j, tg, typed)
-	if typed != nil {
-		zeroCred(typed)
-	}
+	cred, err := login()
 	if err != nil {
-		return append(out, "✗ "+name+"no login to try: type the SSH user and password above, or store a login.")
+		return append(out, "✗ "+name+err.Error())
 	}
+	root := cred.User == "root"
 	ex, err := s.Sched.Dial(ctx, addr, hk, cred)
-	secrets.Zero(cred.Password)
-	secrets.Zero(cred.Key)
-	secrets.Zero(cred.Passphrase)
+	zeroCred(&cred)
 	if err != nil {
 		return append(out, "✗ "+name+"login: "+sched.Plain(err))
 	}
 	defer ex.Close()
 	out = append(out, "✓ "+name+"login accepted")
+	if tg.Config["helper"] == "1" && !root { // its sudo rule allows the helper and nothing like a shell
+		if _, err := patch.Run(ctx, ex, false, "sudo", "-n", "-l", updater.HelperPath, "x"); err == nil {
+			return append(out, "✓ "+name+"may run the helper")
+		}
+	}
 	if got, err := ex.Root(ctx, "id -u"); err != nil {
 		return append(out, "✗ "+name+"sudo: "+sched.Plain(err))
 	} else if strings.TrimSpace(got) != "0" {

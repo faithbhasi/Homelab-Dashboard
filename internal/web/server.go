@@ -105,6 +105,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 		}
 		s.pages[name] = t
 	}
+	st.OnForget = s.forgotten
 	// people upgrading are told once that the switches exist and that idle sessions now end
 	if st.CountUsers() > 0 && st.Setting(settingSecNotice, "") == "" {
 		st.SetSetting(settingSecNotice, "1")
@@ -203,6 +204,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /systems/{id}", s.protected(s.systemForm))
 	s.mux.HandleFunc("POST /systems/{id}", s.protected(s.systemSave))
 	s.mux.HandleFunc("POST /systems/{id}/delete", s.protected(s.systemDelete))
+	s.mux.HandleFunc("GET /systems/{id}/credentials", s.protected(s.credPopup))
+	s.mux.HandleFunc("POST /systems/{id}/credentials", s.protected(s.credPopupPost))
 	s.mux.HandleFunc("POST /credentials/{id}/test", s.protected(s.credentialTest))
 	s.mux.HandleFunc("GET /credentials/{id}/rotate", s.protected(s.rotateForm))
 	s.mux.HandleFunc("POST /credentials/{id}/rotate", s.protected(s.rotatePost))

@@ -138,7 +138,6 @@ func askTilesKey(tid int64) string { return "ask_tiles:" + strconv.FormatInt(tid
 // afterCheck runs after each good check of a system.
 func (s *Server) afterCheck(ctx context.Context, t *store.Target, res checks.Result) {
 	s.syncItems(ctx, t, res)
-	s.scanDockerOS(ctx, t)
 }
 
 // ownLink is the address of a system's own web page.

@@ -9,7 +9,7 @@
   if (typeof HTMLDialogElement === 'undefined' || !window.fetch || !window.DOMParser) return;
   var LH = (window.LH = window.LH || {});
   // the pages that open here, by path
-  var POPUP = /^\/(apps|bookmarks|widgets|board|board\/layout|arrange|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/updates|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose)$/;
+  var POPUP = /^\/(apps|bookmarks|widgets|board|board\/layout|arrange|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/updates|systems\/\d+\/credentials|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose)$/;
   var dlg = null, body = null, title = null, opener = null;
 
   function make() {
@@ -62,6 +62,7 @@
     if (LH.logoctl) LH.logoctl(body);
     var f = body.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea');
     if (f) { try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }
+    body.scrollTop = 0;
     return true;
   }
 
@@ -112,6 +113,7 @@
       if (r.redirected) {
         var p = new URL(r.url).pathname;
         // the action is done: show its result on the page you were on (a popup page just closes)
+        if (/\/credentials$/.test(p) && POPUP.test(p)) { return r.text().then(show); } // it shows what is saved now
         if (POPUP.test(p)) { location.reload(); } else { location.assign(r.url); }
         return;
       }
