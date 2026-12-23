@@ -189,6 +189,10 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, _ bool, actor,
 			}
 			out = append(out, j)
 		default: // host: OS packages
+			if !patchable[tg.Kind] {
+				skipped = append(skipped, skipNote{What: tg.Name, Why: "Lighthouse only checks it. Install its updates from its own page", Link: tg.Config["url"]})
+				continue
+			}
 			idb := make([]byte, 4)
 			rand.Read(idb)
 			p, err := sched.PlanOS(tg, patch.Reboot(reboot), hex.EncodeToString(idb))
