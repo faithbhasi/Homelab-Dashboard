@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -134,7 +135,7 @@ func (v sysView) Active() bool {
 
 // match reports whether a row passes every filter.
 func (v sysView) match(row sysRow) bool {
-	if v.Q != "" && !strings.Contains(strings.ToLower(row.Name+" "+row.Sub+" "+row.Host+" "+row.KindLabel), strings.ToLower(v.Q)) {
+	if v.Q != "" && !strings.Contains(strings.ToLower(row.Name+" "+row.Show+" "+row.Sub+" "+row.Host+" "+row.KindLabel), strings.ToLower(v.Q)) {
 		return false
 	}
 	switch {
@@ -199,6 +200,12 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 		}
 	}
 	lastUpd := s.Store.LastUpdates()
+	items := map[int64][]store.Item{}
+	if all, err := s.Store.Items(0); err == nil {
+		for _, i := range all {
+			items[i.TargetID] = append(items[i.TargetID], i)
+		}
+	}
 	var out []sysGroup
 	for i := range cs {
 		c := cs[i]
@@ -312,6 +319,28 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 				child(kind, label, res, ci, sel)
 			}
 		}
+		for _, it := range items[c.T.ID] {
+			kind, label := kindFor(it.Kind)
+			if kind == "" {
+				continue
+			}
+			name := it.Key
+			if kind != "container" {
+				name = it.Detected.Name + " (" + it.Key + ")"
+			}
+			n := slices.IndexFunc(g.Children, func(r sysRow) bool { return r.Kind == kind && r.Name == name && r.ItemID == 0 })
+			switch {
+			case it.Missing && n < 0:
+				g.Children = append(g.Children, sysRow{Kind: kind, KindLabel: label, Name: name, Show: it.Name(), Sub: it.Detected.Image, Host: c.T.Name, HostID: c.T.ID, Group: it.Group(), C: &c,
+					State: "missing", StateText: "Not found", Attn: 2, StateKind: "stopped", ItemID: it.ID, URL: it.URL(), Gone: true, Checked: checked})
+			case n >= 0 && !it.Missing:
+				r := &g.Children[n]
+				r.ItemID, r.URL = it.ID, it.URL()
+				if _, ok := it.Edited["name"]; ok {
+					r.Show = it.Name()
+				}
+			}
+		}
 		var extra []*ctrlInfo
 		for _, ci := range live {
 			if ci.TID == c.T.ID && !used[ci] {
@@ -391,7 +420,7 @@ func (s *Server) renderSystems(w http.ResponseWriter, r *http.Request, ses *Sess
 	L["CSRF"] = ses.S.CSRF
 	v := L["V"].(sysView)
 	s.render(w, r, ses, "systems", status, map[string]any{
-		"Title": "Systems", "L": L, "V": v, "CtlErrs": L["CtlErrs"],
+		"Title": "Systems", "Offers": s.offerNames(), "L": L, "V": v, "CtlErrs": L["CtlErrs"],
 		"Specs": specList, "Host": r.URL.Query().Get("add") == "host", "Flash": flashFrom(r), "Error": errMsg, "Next": L["Next"],
 		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "AnyHosts": L["AnyHosts"], "Shown": L["Shown"],
 		"ApplyOn": applyEnabled, "ModesOn": modesEnabled,

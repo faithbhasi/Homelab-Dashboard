@@ -71,6 +71,7 @@ func ProxmoxCheck(ctx context.Context, c *http.Client, baseURL, node, tokenID, s
 		return r
 	}
 	r.Resources = res
+	r.Found, r.FoundAll = PVEFound(res), len(res) > 0 // an empty reply is a token without rights, not an empty host
 	return r
 }
 

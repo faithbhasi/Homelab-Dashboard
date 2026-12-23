@@ -235,6 +235,8 @@ func (s *Server) layoutImport(w http.ResponseWriter, r *http.Request, ses *Sess)
 			s.Store.SetSetting(k, "")
 		}
 	}
+	s.appsMu.Lock()
+	defer s.appsMu.Unlock()
 	s.saveApps(f.Apps)
 	s.saveBookmarks(f.Bookmarks)
 	s.saveWidgets(f.Widgets)

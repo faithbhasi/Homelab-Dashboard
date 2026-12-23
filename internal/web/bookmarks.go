@@ -5,10 +5,12 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
 // Bookmarks are plain links under group headings, for the sites you open but do not need a tile for.
-// They are kept as JSON in the "bookmarks" setting and shown on the overview under the apps.
+// They are kept in the apps table and shown on the overview under the apps.
 
 type Bookmark struct {
 	ID    int    `json:"id"`
@@ -23,14 +25,34 @@ type bookmarkGroup struct {
 }
 
 func (s *Server) loadBookmarks() []Bookmark {
-	var b []Bookmark
-	_ = json.Unmarshal([]byte(s.Store.Setting("bookmarks", "[]")), &b)
-	return b
+	ts, _ := s.Store.Tiles("bookmark")
+	var out []Bookmark
+	for _, t := range ts {
+		var b Bookmark
+		json.Unmarshal([]byte(t.Edited), &b)
+		b.ID = t.ID
+		out = append(out, b)
+	}
+	return out
 }
 
-func (s *Server) saveBookmarks(b []Bookmark) error {
-	j, _ := json.Marshal(b)
-	return s.Store.SetSetting("bookmarks", string(j))
+func (s *Server) saveBookmarks(list []Bookmark) error {
+	ts := make([]store.Tile, 0, len(list))
+	top := 0
+	for _, b := range list {
+		top = max(top, b.ID)
+	}
+	seen := map[int]bool{}
+	for _, b := range list {
+		if b.ID <= 0 || seen[b.ID] { // an imported list can hold the same id twice
+			top++
+			b.ID = top
+		}
+		seen[b.ID] = true
+		j, _ := json.Marshal(b)
+		ts = append(ts, store.Tile{ID: b.ID, Edited: string(j)})
+	}
+	return s.Store.SaveTiles("bookmark", ts)
 }
 
 // bookmarkGroups lists the links that match q, in the order they were added, under their group.
@@ -130,7 +152,10 @@ func (s *Server) bookmarksPost(w http.ResponseWriter, r *http.Request, ses *Sess
 		s.fail(w, r, ses, 400, "That is more than 300 bookmarks.")
 		return
 	}
-	s.saveBookmarks(marks)
+	if err := s.saveBookmarks(marks); err != nil {
+		s.fail(w, r, ses, 500, err.Error())
+		return
+	}
 	s.Store.Audit(s.actor(ses), "bookmarks-edited", "")
 	if act == "done" {
 		redirect(w, r, "/")

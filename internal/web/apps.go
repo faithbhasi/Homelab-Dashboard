@@ -17,7 +17,9 @@ import (
 // The launcher: apps the person opens from the overview. Each app is a name, a link, a short icon
 // (an emoji or a few letters, because the page may not load remote images), an optional group, an
 // optional up/down check, and an optional link to a monitored system so its updates and the Patch
-// button show on the tile. The list is kept as JSON in the "apps" setting.
+// button show on the tile. The list is in the apps table; items.go reads and writes it.
+
+const maxApps = 200
 
 type App struct {
 	ID        int    `json:"id"`
@@ -31,17 +33,7 @@ type App struct {
 	Container string `json:"container,omitempty"` // a container (name or image) on that Docker system; the update badge follows it
 	System    int64  `json:"system,omitempty"`    // a monitored system this app runs on or is, 0 for none
 	Check     bool   `json:"check,omitempty"`     // probe the address to show a status dot
-}
-
-func (s *Server) loadApps() []App {
-	var a []App
-	_ = json.Unmarshal([]byte(s.Store.Setting("apps", "[]")), &a)
-	return a
-}
-
-func (s *Server) saveApps(a []App) error {
-	b, _ := json.Marshal(a)
-	return s.Store.SetSetting("apps", string(b))
+	Item      int64  `json:"-"`                   // the container, guest or system it was made for; its name and address are the item's
 }
 
 // validAppURL accepts only web addresses, so a tile can never carry a javascript: or file: link.
@@ -280,6 +272,8 @@ func (s *Server) appsForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	s.appsMu.Lock()
+	defer s.appsMu.Unlock()
 	apps := s.loadApps()
 	sysOK := map[int64]bool{}
 	for _, o := range s.sysOptions() {
@@ -377,7 +371,7 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			break
 		}
 	}
-	if len(apps) > 200 {
+	if len(apps) > maxApps {
 		s.fail(w, r, ses, 400, "That is more than 200 apps.")
 		return
 	}
@@ -429,6 +423,8 @@ func (s *Server) appsOrder(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		reply(400, "That order could not be read.")
 		return
 	}
+	s.appsMu.Lock()
+	defer s.appsMu.Unlock()
 	apps := s.loadApps()
 	byID := map[int]App{}
 	for _, a := range apps {

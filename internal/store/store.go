@@ -69,7 +69,11 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1) // tiny app; one connection avoids lock contention
+	db.SetMaxOpenConns(1)                          // tiny app; one connection avoids lock contention
+	if err := migrateItems(db, path); err != nil { // first: it copies the database before anything is changed
+		db.Close()
+		return nil, err
+	}
 	if _, err := db.Exec(schema); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
@@ -360,6 +364,9 @@ func (s *Store) SetPatchEnabled(id int64, on bool) error {
 }
 
 func (s *Store) DeleteTarget(id int64) error {
+	if err := s.dropItems(id); err != nil {
+		return err
+	}
 	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM job_log WHERE job_id IN (SELECT id FROM jobs WHERE target_id=?)`, `DELETE FROM jobs WHERE target_id=?`, `DELETE FROM samples WHERE target_id=?`, `DELETE FROM script_runs WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
 		if _, err := s.db.Exec(q, id); err != nil {
 			return err

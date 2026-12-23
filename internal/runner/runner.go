@@ -26,9 +26,9 @@ type Runner struct {
 	Box   *secrets.Box
 	Send  func(ctx context.Context, title, body string) error
 	Check func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result
-	// After, when set, is called once for each system after its check, to read what the check cannot
-	// (a Docker host's operating system packages). It must never fail the scan.
-	After func(ctx context.Context, t *store.Target)
+	// After, when set, is called once for each system after a good check, with what it found. It must never
+	// fail the scan.
+	After func(ctx context.Context, t *store.Target, res checks.Result)
 
 	mu      sync.Mutex
 	running bool
@@ -178,7 +178,7 @@ func (r *Runner) scanClaimed(ctx context.Context, actor string, targets []*store
 		secrets.Zero(secret)
 		r.record(t, res, prev, &items, &sum, today, weekly, fresh, retryFail)
 		if r.After != nil && res.Err == nil {
-			r.After(ctx, t)
+			r.After(ctx, t, res)
 		}
 	}
 

@@ -1,0 +1,193 @@
+package checks
+
+import (
+	"context"
+	"crypto/tls"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Found is one container, VM or LXC as Docker or Proxmox reports it.
+type Found struct {
+	Kind    string // container, qemu or lxc
+	Key     string // the container name, or the vmid
+	Name    string
+	Project string // the Compose project, if any
+	Group   string // the group it is shown in, when that is not the project
+	State   string
+	Image   string
+	Node    string   // the Proxmox node
+	Links   []string // the addresses a browser could open it at
+}
+
+type dockerPort struct {
+	IP                      string
+	PrivatePort, PublicPort int
+	Type                    string
+}
+
+type dockerNet struct{ IPAddress, NetworkID string }
+
+// DockerFound lists the containers of a Docker host. host is the address of that machine as a browser on
+// the home network reaches it; without it no published port can be turned into a link.
+func DockerFound(ctx context.Context, c *http.Client, base, host string) ([]Found, error) {
+	base = strings.TrimRight(base, "/")
+	var list []dockerContainer
+	if err := getJSON(ctx, c, base+"/containers/json?all=1", &list); err != nil {
+		return nil, err
+	}
+	return foundContainers(list, dockerDrivers(ctx, c, base), host), nil
+}
+
+// dockerDrivers maps a network id to its driver. Most socket proxies block /networks: then it is empty.
+func dockerDrivers(ctx context.Context, c *http.Client, base string) map[string]string {
+	var nets []struct{ Id, Driver string }
+	out := map[string]string{}
+	if getJSON(ctx, c, base+"/networks", &nets) == nil {
+		for _, n := range nets {
+			out[n.Id] = n.Driver
+		}
+	}
+	return out
+}
+
+func foundContainers(list []dockerContainer, drivers map[string]string, host string) []Found {
+	out := make([]Found, 0, len(list))
+	for _, ct := range list {
+		n := ctName(ct)
+		out = append(out, Found{Kind: "container", Key: n, Name: n, Project: ct.Labels["com.docker.compose.project"], State: ct.State, Image: ct.Image, Links: containerLinks(ct, drivers, host)})
+	}
+	return out
+}
+
+func containerLinks(ct dockerContainer, drivers map[string]string, host string) []string {
+	var out []string
+	add := func(ip string, port int) {
+		if l := portLink(ip, port); !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	for _, n := range ct.NetworkSettings.Networks {
+		if n.IPAddress == "" || !onHomeNetwork(n, drivers, host) {
+			continue
+		}
+		some := false
+		for _, p := range ct.Ports {
+			if p.Type == "tcp" {
+				add(n.IPAddress, p.PrivatePort)
+				some = true
+			}
+		}
+		if !some {
+			add(n.IPAddress, 80)
+		}
+	}
+	for _, p := range ct.Ports {
+		if p.PublicPort == 0 || p.Type != "tcp" {
+			continue
+		}
+		switch ip, err := netip.ParseAddr(p.IP); {
+		case err == nil && ip.IsLoopback():
+			// only the machine itself can open it
+		case err == nil && !ip.IsUnspecified():
+			add(p.IP, p.PublicPort)
+		case host != "":
+			add(host, p.PublicPort)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// onHomeNetwork is true for a container with its own address on the home network (macvlan or ipvlan).
+// shortcut: when the proxy hides the drivers, "in the host's own /24" stands in for them.
+func onHomeNetwork(n dockerNet, drivers map[string]string, host string) bool {
+	if d, ok := drivers[n.NetworkID]; ok {
+		return d == "macvlan" || d == "ipvlan"
+	}
+	h, err := netip.ParseAddr(host)
+	ip, err2 := netip.ParseAddr(n.IPAddress)
+	if err != nil || err2 != nil || !h.Is4() {
+		return false
+	}
+	p, _ := h.Prefix(24)
+	return p.Contains(ip)
+}
+
+func portLink(ip string, port int) string {
+	scheme := "http"
+	if port == 443 || port == 8443 || port == 9443 {
+		scheme = "https"
+	}
+	if strings.Contains(ip, ":") {
+		ip = "[" + ip + "]"
+	}
+	if port == 80 || port == 443 {
+		return scheme + "://" + ip
+	}
+	return fmt.Sprintf("%s://%s:%d", scheme, ip, port)
+}
+
+// PVEFound turns the guests in a Proxmox reading into found items.
+func PVEFound(res []Resource) []Found {
+	var out []Found
+	for _, r := range res {
+		if r.Type != "qemu" && r.Type != "lxc" {
+			continue
+		}
+		i := strings.LastIndex(r.Name, " (") // "name (vmid)", see ProxmoxResources
+		if i < 0 {
+			continue
+		}
+		name, id := r.Name[:i], strings.TrimSuffix(r.Name[i+2:], ")")
+		if _, err := strconv.Atoi(id); err != nil {
+			continue
+		}
+		out = append(out, Found{Kind: r.Type, Key: id, Name: name, State: r.Status})
+	}
+	return out
+}
+
+var webClient = &http.Client{
+	// Only "is this a web page" is read, and nothing is sent, so a self-signed certificate is fine.
+	Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true, DialContext: (&net.Dialer{Timeout: 2 * time.Second}).DialContext},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	Timeout:       4 * time.Second,
+}
+
+// WebPage returns the first of the links that answers as a web page, or "". A plain address whose server
+// wants TLS comes back as https.
+func WebPage(ctx context.Context, links []string) string {
+	for _, l := range links {
+		if isPage(ctx, l) {
+			return l
+		}
+		if rest, ok := strings.CutPrefix(l, "http://"); ok && isPage(ctx, "https://"+rest) {
+			return "https://" + rest
+		}
+	}
+	return ""
+}
+
+func isPage(ctx context.Context, link string) bool {
+	req, err := http.NewRequestWithContext(ctx, "GET", link, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Accept", "text/html")
+	resp, err := webClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	io.CopyN(io.Discard, resp.Body, 512)
+	return resp.StatusCode < 500 && (resp.StatusCode/100 == 3 || resp.StatusCode == 401 ||
+		strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html"))
+}

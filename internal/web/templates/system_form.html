@@ -8,6 +8,11 @@
 <form method="post" action="{{if .ID}}/systems/{{.ID}}{{else}}/systems/new{{end}}" class="card" autocomplete="off">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
   <input type="hidden" name="kind" value="{{.Kind}}">
+  {{if and (not .ID) (eq .Kind "docker")}}<input type="hidden" name="preview" value="1">{{end}}
+  {{with .Found}}<fieldset class="found"><legend>{{.What}}</legend><input type="hidden" name="picked" value="1">
+  {{if .Pages}}<p class="help">Ticked ones get a tile on the overview. All of them are listed under Systems.</p>{{template "foundrows" .Pages}}{{end}}
+  {{if .Rest}}<details><summary>{{len .Rest}} without a web page</summary><ul class="list">{{range .Rest}}<li>{{.Name}} <span class="help">{{.Image}}</span></li>{{end}}</ul></details>{{end}}
+  </fieldset>{{end}}
   <label>Name <input name="name" value="{{.Name}}" required maxlength="40"></label>
   {{$vals := .Values}}
   <label>Group <span class="help">Optional. Systems in the same group are shown together on the overview.</span><input name="group" value="{{index $vals "group"}}" maxlength="24" placeholder="e.g. Rack, Cloud, Garage"></label>
@@ -28,7 +33,7 @@
   {{end}}
   <div class="actions">
     {{if or .Spec.Pin .Spec.HostKey}}<button name="action" value="fetch" class="secondary" formnovalidate>{{if .Spec.Pin}}Fetch certificate{{else}}Scan host key{{end}}</button>{{end}}
-    <button name="action" value="save">Save and test connection</button>
+    <button name="action" value="save">{{if and (not .ID) (eq .Kind "docker") (not .Found)}}Look for containers{{else}}Save and test connection{{end}}</button>
     <a href="/systems">Back</a>
   </div>
 </form>

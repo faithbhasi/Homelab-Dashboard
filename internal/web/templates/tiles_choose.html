@@ -1,0 +1,7 @@
+{{define "content"}}
+{{if .Offers}}<p>Lighthouse found web pages on systems you already watch. Tick the ones you want as a tile on the overview.</p>
+<form method="post" action="/tiles/choose" class="card"><input type="hidden" name="csrf" value="{{.CSRF}}">
+{{range .Offers}}<fieldset class="found"><legend>{{.Name}}</legend>{{if .What}}<p class="help">{{.What}}</p>{{end}}{{template "foundrows" .Rows}}</fieldset>{{end}}
+<div class="actions"><button>Add the ticked tiles</button><a href="/systems">Cancel</a></div></form>
+{{else}}<p class="help">Every web page Lighthouse found has been dealt with.</p><p><a href="/systems">Back</a></p>{{end}}
+{{end}}

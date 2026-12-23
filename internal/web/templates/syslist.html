@@ -39,7 +39,7 @@
 <details class="saveview"><summary class="btn secondary sm">Save this view</summary><form method="post" action="/views/save" class="inl"><input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="path" value="{{.ViewPath}}"><input type="hidden" name="query" value="{{.CurQ}}"><input name="name" required maxlength="40" placeholder="Name this view" aria-label="Name of the view"><button class="sm">Save</button></form></details></div>{{end}}{{end}}
 
 {{define "sysline"}}{{$L := .P}}{{with .R}}{{$V := $L.V}}<div class="sysln {{.Kind}}">
-<span class="nm">{{template "logotile" (tileOf .Name 0 "" "")}}<b class="nmt">{{.Name}}</b></span>
+<span class="nm">{{template "logotile" (tileOf .Name 0 "" "")}}<b class="nmt">{{orStr .Show .Name}}</b></span>
 {{if $V.Has "type"}}<span class="c-type"><span class="help">{{.KindLabel}}</span></span>{{end}}
 {{if $V.Has "host"}}<span class="c-host">{{if eq .Kind "host"}}<span class="help">{{.KindLabel}}{{if .Group}} · {{.Group}}{{end}}</span>{{else}}{{.Host}}{{end}}</span>{{end}}
 {{if $V.Has "state"}}<span class="c-state st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span>{{end}}
@@ -53,6 +53,7 @@
 <span class="c-menu">{{if not .RO}}<details class="rowmenu"><summary class="btn secondary sm" aria-label="Actions for {{.Name}}">⋯</summary><div class="menubox" role="menu">
 <a role="menuitem" href="/systems/{{.HostID}}">{{if eq .Kind "host"}}Open system{{else}}Open its host{{end}}</a>
 {{if .Pending}}<a role="menuitem" href="/updates/start?sel={{.Sel}}">Update…</a>{{end}}
+{{if .ItemID}}{{if .URL}}<a role="menuitem" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Open web page</a>{{end}}<a role="menuitem" href="/items/{{.ItemID}}">{{if .Gone}}Remove…{{else if .URL}}Edit…{{else}}Add address…{{end}}</a>{{end}}
 {{if eq .Kind "host"}}<a role="menuitem" href="/systems/{{.HostID}}/updates">Update settings</a><a role="menuitem" data-popup href="/systems/{{.HostID}}/power/reboot">Reboot…</a><a role="menuitem" data-popup href="/systems/{{.HostID}}/power/shutdown">Shut down…</a>
 <form method="post" action="/scan/{{.HostID}}" data-live-form><input type="hidden" name="csrf" value="{{$L.CSRF}}"><button role="menuitem" class="link">Check now</button></form>{{end}}
 {{if .Ctl}}{{if .Ctl.Docker}}{{if .Ctl.Running}}<a role="menuitem" data-popup href="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/restart?n={{.Name}}">Restart…</a><a role="menuitem" data-popup href="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/stop?n={{.Name}}">Stop…</a>{{else}}<a role="menuitem" data-popup href="/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/start?n={{.Name}}">Start…</a>{{end}}
@@ -94,6 +95,7 @@
 {{else}}
 <dl class="facts">
   <dt>Runs on</dt><dd><a href="/systems?q={{.Host}}">{{.Host}}</a></dd>
+  {{if .ItemID}}<dt>Address</dt><dd>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.URL}}</a> · <a href="/items/{{.ItemID}}">Edit</a>{{else}}<a href="/items/{{.ItemID}}">Add address</a>{{end}}</dd>{{end}}
   {{if .R.CPUPct}}<dt>CPU</dt><dd>{{pct .R.CPUPct}}</dd>{{end}}
   {{if .R.MemMax}}<dt>Memory</dt><dd>{{bytes .R.MemUsed}} / {{bytes .R.MemMax}}</dd>{{end}}
   {{if .R.DiskMax}}<dt>Storage</dt><dd>{{bytes .R.DiskUsed}} / {{bytes .R.DiskMax}}</dd>{{end}}
@@ -101,7 +103,8 @@
 </dl>
 {{if .Items}}<h3 class="sub">Update available</h3><ul class="list">{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .Issues}}<h3 class="sub">Update check problem</h3>{{range .Issues}}<p class="msg warn">{{.}}</p>{{end}}{{end}}
-{{if not .RO}}<h3 class="sub">Actions</h3>
+{{if .Gone}}<p>This was not in the last check of {{.Host}}. If it is gone for good, take it off the list.</p><div class="actions"><a class="btn secondary sm" href="/items/{{.ItemID}}">Remove</a></div>
+{{else if not .RO}}<h3 class="sub">Actions</h3>
 {{if .Ctl}}
 <form method="post" autocomplete="off" action="{{if .Ctl.Docker}}/containers/{{.Ctl.TID}}/{{.Ctl.ID}}/{{if .Ctl.Running}}restart{{else}}start{{end}}{{else}}{{.Ctl.Base}}/{{if .Ctl.Running}}shutdown{{else}}start{{end}}{{end}}">
 <input type="hidden" name="csrf" value="{{$p.CSRF}}">
@@ -119,3 +122,5 @@
 {{else}}<p class="help">Control is off for this system. Tick <i>{{if eq .Kind "container"}}Allow start and stop{{else}}Allow power actions{{end}}</i> in its <a href="/systems/{{.HostID}}">settings</a> to start, stop or restart it here. Each action then asks for your password and a fresh authenticator code.</p>{{end}}{{end}}
 {{end}}
 </div>{{end}}{{end}}
+
+{{define "foundrows"}}<ul class="list foundrows">{{range .}}<li><input type="hidden" name="page" value="{{.Key}}"><label class="check"><input type="checkbox" name="tile" value="{{.Key}}"{{if .On}} checked{{end}}> <span><b>{{.Name}}</b>{{if .Group}} <span class="help">{{.Group}}</span>{{end}} <span class="help">{{.URL}}</span></span></label></li>{{end}}</ul>{{end}}

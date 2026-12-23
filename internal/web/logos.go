@@ -148,6 +148,8 @@ func (s *Server) logoDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Store.DeleteLogo(id)
+	s.appsMu.Lock()
+	defer s.appsMu.Unlock()
 	apps := s.loadApps()
 	for i := range apps {
 		if apps[i].Logo == id {

@@ -52,7 +52,7 @@ func TestLayoutExportImport(t *testing.T) {
 		t.Fatalf("export: %d\n%s", c, exported)
 	}
 	// wipe, then bring it back
-	h.st.SetSetting("apps", "[]")
+	h.srv.saveApps(nil)
 	h.st.SetSetting("ui_accent", "pink")
 	if c, body := h.multipart("/board/import", map[string]string{"csrf": tok}, map[string][]byte{"layout": []byte(exported)}); c != 303 {
 		t.Fatalf("import: %d %.300s", c, body)

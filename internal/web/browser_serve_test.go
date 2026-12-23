@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -168,12 +167,10 @@ func TestServeAppsForBrowser(t *testing.T) {
 	}
 	// one app with a picture, and one system whose check failed, for e2e/browser/overview2.js
 	if lid, err := h.st.AddLogo("pic", "image/png", tinyPNG); err == nil {
-		var apps []App
-		json.Unmarshal([]byte(h.st.Setting("apps", "[]")), &apps)
+		apps := h.srv.loadApps()
 		if len(apps) > 0 {
 			apps[0].Logo = lid
-			b, _ := json.Marshal(apps)
-			h.st.SetSetting("apps", string(b))
+			h.srv.saveApps(apps)
 		}
 	}
 	// what an older version stored: a raw registry error about Lighthouse's own image and about another one

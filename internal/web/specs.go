@@ -93,6 +93,7 @@ var specList = []Spec{
 		Blurb: "Containers, their CPU and memory, and whether a newer image is out. Reads through a read-only proxy, never the Docker socket itself.",
 		Fields: []Field{
 			{Key: "url", Label: "Socket proxy address", Placeholder: "http://docker-proxy:2375", Required: true, Help: "Where the read-only proxy listens. If Lighthouse and the proxy share a Docker network, use the proxy container's name."},
+			{Key: "host_addr", Label: "Address of the Docker host", Placeholder: "192.168.1.20", Help: "The machine itself, as your browser reaches it. Links to published ports use it."},
 			{Key: "manual_only", Label: "Manual-only containers", Placeholder: "immich_server, immich_postgres", Help: "Comma-separated. Their updates are flagged: read the release notes first."},
 			{Key: "stats", Label: "Read CPU and memory use", Checkbox: true, Default: "1"},
 			{Key: "control", Label: "Allow start and stop from the Containers page", Checkbox: true, Default: "0", Help: "Off by default. Needs a proxy that allows writes (see the setup steps). Every start or stop asks for your password and a fresh authenticator code."},

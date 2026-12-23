@@ -9,7 +9,7 @@
   if (typeof HTMLDialogElement === 'undefined' || !window.fetch || !window.DOMParser) return;
   var LH = (window.LH = window.LH || {});
   // the pages that open here, by path
-  var POPUP = /^\/(apps|bookmarks|widgets|board|board\/layout|arrange|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/updates|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+)$/;
+  var POPUP = /^\/(apps|bookmarks|widgets|board|board\/layout|arrange|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/updates|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose)$/;
   var dlg = null, body = null, title = null, opener = null;
 
   function make() {

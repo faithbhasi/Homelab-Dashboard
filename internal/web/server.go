@@ -49,6 +49,7 @@ type Server struct {
 	byUser    *auth.Limiter
 	acts      *auth.Limiter // counts normal actions, which need no password
 	setupMu   sync.Mutex
+	appsMu    sync.Mutex // held from reading the list of apps to writing it back
 	secondMu  sync.Mutex // serialises spending of second-check codes
 	setupCode string
 
@@ -105,6 +106,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 		s.pages[name] = t
 	}
 	s.routes()
+	s.registerItemRoutes()
 	s.installRegistryAuth()
 	return s, nil
 }

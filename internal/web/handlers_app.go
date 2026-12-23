@@ -226,6 +226,14 @@ type formState struct {
 	BannerBad bool
 	Error     string
 	Patch     bool
+	Found     *foundList // a Docker host being added: what runs on it, before it is saved
+}
+
+func hostOnly(a string) string {
+	if h, _, err := net.SplitHostPort(a); err == nil {
+		return h
+	}
+	return strings.Trim(a, "[]")
 }
 
 func (s *Server) renderSystemForm(w http.ResponseWriter, r *http.Request, ses *Sess, f formState, status int) {
@@ -255,6 +263,10 @@ func (s *Server) systemForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	vals := map[string]string{}
 	for _, f := range spec.Fields {
 		vals[f.Key] = f.Default
+	}
+	// Lighthouse usually runs on the Docker host, so the address in the browser is that machine's
+	if h := hostOnly(r.Host); spec.Kind == "docker" && net.ParseIP(h) != nil && !net.ParseIP(h).IsLoopback() {
+		vals["host_addr"] = h
 	}
 	s.renderSystemForm(w, r, ses, formState{Kind: spec.Kind, Spec: spec, Values: vals}, 200)
 }
@@ -303,9 +315,9 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		f.Values[fld.Key] = v
 	}
 	f.Values["group"] = strings.TrimSpace(r.FormValue("group"))
-	if existing != nil { // the arrange page owns these; editing a system must not lose them
-		for _, k := range tileKeys {
-			if v, ok := existing.Config[k]; ok {
+	if existing != nil { // what other pages keep in here (the update address, the mode, the tile) stays
+		for k, v := range existing.Config {
+			if _, ok := f.Values[k]; !ok {
 				f.Values[k] = v
 			}
 		}
@@ -369,6 +381,15 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 	}
 
+	picked := r.FormValue("picked") == "1"
+	if existing == nil && kind == "docker" && r.FormValue("preview") == "1" && !picked {
+		if l, err := s.previewFound(r.Context(), f.Values); err == nil {
+			f.Found = l
+			s.renderSystemForm(w, r, ses, f, 200)
+			return
+		} // not reachable: save it and say so, as for every other kind
+	}
+
 	var id int64
 	var err error
 	if existing == nil {
@@ -377,6 +398,9 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 		s.Store.Audit(s.actor(ses), "system-added", f.Name+" ("+kind+")")
+		if kind == "docker" { // until the owner has seen what runs there
+			s.Store.SetSetting(askTilesKey(id), "1")
+		}
 		go s.captureSSH(id) // remember where to connect for updates, from addresses already known
 	} else {
 		id = existing.ID
@@ -409,6 +433,10 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if res.Err != nil {
 		f.Banner, f.BannerBad = "Saved, but the connection test failed: "+res.Err.Error(), true
 	} else {
+		s.syncItems(r.Context(), t, res)
+		if picked && existing == nil {
+			s.applyPicks(id, r.Form["page"], r.Form["tile"])
+		}
 		n := len(res.Pending)
 		if res.Available != "" {
 			n++
