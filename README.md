@@ -66,9 +66,11 @@ Pages work without JavaScript. Small same-origin files in `/static` add convenie
 - `livepage.js` (Overview, Systems, Automation): while a check or job runs, when a result comes in and once a minute it fetches the page again in the background and swaps in only the parts that changed (so **Check for updates** shows an animation and then the new time and counts, with no reload). A signed-in event stream (`/live/events`) tells it when to fetch; it carries no data. Without it the page reloads itself every few seconds while something runs, using a meta refresh inside `<noscript>`.
 - `clockpick.js` (every page with a time field): a calendar and a digital clock (scroll columns, free typing) on top of the plain date and time inputs, in the 12 or 24-hour style chosen in Settings. The form still posts a date as `YYYY-MM-DD` and a time as `HH:MM`, read in the container's time zone, which is shown next to the value. Without it the browser's own date and time inputs are used. It makes no requests.
 
+- `look.js` (Settings, Appearance): shows a change in the preview before you save it. Without it, save to see it.
+- `audit.js` (Settings, Audit): loads a day or a week when you open it. Without it each opens as a link.
 - `idle.js` (every page once signed in): tells the server about real use at most once a minute, and warns one minute before you are signed out for being idle. The server decides; without the script you are still signed out.
 
-The policy is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`: no inline script or style, nothing from other origins.
+The policy is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`: no inline script or style, nothing from other origins.
 
 ## Where things are
 
@@ -76,10 +78,10 @@ The policy is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 
 |---|---|
 | Overview, Notifications, patching status and History | **Overview** (left rail) |
 | Servers, VMs, LXCs, Containers, add or edit a system | **Systems** |
-| Schedules, Scripts, Patching and updates, Jobs | **Automation** |
-| General, Alerts, Credentials, Audit log, Backup, Appearance | **Settings** (rail) |
+| Pending updates, schedules, scripts, jobs | **Automation** |
+| General, Alerts, Security, Audit, Appearance, Backup | **Settings** (rail) |
 | Edit layout, Apps and bookmarks, Widgets | **Customise** on the Overview |
-| Look, custom CSS | **Settings → Appearance** |
+| Theme, colours, font, background, name and logo, custom CSS | **Settings → Appearance** |
 | Export and import the layout | **Settings → Backup** |
 
 Old addresses (`/status`, `/containers`, `/guests`, `/schedules`, `/scripts`, `/jobs`, `/patch`, `/apps`, `/widgets`, `/board`) redirect to the new place. The left rail shows icons only by default; the toggle at its foot shows names.
@@ -106,7 +108,7 @@ Read [docs/patching.md](docs/patching.md) first.
 
 ## Look and feel
 
-**Settings → Appearance** sets the theme (light, dark, or match your device), an accent colour, roomy or compact spacing, and the name shown in the header.
+**Settings → Appearance** sets the theme (Light, Dark, Dev, or match your device) or a ready-made look, an accent for Light and one for Dark, spacing, font, corners, cards, background, name and logo. A preview shows each change before you save it. The three fonts are served by Lighthouse and cover Latin letters.
 The sun and moon button in the header cycles the theme. How often one system is checked is set on its own form, under **Check every**.
 
 **Apps and bookmarks** is one section: a logo with the name below, which opens in a new tab. Pointing at a tile, focusing it or holding it shows its status, CPU, RAM, last check, last patch and host when it is linked to a system or container. Drag tiles to rearrange them. **Customise** on the Overview adds a clock, weather (the server asks open-meteo.com every 15 minutes at most), a container list and notes. The clock shows the time when the page loads and the Overview reloads on its own while a clock is shown, so no script is needed for it.
@@ -114,7 +116,7 @@ Everything is server-rendered. The few small scripts that exist are listed under
 
 ## Backups
 
-A snapshot of the database is saved once a day to `/data/backups` (the newest 7 are kept), and **Settings → Backup** downloads one on demand after you re-enter your password.
+A snapshot of the database is saved once a day to `/data/backups` (the newest 7 are kept), and **Settings → Backup** downloads one on demand and restores one, both after your password and a code.
 Credentials in a snapshot stay encrypted, so a restore also needs `master.key`. Details are in [docs/upgrading.md](docs/upgrading.md).
 
 How often data refreshes (once a day, or every few minutes or hours), the nightly check time, alert mode (daily or weekly) and the patching unlock window are set on the **Settings** page.

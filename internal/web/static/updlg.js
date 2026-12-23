@@ -52,22 +52,6 @@
     return d;
   }
 
-  // the Update now button of a bulk bar is off, with its reason, while nothing is ticked
-  function bulk() {
-    document.querySelectorAll('form.selbar').forEach(function (f) {
-      var boxes = document.querySelectorAll('input[name=sel][form="' + f.id + '"]');
-      var b = f.querySelector('button[name=op][value=update]');
-      if (!b || !boxes.length) return;
-      var hint = f.querySelector('.selhint');
-      if (!hint) { hint = document.createElement('span'); hint.className = 'help selhint'; hint.textContent = 'Tick at least one system to update.'; f.appendChild(hint); }
-      var any = Array.prototype.some.call(boxes, function (x) { return x.checked; });
-      b.disabled = !any; b.title = any ? '' : 'Tick at least one system first'; hint.hidden = any;
-    });
-  }
-  document.addEventListener('change', function (e) { if (e.target.name === 'sel') bulk(); });
-  document.addEventListener('lh:update', bulk);
-  document.addEventListener('lh:page', bulk);
-  bulk();
 
   // inline validation inside the dialog instead of the browser's own bubbles
   function validate(f) {

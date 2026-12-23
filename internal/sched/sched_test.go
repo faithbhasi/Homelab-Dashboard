@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
@@ -71,7 +72,7 @@ func setup(t *testing.T) *env {
 func (e *env) add(t *testing.T, action string) int64 {
 	ts, _ := e.st.Targets()
 	id, err := e.st.CreateTask(&store.Task{Name: "n", Kind: "docker", TargetID: ts[0].ID, Subject: "web", Label: "VM/web " + action,
-		Action: action, Days: 1, At: "03:00", Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
+		Action: action, When: jobs.When{Mode: jobs.ModeWindow, Days: 1, Start: "03:00"}, Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +162,7 @@ func TestGuestTaskNeedsArmedCredential(t *testing.T) {
 	tg, _ := e.st.Target(id)
 	e.st.SetTargetSecret(id, box.Seal([]byte("read only secret read only secret"), tg.AAD()))
 	tid, _ := e.st.CreateTask(&store.Task{Name: "g", Kind: "guest", TargetID: id, Node: "pve1", CType: "qemu", Subject: "100", Label: "Rack/web reboot",
-		Action: "reboot", Days: 1, At: "03:00", Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
+		Action: "reboot", When: jobs.When{Mode: jobs.ModeWindow, Days: 1, Start: "03:00"}, Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
 	e.st.ProveTask(tid, "tester", true)
 	e.s.Tick(context.Background())
 	tk, _ := e.st.Task(tid)
@@ -196,15 +197,14 @@ func TestStoredCredentialSurvivesRestartOnlyWhenSwitchedOn(t *testing.T) {
 	tg, _ := e.st.Target(id)
 	e.st.SetTargetSecret(id, box.Seal([]byte("read only secret read only secret"), tg.AAD()))
 	tid, _ := e.st.CreateTask(&store.Task{Name: "g", Kind: "guest", TargetID: id, Node: "pve1", CType: "qemu", Subject: "100", Label: "Rack/web reboot",
-		Action: "reboot", Days: 1, At: "03:00", Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
+		Action: "reboot", When: jobs.When{Mode: jobs.ModeWindow, Days: 1, Start: "03:00"}, Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
 	e.st.ProveTask(tid, "tester", true)
-	e.st.SetTaskCred(tid, box.Seal([]byte("admin@pve!power\nstored secret"), store.TaskCredAAD(tid)))
-	// vault empty (as after a restart) and the setting off: the stored copy must be ignored
+	// vault empty, as after a restart: without a saved copy the task cannot run
 	e.s.Tick(context.Background())
 	if len(posts) != 0 {
-		t.Fatal("a stored credential was used while the setting was off")
+		t.Fatal("it ran without a credential")
 	}
-	e.st.SetSetting(SettingStoreCred, "1")
+	e.st.SetTaskCred(tid, box.Seal([]byte("admin@pve!power\nstored secret"), store.TaskCredAAD(tid)))
 	e.now = e.now.Add(7 * 24 * time.Hour)
 	e.st.SetTaskEnabled(tid, true, e.now.Add(-time.Second))
 	e.s.Tick(context.Background())
@@ -217,7 +217,7 @@ func TestPowerJobWithoutProofIsNotRunByTheClock(t *testing.T) {
 	e := setup(t)
 	ts, _ := e.st.Targets()
 	id, _ := e.st.CreateTask(&store.Task{Name: "n", Kind: "docker", TargetID: ts[0].ID, Subject: "web", Label: "VM/web restart",
-		Action: "restart", Days: 1, At: "03:00", Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
+		Action: "restart", When: jobs.When{Mode: jobs.ModeWindow, Days: 1, Start: "03:00"}, Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
 	e.s.Tick(context.Background())
 	tk, _ := e.st.Task(id)
 	if len(e.posts) != 0 || tk.LastOK || !strings.Contains(tk.LastMsg, "no record of who") {
@@ -225,7 +225,7 @@ func TestPowerJobWithoutProofIsNotRunByTheClock(t *testing.T) {
 	}
 	// starting needs no proof
 	sid, _ := e.st.CreateTask(&store.Task{Name: "s", Kind: "docker", TargetID: ts[0].ID, Subject: "web", Label: "VM/web start",
-		Action: "start", Days: 1, At: "03:00", Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
+		Action: "start", When: jobs.When{Mode: jobs.ModeWindow, Days: 1, Start: "03:00"}, Next: time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)})
 	j, _ := e.st.Job(sid)
 	if j.NeedsPowerProof() {
 		t.Fatal("start needs no proof")

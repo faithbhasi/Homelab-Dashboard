@@ -71,6 +71,11 @@ func formWhen(r *http.Request, name string, now time.Time) (time.Time, error) {
 	if d, t := strings.TrimSpace(r.FormValue(name+"_date")), strings.TrimSpace(r.FormValue(name+"_time")); d != "" || t != "" {
 		v = d + "T" + t
 	}
+	return wallTime(v, now)
+}
+
+// wallTime reads 2006-01-02T15:04 on the server's clock, under the rules above.
+func wallTime(v string, now time.Time) (time.Time, error) {
 	at, err := time.ParseInLocation("2006-01-02T15:04", v, time.Local)
 	if err != nil {
 		return time.Time{}, errPickBad

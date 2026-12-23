@@ -62,8 +62,8 @@ func TestShellSignOut(t *testing.T) {
 func TestSettingsOrderAndCurrentPage(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
-	paths := []string{"/settings", "/settings/alerts", "/settings/audit", "/settings/backup", "/settings/appearance"}
-	names := []string{"General", "Alerts", "Audit", "Backup", "Appearance"}
+	paths := []string{"/settings", "/settings/alerts", "/settings/audit", "/settings/appearance", "/settings/backup"}
+	names := []string{"General", "Alerts", "Audit", "Appearance", "Backup"}
 	for n, p := range paths {
 		_, body, _ := h.get(p)
 		a := strings.Index(body, `class="setnav"`)
@@ -96,7 +96,12 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 	if c, _, _ := h.post("/settings", base()); c != 303 {
 		t.Fatalf("save: %d", c)
 	}
-	_, body, _ := h.get("/settings")
+	general := func() string {
+		_, a, _ := h.get("/settings?s=limits")
+		_, b, _ := h.get("/settings?s=address")
+		return a + b
+	}
+	body := general()
 	for _, want := range []string{`<option value="30" selected>Every 30 seconds (as set before)`, `value="3"`, `value="https://lighthouse.example.net"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("General lacks %s", want)
@@ -113,7 +118,7 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 	if c, _, _ := h.post("/settings", one); c != 303 {
 		t.Fatalf("save one card: %d", c)
 	}
-	_, body, _ = h.get("/settings")
+	body = general()
 	if !strings.Contains(body, `value="https://other.example.net"`) || !strings.Contains(body, `<option value="30" selected>Every 30 seconds (as set before)`) {
 		t.Error("saving the URL card must not change the limits")
 	}

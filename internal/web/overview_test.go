@@ -154,13 +154,13 @@ func TestCustomiseHasThreeItemsAndTheRestMoved(t *testing.T) {
 	if got := plain(menu[strings.Index(menu, ">")+1:]); got != "Edit layout Apps and bookmarks Widgets" {
 		t.Errorf("Customise: %s", got)
 	}
-	for from, to := range map[string]string{"/board": "/settings/appearance/look", "/arrange": "/systems"} {
+	for from, to := range map[string]string{"/board": "/settings/appearance", "/arrange": "/systems"} {
 		if c, _, loc := h.get(from); c != 303 || loc != to {
 			t.Errorf("%s: %d %s", from, c, loc)
 		}
 	}
-	if _, body, _ = h.get("/settings/appearance/look"); !strings.Contains(body, `name="css"`) || !strings.Contains(body, `aria-label="Settings"`) || strings.Contains(body, "/board/import") {
-		t.Error("Look and CSS is a part of Settings, Appearance")
+	if _, body, _ = h.get("/settings/appearance?s=advanced"); !strings.Contains(body, `name="css"`) || !strings.Contains(body, `aria-label="Settings"`) || strings.Contains(body, "/board/import") {
+		t.Error("custom CSS is in Settings, Appearance, Advanced")
 	}
 	if _, body, _ = h.get("/settings/backup"); !strings.Contains(body, `href="/board/export"`) || !strings.Contains(body, `action="/board/import"`) {
 		t.Error("export and import are in Settings, Backup")

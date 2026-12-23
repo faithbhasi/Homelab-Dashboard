@@ -6,12 +6,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"html"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -713,7 +715,7 @@ func TestEndToEnd(t *testing.T) {
 		if !strings.Contains(string(script), "apt-get update") || strings.Contains(string(script), "BEGIN") || strings.Contains(strings.ToLower(string(script)), "password") {
 			t.Fatalf("script on the machine is wrong or carries a credential:\n%s", script)
 		}
-		if !strings.Contains(a.get("/automation?view=updates").body, "handed-off") {
+		if !strings.Contains(a.get("/automation?view=jobs&f=running").body, `">Log</a>`) {
 			t.Fatal("handed-off job not listed")
 		}
 	})
@@ -732,8 +734,12 @@ func TestEndToEnd(t *testing.T) {
 		if p := a.get("/"); p.code != 200 || !strings.Contains(p.body, "waiting") {
 			t.Fatalf("history: %d", p.code)
 		}
-		p := a.get("/settings/audit")
-		for _, want := range []string{"setup", "login", "system-added", "scan", "credential-rotated", "update-now"} {
+		m := regexp.MustCompile(`data-part="(/settings/audit\?f=all&amp;from=[^"]+)"><summary><b>Today`).FindStringSubmatch(a.get("/settings/audit").body)
+		if m == nil {
+			t.Fatal("the audit page has no Today")
+		}
+		p := a.get(strings.ReplaceAll(m[1], "&amp;", "&"))
+		for _, want := range []string{"Set up Lighthouse", "Signed in", "Added a system", " systems in ", "Replaced a check login", "Confirmed an update"} {
 			if !strings.Contains(p.body, want) {
 				t.Errorf("audit missing %q", want)
 			}
@@ -775,6 +781,88 @@ func TestEndToEnd(t *testing.T) {
 		}
 	})
 
+	secretsToHide := func() map[string]string {
+		return map[string]string{"proxmox secret": pveSecret, "truenas key": tnKey, "home assistant token": haToken, "rotated ha token": w.haToken,
+			"admin password": adminPW, "monitor ssh key": firstLine(w.lin.ClientPEM, 2), "admin ssh key": firstLine(w.admin.ClientPEM, 2), "webhook url": w.hook.URL[len("http://"):],
+			"totp secret (hex)": fmt.Sprintf("%x", totpSecret), "totp secret": base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(totpSecret), "a backup code": backupCodes[0]}
+	}
+	ok("no page shows a password, token or code", func(t *testing.T) {
+		seen, todo, n := map[string]bool{}, []string{"/", "/systems", "/systems/credentials", "/automation", "/settings", "/settings/audit", "/api/summary"}, 0
+		link := regexp.MustCompile(`(?:href|data-src|data-href)="(/[^"#]*)`)
+		for len(todo) > 0 && n < 400 {
+			p := html.UnescapeString(todo[0])
+			todo = todo[1:]
+			if seen[p] || strings.HasPrefix(p, "/static/") || strings.HasPrefix(p, "/go") {
+				continue
+			}
+			seen[p] = true
+			n++
+			body := a.get(p).body
+			for what, s := range secretsToHide() {
+				if s != "" && strings.Contains(html.UnescapeString(body), s) {
+					t.Errorf("%s is on %s", what, p)
+				}
+			}
+			for _, m := range link.FindAllStringSubmatch(body, -1) {
+				todo = append(todo, m[1])
+			}
+		}
+		if n < 30 {
+			t.Errorf("only %d pages were read", n)
+		}
+		t.Logf("read %d pages", n)
+	})
+
+	ok("a downloaded backup is restored, and Lighthouse starts again by itself", func(t *testing.T) {
+		tok := a.csrf("/settings/backup")
+		b := a.post("/settings", url.Values{"csrf": {tok}, "action": {"download"}, "lh_password": {adminPW}, "lh_code": {backupCodes[6]}})
+		if !strings.HasPrefix(b.body, "SQLite format 3") {
+			t.Fatalf("download: %d %s", b.code, banner(b.body))
+		}
+		a.post("/settings", url.Values{"csrf": {tok}, "action": {"general"}, "group": {"url"}, "external_url": {"https://after.example.net"}})
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		mw.WriteField("csrf", tok)
+		mw.WriteField("lh_password", adminPW)
+		mw.WriteField("lh_code", backupCodes[3])
+		fw, _ := mw.CreateFormFile("backup", "b.db")
+		io.WriteString(fw, b.body)
+		mw.Close()
+		req, _ := http.NewRequest("POST", a.base+"/settings/restore", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		if p := a.do(req); p.code != 200 || !strings.Contains(p.body, "Restoring") {
+			t.Fatalf("restore: %d %s", p.code, banner(p.body))
+		}
+		a.waitFor("the restored start", 15*time.Second, func() bool {
+			if !strings.Contains(a.log.String(), "restored a backup") {
+				return false
+			}
+			resp, err := a.c.Get(a.base + "/healthz")
+			if err != nil {
+				return false
+			}
+			resp.Body.Close()
+			return resp.StatusCode == 200
+		})
+		if p := a.get("/"); p.loc != "/login" {
+			t.Fatalf("everyone signs in again after a restore: %d %q", p.code, p.loc)
+		}
+		a.post("/login", url.Values{"username": {"admin"}, "password": {adminPW}})
+		tok = a.csrf("/login/second")
+		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {backupCodes[3]}}); p.loc == "/" {
+			t.Fatal("the backup code that confirmed the restore worked again")
+		}
+		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {backupCodes[4]}}); p.loc != "/" {
+			t.Fatalf("sign-in after the restore: %d", p.code)
+		}
+		if p := a.get("/settings?s=address"); strings.Contains(p.body, "after.example.net") {
+			t.Error("a change made after the backup is still there")
+		}
+		if m, _ := filepath.Glob(filepath.Join(a.dataDir, "backups", "before-restore-*.db")); len(m) != 1 {
+			t.Errorf("the settings from before must be kept: %v", m)
+		}
+	})
+
 	ok("lost master key degrades gracefully", func(t *testing.T) {
 		a.stop()
 		a.start("UPDMON_MASTER_KEY_FILE=" + filepath.Join(a.dataDir, "other.key"))
@@ -801,7 +889,7 @@ func TestEndToEnd(t *testing.T) {
 		a.start() // original key again: everything works
 		a.post("/login", url.Values{"username": {"admin"}, "password": {adminPW}})
 		tok = a.csrf("/login/second")
-		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {backupCodes[3]}}); p.loc != "/" {
+		if p := a.post("/login/second", url.Values{"csrf": {tok}, "code": {backupCodes[5]}}); p.loc != "/" {
 			t.Fatalf("original key should restore everything: %d %q", p.code, p.loc)
 		}
 		ctok = a.csrf("/systems/credentials")
@@ -817,12 +905,15 @@ func TestEndToEnd(t *testing.T) {
 			t.Logf("peak RSS: %d MB", rss/1024)
 		}
 		a.stop()
-		secretsToHide := map[string]string{"proxmox secret": pveSecret, "truenas key": tnKey, "home assistant token": haToken, "rotated ha token": w.haToken,
-			"admin password": adminPW, "monitor ssh key": firstLine(w.lin.ClientPEM, 2), "admin ssh key": firstLine(w.admin.ClientPEM, 2), "webhook url": w.hook.URL[len("http://"):],
-			"totp secret (hex)": fmt.Sprintf("%x", totpSecret), "setup code": ""}
-		delete(secretsToHide, "setup code")
+		secretsToHide := secretsToHide()
 		entries, _ := os.ReadDir(a.dataDir)
+		if len(entries) == 0 {
+			t.Error("the data folder is empty")
+		}
 		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
 			if e.Name() == "master.key" || e.Name() == "other.key" || e.Name() == "tls.key" || e.Name() == "tls.crt" {
 				continue
 			}
@@ -830,6 +921,15 @@ func TestEndToEnd(t *testing.T) {
 			for what, s := range secretsToHide {
 				if s != "" && bytes.Contains(b, []byte(s)) {
 					t.Errorf("%s found in plaintext in %s", what, e.Name())
+				}
+			}
+		}
+		copies, _ := filepath.Glob(filepath.Join(a.dataDir, "backups", "*"))
+		for _, f := range copies {
+			b, _ := os.ReadFile(f)
+			for what, s := range secretsToHide {
+				if s != "" && bytes.Contains(b, []byte(s)) {
+					t.Errorf("%s found in plaintext in %s", what, filepath.Base(f))
 				}
 			}
 		}

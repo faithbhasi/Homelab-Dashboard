@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -143,5 +144,47 @@ func TestUpdateTargetIfSkipsAReplacedSystem(t *testing.T) {
 	}
 	if cur, _ := s.Target(id2); cur.Name != "TrueNAS" || cur.Config["host"] != "h" {
 		t.Fatalf("the new system was overwritten: %+v", cur)
+	}
+}
+
+func TestApplyRestoreSwapsTheDatabaseAndKeepsTheOldOne(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "updmon.db")
+	now := time.Date(2026, 3, 1, 9, 30, 0, 0, time.UTC)
+	if did, err := ApplyRestore(dir, db, now); did || err != nil {
+		t.Fatalf("nothing waits: %v %v", did, err)
+	}
+	put := func(path, v string) {
+		t.Helper()
+		st, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(st.SetSetting("title", v), st.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	title := func(path string) string {
+		t.Helper()
+		st, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		return st.Setting("title", "")
+	}
+	put(db, "now")
+	put(filepath.Join(dir, RestoreFile), "then")
+	if did, err := ApplyRestore(dir, db, now); !did || err != nil {
+		t.Fatalf("restore: %v %v", did, err)
+	}
+	if got := title(db); got != "then" {
+		t.Errorf("the backup is not in place: %q", got)
+	}
+	if got := title(filepath.Join(dir, "backups", "before-restore-2026-03-01-093000.db")); got != "now" {
+		t.Errorf("the old database was not kept: %q", got)
+	}
+	if did, _ := ApplyRestore(dir, db, now); did {
+		t.Error("it must run once")
 	}
 }

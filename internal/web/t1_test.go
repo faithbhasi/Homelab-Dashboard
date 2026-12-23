@@ -12,7 +12,7 @@ import (
 func TestRefreshUsageChoices(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
-	_, body, _ := h.get("/settings")
+	_, body, _ := h.get("/settings?s=limits")
 	for _, want := range []string{`<option value="0"`, `>Off<`, `Every minute`, `Every 3 minutes`, `Every 5 minutes`, `Every 15 minutes`, `name="sample_days"`, `24 hours`, `7 days`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Settings lacks %s", want)
@@ -118,5 +118,15 @@ func TestResourcesWidgetListsTheBusiestFirst(t *testing.T) {
 	}
 	if !strings.Contains(body, `value="80"`) {
 		t.Error("no CPU bar")
+	}
+}
+
+func TestCancelOnAPowerPageGoesBackToWhereYouCameFrom(t *testing.T) {
+	h := newHarness(t)
+	h.signedIn()
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://x", "control": "1"})
+	path := "/containers/" + itoa(id) + "/" + strings.Repeat("ab", 32) + "/restart?next=" + url.QueryEscape("/automation?view=jobs")
+	if c, body, _ := h.get(path); c != 200 || !strings.Contains(body, `href="/automation?view=jobs">Cancel</a>`) {
+		t.Errorf("Cancel must lead back: %d", c)
 	}
 }

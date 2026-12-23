@@ -171,7 +171,7 @@ func (s *Server) appTiles(groups []sysGroup, q string) []appGroup {
 	up := probeAll(urls)
 	q = strings.ToLower(strings.TrimSpace(q))
 	idx := map[string]int{}
-	gcfg := s.groupCfgs()
+	gcfg, tile := s.groupCfgs(), s.appearance().Tile
 	var out []appGroup
 	for _, a := range apps {
 		if q != "" && !strings.Contains(strings.ToLower(a.Name+" "+a.Sub+" "+a.Group), q) {
@@ -229,7 +229,7 @@ func (s *Server) appTiles(groups []sysGroup, q string) []appGroup {
 			i = len(out)
 			idx[a.Group] = i
 			gc := gcfg[orStr(a.Group, "Apps")]
-			out = append(out, appGroup{Name: a.Group, Cols: gc.Cols, Size: orStr(gc.Size, "m")})
+			out = append(out, appGroup{Name: a.Group, Cols: gc.Cols, Size: orStr(gc.Size, tile)})
 		}
 		out[i].Tiles = append(out[i].Tiles, t)
 	}

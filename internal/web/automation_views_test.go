@@ -6,22 +6,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
-func TestAutomationHasThreeViewsAndOneNewButton(t *testing.T) {
+func TestAutomationTabs(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
-	for _, p := range []string{"/automation", "/automation?view=scripts", "/automation?view=jobs", "/automation?view=updates", "/automation?view=list"} {
+	for _, p := range []string{"/automation", "/automation?view=scripts", "/automation?view=jobs", "/automation?view=updates", "/automation?view=schedules", "/automation?view=bogus"} {
 		_, body, _ := h.get(p)
-		for _, want := range []string{">Armed &amp; schedules</a>", "Scripts &amp; patching</a>", ">Jobs</a>", `href="/automation/new"`} {
-			if !strings.Contains(body, want) {
-				t.Errorf("%s lacks %q", p, want)
+		at := -1
+		for _, want := range []string{">Updates</a>", ">Armed &amp; schedules</a>", ">Jobs</a>", ">Scripts</a>"} {
+			i := strings.Index(body, want)
+			if i <= at {
+				t.Errorf("%s: %q is missing or out of order", p, want)
+			}
+			at = i
+		}
+		for _, gone := range []string{"Saved views", "memory only", "How this works"} {
+			if strings.Contains(body, gone) {
+				t.Errorf("%s still shows %q", p, gone)
 			}
 		}
-		if strings.Count(body, ">+ New</a>") != 1 {
-			t.Errorf("%s: expected a single New button", p)
+		if main := body[strings.Index(body, "<main"):]; strings.Contains(main, `type="search"`) || strings.Contains(main, "msg bad") {
+			t.Errorf("%s shows a search box or a red box", p)
 		}
 	}
 	if c, _, to := h.get("/jobs"); c != 303 || to != "/automation?view=jobs" {
@@ -29,22 +37,23 @@ func TestAutomationHasThreeViewsAndOneNewButton(t *testing.T) {
 	}
 }
 
-func TestScriptsViewFilters(t *testing.T) {
-	h := newHarness(t)
-	h.signedIn()
-	for f, want := range map[string]struct{ patching, scripts bool }{"all": {true, true}, "scripts": {false, true}, "pending": {true, false}, "failed": {true, true}} {
-		_, body, _ := h.get("/automation?view=scripts&f=" + f)
-		if got := strings.Contains(body, "Pending updates</h3>"); got != want.patching {
-			t.Errorf("f=%s patching shown=%v", f, got)
-		}
-		if got := strings.Contains(body, `<h3 class="sub">Scripts</h3>`); got != want.scripts {
-			t.Errorf("f=%s scripts shown=%v", f, got)
-		}
+func TestUpdatesListsEverythingAndOneFilter(t *testing.T) {
+	e := newWhenEnv(t, "manual", flowCfg)
+	e.h.st.SaveResult(e.id, checks.Result{Checked: time.Now(), Pending: []string{"web: newer image"}, FoundAll: true,
+		Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}, {Name: "db", Type: "container", Status: "running"}}})
+	nas, _ := e.h.st.CreateTarget("NAS", "truenas", map[string]string{"host": "10.0.0.2"})
+	e.h.st.SaveResult(nas, checks.Result{Checked: time.Now()})
+	e.h.st.SaveJob(&jobs.Job{Name: "Update db", Kind: jobs.KindContainer, TargetID: e.id, Action: "update", Subject: "db", Label: "Update db", State: jobs.Failed, LastRun: time.Now(), LastMsg: "no"})
+	id := itoa(e.id)
+	_, page, _ := e.h.get("/automation")
+	has(t, page, `data-key="`+id+`"`, `data-key="`+id+`:c:web"`, `data-key="`+id+`:c:db"`, `data-key="`+itoa(nas)+`"`, "Last update failed", ">Retry</a>", `href="/updates/start?sel=`+id+`:c:web">Update</a>`, "disabled>Update</button>", ">All 4</a>", ">Pending 2</a>", ">Failed 1</a>")
+	_, page, _ = e.h.get("/automation?f=pending")
+	if strings.Contains(page, `:c:db"`) || !strings.Contains(page, `:c:web"`) {
+		t.Error("Pending must show only what waits")
 	}
-	for _, opt := range []string{"All", "Scripts", "Pending updates", "Failed"} {
-		if _, body, _ := h.get("/automation?view=scripts"); !strings.Contains(body, ">"+opt+"</option>") {
-			t.Errorf("filter %q missing", opt)
-		}
+	_, page, _ = e.h.get("/automation?f=failed")
+	if !strings.Contains(page, `:c:db"`) || strings.Contains(page, `:c:web"`) {
+		t.Error("Failed must show only what failed")
 	}
 }
 
@@ -94,77 +103,5 @@ func TestArmedUpdateShowsInSchedulesWithCancel(t *testing.T) {
 	}
 	if got, _ := h.st.Job(j.ID); got.State != jobs.Cancelled {
 		t.Fatalf("state %s", got.State)
-	}
-}
-
-func TestHoldTimeSettingIsTheDefaultForArming(t *testing.T) {
-	h := newHarness(t)
-	h.signedIn()
-	h.st.SetSetting("hold_days", "3")
-	if _, body, _ := h.get("/automation"); !strings.Contains(body, `name="valid_days" value="3"`) && !strings.Contains(body, "for 3 days by default") {
-		t.Error("the default hold time must come from the setting")
-	}
-	if _, body, _ := h.get("/automation"); !strings.Contains(body, "for 3 days by default") {
-		t.Error("the explanation must state the configured hold time")
-	}
-}
-
-func TestNewFlowWalksWhatWhereWhenReviewConfirmAndCreatesTheSchedule(t *testing.T) {
-	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "control": "1"})
-	get := func(q string) string {
-		c, b, _ := e.h.get("/automation/new?" + q)
-		if c != 200 {
-			t.Fatalf("%s: %d", q, c)
-		}
-		return b
-	}
-	if b := get(""); !strings.Contains(b, "What do you want to automate") {
-		t.Fatal("step 1 missing")
-	}
-	// asking for a later step before an earlier one is answered goes back to the earlier one
-	if b := get("step=when"); !strings.Contains(b, "What do you want to automate") {
-		t.Fatal("a later step must send you back to What")
-	}
-	if b := get("step=when&what=power"); !strings.Contains(b, "Where should it run") {
-		t.Fatal("When without Where must send you back to Where")
-	}
-	where := "d|" + itoa(e.id) + "|web"
-	if b := get("step=where&what=power"); !strings.Contains(b, "web") && !strings.Contains(b, "Where should it run") {
-		t.Fatal("step 2")
-	}
-	b := get("step=review&what=power&where=" + url.QueryEscape(where) + "&name=Restart+web&action=restart&day=1&at=03:00")
-	if !strings.Contains(b, "Restart container web") || !strings.Contains(b, "<h4>Commands</h4>") || !strings.Contains(b, "docker restart web") {
-		t.Fatalf("review step lacks the sentence or the commands: %s", b)
-	}
-	b = get("step=confirm&what=power&where=" + url.QueryEscape(where) + "&name=Restart+web&action=restart&day=1&at=03:00")
-	if !strings.Contains(b, `action="/schedules"`) || !strings.Contains(b, `name="lh_code"`) {
-		t.Fatal("the last step must ask for the password and code and post to /schedules")
-	}
-	// the final post, with the password and code, makes exactly one schedule that carries the proof
-	form := url.Values{"csrf": {e.tok}, "name": {"Restart web"}, "subject": {where}, "action": {"restart"}, "at": {"03:00"}, "day": {"1"},
-		"lh_password": {goodPW}, "lh_code": {auth.TOTP(e.sec, time.Now().Unix(), 6)}}
-	if c, _, _ := e.h.post("/schedules", form); c != 303 {
-		t.Fatalf("create: %d", c)
-	}
-	ts, _ := e.h.st.Tasks()
-	if len(ts) != 1 {
-		t.Fatalf("tasks: %d", len(ts))
-	}
-	j, _ := e.h.st.Job(ts[0].ID)
-	if !j.HasProof() || j.TargetKind != "container" {
-		t.Fatalf("proof %v kind %q", j.HasProof(), j.TargetKind)
-	}
-}
-
-func TestNewFlowLinksDoNotRepeatTheStep(t *testing.T) {
-	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "control": "1"})
-	_, b, _ := e.h.get("/automation/new?step=review&what=power&where=" + url.QueryEscape("d|"+itoa(e.id)+"|web") + "&name=x&action=restart&day=1&at=03:00")
-	i := strings.Index(b, "Next: confirm")
-	if i < 0 {
-		t.Fatal("no confirm link")
-	}
-	link := b[strings.LastIndex(b[:i], `href="`):i]
-	if strings.Count(link, "step=") != 1 || !strings.Contains(link, "step=confirm") {
-		t.Fatalf("the link must carry exactly one step: %s", link)
 	}
 }

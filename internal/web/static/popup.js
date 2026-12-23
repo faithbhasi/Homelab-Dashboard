@@ -7,8 +7,8 @@
   if (typeof HTMLDialogElement === 'undefined' || !window.fetch || !window.DOMParser) return;
   var LH = (window.LH = window.LH || {});
   // the pages that open here, by path
-  var POPUP = /^\/(apps|widgets|board\/layout|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/(updates|credentials|credentials\/forget|details|delete|power\/\w+)|containers\/\d+\/\w+\/\w+|guests\/\d+\/[^/]+\/\w+\/\d+\/\w+|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose)$/;
-  var WIDE = /^\/(apps|widgets|board|automation\/new|jobs|patch|systems\/\d+\/updates)/;
+  var POPUP = /^\/(start|apps|widgets|board\/layout|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/(updates|credentials|credentials\/forget|details|delete|power\/\w+)|containers\/\d+\/\w+\/\w+|guests\/\d+\/[^/]+\/\w+\/\d+\/\w+|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose|scripts\/(new|\d+)|updates\/[0-9a-f]{12})$/;
+  var WIDE = /^\/(start|apps|widgets|board|automation\/new|jobs|scripts|updates|patch|systems\/\d+\/updates)/;
   var dlg = null, body = null, title = null, opener = null, path = '', dirty = false, changed = false, turn = 0;
 
   function make() {
@@ -59,7 +59,7 @@
     if (!a || !a.href || a.target === '_blank' || a.hasAttribute('download')) return null;
     var u;
     try { u = new URL(a.href, location.href); } catch (e) { return null; }
-    if (u.origin !== location.origin) return null;
+    if (u.origin !== location.origin || u.searchParams.has('page')) return null; // ?page=1: "Open as a page"
     if (u.pathname === '/systems' && u.searchParams.get('add') === 'host') return u; // what kind of system to add
     return POPUP.test(u.pathname) ? u : null;
   }
@@ -71,7 +71,9 @@
     var doc = parse(html), main = doc.querySelector('main');
     if (!main) return false;
     main.querySelectorAll('.backlink, a.back, nav.crumbs, details.tip, .setnav').forEach(function (x) { x.remove(); });
-    var h = main.querySelector('h1, h2');
+    var run = main.querySelector('.updbody[data-batch]'); // a running update, without the dialog around it
+    if (run) { main.textContent = ''; main.appendChild(run); }
+    var h = run ? null : main.querySelector('h1, h2');
     var t = h ? h.textContent.trim() : doc.title.replace(/ ·.*$/, '');
     if (h) h.remove();
     path = new URL(url, location.href).pathname;
@@ -83,6 +85,7 @@
     Array.prototype.forEach.call(main.childNodes, function (n) { body.appendChild(document.importNode(n, true)); });
     if (LH.pickers) LH.pickers(body);
     if (LH.livelog) LH.livelog(body);
+    if (LH.newflow) LH.newflow(body);
     var f = body.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea') || dlg.querySelector('button.icon');
     f.focus({ preventScroll: true });
     body.scrollTop = 0;
@@ -183,5 +186,18 @@
     }
     open(u.href, from);
   });
-  LH.popup = { open: open, close: close };
+  // the New popup has done its work: show the live log, or say what was saved and close
+  function done(html, url, said) {
+    changed = true; dirty = false;
+    if (!said && dlg && dlg.open) { show(html, url); return; }
+    if (!said) { location.assign(url); return; }
+    if (dlg && dlg.open) close(); else location.assign('/automation?view=schedules');
+    LH.toast(said);
+  }
+  // a finished job: fetch the log again, so the outcome shows
+  document.addEventListener('lh:jobend', function () {
+    var run = dlg && dlg.open && body.querySelector('[data-batch]');
+    if (run) load('/updates/' + run.getAttribute('data-batch'));
+  });
+  LH.popup = { open: open, close: close, done: done };
 })();

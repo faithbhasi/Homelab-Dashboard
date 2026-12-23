@@ -59,6 +59,10 @@ The snapshots sit on the same volume, so they protect against mistakes, not agai
 
 ## Restore
 
+**Settings → Backup → Restore a backup** takes the downloaded file, your password and a code. Lighthouse checks the file, keeps a copy of what is there now as `/data/backups/before-restore-<time>.db`, starts again and asks everyone to sign in. Those copies are never cleaned up, so delete them when you no longer need them. Logins that were only held in memory are lost.
+
+If Lighthouse does not start, or you cannot sign in, do it by hand:
+
 ```sh
 docker stop lighthouse
 docker run --rm -v lighthouse-data:/data -v "$PWD":/in alpine sh -c 'cp /in/updmon-2026-12-19.db /data/updmon.db && chown 65532:65532 /data/updmon.db && rm -f /data/updmon.db-wal /data/updmon.db-shm'

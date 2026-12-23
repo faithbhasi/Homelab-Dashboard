@@ -145,6 +145,9 @@ func (e *Engine) Cancel(j *Job, actor, why string) error {
 	if err := j.Move(Cancelled); err != nil {
 		return err
 	}
+	if e.Before != nil {
+		e.Before(j)
+	}
 	j.Finished = e.Now()
 	j.Next = time.Time{}
 	if err := e.Store.SaveJob(j); err != nil {
@@ -223,7 +226,7 @@ func (e *Engine) drive(ctx context.Context, j *Job, x Executor, l *Log) {
 		return
 	}
 	if err := x.Execute(ctx, j, l); err != nil {
-		fail("Update", err)
+		fail(strings.ToUpper(j.Action[:1])+j.Action[1:], err) // Update, Restart, Run...: an action is never empty here
 		return
 	}
 	if j.State == Running && j.P("handoff") != "1" {
@@ -414,6 +417,20 @@ func (e *Engine) Tick(ctx context.Context) {
 	}
 }
 
+// SkipDue skips every armed job whose time is up to now, so that a restored backup does not repeat one that already ran.
+func (e *Engine) SkipDue(now time.Time, why string) error {
+	js, err := e.Store.ActiveJobs()
+	if err != nil {
+		return err
+	}
+	for _, j := range js {
+		if j.State == Armed && j.P("handoff") != "1" && !j.Next.IsZero() && !j.Next.After(now) {
+			e.skip(j, why)
+		}
+	}
+	return nil
+}
+
 func (e *Engine) skip(j *Job, why string) {
 	e.logOf(j.ID).Printf("Skipped: %s", why)
 	e.Store.Audit("schedule:"+j.Name, "task-skipped", j.Label+": "+why)
@@ -425,6 +442,9 @@ func (e *Engine) skip(j *Job, why string) {
 		return
 	}
 	if err := j.Move(Skipped); err == nil {
+		if e.Before != nil {
+			e.Before(j)
+		}
 		j.LastRun, j.LastOK, j.LastMsg, j.Finished = now, false, "skipped: "+why, now
 		j.Next = time.Time{}
 		e.Store.SaveJob(j)

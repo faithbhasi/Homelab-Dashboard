@@ -36,12 +36,14 @@ func TestNavToggleIsSavedOnTheServer(t *testing.T) {
 func TestNavAppearanceSettingAndBadges(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
-	h.post("/settings", url.Values{"csrf": {tok}, "action": {"appearance"}, "theme": {"auto"}, "accent": {"blue"}, "density": {"cozy"}, "navset": {"1"}, "nav": {"rail"}})
+	lay := map[string]string{"density": "cozy", "size": "normal", "font": "system", "corners": "round", "card": "outlined", "tile": "m", "nav": "rail"}
+	h.look(tok, "layout", lay, nil)
 	_, body, _ := h.get("/settings/appearance")
 	if !strings.Contains(body, `data-nav="rail"`) {
 		t.Error("the appearance form did not save the menu choice")
 	}
-	if c, _, _ := h.post("/settings", url.Values{"csrf": {tok}, "action": {"appearance"}, "theme": {"auto"}, "accent": {"blue"}, "density": {"cozy"}, "navset": {"1"}, "nav": {"sideways"}}); c != 400 {
+	lay["nav"] = "sideways"
+	if c := h.look(tok, "layout", lay, nil); c != 400 {
 		t.Errorf("an unknown menu mode must be refused, got %d", c)
 	}
 	if strings.Contains(body, " style=") || strings.Contains(body, "<script>") {
@@ -99,7 +101,7 @@ func TestShellLandmarksAndOverviewCustomise(t *testing.T) {
 func TestAutomationFiltersSubmitOnChange(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
-	for _, p := range []string{"/automation", "/automation?view=updates"} {
+	for _, p := range []string{"/automation?view=schedules"} {
 		_, body, _ := h.get(p)
 		if !strings.Contains(body, "data-autosubmit") || !strings.Contains(body, `<noscript><button class="secondary">Apply</button></noscript>`) {
 			t.Errorf("%s: selects submit on change and keep Apply inside noscript", p)

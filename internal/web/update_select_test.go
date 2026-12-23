@@ -110,15 +110,10 @@ func TestUpdateAllIncludesManualAndOffersNever(t *testing.T) {
 func TestHostRowMakesNoOSJobUnlessPicked(t *testing.T) {
 	h, id, tok := selectionHarness(t)
 	_, page, _ := h.get("/automation?view=updates")
-	for _, want := range []string{`name="sel" value="` + itoa(id) + `:c:web"`, `name="sel" value="` + itoa(id) + `:c:db"`, "Operating system"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the Patching view lacks %q", want)
-		}
-	}
-	i := strings.Index(page, `<td class="acts">`)
-	top := page[i : i+strings.Index(page[i:], "</form>")]
-	if strings.Contains(top, `name="sel" value="`+itoa(id)+`">`) || !strings.Contains(top, `value="`+itoa(id)+`:c:web"`) {
-		t.Errorf("the system's own button must list its containers, not mean its operating system: %s", top)
+	i := strings.Index(page, `data-key="`+itoa(id)+`"`)
+	row := page[i : i+strings.Index(page[i:], "</tr>")]
+	if !strings.Contains(row, "sel="+itoa(id)+":c:web") || strings.Contains(row, "start?sel="+itoa(id)+`"`) {
+		t.Errorf("the system's own button must list its containers, not mean its operating system: %s", row)
 	}
 	// the top button posts the containers
 	_, _, hdr := h.post("/systems/apply", url.Values{"csrf": {tok}, "op": {"update"}, "sel": {itoa(id) + ":c:web", itoa(id) + ":c:api"}})

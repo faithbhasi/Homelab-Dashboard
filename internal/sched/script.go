@@ -100,9 +100,9 @@ func (s *Scheduler) runScript(ctx context.Context, tg *store.Target, sc *store.S
 	return ex.Root(ctx, sc.Body)
 }
 
-// script is the scheduled path: the login comes from memory, or from the encrypted copy when the user
-// switched storage on.
-func (s *Scheduler) script(ctx context.Context, t *jobs.Job, tg *store.Target) (string, error) {
+// script runs a saved script as a job: with the login typed for it, the one saved with its schedule, or the
+// update login saved for the system.
+func (s *Scheduler) script(ctx context.Context, t *jobs.Job, tg *store.Target, l *jobs.Log) (string, error) {
 	if tg.Kind == "docker" {
 		return "", fmt.Errorf("scripts run on systems set up for patching")
 	}
@@ -119,7 +119,7 @@ func (s *Scheduler) script(ctx context.Context, t *jobs.Job, tg *store.Target) (
 		cred, have = c, e == nil
 		return e
 	})
-	if !have && s.Store.Setting(SettingStoreCred, "0") == "1" {
+	if !have {
 		if sealed := s.Store.TaskCred(t.ID); sealed != "" {
 			if b, e := s.Box.Open(sealed, store.TaskCredAAD(t.ID)); e == nil {
 				cred, e = decodeCred(b)
@@ -129,14 +129,23 @@ func (s *Scheduler) script(ctx context.Context, t *jobs.Job, tg *store.Target) (
 		}
 	}
 	if !have {
-		return "", errors.New("the SSH login for this task has expired or Lighthouse restarted. Arm the task again on the Schedules page")
+		if cred, err = s.Login(t, tg); err != nil {
+			return "", errors.New("the SSH login for this script has expired or Lighthouse restarted. Type it again under Automation, Armed & schedules, or save one for the system")
+		}
 	}
-	runID, err := s.Store.BeginScriptRun(sc.ID, tg.ID, tg.Name, "schedule:"+t.Name)
+	by := "schedule:" + t.Name
+	if t.When.Mode == jobs.ModeNow {
+		by = t.Actor
+	}
+	runID, err := s.Store.BeginScriptRun(sc.ID, tg.ID, tg.Name, by)
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.RunScript(ctx, runID, tg, sc, cred); err != nil {
+	l.Printf("Running %s on %s as %s.", sc.Name, tg.Name, cred.User)
+	out, err := s.RunScript(ctx, runID, tg, sc, cred)
+	l.Output(out)
+	if err != nil {
 		return "", err
 	}
-	return "done. Output is under Scripts", nil
+	return "done", nil
 }

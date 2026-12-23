@@ -1,0 +1,76 @@
+{{define "content"}}
+{{template "setnav" .}}
+{{if .OK}}<p class="msg ok" role="status" data-toast>{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
+<nav class="seg subseg" aria-label="Appearance">{{range .Subs}}<a href="/settings/appearance{{if ne . "theme"}}?s={{.}}{{end}}"{{if eq . $.Sub}} aria-current="page"{{end}}>{{index $.SubName .}}</a>{{end}}</nav>
+<div class="lookgrid">
+<form method="post" action="/settings/appearance" enctype="multipart/form-data" class="card" id="lookform">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="s" value="{{.Sub}}">
+{{if eq .Sub "theme"}}
+  <fieldset class="thcards"><legend>Theme</legend><div class="thgrid">{{range .Themes}}<label class="thcard"><input type="radio" name="theme" value="{{.}}"{{if eq . $.Ap.Pick}} checked{{end}}><span class="thprev" data-t="{{.}}" aria-hidden="true"><i></i><b></b><u></u></span><span class="thname">{{index $.ThemeName .}}</span></label>{{end}}</div></fieldset>
+  <label class="check"><input type="checkbox" name="match" value="1"{{if .Ap.Match}} checked{{end}}> <span>Match my device <span class="help">Light or Dark, whichever your device uses</span></span></label>
+  <fieldset class="looks"><legend>Ready-made looks</legend><p class="help">A look also sets the accent, font, corners, card style and background. Your name, pictures and grid stay.</p>
+  <div class="thgrid">{{range .Looks}}<label class="thcard"><input type="radio" name="theme" value="look:{{.Key}}" data-theme="{{index .Set "ui_theme"}}" data-match="{{index .Set "ui_match"}}" data-accl="{{index (index $.AccentHex (index .Set "ui_acc_l")) 0}}" data-accd="{{index (index $.AccentHex (index .Set "ui_acc_d")) 1}}" data-font="{{index .Set "ui_font"}}" data-corners="{{index .Set "ui_corners"}}" data-card="{{index .Set "ui_card"}}" data-bg="{{index .Set "board_bg_mode"}}"><span class="thname">{{.Name}}</span><span class="help">{{.Help}}</span></label>{{end}}</div></fieldset>
+{{else if eq .Sub "colours"}}
+  {{template "accpick" (pair . "l")}}
+  {{template "accpick" (pair . "d")}}
+  <fieldset class="seg"><legend>Accent of the Dev theme</legend><div>{{range .DevAccents}}<label class="check"><input type="radio" name="devaccent" value="{{.}}"{{if eq . $.Ap.DevAccent}} checked{{end}}> {{if eq . "green"}}Neon green{{else}}Amber{{end}}</label>{{end}}</div></fieldset>
+  <fieldset><legend>Outlines while editing the Overview</legend><div class="inl-row"><label class="check"><input type="checkbox" name="secondary_default" value="1"{{if not .B.Secondary}} checked{{end}}> Same as the accent</label><input type="color" name="secondary" value="{{.SecondaryVal}}" aria-label="Outline colour"></div></fieldset>
+{{else if eq .Sub "layout"}}
+  <div class="cols2">
+  <fieldset class="seg"><legend>Density</legend><div><label class="check"><input type="radio" name="density" value="cozy"{{if eq .Ap.Density "cozy"}} checked{{end}}> Roomy</label><label class="check"><input type="radio" name="density" value="compact"{{if eq .Ap.Density "compact"}} checked{{end}}> Compact</label></div></fieldset>
+  <fieldset class="seg"><legend>Text size</legend><div><label class="check"><input type="radio" name="size" value="normal"{{if eq .Ap.Size "normal"}} checked{{end}}> Normal</label><label class="check"><input type="radio" name="size" value="large"{{if eq .Ap.Size "large"}} checked{{end}}> Large</label></div></fieldset>
+  <label>Font <span class="help">The Dev theme always uses a monospace font.</span><select name="font">{{range .Fonts}}<option value="{{.}}"{{if eq . $.Ap.Font}} selected{{end}}>{{index $.FontName .}}</option>{{end}}</select></label>
+  <fieldset class="seg"><legend>Menu</legend><div><label class="check"><input type="radio" name="nav" value="full"{{if eq .Ap.Nav "full"}} checked{{end}}> Icons and names</label><label class="check"><input type="radio" name="nav" value="rail"{{if eq .Ap.Nav "rail"}} checked{{end}}> Icons only</label></div></fieldset>
+  <fieldset class="seg"><legend>Corners</legend><div><label class="check"><input type="radio" name="corners" value="round"{{if eq .Ap.Corners "round"}} checked{{end}}> Rounded</label><label class="check"><input type="radio" name="corners" value="square"{{if eq .Ap.Corners "square"}} checked{{end}}> Square</label></div></fieldset>
+  <label>Exact corner radius <span class="help">0 to 32 pixels. Empty uses the choice beside it.</span><input type="number" name="radius" min="0" max="32" value="{{if ge .B.Radius 0}}{{.B.Radius}}{{end}}" class="num"></label>
+  <fieldset class="seg"><legend>Cards</legend><div><label class="check"><input type="radio" name="card" value="flat"{{if eq .Ap.Card "flat"}} checked{{end}}> Flat</label><label class="check"><input type="radio" name="card" value="outlined"{{if eq .Ap.Card "outlined"}} checked{{end}}> Outlined</label><label class="check"><input type="radio" name="card" value="raised"{{if eq .Ap.Card "raised"}} checked{{end}}> Raised</label></div></fieldset>
+  <fieldset class="seg"><legend>App tiles</legend><div><label class="check"><input type="radio" name="tile" value="s"{{if eq .Ap.Tile "s"}} checked{{end}}> Small</label><label class="check"><input type="radio" name="tile" value="m"{{if eq .Ap.Tile "m"}} checked{{end}}> Medium</label><label class="check"><input type="radio" name="tile" value="l"{{if eq .Ap.Tile "l"}} checked{{end}}> Large</label></div></fieldset>
+  </div>
+{{else if eq .Sub "background"}}
+  <fieldset class="seg"><legend>Background</legend><div><label class="check"><input type="radio" name="bg_mode" value="none"{{if eq .B.BgMode "none"}} checked{{end}}> None</label><label class="check"><input type="radio" name="bg_mode" value="gradient"{{if eq .B.BgMode "gradient"}} checked{{end}}> Soft gradient</label><label class="check"><input type="radio" name="bg_mode" value="picture"{{if eq .B.BgMode "picture"}} checked{{end}}> Own picture</label></div></fieldset>
+  <div class="onlypic">
+  <div class="up"><label for="up-bg">Picture <span class="help">PNG, JPEG, GIF or WebP, up to 4 MB.</span></label>{{if .B.Bg}}<p class="cur"><img src="/board/img/bg?v={{.B.Bg}}" alt="The picture in use" height="40"> <label class="check"><input type="checkbox" name="remove_bg" value="1"> Remove</label></p>{{end}}<input id="up-bg" type="file" name="bg" accept="image/png,image/jpeg,image/gif,image/webp"></div>
+  <div class="cols2"><label>Blur, pixels <output>{{.B.BgBlur}}</output><input type="range" name="blur" min="0" max="20" value="{{.B.BgBlur}}"></label>
+  <label>Dimming, percent <output>{{.B.BgDim}}</output><input type="range" name="dim" min="0" max="90" step="5" value="{{.B.BgDim}}"></label></div>
+  <div class="three"><label>While you scroll <select name="bg_attach">{{range .Attaches}}<option value="{{.}}"{{if eq . $.B.BgAttach}} selected{{end}}>{{if eq . "fixed"}}It stays{{else}}It moves along{{end}}</option>{{end}}</select></label>
+  <label>Size <select name="bg_size">{{range .Sizes}}<option value="{{.}}"{{if eq . $.B.BgSize}} selected{{end}}>{{if eq . "cover"}}Fill the screen{{else if eq . "contain"}}Fit inside{{else}}Original size{{end}}</option>{{end}}</select></label>
+  <label>Repeat <select name="bg_repeat">{{range .Repeats}}<option value="{{.}}"{{if eq . $.B.BgRepeat}} selected{{end}}>{{if eq . "no-repeat"}}No{{else if eq . "repeat"}}Both ways{{else if eq . "repeat-x"}}Across{{else}}Down{{end}}</option>{{end}}</select></label></div>
+  </div>
+  <label>Cards, percent solid <output>{{.B.Opacity}}</output> <span class="help">Lower it to let the background show through.</span><input type="range" name="opacity" min="30" max="100" step="5" value="{{.B.Opacity}}"></label>
+{{else if eq .Sub "name"}}
+  <div class="cols2"><label>Name <span class="help">Shown in the menu. Up to 30 characters.</span><input name="title" value="{{.Ap.Brand}}" maxlength="30" placeholder="Lighthouse"></label>
+  <label>Name on the browser tab <span class="help">Empty uses the name.</span><input name="tab" value="{{.B.TabTitle}}" maxlength="30" placeholder="{{.Ap.Brand}}"></label>
+  <div class="up"><label for="up-logo">Logo <span class="help">PNG, JPEG, GIF or WebP, up to 512 KB.</span></label>{{if .B.Logo}}<p class="cur"><img src="/board/img/logo?v={{.B.Logo}}" alt="The logo in use" height="28"> <label class="check"><input type="checkbox" name="remove_logo" value="1"> Remove</label></p>{{end}}<input id="up-logo" type="file" name="logo" accept="image/png,image/jpeg,image/gif,image/webp"></div>
+  <div class="up"><label for="up-fav">Browser icon <span class="help">PNG, ICO, GIF, JPEG or WebP, up to 256 KB.</span></label>{{if .B.Favicon}}<p class="cur"><img src="/board/img/favicon?v={{.B.Favicon}}" alt="The browser icon in use" height="24"> <label class="check"><input type="checkbox" name="remove_favicon" value="1"> Remove</label></p>{{end}}<input id="up-fav" type="file" name="favicon" accept="image/png,image/x-icon,image/gif,image/jpeg,image/webp"></div></div>
+{{else}}
+  <div class="cols2"><label>Grid columns on a computer <span class="help">4 to 24. Widgets snap to this grid.</span><input type="number" name="cols" min="4" max="24" value="{{.B.Cols}}" required class="num"></label>
+  <label>Grid columns on a phone <span class="help">1 to 6, for screens under 640 pixels.</span><input type="number" name="mcols" min="1" max="6" value="{{.B.MobileCols}}" required class="num"></label></div>
+  {{if .GroupList}}<p class="actions"><button type="button" class="secondary" popovertarget="look-groups">App groups…</button> <a class="btn secondary" href="/board/layout">Widget positions…</a></p>
+  <div id="look-groups" popover class="modal"><header><h3>App groups</h3><button type="button" class="icon" popovertarget="look-groups" popovertargetaction="hide" aria-label="Close">×</button></header>
+  <div class="pad"><p class="help">Columns and tile size of each group. Press Save on the page to keep them.</p><table class="plain"><thead><tr><th>Group</th><th>Columns</th><th>Tiles</th></tr></thead><tbody>
+  {{range .GroupList}}{{$g := .}}<tr><td>{{.Name}}<input type="hidden" name="gname_{{.I}}" value="{{.Name}}"></td><td><input type="number" name="gcols_{{.I}}" min="0" max="8" value="{{if .Cols}}{{.Cols}}{{end}}" placeholder="Automatic" aria-label="Columns for {{.Name}}"></td>
+  <td><select name="gsize_{{.I}}" aria-label="Tile size for {{.Name}}"><option value="">As in Layout and text</option><option value="s"{{if eq .Size "s"}} selected{{end}}>Small</option><option value="m"{{if eq .Size "m"}} selected{{end}}>Medium</option><option value="l"{{if eq .Size "l"}} selected{{end}}>Large</option></select></td></tr>{{end}}
+  </tbody></table></div></div>{{end}}
+  <label>Custom CSS <span class="help">Up to 20 KB. It cannot load anything from other sites. The preview does not show it.</span><textarea name="css" rows="9" spellcheck="false" placeholder=".app .lt{border-radius:50%}">{{.B.CSS}}</textarea></label>
+  <label class="check"><input type="checkbox" name="status_off" value="1"{{if .B.StatusOff}} checked{{end}}> <span>Do not check whether app pages answer <span class="help">Also hides the status dots of apps without a system.</span></span></label>
+{{end}}
+</form>
+<section class="card lookside"><h2>Preview</h2>
+<div class="lookprev" role="img" aria-label="A small example of the interface" data-theme="{{if .Ap.Match}}light{{else}}{{.Ap.Pick}}{{end}}" data-match="{{if .Ap.Match}}1{{end}}" data-devaccent="{{.Ap.DevAccent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-font="{{.Ap.Font}}" data-card="{{.Ap.Card}}" data-tile="{{.Ap.Tile}}" data-nav="{{.Ap.Nav}}" data-bg="{{.B.BgMode}}"
+ data-accl="{{.HexL}}" data-accd="{{.HexD}}" data-radius="{{.B.Radius}}" data-blur="{{.B.BgBlur}}" data-dim="{{.B.BgDim}}" data-opacity="{{.B.Opacity}}" data-pic="{{if .B.Bg}}/board/img/bg?v={{.B.Bg}}{{end}}">
+ <div class="lpbg"></div>
+ <div class="lpnav">{{if .B.Logo}}<img src="/board/img/logo?v={{.B.Logo}}" alt="">{{else}}<img src="/static/icon.svg" alt="">{{end}}<b>{{.Ap.Brand}}</b></div>
+ <div class="lpmain"><div class="lpcard"><span class="lt hb3">AE</span><b>AdGuard Home</b><span class="lpst"><i class="dot ok"></i>Running</span></div>
+ <div class="lpcard lptiles"><span><i class="lt hb1">JN</i>Jellyfin</span><span><i class="lt hb5">IH</i>Immich</span><span><i class="lt hb8">VN</i>Vaultwarden</span></div>
+ <div class="lprow"><span class="btn">Update</span><span class="btn secondary">Details</span></div></div>
+</div>
+<div class="lookbtns"><button type="button" class="secondary" popovertarget="look-reset">Reset to default</button><a class="btn secondary" href="/settings/appearance{{if ne .Sub "theme"}}?s={{.Sub}}{{end}}">Cancel</a><button form="lookform">Save</button></div>
+<div id="look-reset" popover class="modal small"><header><h3>Reset to default</h3><button type="button" class="icon" popovertarget="look-reset" popovertargetaction="hide" aria-label="Close">×</button></header>
+<div class="pad"><p>Everything under {{index .SubName .Sub}} goes back to how Lighthouse came{{if eq .Sub "background"}}, and your picture is deleted{{else if eq .Sub "name"}}, and your logo and browser icon are deleted{{else if eq .Sub "advanced"}}, and your CSS is deleted{{end}}. The other tabs stay as they are.</p><div class="actions"><button form="lookform" name="reset" value="1" formnovalidate class="bad">Reset {{index .SubName .Sub}}</button></div></div></div>
+</section>
+</div>
+{{end}}
+{{define "accpick"}}{{$l := eq .P "l"}}{{$r := .R}}{{$now := $r.Ap.AccD}}{{if $l}}{{$now = $r.Ap.AccL}}{{end}}{{$own := not (index $r.AccentHex $now)}}
+<fieldset class="accpick on{{.P}}"><legend>Accent {{if $l}}in Light{{else}}in Dark{{end}}</legend><div class="accs">{{range $r.Accents}}<label class="acc {{.}}" title="{{title .}}"><input type="radio" name="acc_{{$.P}}" value="{{.}}" data-hex="{{if $l}}{{index (index $r.AccentHex .) 0}}{{else}}{{index (index $r.AccentHex .) 1}}{{end}}"{{if eq . $now}} checked{{end}}><span></span><span class="vh">{{title .}}</span></label>{{end}}
+<label class="check"><input type="radio" name="acc_{{.P}}" value="custom"{{if $own}} checked{{end}}> Any colour</label><input type="color" name="acc_{{.P}}_hex" value="{{if $l}}{{$r.HexL}}{{else}}{{$r.HexD}}{{end}}" aria-label="Your accent {{if $l}}in Light{{else}}in Dark{{end}}"></div>
+<p class="msg warn" role="status" data-warn="{{.P}}"{{if not (or (and $l $r.WarnL) (and (not $l) $r.WarnD))}} hidden{{end}}>Links and small text in this colour are hard to read {{if $l}}on a light card. Pick a darker one.{{else}}on a dark card. Pick a lighter one.{{end}}</p></fieldset>{{end}}

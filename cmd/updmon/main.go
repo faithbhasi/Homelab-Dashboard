@@ -22,6 +22,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	_ "time/tzdata" // zone database inside the binary: the scratch image has none
@@ -87,7 +88,20 @@ func main() {
 	if created {
 		log.Printf("created a new master key. Back it up separately from the database: without it stored credentials cannot be read.")
 	}
-	st, err := store.Open(filepath.Join(dataDir, "updmon.db"))
+	// A large upload waits in a file. In the container /tmp is memory, which is capped, so use the data disk.
+	tmp := filepath.Join(dataDir, ".tmp")
+	os.RemoveAll(tmp) // left by a run that was cut off
+	if err := os.Mkdir(tmp, 0o700); err != nil {
+		log.Fatalf("data folder: %v", err)
+	}
+	os.Setenv("TMPDIR", tmp)
+	dbPath := filepath.Join(dataDir, "updmon.db")
+	if ok, err := store.ApplyRestore(dataDir, dbPath, time.Now()); err != nil {
+		log.Printf("the backup was not restored, the settings are as they were: %v", err)
+	} else if ok {
+		log.Printf("restored a backup. The settings from before are kept under %s", filepath.Join(dataDir, "backups"))
+	}
+	st, err := store.Open(dbPath)
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
@@ -128,7 +142,10 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var again atomic.Bool
+	srv.Restart = func() { again.Store(true); stop() }
 	st.FailInterruptedScriptRuns()
+	rn.Recover()
 	srv.Sched.Engine.Recover()
 	go rn.Schedule(ctx)
 	go rn.LiveLoop(ctx)
@@ -177,7 +194,11 @@ func main() {
 	go func() {
 		defer close(drained)
 		<-ctx.Done()
-		c, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		wait := 15 * time.Second
+		if again.Load() { // nothing runs during a restore, only open pages listening for news
+			wait = 2 * time.Second
+		}
+		c, cancel := context.WithTimeout(context.Background(), wait)
 		defer cancel()
 		hs.Shutdown(c)
 	}()
@@ -200,6 +221,14 @@ func main() {
 	// ListenAndServe returns as soon as Shutdown starts. Wait for it to finish, so a request that is
 	// part-way (arming an update, say) is completed instead of being cut off.
 	<-drained
+	if again.Load() {
+		st.Close()
+		exe, err := os.Executable()
+		if err == nil {
+			err = syscall.Exec(exe, os.Args, os.Environ()) // same process number, so the container keeps running
+		}
+		log.Fatalf("could not start again by itself, restart the container: %v", err)
+	}
 }
 
 // selfSigned loads, or creates once, a certificate for the dashboard itself.

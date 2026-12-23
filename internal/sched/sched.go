@@ -124,7 +124,7 @@ func (power) Verify(context.Context, *jobs.Job, *jobs.Log) error   { return nil 
 func (power) Rollback(context.Context, *jobs.Job, *jobs.Log) error { return jobs.ErrNoRollback }
 
 func (p power) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
-	msg, err := p.s.execute(ctx, j)
+	msg, err := p.s.execute(ctx, j, l)
 	if err != nil {
 		return err
 	}
@@ -134,7 +134,7 @@ func (p power) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
 }
 
 // execute does one power or script job now and says what happened.
-func (s *Scheduler) execute(ctx context.Context, j *jobs.Job) (string, error) {
+func (s *Scheduler) execute(ctx context.Context, j *jobs.Job, l *jobs.Log) (string, error) {
 	limit := 2 * time.Minute
 	if j.Kind == jobs.KindScript {
 		limit = ScriptTimeout + time.Minute
@@ -151,7 +151,7 @@ func (s *Scheduler) execute(ctx context.Context, j *jobs.Job) (string, error) {
 	case jobs.KindGuest:
 		return s.guest(ctx, j, tg)
 	case jobs.KindScript:
-		return s.script(ctx, j, tg)
+		return s.script(ctx, j, tg, l)
 	}
 	return "", fmt.Errorf("unknown job kind")
 }
@@ -231,8 +231,8 @@ func (s *Scheduler) guest(ctx context.Context, t *jobs.Job, tg *store.Target) (s
 		return checks.ProxmoxControl(ctx, cl, tg.Config["url"], *g, t.Action, id, sec)
 	}
 	err = s.Vault.With(VaultKey(t.ID), use)
-	if errors.Is(err, secrets.ErrNoCredential) && s.Store.Setting(SettingStoreCred, "0") == "1" {
-		// the user chose to keep an encrypted copy so tasks survive a restart
+	if errors.Is(err, secrets.ErrNoCredential) {
+		// a copy is there only when the person ticked "Save this login"
 		if sealed := s.Store.TaskCred(t.ID); sealed != "" {
 			if b, oerr := s.Box.Open(sealed, store.TaskCredAAD(t.ID)); oerr == nil {
 				err = use(b)
@@ -241,7 +241,7 @@ func (s *Scheduler) guest(ctx context.Context, t *jobs.Job, tg *store.Target) (s
 		}
 	}
 	if errors.Is(err, secrets.ErrNoCredential) {
-		return "", fmt.Errorf("the Proxmox credential for this task has expired or Lighthouse restarted. Arm the task again on the Schedules page")
+		return "", fmt.Errorf("the Proxmox credential for this task has expired or Lighthouse restarted. Arm the task again under Automation, Armed & schedules")
 	}
 	if err != nil {
 		return "", err

@@ -14,13 +14,17 @@ type Appearance struct {
 	Pick      string // the theme chosen by hand: dark | light | dev (kept while Match is on)
 	Match     bool   // "Match my device": dark or light follows the device; Dev is never picked for you
 	DevAccent string // green | amber, the neon accent of the Dev theme
-	Accent    string
+	Accent    string // the palette colour of light mode, for pages that load no board.css
+	AccL      string // accent on light: a palette name or #rrggbb
+	AccD      string // accent on dark, the same way
+	Font      string // system | inter | atkinson | mono
+	Card      string // flat | outlined | raised
+	Tile      string // s | m | l, for groups without their own size
 	Density   string // cozy | compact
 	Brand     string // the name shown in the header and the tab title
 	Size      string // normal | large (text size)
 	Corners   string // round | square
 	Nav       string // full (icons and names) | rail (icons only)
-	NavHover  bool   // in rail mode, expand while hovered or focused
 	Clock     string // 24 | 12: how clock times are shown and picked (Settings, General)
 }
 
@@ -52,15 +56,29 @@ func (s *Server) appearance() Appearance {
 	pick, match := s.themeSettings()
 	a := Appearance{
 		Pick: pick, Match: match, Theme: pick, DevAccent: oneOf(s.Store.Setting("ui_devaccent", "green"), devAccents, "green"),
-		Accent:   oneOf(s.Store.Setting("ui_accent", "blue"), accents, "blue"),
-		Density:  oneOf(s.Store.Setting("ui_density", "cozy"), densities, "cozy"),
-		Brand:    s.Store.Setting("ui_title", "Lighthouse"),
-		Size:     oneOf(s.Store.Setting("ui_size", "normal"), sizes, "normal"),
-		Corners:  oneOf(s.Store.Setting("ui_corners", "round"), cornerSet, "round"),
-		Nav:      oneOf(s.Store.Setting("ui_nav", "full"), navModes, "full"),
-		NavHover: s.Store.Setting("ui_nav_hover", "0") == "1",
-		Clock:    oneOf(s.Store.Setting("clock", "24"), []string{"24", "12"}, "24"),
+		Font:    oneOf(s.Store.Setting("ui_font", ""), fonts, "system"),
+		Card:    oneOf(s.Store.Setting("ui_card", ""), cardSet, "outlined"),
+		Tile:    oneOf(s.Store.Setting("ui_tile", ""), groupSizes, "m"),
+		Density: oneOf(s.Store.Setting("ui_density", "cozy"), densities, "cozy"),
+		Brand:   s.Store.Setting("ui_title", "Lighthouse"),
+		Size:    oneOf(s.Store.Setting("ui_size", "normal"), sizes, "normal"),
+		Corners: oneOf(s.Store.Setting("ui_corners", "round"), cornerSet, "round"),
+		Nav:     oneOf(s.Store.Setting("ui_nav", "full"), navModes, "full"),
+		Clock:   oneOf(s.Store.Setting("clock", "24"), []string{"24", "12"}, "24"),
 	}
+	// an older version had one accent name, and one colour of your own that replaced it in both modes
+	old := oneOf(s.Store.Setting("ui_accent", ""), accents, "blue")
+	if p := s.Store.Setting("board_primary", ""); hexRe.MatchString(p) {
+		old = p
+	}
+	accent := func(key string) string {
+		if v := s.Store.Setting(key, ""); oneOf(v, accents, "") != "" || hexRe.MatchString(v) {
+			return v
+		}
+		return old
+	}
+	a.AccL, a.AccD = accent("ui_acc_l"), accent("ui_acc_d")
+	a.Accent = oneOf(a.AccL, accents, "blue")
 	if match {
 		a.Theme = "auto"
 	}

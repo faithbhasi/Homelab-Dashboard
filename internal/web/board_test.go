@@ -72,10 +72,18 @@ func TestLayoutBoardAutoPlacesAndKeepsSaved(t *testing.T) {
 func TestBoardSettingsAndImages(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
-	good := map[string]string{"csrf": tok, "title": "Homelab", "tab": "dash", "cols": "10", "mcols": "2", "primary": "#ff8800", "secondary": "#112233",
-		"radius": "20", "opacity": "80", "bg_attach": "fixed", "bg_size": "cover", "bg_repeat": "no-repeat", "status_off": "1"}
-	if code, _ := h.multipart("/board", good, map[string][]byte{"logo": pngBytes(t, 20, 20), "bg": pngBytes(t, 64, 64)}); code != 303 {
-		t.Fatalf("save: %d", code)
+	good := map[string]map[string]string{
+		"name":       {"title": "Homelab", "tab": "dash"},
+		"advanced":   {"cols": "10", "mcols": "2", "status_off": "1"},
+		"colours":    {"acc_l": "custom", "acc_l_hex": "#ff8800", "acc_d": "blue", "devaccent": "green", "secondary": "#112233"},
+		"layout":     {"density": "cozy", "size": "normal", "font": "system", "corners": "round", "radius": "20", "card": "outlined", "tile": "m", "nav": "full"},
+		"background": {"bg_mode": "picture", "blur": "0", "dim": "0", "opacity": "80", "bg_attach": "fixed", "bg_size": "cover", "bg_repeat": "no-repeat"},
+	}
+	files := map[string]map[string][]byte{"name": {"logo": pngBytes(t, 20, 20)}, "background": {"bg": pngBytes(t, 64, 64)}}
+	for sub, v := range good {
+		if code := h.look(tok, sub, v, files[sub]); code != 303 {
+			t.Fatalf("save %s: %d", sub, code)
+		}
 	}
 	if code, body, _ := h.get("/board.css"); code != 200 || !strings.Contains(body, "--acc-l:#ff8800") || !strings.Contains(body, "--r:20px") ||
 		!strings.Contains(body, "var(--card) 80%") || !strings.Contains(body, "url(/board/img/bg?v=") || !strings.Contains(body, ".board{--cols:10}") {
@@ -97,32 +105,32 @@ func TestBoardSettingsAndImages(t *testing.T) {
 	}
 	// refused: svg, text posing as an image, a wrong colour, too many columns
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`)
-	if code, _ := h.multipart("/board", good, map[string][]byte{"logo": svg}); code != 400 {
+	if code := h.look(tok, "name", good["name"], map[string][]byte{"logo": svg}); code != 400 {
 		t.Errorf("svg accepted: %d", code)
 	}
-	if code, _ := h.multipart("/board", good, map[string][]byte{"favicon": []byte("GIF89a not a gif")}); code != 400 {
+	if code := h.look(tok, "name", good["name"], map[string][]byte{"favicon": []byte("GIF89a not a gif")}); code != 400 {
 		t.Errorf("bad gif accepted: %d", code)
 	}
-	for k, v := range map[string]string{"primary": "red", "cols": "99", "opacity": "5", "radius": "-3"} {
-		bad := map[string]string{}
-		for a, b := range good {
-			bad[a] = b
+	change := func(sub, k, v string) int {
+		f := map[string]string{}
+		for a, b := range good[sub] {
+			f[a] = b
 		}
-		bad[k] = v
-		if code, _ := h.multipart("/board", bad, nil); code != 400 {
-			t.Errorf("%s=%s accepted: %d", k, v, code)
+		f[k] = v
+		return h.look(tok, sub, f, nil)
+	}
+	for _, x := range [][3]string{{"colours", "acc_l_hex", "red"}, {"advanced", "cols", "99"}, {"background", "opacity", "5"}, {"layout", "radius", "-3"}} {
+		if code := change(x[0], x[1], x[2]); code != 400 {
+			t.Errorf("%s=%s accepted: %d", x[1], x[2], code)
 		}
 	}
-	if code, _ := h.multipart("/board", map[string]string{"title": "x"}, nil); code != 403 {
+	if code, _ := h.multipart("/settings/appearance", map[string]string{"s": "name", "title": "x"}, nil); code != 403 {
 		t.Errorf("no csrf: %d", code)
 	}
-	// removing an image, and the theme accent default
-	rm := map[string]string{}
-	for a, b := range good {
-		rm[a] = b
-	}
-	rm["remove_logo"], rm["primary_default"], rm["radius"] = "1", "1", ""
-	h.multipart("/board", rm, nil)
+	// removing an image, and the defaults
+	change("name", "remove_logo", "1")
+	change("colours", "acc_l", "blue")
+	change("layout", "radius", "")
 	if code, _, _ := h.get("/board/img/logo"); code != 404 {
 		t.Errorf("logo still served: %d", code)
 	}
@@ -142,7 +150,7 @@ func TestBoardLayoutAndStatusSwitch(t *testing.T) {
 	if _, body, _ := h.get("/"); !strings.Contains(body, `<i class="dot bad"></i><b>Dead`) {
 		t.Fatalf("status dot missing before the switch")
 	}
-	h.multipart("/board", map[string]string{"csrf": tok, "title": "L", "cols": "6", "mcols": "3", "opacity": "100", "bg_attach": "fixed", "bg_size": "cover", "bg_repeat": "no-repeat", "status_off": "1"}, nil)
+	h.look(tok, "advanced", map[string]string{"cols": "6", "mcols": "3", "status_off": "1"}, nil)
 	if _, body, _ := h.get("/"); strings.Contains(body, `<i class="dot`) {
 		t.Errorf("status dot shown although checks are off")
 	}

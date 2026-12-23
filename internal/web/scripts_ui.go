@@ -1,11 +1,9 @@
 package web
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
@@ -18,10 +16,11 @@ import (
 // login lives in memory only and is wiped as soon as the run has signed in.
 
 func (s *Server) registerScriptRoutes() {
+	s.mux.HandleFunc("GET /scripts/new", s.protected(s.scriptPage))
+	s.mux.HandleFunc("GET /scripts/{id}", s.protected(s.scriptPage))
 	s.mux.HandleFunc("POST /scripts", s.protected(s.scriptSave))
 	s.mux.HandleFunc("POST /scripts/{id}/edit", s.protected(s.scriptSave))
 	s.mux.HandleFunc("POST /scripts/{id}/delete", s.protected(s.scriptDelete))
-	s.mux.HandleFunc("POST /scripts/{id}/run", s.protected(s.scriptRun))
 }
 
 type scriptRow struct {
@@ -43,25 +42,37 @@ func (s *Server) scriptSystems() []*store.Target {
 	return out
 }
 
-func (s *Server) renderScripts(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
-	s.renderAutomation(w, r, ses, errMsg, status)
-}
-
-// scriptData is the scripts half of the Automation page.
-func (s *Server) scriptData() map[string]any {
+func (s *Server) scriptRows() (rows []scriptRow) {
 	scripts, _ := s.Store.Scripts()
-	var rows []scriptRow
-	running := false
 	for _, sc := range scripts {
-		runs, _ := s.Store.ScriptRuns(sc.ID, 5)
-		for _, x := range runs {
-			if x.State == "running" {
-				running = true
-			}
-		}
+		runs, _ := s.Store.ScriptRuns(sc.ID, 1)
 		rows = append(rows, scriptRow{sc, runs})
 	}
-	return map[string]any{"ScriptRows": rows, "ScriptSystems": s.scriptSystems(), "Refresh": running, "MaxKB": store.MaxScriptBytes >> 10}
+	return rows
+}
+
+// scriptPage is the form to write or change a script. It opens in a popup.
+func (s *Server) scriptPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	sc := &store.Script{}
+	if r.PathValue("id") != "" {
+		var err error
+		if sc, err = s.Store.Script(id); err != nil {
+			s.fail(w, r, ses, 404, "No such script.")
+			return
+		}
+	}
+	s.renderScript(w, r, ses, sc, "", 200)
+}
+
+func (s *Server) renderScript(w http.ResponseWriter, r *http.Request, ses *Sess, sc *store.Script, errMsg string, status int) {
+	runs, _ := s.Store.ScriptRuns(sc.ID, 5)
+	asks := []string{askScript}
+	if len(s.scriptTasks(sc.ID)) > 0 {
+		asks = append(asks, askSchedule)
+	}
+	s.render(w, r, ses, "script", status, map[string]any{"Title": orStr(sc.Name, "New script"), "S": sc, "Runs": runs, "Flow": r.FormValue("flow") == "1", "Error": errMsg,
+		"MaxKB": store.MaxScriptBytes >> 10, "Schedules": len(s.scriptTasks(sc.ID)), "Code": s.needCode(map[string]any{"User": ses.User.Name}, asks...)})
 }
 
 func sshCredFromForm(r *http.Request) (patch.Cred, error) { return sshCredFrom(r, "") }
@@ -93,15 +104,6 @@ type errString string
 
 func (e errString) Error() string { return string(e) }
 
-// confirmScripts is guard, answering on the Scripts page.
-func (s *Server) confirmScripts(w http.ResponseWriter, r *http.Request, ses *Sess, what string, asks ...string) bool {
-	if code, msg := s.guard(r, ses, what, asks...); code != 0 {
-		s.renderScripts(w, r, ses, msg, code)
-		return false
-	}
-	return true
-}
-
 func (s *Server) scriptSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	name := clean(r.FormValue("name"), 60)
@@ -112,27 +114,33 @@ func (s *Server) scriptSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 	}
+	typed := &store.Script{ID: id, Name: name, Body: body}
 	if name == "" || strings.TrimSpace(body) == "" {
-		s.renderScripts(w, r, ses, "Give the script a name and some commands. Nothing was changed.", 400)
+		s.renderScript(w, r, ses, typed, "Give the script a name and some commands. Nothing was changed.", 400)
 		return
 	}
 	if len(body) > store.MaxScriptBytes {
-		s.renderScripts(w, r, ses, "That script is longer than 16 KB.", 400)
+		s.renderScript(w, r, ses, typed, "That script is longer than 16 KB.", 400)
 		return
 	}
 	asks := []string{askScript}
 	if len(s.scriptTasks(id)) > 0 {
 		asks = append(asks, askSchedule) // the new commands would run on that schedule
 	}
-	if !s.confirmScripts(w, r, ses, "script-save", asks...) {
+	if code, msg := s.guard(r, ses, "script-save", asks...); code != 0 {
+		s.renderScript(w, r, ses, typed, msg, code)
 		return
 	}
 	newID, err := s.Store.SaveScript(id, name, body)
 	if err != nil {
-		s.renderScripts(w, r, ses, err.Error(), 400)
+		s.renderScript(w, r, ses, typed, err.Error(), 400)
 		return
 	}
 	s.Store.Audit(s.actor(ses), "script-save", name+" (#"+strconv.FormatInt(newID, 10)+", "+strconv.Itoa(len(body))+" bytes)")
+	if r.FormValue("flow") == "1" { // written on the way to running it: go back to the steps with it picked
+		redirect(w, r, "/automation/new?what=script&script="+strconv.FormatInt(newID, 10))
+		return
+	}
 	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-saved"))
 }
 
@@ -155,7 +163,7 @@ func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.fail(w, r, ses, 404, "No such script.")
 		return
 	}
-	if !s.confirmScripts(w, r, ses, "script-delete") {
+	if !s.confirm(w, r, ses, "script-delete") {
 		return
 	}
 	// its scheduled tasks go with it, so wipe their held logins first
@@ -165,48 +173,4 @@ func (s *Server) scriptDelete(w http.ResponseWriter, r *http.Request, ses *Sess)
 	s.Store.DeleteScript(id)
 	s.Store.Audit(s.actor(ses), "script-delete", sc.Name)
 	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-deleted"))
-}
-
-// scriptRun starts a run and returns at once: the run goes on in the background and the page refreshes
-// while it is running. The SSH login is used for that one run and wiped.
-func (s *Server) scriptRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	sc, err := s.Store.Script(id)
-	if err != nil {
-		s.fail(w, r, ses, 404, "No such script.")
-		return
-	}
-	tid, _ := strconv.ParseInt(r.FormValue("system"), 10, 64)
-	tg, terr := s.Store.Target(tid)
-	if terr != nil {
-		s.renderScripts(w, r, ses, "Choose a system to run it on.", 400)
-		return
-	}
-	if _, _, e := sched.ScriptEndpoint(tg); e != nil {
-		s.renderScripts(w, r, ses, e.Error(), 403)
-		return
-	}
-	cred, cerr := sshCredFromForm(r)
-	if cerr != nil {
-		s.renderScripts(w, r, ses, cerr.Error()+" Nothing was run.", 400)
-		return
-	}
-	if code, msg := s.guard(r, ses, "script-run", askScript); code != 0 {
-		zeroCred(&cred)
-		s.renderScripts(w, r, ses, msg, code)
-		return
-	}
-	runID, err := s.Store.BeginScriptRun(sc.ID, tg.ID, tg.Name, s.actor(ses))
-	if err != nil {
-		zeroCred(&cred)
-		s.renderScripts(w, r, ses, err.Error(), 500)
-		return
-	}
-	s.Store.Audit(s.actor(ses), "script-run", sc.Name+" on "+tg.Name+" as "+cred.User)
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), sched.ScriptTimeout+time.Minute)
-		defer cancel()
-		s.Sched.RunScript(ctx, runID, tg, sc, cred)
-	}()
-	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-started"))
 }

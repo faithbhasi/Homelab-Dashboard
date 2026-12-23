@@ -114,7 +114,7 @@ func TestSavedLoginIsForgottenWhenTheAddressChanges(t *testing.T) {
 	if g, _ := e.h.st.Job(j.ID); !g.Paused {
 		t.Fatal("a schedule without a login must pause")
 	}
-	if _, log, _ := e.h.get("/settings/audit"); !strings.Contains(log, "login-forgotten") {
+	if log := e.h.auditLog(); !strings.Contains(log, "login-forgotten") {
 		t.Fatal("not in the audit log")
 	}
 }
@@ -192,7 +192,7 @@ func TestAContainersPopupPointsToItsHost(t *testing.T) {
 	if !strings.Contains(page, "uses the login of") || !strings.Contains(page, `href="`+e.creds()+`"`) || strings.Contains(page, `name="ssh_password"`) {
 		t.Fatalf("a container has no login of its own: %s", page)
 	}
-	for _, p := range []string{"/systems", "/automation?view=scripts"} {
+	for _, p := range []string{"/systems", "/automation"} {
 		if _, b, _ := e.h.get(p); !strings.Contains(b, e.creds()) {
 			t.Errorf("%s has no Credentials button", p)
 		}

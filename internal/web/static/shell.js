@@ -5,7 +5,7 @@
   'use strict';
   if (!window.fetch || !window.DOMParser || !window.history.pushState) return;
   var LH = (window.LH = window.LH || {});
-  var TAB = /^\/($|systems(\/credentials)?$|automation$|settings(\/(alerts|security|audit|backup|appearance(\/look)?))?$)/;
+  var TAB = /^\/($|systems(\/credentials)?$|automation$|settings(\/(alerts|security|audit|backup|appearance))?$)/;
   var turn = 0, at = location.pathname + location.search;
 
   function put(html, focus) {

@@ -54,7 +54,7 @@ func TestEachSwitchIsEnforcedByTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	mk := func(kind, subject, action string) string {
-		id, err := h.st.CreateTask(&store.Task{Name: kind + action, Kind: kind, TargetID: dock, Subject: subject, Action: action, Label: action, At: "03:00", Days: 127, Next: time.Now().Add(time.Hour)})
+		id, err := h.st.CreateTask(&store.Task{Name: kind + action, Kind: kind, TargetID: dock, Subject: subject, Action: action, Label: action, When: jobs.When{Mode: jobs.ModeWindow, Days: 127, Start: "03:00"}, Next: time.Now().Add(time.Hour)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,9 +73,9 @@ func TestEachSwitchIsEnforcedByTheServer(t *testing.T) {
 	}{
 		{"/jobs/" + itoa(roll.ID) + "/rollback", login, []string{askUpdate}},
 		{"/systems/" + d + "/policy", url.Values{"item": {"c:web"}, "policy": {"auto"}, "confirm": {"1"}}, []string{askSchedule}},
-		{"/schedules", url.Values{"name": {"R"}, "at": {"03:00"}, "day": {"1"}, "subject": {"d|" + d + "|" + ctrID}, "action": {"restart"}}, []string{askSchedule, askPower}},
-		{"/schedules", url.Values{"name": {"S"}, "at": {"03:00"}, "day": {"1"}, "subject": {"d|" + d + "|" + ctrID}, "action": {"start"}}, []string{askSchedule}},
-		{"/schedules", url.Values{"name": {"X"}, "at": {"03:00"}, "day": {"1"}, "subject": {"s|" + s + "|" + d}, "action": {"run"}}, []string{askSchedule, askScript}},
+		{"/schedules", url.Values{"name": {"R"}, "repeat": {"weekly"}, "time": {"03:00"}, "day": {"1"}, "subject": {"d|" + d + "|" + ctrID}, "action": {"restart"}}, []string{askSchedule, askPower}},
+		{"/schedules", url.Values{"name": {"S"}, "repeat": {"weekly"}, "time": {"03:00"}, "day": {"1"}, "subject": {"d|" + d + "|" + ctrID}, "action": {"start"}}, []string{askSchedule}},
+		{"/schedules", url.Values{"name": {"X"}, "repeat": {"weekly"}, "time": {"03:00"}, "day": {"1"}, "subject": {"s|" + s + "|" + d}, "action": {"run"}}, []string{askSchedule, askScript}},
 		{restart + "/resume", nil, []string{askSchedule, askPower}},
 		{start + "/resume", nil, []string{askSchedule}},
 		{run + "/arm", login, []string{askSchedule, askScript}},
@@ -83,7 +83,7 @@ func TestEachSwitchIsEnforcedByTheServer(t *testing.T) {
 		{run + "/run", nil, []string{askScript}},
 		{"/scripts", url.Values{"name": {"New"}, "body": {"true"}}, []string{askScript}},
 		{"/scripts/" + s + "/edit", url.Values{"name": {"Tidy"}, "body": {"false"}}, []string{askScript, askSchedule}},
-		{"/scripts/" + s + "/run", url.Values{"system": {d}, "ssh_user": {"admin"}, "ssh_password": {"pw"}}, []string{askScript}},
+		{"/schedules", url.Values{"script": {s}, "repeat": {"now"}, "system": {d}, "ssh_user": {"admin"}, "ssh_password": {"pw"}}, []string{askScript}},
 		{"/schedules/storage", url.Values{"store": {"on"}}, []string{askSaveLogin}},
 		{"/systems/" + d + "/login", login, []string{askSaveLogin}},
 		{"/settings", url.Values{"action": {"registryadd"}, "host": {"ghcr.io"}, "reg_user": {"u"}, "reg_secret": {"t"}}, []string{askSaveLogin}},
@@ -129,7 +129,7 @@ func TestActionsStayRateLimitedWithEverySwitchOff(t *testing.T) {
 	h.askFor()
 	id, _ := h.st.SaveScript(0, "Tidy", "true")
 	vm, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
-	tid, err := h.st.CreateTask(&store.Task{Name: "x", Kind: "script", TargetID: vm, Subject: itoa(id), Action: "run", Label: "x", At: "03:00", Days: 1})
+	tid, err := h.st.CreateTask(&store.Task{Name: "x", Kind: "script", TargetID: vm, Subject: itoa(id), Action: "run", Label: "x", When: jobs.When{Mode: jobs.ModeWindow, Days: 1, Start: "03:00"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestLooseningASwitchAsksForPasswordAndCode(t *testing.T) {
 	if _, b, _ := h.get("/settings/security"); !strings.Contains(b, "Sign-in code is off") {
 		t.Error("the tab must say that the sign-in code is off")
 	}
-	if _, a, _ := h.get("/settings/audit"); !strings.Contains(a, "security-switches") {
+	if a := h.auditLog(); !strings.Contains(a, "security-switches") {
 		t.Error("the change must be in the audit log")
 	}
 }

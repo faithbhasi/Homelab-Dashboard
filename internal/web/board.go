@@ -25,17 +25,19 @@ import (
 // images are saved in the data folder and served from this site, never linked from elsewhere.
 
 type Board struct {
-	TabTitle           string
-	Cols, MobileCols   int
-	Primary, Secondary string // #rrggbb or "" for the theme default
-	Radius             int    // -1 for the theme default
-	Opacity            int    // card opacity, 30..100
-	BgAttach, BgSize   string
-	BgRepeat           string
-	StatusOff          bool
-	View               string // groups (Homer-style headings) or grid (free placement)
-	CSS                string // the person's own stylesheet, served from /board.css
-	Logo, Favicon, Bg  string // version stamp of the stored image, "" when none
+	TabTitle          string
+	Cols, MobileCols  int
+	Secondary         string // #rrggbb or "" for the theme default
+	Radius            int    // -1 for the theme default
+	Opacity           int    // card opacity, 30..100
+	BgAttach, BgSize  string
+	BgRepeat          string
+	BgMode            string // none | gradient | picture
+	BgBlur, BgDim     int    // pixels, percent
+	StatusOff         bool
+	View              string // groups (Homer-style headings) or grid (free placement)
+	CSS               string // the person's own stylesheet, served from /board.css
+	Logo, Favicon, Bg string // version stamp of the stored image, "" when none
 }
 
 const (
@@ -72,7 +74,6 @@ func (s *Server) board() Board {
 		TabTitle:   st.Setting("board_tab", ""),
 		Cols:       atoiIn(st.Setting("board_cols", ""), boardMinCols, boardMaxCols, boardDefCols),
 		MobileCols: atoiIn(st.Setting("board_mcols", ""), 1, boardMobileMax, boardDefMobile),
-		Primary:    st.Setting("board_primary", ""),
 		Secondary:  st.Setting("board_secondary", ""),
 		Radius:     atoiIn(st.Setting("board_radius", ""), 0, 32, -1),
 		Opacity:    atoiIn(st.Setting("board_opacity", ""), boardMinOpacity, 100, 100),
@@ -84,9 +85,12 @@ func (s *Server) board() Board {
 		CSS:        cleanCSS(st.Setting("board_css", "")),
 		Logo:       s.imageStamp("logo"), Favicon: s.imageStamp("favicon"), Bg: s.imageStamp("bg"),
 	}
-	if !hexRe.MatchString(b.Primary) {
-		b.Primary = ""
+	b.BgBlur, b.BgDim = atoiIn(st.Setting("board_bg_blur", ""), 0, bgMaxBlur, 0), atoiIn(st.Setting("board_bg_dim", ""), 0, bgMaxDim, 0)
+	b.BgMode = "none"
+	if b.Bg != "" { // before there was a choice, a picture that was uploaded was shown
+		b.BgMode = "picture"
 	}
+	b.BgMode = oneOf(st.Setting("board_bg_mode", ""), bgModes, b.BgMode)
 	if !hexRe.MatchString(b.Secondary) {
 		b.Secondary = ""
 	}
@@ -113,7 +117,7 @@ func (s *Server) groupCfgs() map[string]groupCfg {
 		if v.Cols < 0 || v.Cols > 8 {
 			v.Cols = 0
 		}
-		v.Size = oneOf(v.Size, groupSizes, "m")
+		v.Size = oneOf(v.Size, groupSizes, "")
 		m[k] = v
 	}
 	return m
@@ -415,8 +419,14 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	b := s.board()
 	var o strings.Builder
 	fmt.Fprintf(&o, ".board{--cols:%d}\n", b.Cols)
-	if b.Primary != "" {
-		fmt.Fprintf(&o, ":root,html[data-accent]{--acc-l:%[1]s;--acc-d:%[1]s}\nhtml[data-theme]{--acc:%[1]s}\n", b.Primary)
+	ap := s.appearance()
+	l, d := accentOf(ap.AccL, 0), accentOf(ap.AccD, 1)
+	fmt.Fprintf(&o, "html:not([data-theme=dev]){--acc-l:%s;--acc-d:%s}\n", l, d) // Dev has its own two accents
+	if hexRe.MatchString(ap.AccL) {
+		fmt.Fprintf(&o, "html[data-theme=light]{--accfg:%[1]s}\n@media(prefers-color-scheme:light){html[data-theme=auto]{--accfg:%[1]s}}\n", inkOn(l))
+	}
+	if hexRe.MatchString(ap.AccD) {
+		fmt.Fprintf(&o, "html[data-theme=dark]{--accfg:%[1]s}\n@media(prefers-color-scheme:dark){html[data-theme=auto]{--accfg:%[1]s}}\n", inkOn(d))
 	}
 	if b.Secondary != "" {
 		fmt.Fprintf(&o, ":root{--sec:%s}\n", b.Secondary)
@@ -427,8 +437,17 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if b.Opacity < 100 {
 		fmt.Fprintf(&o, ".card,.app,.tile{background:color-mix(in srgb,var(--card) %d%%,transparent)}\n", b.Opacity)
 	}
-	if b.Bg != "" {
-		fmt.Fprintf(&o, "html body{background-image:url(/board/img/bg?v=%s);background-attachment:%s;background-size:%s;background-repeat:%s;background-position:center top}\n", b.Bg, b.BgAttach, b.BgSize, b.BgRepeat)
+	switch {
+	case b.BgMode == "gradient":
+		o.WriteString("body::before{content:\"\";position:fixed;inset:0;z-index:-1;pointer-events:none;background:" + softGradient + "}\n")
+	case b.BgMode == "picture" && b.Bg != "":
+		pos := "position:fixed;inset:-" + strconv.Itoa(b.BgBlur) + "px" // past the edges, where a blur would show the page behind
+		if b.BgAttach == "scroll" {
+			o.WriteString("body{position:relative}\n")
+			pos = "position:absolute;inset:0"
+		}
+		fmt.Fprintf(&o, "body::before{content:\"\";%s;z-index:-1;pointer-events:none;filter:blur(%dpx);background:linear-gradient(color-mix(in srgb,var(--bg) %[3]d%%,transparent),color-mix(in srgb,var(--bg) %[3]d%%,transparent)),url(/board/img/bg?v=%s) center top/%s %s}\n",
+			pos, b.BgBlur, b.BgDim, b.Bg, b.BgSize, b.BgRepeat)
 	}
 	items := s.layoutItems(b)
 	for _, it := range items {
@@ -458,6 +477,9 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	io.WriteString(w, o.String())
 }
+
+// softGradient is the "soft gradient" background. The preview in Settings draws the same one from style.css.
+const softGradient = "radial-gradient(70rem 40rem at 100% 0,color-mix(in srgb,var(--acc) 16%,transparent),transparent 70%),radial-gradient(60rem 40rem at 0 100%,color-mix(in srgb,var(--acc) 10%,transparent),transparent 70%)"
 
 func jsonMarshal(v any) (string, error) {
 	b, err := json.Marshal(v)

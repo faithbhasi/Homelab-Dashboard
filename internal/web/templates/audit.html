@@ -1,7 +1,13 @@
 {{define "content"}}
-{{template "setnav" .}}
-<p class="lead">Every sign-in, setting change and action. Newest first.</p>
-<div class="scroll"><table class="plain"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead><tbody>
-{{range .Rows}}<tr><td class="mono">{{.TS.Format "2006-01-02 15:04:05"}}</td><td>{{.Actor}}</td><td><code>{{.Action}}</code></td><td>{{.Detail}}</td></tr>{{end}}
-</tbody></table></div>
+{{if not .Part}}{{template "setnav" .}}
+<nav class="seg subseg" aria-label="Show">{{range .Filters}}<a data-swap href="/settings/audit{{if ne .Key "all"}}?f={{.Key}}{{end}}"{{if eq .Key $.F}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
+<div class="card auditlog">
+<details open class="ag"><summary>Last 7 days</summary><div class="ain">{{template "auditdays" (pair .Week .F)}}</div></details>
+{{range .Older}}<details class="ag" data-part="/settings/audit?f={{$.F}}&amp;from={{.From.Format "2006-01-02"}}&amp;to={{.To.Format "2006-01-02"}}"><summary>{{.Label}}</summary><div class="ain"><a href="/settings/audit?f={{$.F}}&amp;from={{.From.Format "2006-01-02"}}&amp;to={{.To.Format "2006-01-02"}}">Show</a></div></details>{{end}}
+</div>
+{{else}}<p class="backlink"><a href="/settings/audit">Audit</a></p>
+<div id="auditpart" class="card auditlog">{{if .Label}}{{if .Entries}}<ul class="alist">{{range .Entries}}<li{{if .Failed}} class="af"{{end}}><time datetime="{{.TS.Format "2006-01-02T15:04:05Z07:00"}}">{{.TS.Format "15:04"}}</time><div><b>{{.What}}</b>{{if .Detail}} <span>{{.Detail}}</span>{{end}} <small>{{.Who}}</small>
+{{if .Systems}}<details{{if .Failed}} open{{end}}><summary>Each system</summary><ul>{{range .Systems}}<li{{if .Err}} class="af"{{end}}><b>{{.Name}}</b> {{if .Err}}Failed: {{.Err}}{{else if eq .State "skipped"}}Not checked{{else if .Found}}{{plural .Found "update" "updates"}}{{else}}Up to date{{end}}</li>{{end}}</ul></details>{{end}}</div></li>{{end}}</ul>{{else}}<p class="help">Nothing here.</p>{{end}}
+{{else}}{{template "auditdays" (pair .Days .F)}}{{end}}</div>{{end}}
 {{end}}
+{{define "auditdays"}}{{$f := .P}}{{range .R}}<details class="ad" data-part="/settings/audit?f={{$f}}&amp;from={{.Date}}&amp;to={{.Date}}"><summary><b>{{.Label}}</b> <span>{{.Sum}}</span></summary><div class="ain"><a href="/settings/audit?f={{$f}}&amp;from={{.Date}}&amp;to={{.Date}}">Show</a></div></details>{{else}}<p class="help">Nothing here.</p>{{end}}{{end}}

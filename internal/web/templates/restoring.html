@@ -1,0 +1,5 @@
+{{define "content"}}
+<section class="card"><h2>Restoring the backup</h2>
+{{if .Auto}}<p>Lighthouse is starting again with the backup. This takes a few seconds, then you sign in with the password from the backup.</p><p><a class="btn" href="/login">Sign in</a></p>
+{{else}}<p>The backup is ready. Restart the Lighthouse container to finish, then sign in with the password from the backup.</p>{{end}}</section>
+{{end}}

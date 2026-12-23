@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
@@ -31,81 +32,46 @@ func (s *Server) registerTaskRoutes() {
 type subjectOpt struct{ Value, Label, Kind string }
 
 type taskRow struct {
-	T        *store.Task
-	System   string
-	Armed    bool
-	Until    time.Time
-	Stored   bool
-	DaysText string
+	T      *store.Task
+	System string
+	Armed  bool
+	Stored bool
 }
 
 var dayNames = []string{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}
 
-// renderAutomation draws the one Automation page: scheduled tasks and saved scripts together.
-// The task and script handlers all answer here, so an error shows up wherever the form was posted.
+// renderAutomation draws the Automation page: Updates, Armed & schedules, Jobs, Scripts. The task and script
+// handlers all answer here, so an error shows up wherever the form was posted.
 func (s *Server) renderAutomation(w http.ResponseWriter, r *http.Request, ses *Sess, errMsg string, status int) {
-	tasks, _ := s.Store.Tasks()
-	names := map[int64]string{}
-	ts, _ := s.Store.Targets()
-	for _, t := range ts {
-		names[t.ID] = t.Name
-	}
-	stored := s.Store.TasksWithCred()
-	var rows []taskRow
-	for _, t := range tasks {
-		row := taskRow{T: t, System: names[t.TargetID], DaysText: daysText(t.Days), Stored: stored[t.ID]}
-		if t.Kind == "guest" || t.Kind == "script" {
-			row.Armed = s.Vault.Has(sched.VaultKey(t.ID))
-			row.Until = s.Vault.Expires(sched.VaultKey(t.ID))
-		}
-		rows = append(rows, row)
-	}
-	groups := s.scheduleGroups(r.Context())
-	data := s.scriptData()
-	// three views: Schedules, Scripts & patching, Jobs. The old names still work as links.
 	q := r.URL.Query()
-	view := "scripts" // Scripts & patching is where /automation lands
-	switch q.Get("view") {
-	case "schedules":
-		view = "schedules"
-	case "jobs":
-		view = "jobs"
-	}
-	filters := autoFilters[view]
-	f := oneOf(q.Get("f"), autoKeys(filters), "all")
+	view := oneOf(q.Get("view"), []string{"updates", "schedules", "jobs", "scripts"}, "updates")
+	f := oneOf(q.Get("f"), autoKeys(autoFilters[view]), "all")
 	srt := oneOf(q.Get("sort"), autoKeys(autoSorts), "next")
-	aq := strings.TrimSpace(q.Get("q"))
-	sr, _ := data["ScriptRows"].([]scriptRow)
-	all := s.autoItems(rows, sr)
+	data := map[string]any{"Title": "Automation", "Flash": flashFrom(r), "Error": errMsg, "View": view, "F": f, "Sort": srt, "Filters": autoFilters[view], "AutoSorts": autoSorts,
+		"HoldDays": s.holdDays(), "SSO": strings.HasPrefix(ses.User.Name, "oidc:")}
 	switch view {
+	case "updates":
+		data["Upd"], data["Counts"] = s.updateRows(f)
 	case "schedules":
-		all = append(s.armedItems(), keepKind(all, "schedule")...)
-		data["Items"] = filterAuto(all, f, srt, aq)
-	case "scripts":
-		for k, v := range s.updatesData(r, f, aq) {
-			data[k] = v
+		tasks, _ := s.Store.Tasks()
+		names, stored := s.targetNames(), s.Store.TasksWithCred()
+		var rows []taskRow
+		for _, t := range tasks {
+			row := taskRow{T: t, System: names[t.TargetID], Stored: stored[t.ID]}
+			if t.Kind == "guest" || t.Kind == "script" {
+				row.Armed = s.Vault.Has(sched.VaultKey(t.ID)) || t.Kind == "script" && s.storedUser(t.TargetID) != ""
+			}
+			rows = append(rows, row)
 		}
-		data["Items"] = filterAuto(keepKind(all, "script"), "all", "name", aq)
-		data["ShowScripts"] = f == "all" || f == "scripts" || f == "failed"
-		data["ShowPatching"] = f != "scripts"
-		if f == "failed" {
-			data["Items"] = filterAuto(keepKind(all, "script"), "failed", "name", aq)
-		}
+		data["Rows"], data["Items"] = rows, filterAuto(append(s.armedItems(), s.autoItems(rows)...), f, srt)
 	case "jobs":
-		data["JobRows"], data["Refresh"] = s.jobTable(f)
-	}
-	data["F"], data["Sort"], data["AQ"], data["Filters"], data["AutoSorts"] = f, srt, aq, filters, autoSorts
-	data["View"] = view
-	data["HoldDays"] = s.holdDays()
-	data["SV"] = map[string]any{"Views": s.viewsFor("/automation"), "CurQ": r.URL.RawQuery, "ViewPath": "/automation"}
-	for k, v := range map[string]any{
-		"Title": "Automation", "Rows": rows, "Groups": groups, "Flash": flashFrom(r), "Error": errMsg,
-		"Local": !strings.HasPrefix(ses.User.Name, "oidc:"), "Days": dayNames, "Max": store.MaxTasks, "StoreCred": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
-	} {
-		data[k] = v
-	}
-	if running, _ := data["Refresh"].(bool); !running {
-		delete(data, "Refresh")
+		rows, live := s.jobTable(f)
+		data["JobRows"] = rows
+		if live {
+			data["Refresh"] = true
+		}
+	case "scripts":
+		data["Scripts"] = s.scriptRows()
 	}
 	s.render(w, r, ses, "automation", status, data)
 }
@@ -139,11 +105,6 @@ func parseDays(r *http.Request) int {
 		}
 	}
 	return d
-}
-
-func validHHMM(v string) bool {
-	t, err := time.Parse("15:04", v)
-	return err == nil && t.Format("15:04") == v
 }
 
 func clean(v string, n int) string {
@@ -182,98 +143,86 @@ func (s *Server) armCredential(w http.ResponseWriter, r *http.Request, ses *Sess
 	return id + "\n" + sec, time.Duration(days) * 24 * time.Hour, true
 }
 
+// taskCreate starts a restart, stop, start or script now, or puts it on the schedule.
 func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	r.ParseForm()
-	name, at, days := clean(r.FormValue("name"), 60), r.FormValue("at"), parseDays(r)
-	parts := strings.Split(r.FormValue("subject"), "|")
-	action := r.FormValue("action")
-	t := &store.Task{Name: name, At: at, Days: days, Action: action}
-	var tg *store.Target
-	switch {
-	case len(parts) == 3 && parts[0] == "d":
-		t.Kind, t.Subject = "docker", parts[2]
-		t.TargetID, _ = strconv.ParseInt(parts[1], 10, 64)
-		if !sched.DockerActions[action] {
-			s.renderAutomation(w, r, ses, "Containers can be restarted, started or stopped on a schedule.", 400)
-			return
-		}
-	case len(parts) == 5 && parts[0] == "g" && (parts[3] == "qemu" || parts[3] == "lxc"):
-		t.Kind, t.Node, t.CType, t.Subject = "guest", parts[2], parts[3], parts[4]
-		t.TargetID, _ = strconv.ParseInt(parts[1], 10, 64)
-		if n, _ := strconv.Atoi(parts[4]); n <= 0 || !sched.GuestActions[action] {
-			s.renderAutomation(w, r, ses, "VMs and LXCs can be started, shut down or rebooted on a schedule.", 400)
-			return
-		}
-	case len(parts) == 3 && parts[0] == "s" && action == "run":
-		t.Kind, t.Subject, t.Action = "script", parts[1], "run"
-		t.TargetID, _ = strconv.ParseInt(parts[2], 10, 64)
-	default:
-		s.renderAutomation(w, r, ses, "Choose what to act on.", 400)
+	bad := func(code int, msg string) { s.renderAutomation(w, r, ses, msg, code) }
+	t, tg, msg, code := s.taskFromForm(r)
+	if msg != "" {
+		bad(code, msg)
 		return
 	}
-	tg, err := s.Store.Target(t.TargetID)
-	if t.Kind == "script" {
-		sid, _ := strconv.ParseInt(t.Subject, 10, 64)
-		sc, serr := s.Store.Script(sid)
-		if err != nil || serr != nil {
-			s.renderAutomation(w, r, ses, "That script or system no longer exists.", 404)
-			return
-		}
-		if _, _, e := sched.ScriptEndpoint(tg); e != nil {
-			s.renderAutomation(w, r, ses, e.Error(), 403)
-			return
-		}
-		t.Label = sc.Name + " on " + tg.Name
-	} else if want := map[string]string{"docker": "docker", "guest": "proxmox"}[t.Kind]; err != nil || tg.Kind != want || tg.Config["control"] != "1" {
-		s.renderAutomation(w, r, ses, "That system does not have its power or start-and-stop option switched on.", 403)
+	var err error
+	if t.When, err = formTiming(r, time.Now()); err != nil {
+		bad(400, sentence(err.Error())+". Nothing was changed.")
 		return
 	}
-	if name == "" || days == 0 || !validHHMM(at) {
-		s.renderAutomation(w, r, ses, "Give the task a name, at least one day and a time like 03:00. Nothing was changed.", 400)
-		return
+	now := t.When.Mode == jobs.ModeNow
+	t.Name = orStr(clean(r.FormValue("name"), 60), t.Label)
+	asks, what := taskAsks(t), "task-run"
+	if !now {
+		asks, what = append(asks, askSchedule), "task-create"
 	}
-	if !s.confirm(w, r, ses, "task-create", taskAsks(t, askSchedule)...) {
+	saved := t.Kind == "script" && s.storedUser(tg.ID) != "" && r.FormValue("ssh_password") == "" && r.FormValue("ssh_key") == ""
+	if saved {
+		r.Form.Del("remember") // nothing was typed, so there is nothing to save
+	}
+	asks = saveAsk(r, asks...)
+	if !s.confirm(w, r, ses, what, asks...) {
 		return
 	}
 	var cred string
 	var ttl time.Duration
-	if t.Kind == "guest" || t.Kind == "script" {
+	if t.Kind == "guest" || t.Kind == "script" && !saved {
 		var ok bool
 		if cred, ttl, ok = s.armCredential(w, r, ses, t.Kind); !ok {
 			return
 		}
 	}
-	subjName := t.Subject
-	if t.Kind == "guest" {
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		items, err := s.guestList(ctx, tg)
-		cancel()
-		found := false
-		for _, g := range items {
-			if strconv.Itoa(g.VMID) == t.Subject && g.Node == t.Node && g.Type == t.CType {
-				subjName, found = g.Name, true
-			}
+	if t.Kind == "script" && cred != "" && r.FormValue("remember") == "1" { // saved for the system, not for this one schedule
+		c, err := sched.DecodeCred([]byte(cred))
+		if err == nil {
+			err = s.saveLogin(s.actor(ses), tg, c)
 		}
-		if err != nil || !found {
-			s.renderAutomation(w, r, ses, "That guest was not found on "+tg.Name+". Nothing was changed.", 404)
+		if err != nil {
+			bad(400, err.Error())
 			return
 		}
+		cred = ""
 	}
-	if t.Kind != "script" {
-		t.Label = tg.Name + "/" + clean(subjName, 80) + " " + action
+	if t.Kind == "guest" {
+		s.Store.SetSetting("token_id:"+itoa(tg.ID), strings.TrimSpace(r.FormValue("token_id"))) // filled in next time; not a secret
 	}
-	t.Next = sched.NextDue(time.Now(), days, at)
-	id, err := s.Store.CreateTask(t)
-	if err != nil {
-		s.renderAutomation(w, r, ses, err.Error(), 400)
+	actor := s.actor(ses)
+	if now {
+		j := &jobs.Job{Name: t.Name, Kind: jobs.Kind(t.Kind), TargetID: t.TargetID, Action: t.Action, Subject: t.Subject, Node: t.Node, CType: t.CType, Label: t.Label,
+			Trust: jobs.TrustNotify, State: jobs.Preview, Actor: actor, Batch: newBatch(), When: t.When, Params: map[string]string{}}
+		if err := s.Store.SaveJob(j); err != nil {
+			bad(500, err.Error())
+			return
+		}
+		if cred != "" {
+			s.Vault.Put(sched.VaultKey(j.ID), []byte(cred), 2*time.Hour)
+		}
+		s.Store.Audit(actor, "task-run", t.Label)
+		go s.runBatch([]int64{j.ID}, actor)
+		redirect(w, r, "/updates/"+j.Batch)
 		return
 	}
-	s.Store.ProveTask(id, s.actor(ses), s.asksAny(taskAsks(t, askSchedule)...)) // confirm above let it through
-	if t.Kind == "guest" || t.Kind == "script" {
-		s.Vault.Put(sched.VaultKey(id), []byte(cred), ttl)
-		s.keepCred(id, cred)
+	t.Next = t.When.Next(time.Now())
+	id, err := s.Store.CreateTask(t)
+	if err != nil {
+		bad(400, err.Error())
+		return
 	}
-	s.Store.Audit(s.actor(ses), "task-create", t.Name+": "+t.Label+" at "+at)
+	s.Store.ProveTask(id, actor, s.asksAny(asks...)) // confirm above let it through
+	if cred != "" {
+		if t.When.Mode == jobs.ModeAt {
+			ttl = max(ttl, time.Until(t.When.At)+time.Hour)
+		}
+		s.Vault.Put(sched.VaultKey(id), []byte(cred), ttl)
+		s.keepCred(r, id, cred)
+	}
+	s.Store.Audit(actor, "task-create", t.Label+" "+t.When.Text())
 	redirect(w, r, "/automation?view=schedules&m="+flashCode("task-created"))
 }
 
@@ -287,6 +236,14 @@ func (s *Server) loadTask(w http.ResponseWriter, r *http.Request, ses *Sess) *st
 	return t
 }
 
+// saveAsk adds the switch for saving a login when the person ticked that box.
+func saveAsk(r *http.Request, asks ...string) []string {
+	if r.FormValue("remember") == "1" {
+		asks = append(asks, askSaveLogin)
+	}
+	return asks
+}
+
 func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	t := s.loadTask(w, r, ses)
 	if t == nil {
@@ -296,7 +253,7 @@ func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 400, "Only Proxmox and script tasks need a credential.")
 		return
 	}
-	if !s.confirm(w, r, ses, "task-arm", taskAsks(t, askSchedule)...) {
+	if !s.confirm(w, r, ses, "task-arm", saveAsk(r, taskAsks(t, askSchedule)...)...) {
 		return
 	}
 	cred, ttl, ok := s.armCredential(w, r, ses, t.Kind)
@@ -304,7 +261,7 @@ func (s *Server) taskArm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	s.Vault.Put(sched.VaultKey(t.ID), []byte(cred), ttl)
-	s.keepCred(t.ID, cred)
+	s.keepCred(r, t.ID, cred)
 	s.Store.Audit(s.actor(ses), "task-arm", t.Name)
 	redirect(w, r, "/automation?view=schedules&m="+flashCode("task-armed"))
 }
@@ -319,7 +276,11 @@ func (s *Server) taskPause(w http.ResponseWriter, r *http.Request, ses *Sess) {
 
 func (s *Server) taskResume(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if t := s.loadTask(w, r, ses); t != nil && s.confirm(w, r, ses, "task-resume", taskAsks(t, askSchedule)...) {
-		s.Store.SetTaskEnabled(t.ID, true, sched.NextDue(time.Now(), t.Days, t.At))
+		if t.When.Mode == jobs.ModeAt && !t.When.At.After(time.Now()) {
+			s.renderAutomation(w, r, ses, "Its time has passed. Remove it and set it up again.", 400)
+			return
+		}
+		s.Store.SetTaskEnabled(t.ID, true, t.When.Next(time.Now()))
 		s.Store.Audit(s.actor(ses), "task-resume", t.Name)
 		redirect(w, r, "/automation?view=schedules&m="+flashCode("task-resumed"))
 	}
@@ -361,23 +322,10 @@ func (s *Server) taskRunNow(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	redirect(w, r, "/automation?view=schedules&m="+flashCode("task-ran"))
 }
 
-func daysText(d int) string {
-	if d&0x7f == 0x7f {
-		return "Every day"
-	}
-	var out []string
-	for i, n := range dayNames {
-		if d&(1<<uint(i)) != 0 {
-			out = append(out, n)
-		}
-	}
-	return strings.Join(out, " ")
-}
-
-// keepCred stores an encrypted copy of a task's Proxmox credential, but only when the user has switched
-// that on. The default is memory only.
-func (s *Server) keepCred(id int64, cred string) {
-	if s.Store.Setting(sched.SettingStoreCred, "0") != "1" {
+// keepCred stores an encrypted copy of what a task signs in with, but only when the person ticked "Save this
+// login" or switched it on for every task. The default is memory only.
+func (s *Server) keepCred(r *http.Request, id int64, cred string) {
+	if r.FormValue("remember") != "1" && s.Store.Setting(sched.SettingStoreCred, "0") != "1" {
 		return
 	}
 	s.Store.SetTaskCred(id, s.Box.Seal([]byte(cred), store.TaskCredAAD(id)))

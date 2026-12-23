@@ -70,6 +70,10 @@ func newWhenEnv(t *testing.T, mode string, cfg map[string]string) *whenEnv {
 	h := newHarness(t)
 	e := &whenEnv{h: h, sec: h.login()}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" { // start, stop, restart
+			w.WriteHeader(204)
+			return
+		}
 		json.NewEncoder(w).Encode([]map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64))})
 	}))
 	t.Cleanup(proxy.Close)
@@ -166,7 +170,7 @@ func TestScheduleNeedsAStoredLoginAndSetsItUpItself(t *testing.T) {
 	sec := e.sec
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
 	tid := itoa(e.id)
-	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "start": {"03:30"}, "late": {"10"}, "ssh_user_" + tid: {"faith"}, "ssh_password_" + tid: {"pw"}}
+	win := url.Values{"repeat": {"weekly"}, "day": {"1"}, "time": {"03:30"}, "ssh_user_" + tid: {"faith"}, "ssh_password_" + tid: {"pw"}}
 	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "stored login") {
 		t.Fatalf("a schedule with no stored login and nothing remembered: %d", c)
 	}
@@ -189,7 +193,7 @@ func TestScheduleNeedsAStoredLoginAndSetsItUpItself(t *testing.T) {
 		t.Fatalf("scheduling sets the system up for it: %s", tg.Mode())
 	}
 	_, page, _ := e.h.get(strings.TrimSuffix(loc, "/run"))
-	if !strings.Contains(page, "Every Mon at 03:30") {
+	if !strings.Contains(page, "Every Monday at 03:30") {
 		t.Errorf("the dialog must say how often it runs: %.500s", page)
 	}
 }
@@ -217,7 +221,7 @@ func TestHostKeyIsScannedShownAndPinnedWithoutRetypingTheLogin(t *testing.T) {
 	if tg, _ := e.h.st.Target(e.id); tg.Config["patch_host_key"] == "" || tg.Config["patch_addr"] != addr {
 		t.Fatal("the approved key must be pinned")
 	}
-	if _, a, _ := e.h.get("/settings/audit"); !strings.Contains(a, "access-saved") {
+	if a := e.h.auditLog(); !strings.Contains(a, "access-saved") {
 		t.Fatal("audit")
 	}
 }
@@ -268,7 +272,7 @@ func TestScheduleFromTheDialogArmsARecurringJobWithTheStoredLogin(t *testing.T) 
 	srv := e.h.srv
 	srv.Store.SetCred(sched.SSHCredKey(e.id), srv.Box.Seal(sched.EncodeCred(patch.Cred{User: "lh", Password: []byte("pw")}), store.CredAAD(sched.SSHCredKey(e.id))))
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
-	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "day_thu": {"1"}, "start": {"03:30"}, "late": {"10"}}
+	win := url.Values{"repeat": {"weekly"}, "day": {"1", "4"}, "time": {"03:30"}}
 	// Never cannot be scheduled
 	srv.Store.SetContainerPolicy(e.id, "web", jobs.PolicyNever)
 	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "switched off") {
@@ -315,7 +319,7 @@ func TestUpdatePopupHasTwoPanesAndTheStatusShowsCommandsThenLog(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if !strings.Contains(body, "<h4>Commands</h4>") || !strings.Contains(body, "<h4>Log</h4>") || strings.Index(body, "<h4>Commands</h4>") > strings.Index(body, "<h4>Log</h4>") {
+	if !strings.Contains(body, "<h4>Commands</h4>") || !strings.Contains(body, "<summary>Log</summary>") || strings.Index(body, "<h4>Commands</h4>") > strings.Index(body, "<summary>Log</summary>") {
 		t.Error("the status must show Commands, then Log")
 	}
 }

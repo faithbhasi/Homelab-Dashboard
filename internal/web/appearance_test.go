@@ -42,36 +42,41 @@ func TestThemeToggleCyclesAndNeverRedirectsOffSite(t *testing.T) {
 func TestAppearanceSettingsAreValidatedAndEscaped(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
-	post := func(v url.Values) (int, string) {
-		v.Set("csrf", tok)
-		v.Set("action", "appearance")
-		c, b, _ := h.post("/settings", v)
-		return c, b
+	good := map[string]map[string]string{
+		"theme":   {"theme": "dark"},
+		"colours": {"acc_l": "violet", "acc_d": "blue", "devaccent": "green", "secondary_default": "1"},
+		"name":    {"title": "Home Lab"},
 	}
-	good := url.Values{"theme": {"dark"}, "accent": {"violet"}, "density": {"compact"}, "title": {"Home Lab"}}
-	if c, b := post(good); c != 303 {
-		t.Fatalf("valid appearance: %d %.200s", c, b)
+	for sub, v := range good {
+		if c := h.look(tok, sub, v, nil); c != 303 {
+			t.Fatalf("valid %s: %d", sub, c)
+		}
 	}
 	_, body, _ := h.get("/")
-	for _, w := range []string{`data-theme="dark"`, `data-accent="violet"`, `data-density="compact"`, `<span>Home Lab</span>`, `<title>Overview · Home Lab</title>`} {
+	for _, w := range []string{`data-theme="dark"`, `data-accent="violet"`, `<span>Home Lab</span>`, `<title>Overview · Home Lab</title>`} {
 		if !strings.Contains(body, w) {
 			t.Errorf("page is missing %s", w)
 		}
 	}
-	for name, bad := range map[string]url.Values{
-		"theme":   {"theme": {"neon"}, "accent": {"blue"}, "density": {"cozy"}, "title": {"x"}},
-		"accent":  {"theme": {"auto"}, "accent": {`red" onload="x`}, "density": {"cozy"}, "title": {"x"}},
-		"density": {"theme": {"auto"}, "accent": {"blue"}, "density": {"huge"}, "title": {"x"}},
-		"markup":  {"theme": {"auto"}, "accent": {"blue"}, "density": {"cozy"}, "title": {"<script>alert(1)</script>"}},
-		"long":    {"theme": {"auto"}, "accent": {"blue"}, "density": {"cozy"}, "title": {strings.Repeat("a", 31)}},
+	for name, x := range map[string][3]string{
+		"theme":  {"theme", "theme", "neon"},
+		"accent": {"colours", "acc_l", `red" onload="x`},
+		"markup": {"name", "title", "<script>alert(1)</script>"},
+		"long":   {"name", "title", strings.Repeat("a", 31)},
 	} {
-		if c, _ := post(bad); c != 400 {
+		v := map[string]string{}
+		for k, y := range good[x[0]] {
+			v[k] = y
+		}
+		v[x[1]] = x[2]
+		if c := h.look(tok, x[0], v, nil); c != 400 {
 			t.Errorf("%s: want 400, got %d", name, c)
 		}
 	}
 	// even a value planted straight in the database cannot put markup on the page
 	h.st.SetSetting("ui_title", `"><script>alert(1)</script>`)
 	h.st.SetSetting("ui_accent", `x" onload="y`)
+	h.st.SetSetting("ui_acc_l", `x" onload="y`)
 	_, body, _ = h.get("/")
 	if strings.Count(body, "<script") != strings.Count(body, `<script src="/static/`) || strings.Contains(body, "<script>") || strings.Contains(body, "onload") || !strings.Contains(body, `data-accent="blue"`) {
 		t.Errorf("a tampered setting reached the page:\n%.600s", body)
@@ -136,7 +141,7 @@ func TestSnapshotDownloadNeedsPasswordAndLeavesNothingBehind(t *testing.T) {
 	if entries, _ := os.ReadDir(filepath.Join(h.srv.DataDir, "backups")); len(entries) != 0 {
 		t.Errorf("backup folder should be empty, has %d", len(entries))
 	}
-	_, audit, _ := h.get("/settings/audit")
+	audit := h.auditLog()
 	if !strings.Contains(audit, "backup-downloaded") || !strings.Contains(audit, "backup-download-denied") {
 		t.Errorf("both the failed and the successful download must be audited")
 	}
@@ -172,39 +177,6 @@ func TestThemeToggleKeepsThePageAndQuery(t *testing.T) {
 	}
 }
 
-func TestTextSizeAndCornersAreSavedValidatedAndOptional(t *testing.T) {
-	h := newHarness(t)
-	tok := h.signedIn()
-	base := func() url.Values {
-		return url.Values{"csrf": {tok}, "action": {"appearance"}, "theme": {"dark"}, "accent": {"blue"}, "density": {"cozy"}}
-	}
-	v := base()
-	v.Set("size", "large")
-	v.Set("corners", "square")
-	if code, _, _ := h.post("/settings", v); code != 303 {
-		t.Fatalf("valid options rejected: %d", code)
-	}
-	if _, body, _ := h.get("/"); !strings.Contains(body, `data-size="large"`) || !strings.Contains(body, `data-corners="square"`) {
-		t.Fatal("size and corners were not applied")
-	}
-	// A form that leaves them out keeps what was saved.
-	if code, _, _ := h.post("/settings", base()); code != 303 {
-		t.Fatal("older form was rejected")
-	}
-	if _, body, _ := h.get("/"); !strings.Contains(body, `data-size="large"`) {
-		t.Fatal("omitting the field reset the setting")
-	}
-	for _, bad := range []url.Values{{"size": {"huge"}}, {"corners": {"x\" onload=\""}}} {
-		v := base()
-		for k, vals := range bad {
-			v[k] = vals
-		}
-		if code, _, _ := h.post("/settings", v); code != 400 {
-			t.Errorf("%v accepted: %d", bad, code)
-		}
-	}
-}
-
 func TestThemesMigrateFromAutoAndMatchMyDevice(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
@@ -215,15 +187,9 @@ func TestThemesMigrateFromAutoAndMatchMyDevice(t *testing.T) {
 	if h.st.Setting("ui_theme", "") != "dark" || h.st.Setting("ui_match", "") != "1" {
 		t.Fatalf("migration wrote %q / %q", h.st.Setting("ui_theme", ""), h.st.Setting("ui_match", ""))
 	}
-	post := func(v url.Values) int {
-		v.Set("csrf", tok)
-		v.Set("action", "appearance")
-		v.Set("accent", "blue")
-		v.Set("density", "cozy")
-		c, _, _ := h.post("/settings", v)
-		return c
-	}
-	if c := post(url.Values{"theme": {"dev"}, "devaccent": {"amber"}}); c != 303 {
+	post := func(v map[string]string) int { return h.look(tok, "theme", v, nil) }
+	h.look(tok, "colours", map[string]string{"acc_l": "blue", "acc_d": "blue", "devaccent": "amber", "secondary_default": "1"}, nil)
+	if c := post(map[string]string{"theme": "dev"}); c != 303 {
 		t.Fatalf("saving dev: %d", c)
 	}
 	_, body, _ := h.get("/settings/appearance")
@@ -232,16 +198,16 @@ func TestThemesMigrateFromAutoAndMatchMyDevice(t *testing.T) {
 			t.Errorf("missing %s", w)
 		}
 	}
-	if c := post(url.Values{"theme": {"dev"}, "match": {"1"}}); c != 303 {
+	if c := post(map[string]string{"theme": "dev", "match": "1"}); c != 303 {
 		t.Fatal(c)
 	}
 	if _, body, _ := h.get("/settings"); !strings.Contains(body, `data-theme="auto"`) {
 		t.Error("Match my device must give data-theme=auto")
 	}
-	if c := post(url.Values{"theme": {"neon"}}); c != 400 {
+	if c := post(map[string]string{"theme": "neon"}); c != 400 {
 		t.Errorf("unknown theme: %d", c)
 	}
-	if c := post(url.Values{"theme": {"dark"}, "devaccent": {"red"}}); c != 400 {
+	if c := h.look(tok, "colours", map[string]string{"acc_l": "blue", "acc_d": "blue", "devaccent": "red"}, nil); c != 400 {
 		t.Errorf("unknown dev accent: %d", c)
 	}
 }

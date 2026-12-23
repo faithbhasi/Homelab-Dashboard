@@ -38,23 +38,8 @@ const fs = require('fs');
   await page.screenshot({ path: `${outDir}/overview-dialog-${W}.png` });
   await closeIt();
 
-  // Automation > Scripts & patching: bulk button is off with nothing ticked
-  await page.goto(base + '/automation?view=scripts');
-  const bulk = page.locator('form.selbar button[name=op][value=update]');
-  if (await bulk.count()) {
-    if (!(await bulk.isDisabled())) bad('bulk Update now is enabled with nothing ticked');
-    if (!/Tick at least one/.test(await page.locator('form.selbar').innerText())) bad('bulk button gives no reason');
-    const box = page.locator('input[name=sel][form=selform]').first();
-    if (await box.count()) { await box.evaluate(e => e.click()); if (await bulk.isDisabled()) bad('bulk button stays disabled after ticking'); await box.evaluate(e => e.click()); }
-  } else bad('no bulk bar on Scripts & patching');
-  // a forced empty POST is answered inside the dialog, not with a bare redirect
-  t = await opened('forced empty bulk post', '/automation?view=scripts', async () => {
-    await page.evaluate(() => { const b = document.querySelector('form.selbar button[name=op]'); b.disabled = false; b.click(); });
-  });
-  if (!/Nothing is ticked/.test(t)) bad('empty bulk post: no reason in the dialog: ' + t.slice(0, 120));
-  await closeIt();
-  const row = page.locator('form[action="/systems/apply"].inl button').first();
-  if (await row.count()) { await opened('automation row update', '/automation?view=scripts', () => page.locator('form[action="/systems/apply"].inl button').first().evaluate(e => e.click())); await closeIt(); }
+  // Automation > Updates: the Update button of a row
+  await opened('automation row update', '/automation', () => page.locator('.uptbl a[href^="/updates/start"]').first().click()); await closeIt();
 
   // Systems page: the Update pill/menu link
   const link = 'a[href^="/updates/start"]';

@@ -421,3 +421,62 @@ func TestQueuedScanOfADeletedSystemDoesNotTouchTheNewOne(t *testing.T) {
 		t.Fatalf("the stale queued scan must be skipped and release the scan flag: running=%v checks=%d", r.Running(), calls)
 	}
 }
+
+func TestEveryCheckIsRecordedWithEachSystem(t *testing.T) {
+	r, _, results := setup(t)
+	add := func(n string) int64 {
+		id, err := r.Store.CreateTarget(n, "docker", map[string]string{"name": n})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	add("a")
+	add("b")
+	results["a"] = checks.Result{Pending: []string{"x", "y"}}
+	results["b"] = checks.Result{Err: errors.New("timed out, token=abc123secret")}
+	last := func() store.AuditRow {
+		rows, _ := r.Store.AuditList(1)
+		return rows[0]
+	}
+	r.ScanAll(context.Background(), "admin")
+	a := last()
+	if a.Actor != "admin" || a.Check == nil || len(a.Check.Systems) != 2 {
+		t.Fatalf("%+v", a)
+	}
+	if s := a.Check.Systems; s[0].Name != "a" || s[0].Found != 2 || s[1].Err == "" || strings.Contains(s[1].Err, "abc123secret") {
+		t.Fatalf("%+v", s)
+	}
+
+	// refused, because one is running
+	r.claim()
+	if r.StartScanAll("admin") {
+		t.Fatal("started twice")
+	}
+	if a := last(); a.Check == nil || a.Check.State != "skipped" {
+		t.Fatalf("a refused check must be recorded: %+v", a)
+	}
+	r.mu.Lock()
+	r.running = false
+	r.mu.Unlock()
+
+	// stopped halfway: the rest is listed as not reached
+	ctx, cancel := context.WithCancel(context.Background())
+	r.After = func(context.Context, *store.Target, checks.Result) { cancel() }
+	r.ScanAll(ctx, "schedule")
+	if a := last(); a.Check.State != "stopped" || len(a.Check.Systems) != 2 || a.Check.Systems[1].State != "skipped" {
+		t.Fatalf("%+v", a.Check)
+	}
+
+	// Lighthouse went away in the middle of one
+	r.Store.SetSetting(openCheck, "schedule")
+	r.Recover()
+	if a := last(); a.Actor != "schedule" || a.Check == nil || a.Check.State != "stopped" {
+		t.Fatalf("%+v", a)
+	}
+	n, _ := r.Store.AuditList(100)
+	r.Recover()
+	if m, _ := r.Store.AuditList(100); len(m) != len(n) {
+		t.Fatal("recorded twice")
+	}
+}

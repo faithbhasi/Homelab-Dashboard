@@ -29,6 +29,7 @@ import (
 var assets embed.FS
 
 type Server struct {
+	Restart func() // set by main: starts Lighthouse again, used after a restore; nil asks the person to do it
 	Store   *store.Store
 	Box     *secrets.Box
 	Runner  *runner.Runner
@@ -151,7 +152,7 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) secureHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
@@ -221,13 +222,14 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /systems/{id}/delete", s.protected(s.systemDelete))
 	s.mux.HandleFunc("POST /systems/{id}/runs-on", s.protected(s.runsOnPost))
 	s.mux.HandleFunc("GET /settings/audit", s.protected(s.auditPage))
-	s.mux.HandleFunc("GET /settings/appearance", s.protected(s.settings))
+	s.mux.HandleFunc("POST /settings/restore", s.protectedMax(maxBackup+1<<20, s.restorePost))
+	s.moved("/settings/appearance/look", "/settings/appearance")
 	s.mux.HandleFunc("GET /settings/backup", s.protected(s.settings))
 	s.mux.HandleFunc("GET /settings/security", s.protected(s.settings))
 	// Old addresses keep working: each page now lives inside another one.
 	s.moved("/bookmarks", "/apps")
 	s.moved("/arrange", "/systems")
-	s.moved("/board", "/settings/appearance/look")
+	s.moved("/board", "/settings/appearance")
 	s.moved("/alerts", "/settings/alerts")
 	s.moved("/credentials", "/systems/credentials")
 	s.moved("/audit", "/settings/audit")
@@ -253,7 +255,6 @@ func (s *Server) routes() {
 	s.registerScriptRoutes()
 	s.registerJobRoutes()
 	s.registerSummaryRoutes()
-	s.registerViewRoutes()
 	s.mux.HandleFunc("GET /start", s.protected(s.guidePage))
 	s.mux.HandleFunc("POST /start/test/{id}", s.protected(s.guideTest))
 	s.mux.HandleFunc("POST /start/dismiss", s.protected(s.guideDismiss))
@@ -363,8 +364,8 @@ func (s *Server) protectedMax(limit int64, h func(http.ResponseWriter, *http.Req
 		if r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-				if err := r.ParseMultipartForm(limit); err != nil {
-					s.fail(w, r, ses, http.StatusRequestEntityTooLarge, "That upload is too large. Logos and favicons can be up to 512 KB and 256 KB, and a background image up to 4 MB.")
+				if err := r.ParseMultipartForm(min(limit, 8<<20)); err != nil { // the rest waits on disk
+					s.fail(w, r, ses, http.StatusRequestEntityTooLarge, "That upload is too large.")
 					return
 				}
 			}
@@ -436,7 +437,6 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	}
 	data["Version"] = s.Version
 	if ses != nil && ses.S.Stage == "full" {
-		data["JumpViews"] = s.loadViews()
 		if ts, err := s.Store.Targets(); err == nil {
 			data["JumpSystems"] = ts
 		}
@@ -448,9 +448,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	q := r.URL.Query()
 	q.Del("auto")
 	q.Del("m") // the one-off message is not part of the page to come back to
-	data["Next"] = r.URL.Path
+	data["Here"] = r.URL.Path
 	if len(q) > 0 {
-		data["Next"] = r.URL.Path + "?" + q.Encode()
+		data["Here"] = r.URL.Path + "?" + q.Encode()
 	}
 	q.Set("auto", "1") // the refresh without JavaScript is not someone using the page
 	data["AutoURL"] = r.URL.Path + "?" + q.Encode()

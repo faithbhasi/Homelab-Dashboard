@@ -52,10 +52,24 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	when, pressAgain := r.FormValue("when"), false
 	remember := r.FormValue("remember") == "1"
-	switch when {
-	case "", "now":
+	var tm jobs.When // the timing is validated before anything is touched
+	switch {
+	case r.FormValue("repeat") != "": // the New popup
+		var err error
+		if tm, err = formTiming(r, time.Now().Add(time.Minute)); err != nil {
+			show(400, sentence(err.Error())+".", nil)
+			return
+		}
+		when = map[jobs.Mode]string{jobs.ModeNow: "now", jobs.ModeAt: "at", jobs.ModeWindow: "window"}[tm.Mode]
+	case when == "", when == "now":
 		when = "now"
-	case "at", "window":
+	case when == "at":
+		at, err := formWhen(r, "at", time.Now().Add(time.Minute))
+		if err != nil {
+			show(400, "Choose a date and time in the future: "+err.Error()+".", nil)
+			return
+		}
+		tm = jobs.When{Mode: jobs.ModeAt, At: at}
 	default:
 		show(400, "Choose when to update: now, at a set time, or on a schedule.", nil)
 		return
@@ -95,29 +109,9 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		show(http.StatusConflict, sched.ErrBusyText, nil)
 		return
 	}
-	// the timing is validated before anything is touched
-	var tm jobs.When
 	var horizon time.Duration
-	switch when {
-	case "at":
-		at, err := formWhen(r, "at", time.Now().Add(time.Minute))
-		if err != nil {
-			show(400, "Choose a date and time in the future: "+err.Error()+".", nil)
-			return
-		}
-		tm = jobs.When{Mode: jobs.ModeAt, At: at}
-		horizon = time.Until(at) + time.Hour
-	case "window":
-		w2, err := windowFromForm(r)
-		if err != nil || w2.Days == 0 {
-			show(400, "Choose at least one day, a start time and how late a run may start.", nil)
-			return
-		}
-		tm = jobs.When{Mode: jobs.ModeWindow, Days: w2.Days, Start: w2.Start, Length: time.Duration(w2.Late) * time.Minute}
-		if err := tm.Validate(); err != nil {
-			show(400, err.Error(), nil)
-			return
-		}
+	if when == "at" {
+		horizon = time.Until(tm.At) + time.Hour
 	}
 	seen := map[int64]bool{}
 	var order []int64
@@ -207,7 +201,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			}
 		}
 		switch {
-		case remember && !haveTyped:
+		case remember && !haveTyped && storedUser == "":
 			show(400, tg.Name+": type the SSH login to save. Nothing was started.", nil)
 			return
 		case when == "window" && !remember && storedUser == "":

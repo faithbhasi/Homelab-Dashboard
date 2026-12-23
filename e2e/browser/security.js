@@ -50,7 +50,7 @@ function totp(b32, ahead) {
   await page.keyboard.press('Escape');
 
   // credentials popup, from Automation > Updates
-  await page.goto(base + '/automation?view=scripts');
+  await page.goto(base + '/automation');
   await page.locator(`a[href="/systems/${id}/credentials"]`).first().click();
   const dlg = page.locator('dialog.poplg');
   await dlg.getByRole('button', { name: 'Read its host key' }).click();

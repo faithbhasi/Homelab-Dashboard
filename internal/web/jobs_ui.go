@@ -53,7 +53,7 @@ func whenText(w jobs.When) string {
 	case jobs.ModeAt:
 		return w.At.Format("Mon 2 Jan 15:04")
 	case jobs.ModeWindow:
-		t := daysText(w.Days) + " at " + w.Start
+		t := sentence(w.Text())
 		if w.Length > 0 {
 			t += " for " + w.Length.String()
 		}

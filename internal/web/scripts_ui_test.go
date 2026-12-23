@@ -54,7 +54,7 @@ func TestScriptsRunAndSchedule(t *testing.T) {
 		return c
 	}
 	// a system without patching switched on is not offered
-	if _, body, _ := h.get("/automation?view=scripts"); !strings.Contains(body, "No system can run scripts yet") {
+	if _, body, _ := h.get("/automation/new?what=script"); !strings.Contains(body, "No system can run scripts yet") {
 		t.Fatal("a system that is not set up for patching must not be offered")
 	}
 	h.st.SetPatchEnabled(id, true)
@@ -73,14 +73,14 @@ func TestScriptsRunAndSchedule(t *testing.T) {
 		t.Fatal("not saved")
 	}
 	sp := "/scripts/" + itoa(scs[0].ID)
-	run := url.Values{"system": {itoa(id)}, "ssh_user": {"root"}, "ssh_password": {"a long ssh password for root!"}}
-	if c, _, _ := h.post(sp+"/run", url.Values{"system": {itoa(id)}, "ssh_user": {"root"}, "ssh_password": {"x"}}); c != 403 {
+	run := url.Values{"script": {itoa(scs[0].ID)}, "repeat": {"now"}, "system": {itoa(id)}, "ssh_user": {"root"}, "ssh_password": {"a long ssh password for root!"}}
+	if c, _, _ := h.post("/schedules", url.Values{"script": {itoa(scs[0].ID)}, "repeat": {"now"}, "system": {itoa(id)}, "ssh_user": {"root"}, "ssh_password": {"x"}}); c != 403 {
 		t.Fatalf("run without the CSRF token: %d", c)
 	}
-	if c := send(sp+"/run", url.Values{"system": {itoa(id)}, "ssh_user": {"root; rm"}, "ssh_password": {"x"}}); c != 400 {
+	if c := send("/schedules", url.Values{"script": {itoa(scs[0].ID)}, "repeat": {"now"}, "system": {itoa(id)}, "ssh_user": {"root; rm"}, "ssh_password": {"x"}}); c != 400 {
 		t.Fatalf("bad user: %d", c)
 	}
-	if c := send(sp+"/run", run); c != 303 {
+	if c := send("/schedules", run); c != 303 {
 		t.Fatalf("run: %d", c)
 	}
 	var runs int
@@ -98,13 +98,13 @@ func TestScriptsRunAndSchedule(t *testing.T) {
 	if runs != 1 || len(cmds) != 1 || cmds[0] != "journalctl --vacuum-time=14d" || dialUser != "root@10.0.0.9:22:a long ssh password for root!" {
 		t.Fatalf("run did not happen: runs=%d cmds=%v dial=%q", runs, cmds, dialUser)
 	}
-	_, body, _ := h.get("/settings/audit")
-	if !strings.Contains(body, "script-run") || strings.Contains(body, "a long ssh password") {
+	body := h.auditLog()
+	if !strings.Contains(body, "Run Clean logs on") || strings.Contains(body, "a long ssh password") {
 		t.Error("audit missing, or leaks the password")
 	}
 
 	// scheduling: the SSH login is held in memory for the task and the script runs from the scheduler
-	sched1 := url.Values{"name": {"Nightly clean"}, "subject": {"s|" + itoa(scs[0].ID) + "|" + itoa(id)}, "action": {"run"}, "day": {"0", "1"}, "at": {"03:00"}}
+	sched1 := url.Values{"name": {"Nightly clean"}, "subject": {"s|" + itoa(scs[0].ID) + "|" + itoa(id)}, "action": {"run"}, "repeat": {"weekly"}, "day": {"0", "1"}, "time": {"03:00"}}
 	if c := send("/schedules", sched1); c != 400 {
 		t.Fatalf("scheduling without a login: %d", c)
 	}

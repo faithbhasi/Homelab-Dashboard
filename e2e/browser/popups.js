@@ -26,22 +26,6 @@ const fs = require('fs');
     if (shot) await page.screenshot({ path: `${outDir}/${shot}-${W}.png` });
   }
 
-  // New automation: every step inside the popup, with no big gap above the first question
-  await opens('/automation', 'a.newbtn', 'New automation', 'new-automation');
-  await dlg.locator('h3', { hasText: 'What do you want to automate?' }).waitFor({ timeout: 3000 }).catch(() => bad('the first question is missing'));
-  const gap = await page.evaluate(() => {
-    const d = document.querySelector('dialog.poplg'), h = d.querySelector('header'), c = d.querySelector('.popbody').firstElementChild;
-    return Math.round(c.getBoundingClientRect().top - h.getBoundingClientRect().bottom);
-  });
-  if (gap > 60) bad('a big gap above the first question: ' + gap + 'px');
-  await dlg.locator('input[name=what][value=update]').check();
-  await dlg.locator('button', { hasText: 'Next' }).click();
-  await dlg.locator('.steps li[aria-current=step]').filter({ hasText: /where|system/i }).waitFor({ timeout: 5000 }).catch(() => bad('the next step did not show in the popup'));
-  if (!(await dlg.count())) bad('the popup closed between steps');
-  await dlg.locator('a', { hasText: 'Cancel' }).first().click().catch(() => {});
-  await page.keyboard.press('Escape');
-  if (await page.locator('dialog.poplg[open]').count()) bad('Cancel/Escape did not close the popup');
-
   // Add: two menus, then one popup
   await page.goto(base + '/systems');
   for (const [first, kinds] of Object.entries({ Host: ['Proxmox VE', 'TrueNAS', 'Home Assistant', 'Linux'], VM: ['Home Assistant', 'Linux'], LXC: ['Linux'], Containers: ['Docker'] })) {
@@ -120,7 +104,7 @@ const fs = require('fs');
   for (const th of ['light', 'dark', 'dev']) {
     await page.goto(base + '/automation');
     await page.evaluate(t => { document.documentElement.dataset.theme = t; }, th);
-    await page.locator('a.newbtn').click();
+    await page.click('[popovertarget=newauto]'); await page.click('#newauto a');
     await dlg.waitFor();
     await page.screenshot({ path: `${outDir}/new-automation-${th}-${W}.png` });
     await page.keyboard.press('Escape');

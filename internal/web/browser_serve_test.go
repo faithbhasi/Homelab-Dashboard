@@ -69,6 +69,11 @@ func TestServeUpdateDialogForBrowser(t *testing.T) {
 	n, _ := strconv.Atoi(secs)
 	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "control": "1"})
 	e.reply = func(string) string { time.Sleep(700 * time.Millisecond); return "done\n" }
+	e.h.st.SaveResult(e.id, checks.Result{Checked: time.Now(), Pending: []string{"web: newer image"}, FoundAll: true,
+		Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}, {Name: "db", Type: "container", Status: "running"}}})
+	e.h.st.SaveScript(0, "Clean logs", "journalctl --vacuum-time=14d")
+	e.h.st.SetPatchEnabled(e.id, true)
+	e.h.askFor()
 	var cookie string
 	for _, c := range e.h.c.Jar.Cookies(mustURL(e.h.ts.URL)) {
 		cookie += c.Name + "=" + c.Value + "\n"
@@ -159,6 +164,8 @@ func TestServeUpdateOpenersForBrowser(t *testing.T) {
 	e.reply = func(string) string { time.Sleep(700 * time.Millisecond); return "done\n" }
 	nas, _ := e.h.st.CreateTarget("NAS", "truenas", map[string]string{"host": "10.0.0.2"})
 	e.h.st.SaveResult(nas, checks.Result{Checked: time.Now(), Pending: []string{"TrueNAS 24.10.1"}})
+	e.h.st.SaveResult(e.id, checks.Result{Checked: time.Now(), Pending: []string{"web: newer image"}, FoundAll: true,
+		Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}}})
 	var cookie string
 	for _, c := range e.h.c.Jar.Cookies(mustURL(e.h.ts.URL)) {
 		cookie += c.Name + "=" + c.Value + "\n"

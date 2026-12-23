@@ -48,7 +48,7 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 			s.byIP.Fail("summary:" + ip)
 		}
 		w.Header().Set("WWW-Authenticate", `Bearer realm="lighthouse"`)
-		http.Error(w, "A summary token is needed. Make one in Settings, Alerts.", http.StatusUnauthorized)
+		http.Error(w, "A summary token is needed. Make one in Settings, General, Address.", http.StatusUnauthorized)
 		return
 	}
 	cs, _ := s.cards()
@@ -94,11 +94,18 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(out)
 }
 
+// renderAddress is Settings, General, Address, with a new token when one was just made.
+func (s *Server) renderAddress(w http.ResponseWriter, r *http.Request, ses *Sess, status int, ok, bad, token string) {
+	d := s.settingsData(ses, ok, bad)
+	d["Tab"], d["Sub"], d["NewToken"] = "general", "address", token
+	s.render(w, r, ses, "settings", status, d)
+}
+
 // summaryTokenMake makes a new token, replacing any earlier one. It is a standing credential, so it asks for the
 // password and a fresh code like the other credentials do. The token is shown once, on the answer.
 func (s *Server) summaryTokenMake(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if code, msg := s.guardStrict(r, ses, "summary-token"); code != 0 {
-		s.renderAlertsX(w, r, ses, "", msg, code, nil)
+		s.renderAddress(w, r, ses, code, "", msg, "")
 		return
 	}
 	b := make([]byte, 32)
@@ -107,16 +114,16 @@ func (s *Server) summaryTokenMake(w http.ResponseWriter, r *http.Request, ses *S
 	s.Store.SetSetting(settingSummarySHA, hashToken(tok))
 	s.Store.SetSetting(settingSummaryAt, time.Now().Format(time.RFC3339))
 	s.Store.Audit(s.actor(ses), "summary-token-made", "read-only JSON summary token")
-	s.renderAlertsX(w, r, ses, "Token made. Copy it now: it is shown once and only a hash is kept.", "", 200, map[string]any{"NewToken": tok})
+	s.renderAddress(w, r, ses, 200, "Token made. Copy it now: it is shown once and only a hash is kept.", "", tok)
 }
 
 func (s *Server) summaryTokenRevoke(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if code, msg := s.act(r, ses); code != 0 {
-		s.renderAlertsX(w, r, ses, "", msg, code, nil)
+		s.renderAddress(w, r, ses, code, "", msg, "")
 		return
 	}
 	s.Store.SetSetting(settingSummarySHA, "")
 	s.Store.SetSetting(settingSummaryAt, "")
 	s.Store.Audit(s.actor(ses), "summary-token-revoked", "read-only JSON summary token")
-	s.renderAlertsX(w, r, ses, "Token revoked. Anything using it now gets 401.", "", 200, nil)
+	s.renderAddress(w, r, ses, 200, "Token removed. Anything that uses it now gets an error.", "", "")
 }
