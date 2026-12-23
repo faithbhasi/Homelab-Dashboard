@@ -46,8 +46,56 @@ const fs = require('fs');
   await opens('/systems', '#addsys a[href^="/systems/new"]', 'Add system', 'add-system', 'button[popovertarget=addsys]');
   if (!(await dlg.locator('form').count())) bad('Add system shows no form');
   await page.keyboard.press('Escape');
-  await opens('/systems', 'a[href="/systems/1"]', 'Edit system', 'edit-system').catch(() => {});
+    await page.keyboard.press('Escape');
+
+  // Add a system: a drop-down of the types, then one popup with that type's form (no picker pages between)
+  await page.goto(base + '/systems');
+  await page.locator('button[popovertarget=addsys]').click();
+  const items = await page.locator('#addsys a[role=menuitem]').allInnerTexts();
+  for (const w of ['Proxmox', 'TrueNAS', 'Home Assistant', 'VM', 'LXC', 'Container']) if (!items.some(t => t.includes(w))) bad('the Add system menu lacks ' + w + ': ' + items.join('|'));
+  await page.screenshot({ path: `${outDir}/add-menu-${W}.png` });
+  await page.locator('#addsys a[href*="kind=proxmox"]').first().click();
+  await dlg.locator('form').first().waitFor({ timeout: 5000 }).catch(() => bad('the Proxmox form did not open in a popup'));
+  if (new URL(page.url()).pathname !== '/systems') bad('Add system changed the page to ' + page.url());
+  await page.screenshot({ path: `${outDir}/add-proxmox-${W}.png` });
+  // an error stays inside the popup
+  await dlg.locator('input[name=name]').fill('x');
+  await dlg.locator('button[value=save], button:has-text("Save")').first().click();
+  await page.waitForTimeout(800);
+  if (!(await page.locator('dialog.poplg[open]').count())) bad('the popup closed on an error');
   await page.keyboard.press('Escape');
+
+  // Remove a system: its confirmation shows inside the popup
+  await page.goto(base + '/systems');
+  await page.locator('.syslist .sysrow:not(.container):not(.vm):not(.lxc) .nmt').first().click();
+  await page.locator('dialog.sysdlg[open] a:text-is("Edit")').first().click().catch(() => bad('no Edit link in the details popup'));
+  await dlg.waitFor({ timeout: 5000 }).catch(() => bad('Edit: no popup'));
+  if (await page.locator('dialog.sysdlg[open]').count()) bad('the details popup stayed open behind the edit popup');
+  const rm = dlg.locator('form[action$="/delete"] button').first();
+  await rm.waitFor({ timeout: 5000 }).catch(() => {});
+  if (await rm.count()) {
+    await rm.click();
+    await dlg.locator('text=/stops watching/').waitFor({ timeout: 5000 }).catch(() => bad('the remove confirmation did not show in the popup'));
+    if (new URL(page.url()).pathname !== '/systems') bad('Remove changed the page to ' + page.url());
+    await page.screenshot({ path: `${outDir}/remove-system-${W}.png` });
+  } else bad('no Remove button in the edit popup');
+  await page.keyboard.press('Escape');
+
+  // A job's log and rotating a credential
+  await page.goto(base + '/automation?view=jobs');
+  const jl = page.locator('a[href^="/jobs/"]:visible').first();
+  if (await jl.count()) {
+    await jl.click(); await dlg.waitFor({ timeout: 5000 }).catch(() => bad('job log: no popup'));
+    if (!/^\/automation/.test(new URL(page.url()).pathname)) bad('job log changed the page to ' + page.url());
+    await page.screenshot({ path: `${outDir}/job-${W}.png` }); await page.keyboard.press('Escape');
+  } else console.log('no job in this world, job popup not clicked');
+  await page.goto(base + '/settings/credentials');
+  const rl = page.locator('a[href$="/rotate"]:visible').first();
+  if (await rl.count()) {
+    await rl.click(); await dlg.waitFor({ timeout: 5000 }).catch(() => bad('rotate: no popup'));
+    if (new URL(page.url()).pathname !== '/settings/credentials') bad('rotate changed the page to ' + page.url());
+    await page.screenshot({ path: `${outDir}/rotate-${W}.png` }); await page.keyboard.press('Escape');
+  } else console.log('no rotatable credential in this world');
 
   // Customise → Apps, Bookmarks, Widgets
   for (const [path, name] of [['/apps', 'Apps'], ['/bookmarks', 'Bookmarks'], ['/widgets', 'Widgets']]) {

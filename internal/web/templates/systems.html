@@ -17,12 +17,11 @@
 {{else if .AnyHosts}}<p class="help">Nothing matches. <a href="/systems">Show everything</a>.</p>
 {{else}}<div class="card empty"><h2>Nothing is being watched yet</h2><p class="help">Add a Proxmox, TrueNAS, Home Assistant, Linux or Docker system. Each one uses a read-only credential.</p></div>{{end}}
 
-<div id="addsys" popover class="modal"><header><h3>Add a system</h3><button type="button" class="icon" popovertarget="addsys" popovertargetaction="hide" aria-label="Close">×</button></header>
-<div class="grid pad">
-  <a class="card choice" href="/systems?add=host"><i class="badge" aria-hidden="true">H</i><b>Host</b><span>A physical machine or hypervisor: Proxmox VE, TrueNAS, Home Assistant or a Linux box.</span></a>
-  <a class="card choice" href="/systems/new?kind=linux"><i class="badge" aria-hidden="true">V</i><b>VM</b><span>A virtual machine. Checks packages, disk and memory over SSH.</span></a>
-  <a class="card choice" href="/systems/new?kind=linux"><i class="badge" aria-hidden="true">L</i><b>LXC</b><span>A Proxmox container. Checks packages, disk and memory over SSH.</span></a>
-  <a class="card choice" href="/systems/new?kind=docker"><i class="badge" aria-hidden="true">C</i><b>Container</b><span>Docker containers, their CPU and memory, and whether a newer image is out.</span></a>
-</div></div>
+<div id="addsys" popover class="dropmenu" role="menu" aria-label="Add a system" data-align="left">
+{{range .Specs}}{{if ne .Kind "docker"}}<a role="menuitem" href="/systems/new?kind={{.Kind}}"><b>{{.Title}}</b><small>{{.Blurb}}</small></a>{{end}}{{end}}
+  <a role="menuitem" href="/systems/new?kind=linux"><b>VM</b><small>A virtual machine, checked over SSH.</small></a>
+  <a role="menuitem" href="/systems/new?kind=linux"><b>LXC</b><small>A Proxmox container, checked over SSH.</small></a>
+  <a role="menuitem" href="/systems/new?kind=docker"><b>Container</b><small>Docker containers, their CPU, memory and newer images.</small></a>
+</div>
 {{end}}
 {{end}}

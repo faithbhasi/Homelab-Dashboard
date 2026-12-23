@@ -11,6 +11,7 @@
       if (window.matchMedia('(max-width: 640px)').matches) { menu.style.cssText = ''; return; }
       var r = btn.getBoundingClientRect();
       menu.style.top = Math.round(r.bottom + 6) + 'px';
+      if (menu.getAttribute('data-align') === 'left') { menu.style.left = Math.max(8, Math.round(r.left)) + 'px'; menu.style.right = 'auto'; return; }
       menu.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
       menu.style.left = 'auto';
     }
