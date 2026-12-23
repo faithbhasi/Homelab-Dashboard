@@ -22,7 +22,7 @@ var sizeSet = []struct{ Key, Label string }{{"s", "S"}, {"m", "M"}, {"l", "L"}, 
 
 // sizeFor turns a size preset into a width and height for a widget type.
 func sizeFor(typ, preset string, cols int) (int, int) {
-	w, h := defaultSize("widget", typ)
+	w, h := defaultSize(typ)
 	switch preset {
 	case "s":
 		w, h = max(2, w/2), max(1, h*2/3)
@@ -34,7 +34,7 @@ func sizeFor(typ, preset string, cols int) (int, int) {
 	if w > cols {
 		w = cols
 	}
-	return w, max(h, minRows("widget", typ))
+	return w, max(h, minRows(typ))
 }
 
 func (s *Server) editBack(w http.ResponseWriter, r *http.Request) {
@@ -212,17 +212,19 @@ func (s *Server) widgetRemove(w http.ResponseWriter, r *http.Request, ses *Sess)
 }
 
 func (s *Server) presetApply(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	p, ok := presetFor(r.FormValue("preset"))
-	if !ok {
+	key := r.FormValue("preset")
+	s.loadWidgets() // make sure the one-time migration ran before it is replaced
+	var ws []Widget
+	var places map[string]Place
+	if p, ok := presetFor(key); ok {
+		ws, places = p.build(s.board().Cols)
+	} else if ws, places, ok = s.boardBefore(); !ok || key != "before" {
 		s.fail(w, r, ses, 400, "Unknown preset.")
 		return
 	}
-	ws, places := p.build()
-	s.loadWidgets() // make sure the one-time migration ran before it is replaced
 	s.saveWidgets(ws)
 	s.savePlaces(places)
-	s.Store.SetSetting("board_apptiles", "0")
-	s.Store.Audit(s.actor(ses), "board-preset", p.Key)
+	s.Store.Audit(s.actor(ses), "board-preset", key)
 	s.editBack(w, r)
 }
 

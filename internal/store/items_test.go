@@ -104,8 +104,11 @@ func TestUpgradeKeepsEverythingAndCopiesFirst(t *testing.T) {
 	defer s.Close()
 	apps, _ := s.Tiles("app")
 	marks, _ := s.Tiles("bookmark")
-	if len(apps) != 3 || len(marks) != 1 || apps[0].ID != 3 || apps[1].ID != 1 || apps[2].ID != 4 || marks[0].ID != 7 {
+	if len(apps) != 4 || len(marks) != 0 || apps[0].ID != 3 || apps[1].ID != 1 || apps[2].ID != 4 || apps[3].ID != 5 {
 		t.Fatalf("apps %+v, bookmarks %+v", apps, marks)
+	}
+	if apps[3].Edited != `{"id":7,"name":"Docs","url":"http://d","group":"Work"}` {
+		t.Errorf("a bookmark becomes an app and keeps its name, address and group: %s", apps[3].Edited)
 	}
 	if apps[0].Edited != `{"id":3,"name":"Plex","url":"http://x","logo":1,"system":1,"container":"plex"}` {
 		t.Errorf("the app must be kept as it was: %s", apps[0].Edited)
@@ -137,7 +140,7 @@ func TestUpgradeKeepsEverythingAndCopiesFirst(t *testing.T) {
 	if s, err = Open(p); err != nil { // a second start changes nothing
 		t.Fatal(err)
 	}
-	if a, _ := s.Tiles("app"); len(a) != 3 {
+	if a, _ := s.Tiles("app"); len(a) != 4 {
 		t.Errorf("second start: %d apps", len(a))
 	}
 }
@@ -166,5 +169,30 @@ func TestUpgradeStopsWithoutACopy(t *testing.T) {
 	db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name IN ('items','apps')`).Scan(&n)
 	if n != 0 {
 		t.Error("the database was changed anyway")
+	}
+}
+
+// A database that already had the two tables keeps bookmarks apart from apps until this version opens it.
+func TestBookmarksJoinTheAppsWithoutLosingAny(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "updmon.db")
+	s, err := Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SaveTiles("app", []Tile{{ID: 9, Item: 2, Detected: `{"name":"a"}`, Edited: "{}"}, {ID: 2, Edited: `{"name":"b"}`}})
+	s.SaveTiles("bookmark", []Tile{{ID: 9, Edited: `{"name":"c"}`}, {ID: 1, Edited: `{"name":"d"}`}})
+	s.Close()
+	for range 2 {
+		if s, err = Open(p); err != nil {
+			t.Fatal(err)
+		}
+		a, _ := s.Tiles("app")
+		if len(a) != 4 || a[0].ID != 9 || a[0].Item != 2 || a[0].Detected == "" || a[1].ID != 2 || a[2].ID != 10 || a[2].Edited != `{"name":"c"}` || a[3].ID != 11 || a[3].Edited != `{"name":"d"}` {
+			t.Fatalf("tiles after the merge: %+v", a)
+		}
+		if m, _ := s.Tiles("bookmark"); len(m) != 0 {
+			t.Fatalf("bookmarks left: %+v", m)
+		}
+		s.Close()
 	}
 }

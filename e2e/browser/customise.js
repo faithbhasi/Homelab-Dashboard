@@ -16,17 +16,18 @@ const fs = require('fs');
   const bad = m => { console.error(W + ': ' + m); failed = true; };
   await page.goto(base + '/');
   const btn = page.locator('button[popovertarget=editmenu]');
+  if (W < 600) { if (await btn.isVisible()) bad('a phone has no Customise button, as in the mockup'); await browser.close(); process.exit(failed ? 1 : 0); }
   await btn.click();
   const menu = page.locator('#editmenu');
   if (!(await menu.isVisible())) bad('menu not open');
   const b = await btn.boundingBox(), m = await menu.boundingBox();
-  if (W >= 640) {
+  {
     if (m.y < b.y + b.height - 1 || m.y > b.y + b.height + 24) bad(`menu is not directly under the button (${m.y} vs ${b.y + b.height})`);
     if (Math.abs((m.x + m.width) - (b.x + b.width)) > 24) bad('menu is not right-aligned with the button');
-  } else if (Math.abs(m.y + m.height - 844) > 2 || m.width < W - 2) bad('on a phone the menu must be a bottom sheet');
+  }
   if (await page.locator('#editmenu h3, #editmenu button').count()) bad('menu has a title or a close button');
   const items = await page.locator('#editmenu a').allInnerTexts();
-  for (const w of ['Edit layout', 'Apps', 'Bookmarks', 'Widgets', 'Which systems show', 'Look and CSS', 'Export layout']) if (!items.includes(w)) bad('missing ' + w);
+  if (items.join('|') !== 'Edit layout|Apps and bookmarks|Widgets') bad('wrong items: ' + items.join('|'));
   for (const th of ['light', 'dark', 'dev']) {
     await page.evaluate(x => { document.documentElement.dataset.theme = x; }, th);
     await page.screenshot({ path: `${outDir}/customise-menu-${th}-${W}.png` });
@@ -35,9 +36,9 @@ const fs = require('fs');
   const first = await page.evaluate(() => document.activeElement.textContent);
   if (first !== 'Edit layout') bad('focus did not start on the first item: ' + first);
   await page.keyboard.press('ArrowDown');
-  if ((await page.evaluate(() => document.activeElement.textContent)) !== 'Apps') bad('ArrowDown did not move');
+  if ((await page.evaluate(() => document.activeElement.textContent)) !== 'Apps and bookmarks') bad('ArrowDown did not move');
   await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
-  if ((await page.evaluate(() => document.activeElement.textContent)) !== 'Export layout') bad('ArrowUp did not wrap');
+  if ((await page.evaluate(() => document.activeElement.textContent)) !== 'Widgets') bad('ArrowUp did not wrap');
   await page.keyboard.press('Escape');
   if (await menu.isVisible()) bad('Esc did not close');
   if (!(await page.evaluate(() => document.activeElement.getAttribute('popovertarget') === 'editmenu'))) bad('focus did not return to the button');

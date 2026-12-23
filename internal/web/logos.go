@@ -161,17 +161,7 @@ func (s *Server) logoDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	redirect(w, r, "/apps"+flashParam("logo-removed"))
 }
 
-type iconOpt struct {
-	Key, Label string
-	SVG        string
-}
-
-// logoCtl is the data of one Logo control: who it is for, what it shows now and the built-in icons to pick from.
+// logoCtl is the data of one Logo control: who it is for and what it shows now.
 func logoCtl(p, name string, logo int64, builtin, icon string) map[string]any {
-	icons := make([]iconOpt, 0, len(builtinIcons))
-	for _, i := range builtinIcons {
-		svg, _ := builtinIcon(i.Key)
-		icons = append(icons, iconOpt{i.Key, i.Label, string(svg)})
-	}
-	return map[string]any{"P": p, "Name": name, "Logo": logo, "Builtin": builtin, "Icon": icon, "Icons": icons}
+	return map[string]any{"P": p, "Name": name, "Logo": logo, "Builtin": builtin, "Icon": icon}
 }

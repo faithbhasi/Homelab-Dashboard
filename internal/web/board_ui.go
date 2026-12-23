@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Server) registerBoardRoutes() {
-	s.mux.HandleFunc("GET /board", s.protected(s.boardForm))
+	s.mux.HandleFunc("GET /settings/appearance/look", s.protected(s.boardForm))
 	s.mux.HandleFunc("POST /board", s.protectedMax(6<<20, s.boardPost))
 	s.registerWidgetRoutes()
 	s.mux.HandleFunc("GET /board/layout", s.protected(s.layoutForm))
@@ -26,7 +26,7 @@ func (s *Server) boardForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 
 func (s *Server) renderBoard(w http.ResponseWriter, r *http.Request, ses *Sess, status int, errMsg string) {
 	b := s.board()
-	s.render(w, r, ses, "board", status, map[string]any{"Title": "Board settings", "B": b,
+	s.render(w, r, ses, "board", status, map[string]any{"Title": "Settings", "Tab": "appearance", "Sub": "look", "B": b,
 		"Brand": s.appearance().Brand, "Attaches": bgAttaches, "Sizes": bgSizes, "Repeats": bgRepeats,
 		"GroupList": s.groupList(), "PrimaryVal": orStr(b.Primary, "#2563eb"), "SecondaryVal": orStr(b.Secondary, "#7c3aed"),
 		"Flash": flashFrom(r), "Err": errMsg})
@@ -166,7 +166,7 @@ func (s *Server) boardPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	st.SetSetting("board_status_off", off)
 	st.Audit(s.actor(ses), "board-settings", "")
-	redirect(w, r, "/board"+flashParam("saved"))
+	redirect(w, r, "/settings/appearance/look"+flashParam("saved"))
 }
 
 // ---- layout

@@ -13,10 +13,10 @@ type topRow struct {
 
 // topResources lists the running containers, VMs and LXCs that use the most CPU, then memory, newest
 // reading first (the live poll updates them), at most limit rows.
-func (s *Server) topResources(cs []card, skip map[int64]bool, sys int64, limit int) []topRow {
+func (s *Server) topResources(cs []card, sys int64, limit int) []topRow {
 	var out []topRow
 	for _, c := range cs {
-		if skip[c.T.ID] || (sys != 0 && c.T.ID != sys) || c.R == nil {
+		if (sys != 0 && c.T.ID != sys) || c.R == nil {
 			continue
 		}
 		for _, r := range c.R.Resources {

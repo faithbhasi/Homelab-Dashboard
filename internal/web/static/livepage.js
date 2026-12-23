@@ -14,7 +14,7 @@
     // a part is left as it is while someone is working in it
     var a = document.activeElement;
     if (a && node.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
-    if (node.querySelector('input[type=search]:not(:placeholder-shown), [popover]:popover-open, dialog[open]')) return true;
+    if (node.querySelector('input[type=search]:not(:placeholder-shown), [popover]:popover-open, dialog[open], .app.dragging, .app.lifted, .app.show')) return true;
     if (node.querySelector('pre.joblog[data-stream]')) return true; // a log that is still streaming
     return false;
   }
@@ -38,6 +38,8 @@
     swapChildren(main, next);
     var rail = document.querySelector('.rail nav[aria-label=Main]'), nrail = doc.querySelector('.rail nav[aria-label=Main]');
     if (rail && nrail && rail.outerHTML !== nrail.outerHTML) rail.replaceWith(document.importNode(nrail, true));
+    var act = document.getElementById('pageact'), nact = doc.getElementById('pageact');
+    if (act && nact && act.innerHTML !== nact.innerHTML && !untouchable(act)) act.replaceWith(document.importNode(nact, true));
     main.dataset.every = next.dataset.every || main.dataset.every;
     pace();
     document.dispatchEvent(new Event('lh:swap'));

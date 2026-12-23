@@ -2,6 +2,10 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2026-12-23
+
+- **Overview** One **Check for updates** button in the top bar with the time of the last check; the page updates itself when a check or an update finishes. **Health** is one ring over every host, VM, LXC and container. **Notifications** keep their height and scroll inside. Apps and bookmarks are one section (existing bookmarks were moved into it), opened in a new tab, rearranged by dragging, with details on hover, focus or a long press. The systems table is always last. **Customise** has three items; the look moved to Settings > Appearance and layout export to Settings > Backup. Removed: Arrange tiles, the separate Bookmarks page and hiding a system from the Overview. The previous layout is kept as the preset "Before the update". How often one system is checked is now on its own form.
+
 ## 2026-12-22
 
 - **Popup sweep 2** **Add system** is now a drop-down listing the types directly (Proxmox VE, TrueNAS, Home Assistant, Linux host, VM, LXC, Container). Picking one opens a single popup with that type's form, with Fetch certificate, Save and test connection and any error inside it, instead of three pages in a row. Removing a system asks inside the same popup, and the details popup closes when you press Edit so only one is open. A job's log and Rotate credential open in a popup too (click-tested). Without JavaScript the drop-down items are plain links to the pages.

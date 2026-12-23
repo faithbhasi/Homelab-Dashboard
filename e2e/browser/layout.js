@@ -8,7 +8,7 @@ const fs = require('fs');
   const [base, , ...cookies] = fs.readFileSync(infoFile, 'utf8').trim().split('\n');
   fs.mkdirSync(outDir, { recursive: true });
   const pages = { overview: '/', systems: '/systems', automation: '/automation', schedules: '/automation?view=schedules', jobs: '/automation?view=jobs',
-    apps: '/apps', bookmarks: '/bookmarks', widgets: '/widgets', settings: '/settings', credentials: '/systems/credentials', backup: '/settings/backup', arrange: '/arrange', board: '/board' };
+    apps: '/apps', widgets: '/widgets', settings: '/settings', credentials: '/systems/credentials', backup: '/settings/backup', look: '/settings/appearance/look' };
   const browser = await chromium.launch();
   let failed = false;
   for (const W of [1440, 1100, 820, 390]) {

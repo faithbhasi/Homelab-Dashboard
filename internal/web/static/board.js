@@ -16,19 +16,20 @@
   if (note && narrow) note.hidden = false;
   var cols = parseInt(board.getAttribute("data-cols"), 10) || 12;
   var MAXROWS = 200, MAXH = 24;
-  var items = [];
+  var items = [], pin = null; // pin: the table of all systems, always under everything else
   var kids = board.children;
   for (var i = 0; i < kids.length; i++) {
     var el = kids[i], key = el.getAttribute("data-i");
     if (!key) continue;
-    items.push({ el: el, key: key, name: el.getAttribute("data-name") || key,
-      minh: +el.getAttribute("data-minh") || 1, x: +el.getAttribute("data-x"), y: +el.getAttribute("data-y"), w: +el.getAttribute("data-w"), h: +el.getAttribute("data-h") });
+    var it0 = { el: el, key: key, name: el.getAttribute("data-name") || key,
+      minh: +el.getAttribute("data-minh") || 1, x: +el.getAttribute("data-x"), y: +el.getAttribute("data-y"), w: +el.getAttribute("data-w"), h: +el.getAttribute("data-h") };
+    if (el.hasAttribute("data-pin")) pin = it0; else items.push(it0);
   }
   var flag = document.getElementById("editdirty");
   function markDirty() { dirty = true; if (flag) flag.hidden = false; }
   function layoutJSON() {
     var out = {};
-    items.forEach(function (i) { out[i.key] = { X: i.x, Y: i.y, W: i.w, H: i.h }; });
+    items.concat(pin || []).forEach(function (i) { out[i.key] = { X: i.x, Y: i.y, W: i.w, H: i.h }; });
     return JSON.stringify(out);
   }
   function say(t) { if (live) live.textContent = t; }
@@ -74,6 +75,7 @@
     clamp(moved);
     settle(moved);
     items.forEach(function (i) { if (i.y + i.h > MAXROWS) i.y = MAXROWS - i.h; paint(i); });
+    if (pin) { pin.y = items.reduce(function (m, i) { return Math.max(m, i.y + i.h); }, 0); paint(pin); }
   }
   function geometry() {
     var cs = getComputedStyle(board);

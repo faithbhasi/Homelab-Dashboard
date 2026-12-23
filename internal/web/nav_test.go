@@ -53,7 +53,7 @@ func TestRailHighlightFollowsTheSection(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
 	for path, want := range map[string]string{
-		"/patch/1": "/automation", "/bookmarks": "/", "/systems/1": "/systems", "/settings/audit": "/settings",
+		"/patch/1": "/automation", "/systems/1": "/systems", "/settings/audit": "/settings",
 		"/schedules/1": "/automation", "/board/layout": "/",
 	} {
 		if got := navAt(path); got != want && !(strings.HasPrefix(path, want+"/") && got == path) {
@@ -89,13 +89,10 @@ func TestShellLandmarksAndOverviewCustomise(t *testing.T) {
 	if strings.Contains(body, "Customise the overview</h3>") || !strings.Contains(body, `class="dropmenu"`) {
 		t.Error("Customise is a drop-down with no title")
 	}
-	for _, want := range []string{">Edit layout<", ">Apps<", ">Bookmarks<", ">Widgets<", ">Which systems show<", ">Look and CSS<", ">Export layout<"} {
+	for _, want := range []string{">Edit layout<", ">Apps and bookmarks<", ">Widgets<"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("Customise lacks %s", want)
 		}
-	}
-	if strings.Contains(body, `href="/arrange">Arrange</a>`) {
-		t.Error("the separate Arrange button is gone")
 	}
 }
 

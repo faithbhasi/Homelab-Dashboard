@@ -214,7 +214,7 @@ func (a *app) scan() {
 	a.t.Helper()
 	tok := a.csrf("/")
 	idle := func(what string) {
-		a.waitFor(what, 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking for updates") })
+		a.waitFor(what, 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking…</button>") })
 	}
 	// A new system's own baseline scan may still be running (or start between the wait and the click). The click is then
 	// answered "busy" and checks nothing, so wait for that scan and ask again until our full scan was really started.
@@ -452,8 +452,8 @@ func TestEndToEnd(t *testing.T) {
 		if d, _, _ = strings.Cut(d, `"`); !strings.Contains(a.get(d).body, "tank") {
 			t.Errorf("the details of TrueNAS lack its pool (%s)", d)
 		}
-		if o := a.get("/"); !strings.Contains(o.body, `warn">7</b>`) {
-			t.Errorf("expected 7 updates waiting in the summary:\n%s\n--- overview text:\n%s\n--- systems text:\n%s", tiles(o.body), plainText(o.body, 1500), tail(plainText(p.body, 100000), 300)+"\n--- audit log:\n"+plainText(a.get("/settings/audit").body, 2500))
+		if o := a.get("/"); !strings.Contains(o.body, `<b>5</b> updates waiting</a>`) {
+			t.Errorf("expected 5 systems with updates in the summary\n--- overview text:\n%s\n--- systems text:\n%s", plainText(o.body, 1500), tail(plainText(p.body, 100000), 300)+"\n--- audit log:\n"+plainText(a.get("/settings/audit").body, 2500))
 		}
 		if n := len(w.hookBodies()); n != 0 {
 			t.Fatalf("no channel yet, nothing should be sent: %d", n)
@@ -725,7 +725,7 @@ func TestEndToEnd(t *testing.T) {
 		if p.code != 303 {
 			t.Fatalf("double scan: %d", p.code)
 		}
-		a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking for updates") })
+		a.waitFor("scan to finish", 30*time.Second, func() bool { return !strings.Contains(a.get("/").body, "Checking…</button>") })
 	})
 
 	ok("history and audit record what happened", func(t *testing.T) {
@@ -873,14 +873,6 @@ func banner(body string) string {
 		}
 	}
 	return "(no banner)"
-}
-
-func tiles(body string) string {
-	i := strings.Index(body, `class="bignums"`)
-	if i < 0 {
-		return "(no tiles)"
-	}
-	return body[i:min(len(body), i+600)]
 }
 
 // firstLine returns the n-th line of a PEM (a slice of the key body that must never be stored in plaintext).

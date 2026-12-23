@@ -69,7 +69,7 @@ func TestEveryOverviewEndsWithTheSystemsTable(t *testing.T) {
 	if last.Type != "syslist" {
 		t.Fatalf("no systems table was added: %+v", ws)
 	}
-	if p := h.srv.savedPlaces()["w"+itoa(int64(last.ID))]; p.Y != 6 || p.W != 12 {
+	if p := h.srv.savedPlaces()["w"+itoa(int64(last.ID))]; p.Y != 9 || p.W != 12 {
 		t.Errorf("the table is not at the bottom, full width: %+v", p)
 	}
 	// a person who removes it keeps it removed

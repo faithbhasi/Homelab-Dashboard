@@ -2,6 +2,7 @@
 {{template "setnav" .}}
 {{if .OK}}<p class="msg ok" role="status" data-toast>{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
 {{if eq .Tab "appearance"}}
+{{template "looktabs" .}}
 <form method="post" action="/settings" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="appearance">
   <label>Name in the header <span class="help">Shown in the header and the browser tab. Up to 30 characters.</span><input name="title" value="{{.Ap.Brand}}" maxlength="30" placeholder="Lighthouse"></label>
@@ -14,7 +15,6 @@
   <input type="hidden" name="navset" value="1"><fieldset class="seg"><legend>Menu</legend><div><label class="check"><input type="radio" name="nav" value="full" {{if eq .Ap.Nav "full"}}checked{{end}}> Icons and names</label><label class="check"><input type="radio" name="nav" value="rail" {{if eq .Ap.Nav "rail"}}checked{{end}}> Icons only</label></div></fieldset>
   <button>Save appearance</button>
 </form>
-<p class="help">Apps, widgets, background and layout export are under <a href="/board">Board look</a>.</p>
 {{else if eq .Tab "security"}}{{template "securitytab" .}}
 {{else if eq .Tab "backup"}}
 <h2>Backup</h2>
@@ -24,6 +24,14 @@
   {{template "code" (alwaysCode $)}}
   <button class="secondary">Download a snapshot</button>
 </form>
+<section class="card" id="layout-file">
+  <h2>Layout of the Overview</h2>
+  <p class="help">One JSON file with your apps, widgets, positions, colours, CSS and appearance. Uploaded pictures and saved logins are not in it. Importing replaces what you have now.</p>
+  <p class="actions"><a class="btn secondary" href="/board/export" download>Export layout</a></p>
+  <form method="post" action="/board/import" enctype="multipart/form-data" class="inl-form"><input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Import a layout file <span class="help">Up to 512 KB.</span><input type="file" name="layout" accept="application/json,.json" required></label>
+    <button class="secondary">Import and replace</button></form>
+</section>
 <h2>About</h2>
 <dl class="card about">
   <dt>Version</dt><dd>{{.Version}}</dd>
@@ -39,7 +47,7 @@
   <fieldset><legend>How often data is refreshed</legend>
     <label class="check"><input type="radio" name="refresh" value="daily" {{if not .EveryOn}}checked{{end}}> Once a day, at the nightly check time below</label>
     <label class="check"><input type="radio" name="refresh" value="every" {{if .EveryOn}}checked{{end}}> Every <input name="every_n" inputmode="numeric" size="4" value="{{.EveryN}}" aria-label="Refresh every" class="inl num"><select name="every_unit" aria-label="Unit" class="inl"><option value="minutes" {{if ne .EveryUnit "hours"}}selected{{end}}>minutes</option><option value="hours" {{if eq .EveryUnit "hours"}}selected{{end}}>hours</option></select></label>
-    <span class="help">From 5 minutes to 7 days. Each system can override this on the Arrange tiles page. Shorter intervals mean more requests to your systems and registries.</span></fieldset>
+    <span class="help">From 5 minutes to 7 days. Each system can override this in its own settings. Shorter intervals mean more requests to your systems and registries.</span></fieldset>
   <label>Nightly check time <span class="help">The container's time zone.</span>{{template "tpick" (timePick "scan_time" .ScanTime "Nightly check time")}}</label>
   <fieldset><legend>Clock</legend>
     <label class="check"><input type="radio" name="clock" value="24" {{if ne .Ap.Clock "12"}}checked{{end}}> 24-hour (15:30)</label>

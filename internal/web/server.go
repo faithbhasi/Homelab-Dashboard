@@ -88,6 +88,12 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 	funcs := template.FuncMap{
 		"bytes": fmtBytes, "pct": fmtPct, "ago": fmtAgo, "since": fmtSince, "uptime": fmtUptime,
 		"barClass": barClass, "width": barWidth, "title": strings.Title, "join": strings.Join, "hasPrefix": strings.HasPrefix, "timePick": timePick, "dateTimePick": dateTimePick,
+		"splitEvery": func(v string) (e struct{ N, Unit string }) {
+			if on, n, u := splitEvery(v); on {
+				e.N, e.Unit = strconv.Itoa(n), u
+			}
+			return
+		},
 		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "day": func(t time.Time) string { return t.Format("2 Jan 2006") }, "share": func(a, b int64) int64 { return a * 100 / b }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun, "tileOf": tileOf, "logoCtl": logoCtl, "needCode": s.needCode, "maybeCode": s.maybeCode, "alwaysCode": s.alwaysCode, "taskCode": s.taskCode, "asks": s.asksAny, "codeOpt": func(c codeAsk) codeAsk { c.Req = false; return c },
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
@@ -196,8 +202,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /widgets", s.protected(s.widgetsForm))
 	s.mux.HandleFunc("POST /widgets", s.protected(s.widgetsPost))
 	s.registerBoardRoutes()
-	s.mux.HandleFunc("GET /arrange", s.protected(s.arrangeForm))
-	s.mux.HandleFunc("POST /arrange", s.protected(s.arrangePost))
 	s.mux.HandleFunc("GET /systems", s.protected(s.systemsPage))
 	s.mux.HandleFunc("GET /systems/new", s.protected(s.systemForm))
 	s.mux.HandleFunc("POST /systems/new", s.protected(s.systemSave))
@@ -221,6 +225,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /settings/backup", s.protected(s.settings))
 	s.mux.HandleFunc("GET /settings/security", s.protected(s.settings))
 	// Old addresses keep working: each page now lives inside another one.
+	s.moved("/bookmarks", "/apps")
+	s.moved("/arrange", "/systems")
+	s.moved("/board", "/settings/appearance/look")
 	s.moved("/alerts", "/settings/alerts")
 	s.moved("/credentials", "/systems/credentials")
 	s.moved("/audit", "/settings/audit")
@@ -235,7 +242,6 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /settings", s.protected(s.settings))
 	s.mux.HandleFunc("POST /settings", s.protected(s.settingsPost))
 	s.mux.HandleFunc("GET /settings/pushtest", s.protected(s.pushTest))
-	s.registerBookmarkRoutes()
 	s.registerPatchRoutes()
 	s.registerDockerRoutes()
 	s.registerGuestRoutes()
@@ -403,10 +409,10 @@ var navSettings = navItem{"/settings", "Settings"}
 
 // navHome maps pages that live inside another section to the section's own path, so its tab stays lit.
 var navHome = map[string]string{
-	"/apps": "/", "/widgets": "/", "/start": "/", "/board": "/", "/arrange": "/",
+	"/apps": "/", "/widgets": "/", "/start": "/", "/board": "/",
 	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation", "/jobs": "/automation",
 	"/credentials": "/systems", "/alerts": "/settings", "/audit": "/settings",
-	"/patch": "/automation", "/bookmarks": "/",
+	"/patch": "/automation",
 }
 
 // navAt is the sidebar section a path belongs to.
@@ -432,13 +438,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	if ses != nil && ses.S.Stage == "full" {
 		data["JumpViews"] = s.loadViews()
 		if ts, err := s.Store.Targets(); err == nil {
-			var names []*store.Target
-			for _, t := range ts {
-				if t.Config["tile_hide"] != "1" { // a system hidden from the Overview stays out of the jump menu too
-					names = append(names, t)
-				}
-			}
-			data["JumpSystems"] = names
+			data["JumpSystems"] = ts
 		}
 	}
 	s.setRefresh(page, data)

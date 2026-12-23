@@ -148,7 +148,7 @@ func (s *Server) navBadges() map[string]int {
 	}
 	// Automation: only armed or scheduled things that need a person (failed, or not armed so they will not
 	// run), never the updates that are merely waiting
-	if n := len(s.taskAttention(nil)); n > 0 {
+	if n := len(s.taskAttention()); n > 0 {
 		out["/automation"] = n
 	}
 	return out

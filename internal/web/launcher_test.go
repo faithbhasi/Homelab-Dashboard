@@ -27,13 +27,10 @@ func TestAppLauncher(t *testing.T) {
 	}
 	add("Dead", "http://127.0.0.1:1")
 	_, body, _ := h.get("/")
-	for _, want := range []string{`href="` + up.URL + `"`, `rel="noopener noreferrer"`, `class="st up"`, `class="st down"`, "Plex", "🎬"} {
+	for _, want := range []string{`href="` + up.URL + `"`, `rel="noopener noreferrer"`, `<i class="dot ok"></i><b>Plex`, `<i class="dot bad"></i><b>Dead`, "Plex", "🎬"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("overview lacks %q", want)
 		}
-	}
-	if !strings.Contains(body, "Patch") {
-		t.Errorf("linked system with pending updates should offer Patch")
 	}
 	_, body, _ = h.get("/?q=ple")
 	if strings.Contains(body, ">Dead<") || !strings.Contains(body, ">Plex<") {
@@ -77,13 +74,7 @@ func TestWidgets(t *testing.T) {
 			t.Errorf("overview lacks %q", want)
 		}
 	}
-	_, edit, _ := h.get("/?edit=1")
-	for _, want := range []string{`href="/widgets"`, `href="/apps"`, `href="/board"`} {
-		if !strings.Contains(edit, want) {
-			t.Errorf("edit mode lacks %q", want)
-		}
-	}
-	if strings.Contains(body, `<a href="/apps"><svg`) || strings.Contains(body, `<a href="/widgets"><svg`) || strings.Contains(body, `<a href="/board"><svg`) {
+	if strings.Contains(body, `<a href="/apps"><svg`) || strings.Contains(body, `<a href="/widgets"><svg`) {
 		t.Errorf("apps, widgets and board should not be in the sidebar")
 	}
 	_, wpage, _ := h.get("/widgets")

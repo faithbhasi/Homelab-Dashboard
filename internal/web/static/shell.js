@@ -5,7 +5,7 @@
   'use strict';
   if (!window.fetch || !window.DOMParser || !window.history.pushState) return;
   var LH = (window.LH = window.LH || {});
-  var TAB = /^\/($|systems(\/credentials)?$|automation$|settings(\/(alerts|security|audit|backup|appearance))?$)/;
+  var TAB = /^\/($|systems(\/credentials)?$|automation$|settings(\/(alerts|security|audit|backup|appearance(\/look)?))?$)/;
   var turn = 0, at = location.pathname + location.search;
 
   function put(html, focus) {
@@ -29,7 +29,6 @@
     });
     if (LH.pickers) LH.pickers(document);
     if (LH.livelog) LH.livelog(document);
-    if (LH.logoctl) LH.logoctl(document);
     document.dispatchEvent(new Event('lh:page'));
     if (focus && key) {
       var f = document.getElementById(key) || Array.prototype.find.call(document.querySelectorAll('.rail a, .stage a'), function (a) { return a.getAttribute('href') === key; });

@@ -17,7 +17,8 @@ import (
 
 // Items are what runs on a system: containers, VMs and LXCs, plus one item of kind "host" for the system
 // itself. Each keeps what was detected and, apart from it, what the owner typed, so a check can refresh the
-// first without touching the second. Tiles are the apps and bookmarks of the overview.
+// first without touching the second. Tiles are the apps of the overview; bookmarks
+// were a kind of their own until foldBookmarks.
 const itemSchema = `
 CREATE TABLE IF NOT EXISTS items(
   id INTEGER PRIMARY KEY AUTOINCREMENT, target_id INTEGER NOT NULL, kind TEXT NOT NULL, project TEXT NOT NULL DEFAULT '', key TEXT NOT NULL,
@@ -83,6 +84,25 @@ func migrateItems(db *sql.DB, path string) error {
 	return tx.Commit()
 }
 
+// foldBookmarks makes every bookmark an app, after the apps and with an id of its own.
+func foldBookmarks(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO apps(kind,id,pos,item_id,detected,edited)
+		SELECT 'app', (SELECT coalesce(max(id),0) FROM apps WHERE kind='app') + row_number() OVER (ORDER BY pos),
+			(SELECT coalesce(max(pos),-1) FROM apps WHERE kind='app') + row_number() OVER (ORDER BY pos), item_id, detected, edited
+		FROM apps WHERE kind='bookmark'`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM apps WHERE kind='bookmark'`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func copyFirst(db *sql.DB, dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -123,7 +143,7 @@ func oldTiles(list []json.RawMessage) []Tile {
 	return out
 }
 
-// Tile is one app or bookmark. Detected is set for a tile Lighthouse made itself; Edited holds what the
+// Tile is one app or link. Detected is set for a tile Lighthouse made itself; Edited holds what the
 // owner chose (all of it, for a tile they added).
 type Tile struct {
 	ID               int
@@ -148,7 +168,7 @@ func (s *Store) Tiles(kind string) ([]Tile, error) {
 	return out, rows.Err()
 }
 
-// SaveTiles replaces all apps or all bookmarks, in this order.
+// SaveTiles replaces all tiles of a kind, in this order.
 func (s *Store) SaveTiles(kind string, ts []Tile) error {
 	tx, err := s.db.Begin()
 	if err != nil {

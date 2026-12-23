@@ -7,8 +7,8 @@
   if (typeof HTMLDialogElement === 'undefined' || !window.fetch || !window.DOMParser) return;
   var LH = (window.LH = window.LH || {});
   // the pages that open here, by path
-  var POPUP = /^\/(apps|bookmarks|widgets|board|board\/layout|arrange|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/(updates|credentials|credentials\/forget|details|delete|power\/\w+)|containers\/\d+\/\w+\/\w+|guests\/\d+\/[^/]+\/\w+\/\d+\/\w+|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose)$/;
-  var WIDE = /^\/(apps|bookmarks|widgets|board|arrange|automation\/new|jobs|patch|systems\/\d+\/updates)/;
+  var POPUP = /^\/(apps|widgets|board\/layout|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/(updates|credentials|credentials\/forget|details|delete|power\/\w+)|containers\/\d+\/\w+\/\w+|guests\/\d+\/[^/]+\/\w+\/\d+\/\w+|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose)$/;
+  var WIDE = /^\/(apps|widgets|board|automation\/new|jobs|patch|systems\/\d+\/updates)/;
   var dlg = null, body = null, title = null, opener = null, path = '', dirty = false, changed = false, turn = 0;
 
   function make() {
@@ -81,13 +81,9 @@
     dirty = false;
     body.textContent = '';
     Array.prototype.forEach.call(main.childNodes, function (n) { body.appendChild(document.importNode(n, true)); });
-    if (body.querySelector('#appsform') && !LH.logoctl) {
-      var s = document.createElement('script'); s.src = '/static/logoctl.js'; s.onload = function () { LH.logoctl(body); }; document.head.appendChild(s);
-    }
     if (LH.pickers) LH.pickers(body);
     if (LH.livelog) LH.livelog(body);
-    if (LH.logoctl) LH.logoctl(body);
-    var f = body.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea') || dlg.querySelector('button.icon');
+    var f = body.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea') || dlg.querySelector('button.icon');
     f.focus({ preventScroll: true });
     body.scrollTop = 0;
     return true;

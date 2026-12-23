@@ -15,14 +15,14 @@ func TestPopupScriptAndPagesStillWork(t *testing.T) {
 			t.Errorf("%s does not load the popup script", p)
 		}
 	}
-	for _, p := range []string{"/apps", "/bookmarks", "/widgets", "/automation/new", "/systems/new?kind=linux"} {
+	for _, p := range []string{"/apps", "/widgets", "/automation/new", "/systems/new?kind=linux"} {
 		code, body, _ := h.get(p)
 		if code != 200 || !strings.Contains(body, "<main") || !strings.Contains(body, "<form") {
 			t.Errorf("%s is no longer a page that works on its own (%d)", p, code)
 		}
 	}
 	_, js, _ := h.get("/static/popup.js")
-	for _, re := range []string{"automation\\/new", "systems\\/new", "apps", "bookmarks", "widgets"} {
+	for _, re := range []string{"automation\\/new", "systems\\/new", "apps", "widgets"} {
 		if !strings.Contains(js, re) {
 			t.Errorf("popup.js does not open %s", re)
 		}

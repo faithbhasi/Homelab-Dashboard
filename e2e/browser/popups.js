@@ -105,8 +105,8 @@ const fs = require('fs');
     await page.screenshot({ path: `${outDir}/job-${W}.png` }); await page.keyboard.press('Escape');
   } else console.log('no job in this world, job popup not clicked');
 
-  // Customise → Apps, Bookmarks, Widgets
-  for (const [path, name] of [['/apps', 'Apps'], ['/bookmarks', 'Bookmarks'], ['/widgets', 'Widgets']]) {
+  // Customise → Apps and bookmarks, Widgets (a phone has no Customise button, as in the mockup)
+  for (const [path, name] of W < 600 ? [] : [['/apps', 'Apps and bookmarks'], ['/widgets', 'Widgets']]) {
     await page.goto(base + '/');
     await page.getByRole('button', { name: 'Customise' }).first().click().catch(() => {});
     const link = page.locator(`#editmenu a[href^="${path}"], .dropmenu a[href^="${path}"]`).first();
@@ -114,7 +114,7 @@ const fs = require('fs');
     await link.click();
     await dlg.waitFor({ timeout: 5000 }).catch(() => bad(name + ': no popup'));
     if (new URL(page.url()).pathname !== '/') bad(name + ': the page changed to ' + page.url());
-    await page.screenshot({ path: `${outDir}/${name.toLowerCase()}-${W}.png` });
+    await page.screenshot({ path: `${outDir}/${path.slice(1)}-${W}.png` });
     await page.keyboard.press('Escape');
   }
   for (const th of ['light', 'dark', 'dev']) {

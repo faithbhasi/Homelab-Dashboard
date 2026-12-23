@@ -45,15 +45,15 @@ func TestLivePagesNeverReloadThemselves(t *testing.T) {
 		}
 	}
 	_, body, _ := h.get("/")
-	if !strings.Contains(body, "Checking for updates") || !strings.Contains(body, `class="spin"`) {
-		t.Error("the check widget must show the animation while a check runs")
+	if !strings.Contains(body, "Checking…") || !strings.Contains(body, `class="spin"`) {
+		t.Error("the Check for updates button must show the animation while a check runs")
 	}
 	close(slow)
 	for i := 0; i < 200 && h.srv.Runner.Running(); i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
 	_, body, _ = h.get("/")
-	if strings.Contains(body, "Checking for updates") || !strings.Contains(body, "Last checked") {
+	if strings.Contains(body, "Checking…") || !strings.Contains(body, "Last checked") {
 		t.Error("when the check is over the widget shows when it ran")
 	}
 	// the Check now form is sent in the background

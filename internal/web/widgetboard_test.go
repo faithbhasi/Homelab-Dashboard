@@ -9,14 +9,14 @@ import (
 )
 
 func TestRegistryHasEveryBlockAndSaneSizes(t *testing.T) {
-	for _, key := range []string{"health", "attention", "systile", "strip", "check", "history", "historyfull", "containers", "guests", "gauges", "apps", "clock", "weather", "note", "bookmarks", "search", "text"} {
+	for _, key := range []string{"health", "attention", "systile", "strip", "history", "historyfull", "containers", "guests", "gauges", "apps", "clock", "weather", "note", "search", "text"} {
 		d, ok := widgetDef(key)
 		if !ok || d.Label == "" || d.Desc == "" || d.W < 1 || d.W > boardDefCols || d.H < 1 || d.Prev == "" {
 			t.Errorf("registry entry %q is missing or incomplete: %+v", key, d)
 		}
 	}
 	for _, p := range presets {
-		ws, places := p.build()
+		ws, places := p.build(12)
 		for _, w := range ws {
 			pl := places["w"+wid(w.ID)]
 			if _, ok := widgetDef(w.Type); !ok || pl.X+pl.W > boardDefCols {
@@ -45,15 +45,15 @@ func TestSavedLayoutMigratesAndKeepsItsPlaces(t *testing.T) {
 	for _, w := range ws {
 		types = append(types, w.Type)
 	}
-	for _, want := range []string{"health", "attention", "check", "history", "note"} {
+	for _, want := range []string{"health", "attention", "apps", "history", "note", "syslist"} {
 		if !strings.Contains(strings.Join(types, " "), want) {
 			t.Errorf("migration lacks a %s widget: %v", want, types)
 		}
 	}
-	if h.st.Setting("board_v", "") != "2" {
+	if h.st.Setting("board_v", "") != "3" {
 		t.Error("migration must mark itself done")
 	}
-	p := h.srv.savedPlaces()["w1"]
+	p := h.srv.savedPlaces()["w6"] // the first five are the new blocks
 	if p.X != 2 || p.W != 3 || p.H != 2 || p.Y <= 1 {
 		t.Errorf("the saved widget kept its column and size and moved below the new blocks: %+v", p)
 	}
@@ -187,7 +187,7 @@ func TestExportImportCarriesNewWidgetsAndSettings(t *testing.T) {
 	if err := json.Unmarshal([]byte(exported), &f); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Widgets) != len(presets[2].Items) || f.Settings["board_v"] != "2" || f.Settings["board_lock"] != "1" {
+	if len(f.Widgets) != len(presets[2].Items) || f.Settings["board_v"] != "3" || f.Settings["board_lock"] != "1" {
 		t.Fatalf("export: %d widgets, settings %v", len(f.Widgets), f.Settings)
 	}
 	h.post("/board/preset", url.Values{"csrf": {tok}, "preset": {"apps"}})
@@ -263,7 +263,7 @@ func TestOneOfAKindWidgetsAreNotRepeated(t *testing.T) {
 func TestPendingUpdatesWidgetMergesIntoNotifications(t *testing.T) {
 	h := newHarness(t)
 	h.login()
-	h.st.SetSetting("board_v", "2")
+	h.st.SetSetting("board_v", "3")
 	h.st.SetSetting("widgets", `[{"id":1,"type":"attention"},{"id":2,"type":"pending"},{"id":3,"type":"pending","opt":{"sys":"7"}},{"id":4,"type":"check"}]`)
 	h.st.SetSetting("board_layout", `{"w1":{"x":0,"y":0,"w":7,"h":4},"w2":{"x":7,"y":0,"w":5,"h":2},"w3":{"x":0,"y":4,"w":5,"h":2},"w4":{"x":7,"y":2,"w":5,"h":2}}`)
 	ws := h.srv.loadWidgets()
@@ -271,7 +271,7 @@ func TestPendingUpdatesWidgetMergesIntoNotifications(t *testing.T) {
 	for _, w := range ws {
 		types = append(types, w.Type+":"+w.Opt["sys"])
 	}
-	if got := strings.Join(types, " "); got != "attention: attention:7 check:" {
+	if got := strings.Join(types, " "); got != "attention: attention:7" {
 		t.Fatalf("widgets after the merge: %s", got)
 	}
 	pl := h.srv.savedPlaces()

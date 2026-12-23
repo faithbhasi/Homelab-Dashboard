@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,11 +29,26 @@ func (s *Server) loadWidgets() []Widget {
 	s.migrateBoard()
 	var w []Widget
 	_ = json.Unmarshal([]byte(s.Store.Setting("widgets", "[]")), &w)
-	if out := dropRepeats(w); len(out) != len(w) { // a board saved with two of a one-only widget is tidied once
+	if out := tidyWidgets(w); types(out) != types(w) {
 		s.saveWidgets(out)
+		pl := s.savedPlaces()
+		for k := range pl { // a later widget could get the id of one that is gone, and its place
+			if !slices.ContainsFunc(out, func(x Widget) bool { return k == "w"+strconv.Itoa(x.ID) }) {
+				delete(pl, k)
+			}
+		}
+		s.savePlaces(pl)
 		return out
 	}
 	return w
+}
+
+func types(ws []Widget) string {
+	var out []string
+	for _, w := range ws {
+		out = append(out, w.Type)
+	}
+	return strings.Join(out, " ")
 }
 
 // dropRepeats removes a widget that is an exact copy (same kind, same settings) of an earlier one when the
@@ -168,7 +184,7 @@ type ctrRow struct {
 }
 
 // quietHead types show no heading unless one is asked for, as they always have.
-var quietHead = map[string]bool{"clock": true, "weather": true, "note": true, "text": true, "search": true, "systile": true, "check": true}
+var quietHead = map[string]bool{"clock": true, "weather": true, "note": true, "text": true, "search": true, "systile": true}
 
 type widgetView struct {
 	Widget
@@ -181,7 +197,6 @@ type widgetView struct {
 	Err     string
 	Rows    []ctrRow
 	Total   int
-	Wide    bool
 	Missing bool
 	Hist    []histRow
 	// the system-backed widgets
@@ -195,14 +210,14 @@ type widgetView struct {
 	Top      []topRow
 	Stat     []statusSys
 	Apps     []appGroup
-	BM       []bookmarkGroup
+	Health   *healthView
 	MD       []mdBlock
 	Q        string
 	SL       map[string]any // the systems list widget
 	HL       []healthRow    // the Lighthouse health widget
 	Def      wdef
 	CSRF     string
-	EditMode bool // the Overview is being customised
+	EditMode bool // the Overview is being customised or filtered, so tiles stay where they are
 }
 
 // histRow is one system's last week of nightly checks, oldest day first, for the history widget.
@@ -215,18 +230,11 @@ type histRow struct {
 
 type histDay struct{ Class, Title string }
 
-func (s *Server) widgetViews(cs []card) ([]widgetView, bool) { return s.widgetViewsQ(cs, "") }
-
-// widgetViewsQ is widgetViews with the apps filter text, which narrows the apps and bookmarks widgets.
-func (s *Server) widgetViewsQ(cs []card, q string) ([]widgetView, bool) {
+// widgetViews fills every widget. q narrows the apps.
+func (s *Server) widgetViews(cs []card, q string) ([]widgetView, bool) {
 	var out []widgetView
 	clock := false
-	skip := map[int64]bool{}
-	for _, c := range cs {
-		if c.Hidden {
-			skip[c.T.ID] = true
-		}
-	}
+	groups := s.buildSystems(cs, nil)
 	for _, w := range s.loadWidgets() {
 		v := widgetView{Widget: w, Q: q}
 		def, _ := widgetDef(w.Type)
@@ -242,30 +250,30 @@ func (s *Server) widgetViewsQ(cs []card, q string) ([]widgetView, bool) {
 			v.HeadH = hcd(uid(), t, "About", def.Desc, "Refreshes", map[string]string{"": "with the page", "30": "every 30 seconds", "60": "every minute", "300": "every 5 minutes"}[w.Opt["refresh"]])
 		}
 		switch w.Type {
-		case "health", "attention", "check":
-			v.Ov = s.overviewData(cs, skip, sys)
+		case "health":
+			v.Health = s.healthView(groups)
+		case "attention":
+			v.Ov = s.overviewData(cs, sys)
 		case "systile":
 			for i := range cs {
-				if cs[i].T.ID == sys && !skip[sys] {
+				if cs[i].T.ID == sys {
 					c := cs[i]
 					v.Card = &c
 				}
 			}
 		case "strip":
-			v.Dots = s.dotRows(cs, skip, sys)
+			v.Dots = s.dotRows(cs, sys)
 		case "historyfull":
-			st := s.statusData(skip)
+			st := s.statusData()
 			v.Stat, _ = st["Systems"].([]statusSys)
 		case "guests":
-			v.Rows, v.Total = s.guestRows(cs, skip, sys)
+			v.Rows, v.Total = s.guestRows(cs, sys)
 		case "resources":
-			v.Top = s.topResources(cs, skip, sys, 8)
+			v.Top = s.topResources(cs, sys, 8)
 		case "gauges":
-			v.Gauge = s.gauges(cs, skip, sys, v.Figs)
+			v.Gauge = s.gauges(cs, sys, v.Figs)
 		case "apps":
-			v.Apps = s.appTiles(cs, q)
-		case "bookmarks":
-			v.BM = s.bookmarkGroups(q)
+			v.Apps = s.appTiles(groups, q)
 		case "text":
 			v.MD = mdLite(w.Opt["text"])
 		}
@@ -305,10 +313,8 @@ func (s *Server) widgetViewsQ(cs []card, q string) ([]widgetView, bool) {
 		case "lhealth":
 			v.HL = s.healthRows()
 		case "history":
-			v.Wide = true
-			v.Hist = s.historyStrip(7, skip)
+			v.Hist = s.historyStrip(7)
 		case "containers":
-			v.Wide = true
 			want, _ := strconv.ParseInt(w.Opt["sys"], 10, 64)
 			v.Missing = true
 			for _, c := range cs {
@@ -330,7 +336,7 @@ func (s *Server) widgetViewsQ(cs []card, q string) ([]widgetView, bool) {
 }
 
 // historyStrip builds the last n days of nightly results for every system.
-func (s *Server) historyStrip(n int, skip map[int64]bool) []histRow {
+func (s *Server) historyStrip(n int) []histRow {
 	rows, _ := s.Store.History(n)
 	ts, _ := s.Store.Targets()
 	by := map[int64]map[string]store.HistoryRow{}
@@ -343,9 +349,6 @@ func (s *Server) historyStrip(n int, skip map[int64]bool) []histRow {
 	today := time.Now()
 	var out []histRow
 	for _, t := range ts {
-		if skip[t.ID] {
-			continue
-		}
 		r := histRow{Name: t.Name, Latest: "no data yet"}
 		for i := n - 1; i >= 0; i-- {
 			day := today.AddDate(0, 0, -i).Format("2006-01-02")

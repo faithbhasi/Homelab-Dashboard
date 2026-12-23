@@ -13,7 +13,7 @@ one() {
     popups|systems|layout) t=Systems ;;
     updatedialog|newflow) t=UpdateDialog ;;
     updateopeners) t=UpdateOpeners ;;
-    logos2|rearrange|overview2) t=Apps ;;
+    logos|overview) t=Overview ;;
     *) t= ;;
   esac
   (cd internal/web && exec env UPDMON_BROWSER_INFO="$tmp/$n" UPDMON_BROWSER_SECS=170 "$tmp/web.test" -test.run "^TestServe${t}ForBrowser\$") >"$tmp/$n.srv" 2>&1 &

@@ -1,27 +1,19 @@
 package web
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
 // The data each system-backed widget draws. It is built once per page from the same cards the rest of
 // the app uses, so a widget never disagrees with the Systems page.
-
-type pendRow struct {
-	ID       int64
-	Name     string
-	Count    int
-	Mode     string
-	HC       HC
-	Checking bool // being checked again after a change: the count is about to change
-	Items    []string
-}
 
 type dotRow struct {
 	ID    int64
@@ -43,86 +35,137 @@ type gaugeRow struct {
 	Meters     []meter
 }
 
-type ovData struct {
-	Pending, Failing, Watched, Healthy, PendingSystems int
-	AttnCount                                          int
-	Attn                                               []attnItem
-	TaskAttn                                           []string
-	PendRows                                           []pendRow
-	Spark                                              sparkSet
-	Last, Next                                         time.Time
-	Running                                            bool
-	Checking                                           int       // systems being checked again after a change
-	Updated                                            time.Time // when anything shown here was last read (live status or update check)
-	HCPend, HCFail, HCWatch                            HC
+// checkState is what the top bar says about the last check.
+type checkState struct {
+	Last    time.Time
+	Running bool
+	Again   int // systems being checked again after a change
 }
 
-func (s *Server) overviewData(cs []card, skip map[int64]bool, sys int64) *ovData {
-	o := &ovData{Running: s.Runner.Running() || s.rescanPending(), Next: runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))}
-	var vis []card
+func (s *Server) checkState(cs []card) checkState {
+	o := checkState{Running: s.Runner.Running() || s.rescanPending()}
 	for _, c := range cs {
-		if skip[c.T.ID] {
-			continue
-		}
-		vis = append(vis, c)
-		o.Watched++
-		switch c.Status {
-		case "failed":
-			o.Failing++
-		case "updates":
-			o.PendingSystems++
-		default:
-			o.Healthy++
-		}
-		o.Pending += c.Pending
-		o.Failing += len(containerIssues(c))
 		if c.R != nil && c.R.Checked.After(o.Last) {
 			o.Last = c.R.Checked
 		}
-		if c.R != nil && c.R.LastRead().After(o.Updated) {
-			o.Updated = c.R.LastRead()
-		}
 		if c.Checking {
-			o.Checking++
+			o.Again++
 		}
-	}
-	o.HCPend = hcd(uid(), "Updates waiting", "Systems", plural(o.PendingSystems, "system", "systems"), "Checked", clock(o.Last), "Install", "Nothing is installed unless you arm it").withFoot("Update now opens Patching & updates.")
-	o.HCFail = hcd(uid(), "Checks failing", "Systems", strconv.Itoa(o.Failing), "Next check", o.Next.Format("Mon 15:04"))
-	o.HCWatch = hcd(uid(), "Systems watched", "Healthy", strconv.Itoa(o.Healthy), "Waiting for updates", strconv.Itoa(o.PendingSystems), "Failing", strconv.Itoa(o.Failing))
-	ex := s.overviewExtras(cs, skip)
-	for _, a := range ex["Attn"].([]attnItem) {
-		if sys == 0 || a.ID == sys {
-			o.Attn = append(o.Attn, a)
-		}
-	}
-	if sys == 0 {
-		o.TaskAttn, _ = ex["TaskAttn"].([]string)
-	}
-	o.AttnCount = len(o.Attn) + len(o.TaskAttn)
-	o.Spark, _ = ex["Spark"].(sparkSet)
-	for _, c := range vis {
-		if (c.Pending == 0 && !c.Checking) || (sys != 0 && c.T.ID != sys) {
-			continue
-		}
-		mode := s.modeOf(c.T)
-		h := hcd(uid(), plural(c.Pending, "update", "updates")+" on "+c.T.Name)
-		if c.R != nil {
-			h = h.withItems(c.R.Pending).withFoot("From the " + c.Spec.Title + " check, " + clockWord(c.R.Checked))
-		}
-		var items []string
-		if c.R != nil {
-			items = c.R.Pending
-		}
-		o.PendRows = append(o.PendRows, pendRow{c.T.ID, c.T.Name, c.Pending, modeLabels[mode], h, c.Checking, items})
 	}
 	return o
 }
 
-func (s *Server) dotRows(cs []card, skip map[int64]bool, sys int64) []dotRow {
+// ringPart is one arc of the ring; the path length is the number of systems.
+type ringPart struct {
+	Class, Dash string
+	Off         float64
+}
+
+// healthView is the Health widget. Every row of the systems table counts once: a problem (off, unreachable or a check
+// that failed) before an update, an update before up to date.
+type healthView struct {
+	Total, OK, Waiting, Bad, Unknown, Failing int
+	What                                      string // "4 hosts, 10 containers"
+	Ring                                      []ringPart
+	Job                                       string
+	At                                        time.Time
+}
+
+func (s *Server) healthView(groups []sysGroup) *healthView {
+	h := &healthView{}
+	kinds := map[string]int{}
+	for _, r := range (sysView{}).flat(groups) {
+		h.Total++
+		kinds[r.Kind]++
+		if r.UpdKind == "failed" {
+			h.Failing++
+		}
+		switch {
+		case r.State == "bad" || r.UpdKind == "failed":
+			h.Bad++
+		case r.UpdKind == "pending" && r.C.T.Kind == "docker" && r.Kind == "host": // its containers' rows say so
+			h.OK++
+		case r.UpdKind == "pending":
+			h.Waiting++
+		case r.UpdKind == "":
+			h.Unknown++
+		default:
+			h.OK++
+		}
+	}
+	var what []string
+	for _, k := range [][3]string{{"host", "host", "hosts"}, {"vm", "VM", "VMs"}, {"lxc", "LXC", "LXCs"}, {"container", "container", "containers"}} {
+		if n := kinds[k[0]]; n > 0 {
+			what = append(what, plural(n, k[1], k[2]))
+		}
+	}
+	h.What = strings.Join(what, ", ")
+	at, gap := 0, float64(h.Total)*.011
+	for _, p := range []struct {
+		n     int
+		class string
+	}{{h.OK, "ok"}, {h.Waiting, "warn"}, {h.Bad, "bad"}, {h.Unknown, "none"}} {
+		if p.n == 0 {
+			continue
+		}
+		if p.n == h.Total {
+			gap = 0
+		}
+		h.Ring = append(h.Ring, ringPart{p.class, fmt.Sprintf("%.3f %d", max(float64(p.n)-gap, float64(p.n)/2), h.Total), -float64(at)})
+		at += p.n
+	}
+	h.Job, h.At = "Nightly check", runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))
+	first := time.Time{}
+	js, _ := s.Store.ActiveJobs()
+	for _, j := range js {
+		if j.State == jobs.Armed && !j.Paused && !j.Next.IsZero() && (first.IsZero() || j.Next.Before(first)) {
+			first = j.Next
+			h.Job, h.At = orStr(j.Name, j.Label), j.Next
+		}
+	}
+	return h
+}
+
+type ovData struct {
+	Attn     []attnItem
+	TaskAttn []string
+	Pending  bool // something can be updated from here
+}
+
+func (o *ovData) Count() int { return len(o.Attn) + len(o.TaskAttn) }
+
+func (s *Server) overviewData(cs []card, sys int64) *ovData {
+	o := &ovData{}
+	for _, c := range cs {
+		if sys != 0 && c.T.ID != sys {
+			continue
+		}
+		for _, is := range containerIssues(c) {
+			o.Attn = append(o.Attn, attnItem{Kind: "failed", ID: c.T.ID, Name: is.Name + " on " + c.T.Name, Text: is.Text})
+		}
+		switch c.Status {
+		case "failed":
+			txt := "The last check failed."
+			if c.R != nil && c.R.Err != "" {
+				txt = c.R.Err
+			}
+			o.Attn = append(o.Attn, attnItem{Kind: "failed", ID: c.T.ID, Name: c.T.Name, Text: txt})
+		case "updates":
+			o.Attn = append(o.Attn, attnItem{Kind: "updates", ID: c.T.ID, Name: c.T.Name, Text: updateText(c)})
+			o.Pending = true
+		}
+	}
+	if sys == 0 {
+		o.TaskAttn = s.taskAttention()
+	}
+	return o
+}
+
+func (s *Server) dotRows(cs []card, sys int64) []dotRow {
 	var out []dotRow
 	next := runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))
 	for _, c := range cs {
-		if skip[c.T.ID] || (sys != 0 && c.T.ID != sys) {
+		if sys != 0 && c.T.ID != sys {
 			continue
 		}
 		d := dotRow{ID: c.T.ID, Name: c.T.Name, Class: map[string]string{"ok": "ok", "updates": "warn", "failed": "bad"}[c.Status]}
@@ -150,9 +193,9 @@ func (s *Server) dotRows(cs []card, skip map[int64]bool, sys int64) []dotRow {
 	return out
 }
 
-func (s *Server) guestRows(cs []card, skip map[int64]bool, sys int64) (rows []ctrRow, total int) {
+func (s *Server) guestRows(cs []card, sys int64) (rows []ctrRow, total int) {
 	for _, c := range cs {
-		if skip[c.T.ID] || c.R == nil || (sys != 0 && c.T.ID != sys) {
+		if c.R == nil || (sys != 0 && c.T.ID != sys) {
 			continue
 		}
 		for _, r := range c.R.Resources {
@@ -189,7 +232,7 @@ func avgPeak(by []store.Sample, f func(store.Sample) int) (avg, peak int) {
 }
 
 // gauges builds the CPU, memory and storage meters of each host's main resources, with a week of trend.
-func (s *Server) gauges(cs []card, skip map[int64]bool, sys int64, figs map[string]bool) []gaugeRow {
+func (s *Server) gauges(cs []card, sys int64, figs map[string]bool) []gaugeRow {
 	var out []gaugeRow
 	now := time.Now()
 	span := "24-hour"
@@ -197,7 +240,7 @@ func (s *Server) gauges(cs []card, skip map[int64]bool, sys int64, figs map[stri
 		span = "7-day"
 	}
 	for _, c := range cs {
-		if skip[c.T.ID] || (sys != 0 && c.T.ID != sys) {
+		if sys != 0 && c.T.ID != sys {
 			continue
 		}
 		names, by := s.Store.Samples(c.T.ID, now.AddDate(0, 0, -s.Store.SampleKeepDays()))

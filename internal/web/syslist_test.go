@@ -84,11 +84,11 @@ func TestOverviewHasTheSystemsListAtTheBottomOfTheDefaultLayout(t *testing.T) {
 	}
 }
 
-func TestAppTileNameAndSearchBoxCSS(t *testing.T) {
+func TestSearchBoxCSS(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
 	_, css, _ := h.get("/static/style.css")
-	for _, want := range []string{".agrid .app .patchlink{order:5;flex:1 0 100%", ".agrid .app .open{flex:1 1 3rem}", ".search input,.search button{align-self:center"} {
+	for _, want := range []string{".search input,.search button{align-self:center"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("css lacks %q", want)
 		}
