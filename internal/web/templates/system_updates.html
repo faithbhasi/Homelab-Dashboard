@@ -86,11 +86,12 @@
 <p class="help">Create a dedicated user that can run only what Lighthouse shows you before each update. Never use root for Update now.</p>
 <details><summary>1. A dedicated user and a sudoers allowlist</summary>
 <pre class="script">sudo adduser --disabled-password --gecos "" {{.Acc.user}}
-sudo usermod -aG docker {{.Acc.user}}   # optional: lets it read docker state without sudo
+sudo usermod -aG docker {{.Acc.user}}   # optional: reads docker without sudo, but makes it an administrator of this machine
 
 {{.Sudoers}}</pre></details>
 <details><summary>2. Optional: an SSH key that can run only those commands</summary>
-<p class="help">Save the gate script, then restrict the key with <code>command=</code>.</p>
+<p class="help">Save this gate script as the file named in it, then restrict the key with <code>command=</code>.</p>
+<pre class="script">{{.Gate}}</pre>
 <pre class="script">{{.AuthKey}}</pre></details>
 <details><summary>3. Optional: the helper for OS updates without a root shell</summary>
 <p class="help">With the helper installed, an OS update is armed by one fixed script that takes only an id, a delay, a mode and a reboot choice. Tick <i>helper</i> in the system's settings when it is installed. Without it, OS updates need a login that can run <code>sh -c</code> as root.</p>

@@ -78,6 +78,10 @@ func (s *Server) renderGuide(w http.ResponseWriter, r *http.Request, ses *Sess, 
 
 // guideTest runs one check on one system and answers on the same page. It is a normal action: signed in is enough.
 func (s *Server) guideTest(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if code, msg := s.act(r, ses); code != 0 {
+		s.fail(w, r, ses, code, msg)
+		return
+	}
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if _, err := s.Store.Target(id); err != nil {
 		s.fail(w, r, ses, 404, "No such system.")

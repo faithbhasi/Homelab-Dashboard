@@ -80,7 +80,7 @@ If the address or the host key of a system changes, its saved login is erased an
 The update settings page prints these for the exact user you choose.
 
 1. Create a dedicated user, for example `lighthouse`, that is not root. Give it a sudoers allowlist limited to the docker compose and package commands Lighthouse shows you in the preview. Do not give it a general root shell.
-2. Optional: restrict its SSH key with `command="/usr/local/sbin/lighthouse-gate"`, `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding`, `no-pty`, so that key can only run what the allowlist permits.
+2. Optional: restrict its SSH key with `command="/usr/local/sbin/lighthouse-ssh-gate"`, `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding`, `no-pty`, so that key can only run what the allowlist permits.
 3. Optional: install the helper `/usr/local/sbin/lighthouse-arm`. It accepts a job id, a delay, a mode and a reboot policy and nothing else, so OS updates need no root shell at all. Without it, a stored login for OS updates is effectively a root shell, so type the login each time, or install the helper before storing one.
 
 ## Authentication rule

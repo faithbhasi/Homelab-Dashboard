@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"github.com/faithbhasi/homelab-dashboard/internal/updater"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -501,5 +502,16 @@ func TestUpdatePendingNamesWhatItLeavesOut(t *testing.T) {
 	_, body, _ := h.post("/updates/pending", url.Values{"csrf": {tok}})
 	if !strings.Contains(body, "Updating 0 of 1") || !strings.Contains(body, "NAS") || !strings.Contains(body, "its own page") || !strings.Contains(body, "/systems/"+itoa(id)) {
 		t.Fatalf("the left-out system must be named with a reason and a link: %s", body[strings.Index(body, "<main"):])
+	}
+}
+
+// The page tells the person to save the gate script, so the script has to be on it.
+func TestUpdateSettingsShowTheGateScript(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy"})
+	_, body, _ := h.get("/systems/" + itoa(id) + "/updates")
+	if !strings.Contains(body, updater.GatePath+" (root:root, mode 0755)") || !strings.Contains(body, "SSH_ORIGINAL_COMMAND") {
+		t.Error("the gate script is not shown")
 	}
 }
