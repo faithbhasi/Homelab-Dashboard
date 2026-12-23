@@ -170,7 +170,10 @@ func (p *Provider) Finish(w http.ResponseWriter, r *http.Request) (string, error
 		AuthTime      float64 `json:"auth_time"`
 	}
 	idt.Claims(&claims)
-	if reauth && claims.AuthTime > 0 && time.Since(time.Unix(int64(claims.AuthTime), 0)) > MaxAuthAge {
+	if reauth && claims.AuthTime <= 0 { // OpenID Connect requires it here (max_age was sent); without it an old session looks fresh
+		return "", errors.New("the provider does not say when you signed in (auth_time), so this cannot count as a fresh confirmation")
+	}
+	if reauth && time.Since(time.Unix(int64(claims.AuthTime), 0)) > MaxAuthAge {
 		return "", errors.New("the provider did not ask you to sign in again")
 	}
 	for _, a := range p.cfg.Allowed {

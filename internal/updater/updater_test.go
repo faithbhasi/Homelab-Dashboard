@@ -137,3 +137,25 @@ func TestHelperRefusesBadArguments(t *testing.T) {
 		}
 	}
 }
+
+// A line break starts a new shell command, so the gate must refuse it like any other separator.
+func TestGateRefusesASecondCommand(t *testing.T) {
+	p := t.TempDir() + "/gate"
+	if err := os.WriteFile(p, []byte(GateScript()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(c string) (string, error) {
+		cmd := exec.Command("sh", p)
+		cmd.Env = append(os.Environ(), "SSH_ORIGINAL_COMMAND="+c)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := run("'df' '-Pk' '/'"); err != nil {
+		t.Fatalf("a command Lighthouse sends was refused: %v %s", err, out)
+	}
+	for _, sep := range []string{"\n", ";", "&", "|", "\r\n"} {
+		if out, err := run("'df' '-Pk' '/'" + sep + "echo broken-out"); err == nil || strings.Contains(out, "broken-out") {
+			t.Errorf("a second command after %q got through: %s", sep, out)
+		}
+	}
+}

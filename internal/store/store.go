@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,6 +69,13 @@ CREATE TABLE IF NOT EXISTS script_runs(
 `
 
 func Open(path string) (*Store, error) {
+	// Private from the start: SQLite gives its side files the same mode. A failure here shows up again below.
+	if f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
+		f.Close()
+	}
+	for _, side := range []string{"", "-wal", "-shm"} {
+		os.Chmod(path+side, 0o600)
+	}
 	dsn := "file:" + path + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=temp_store(2)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {

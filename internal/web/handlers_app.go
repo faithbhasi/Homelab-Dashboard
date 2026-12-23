@@ -124,6 +124,10 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) scanAll(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if code, msg := s.act(r, ses); code != 0 {
+		s.fail(w, r, ses, code, msg)
+		return
+	}
 	if !s.Runner.StartScanAll(s.actor(ses)) { // the scan is claimed before this returns, so the redirect shows "running"
 		redirect(w, r, "/"+flashParam("scan-busy"))
 		return
@@ -132,6 +136,10 @@ func (s *Server) scanAll(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 func (s *Server) scanOne(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if code, msg := s.act(r, ses); code != 0 {
+		s.fail(w, r, ses, code, msg)
+		return
+	}
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if !s.Runner.StartScanOne(s.actor(ses), id) {
 		redirect(w, r, "/"+flashParam("scan-busy"))
@@ -507,6 +515,10 @@ func (s *Server) renderAlerts(w http.ResponseWriter, r *http.Request, ses *Sess,
 }
 
 func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if code, msg := s.act(r, ses); code != 0 {
+		s.fail(w, r, ses, code, msg)
+		return
+	}
 	switch r.FormValue("action") {
 	case "add":
 		name, u := strings.TrimSpace(r.FormValue("name")), strings.TrimSpace(r.FormValue("url"))

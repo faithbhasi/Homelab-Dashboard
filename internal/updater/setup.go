@@ -42,8 +42,11 @@ func AuthorizedKeyExample(user string) string {
 func GateScript() string {
 	return `#!/bin/sh
 # ` + GatePath + ` (root:root, mode 0755). Used by an authorized_keys line with command="...".
-# Lighthouse sends plain, single-quoted arguments. Anything else is refused.
+# Lighthouse sends plain, single-quoted arguments on one line. Anything else is refused.
+nl='
+'
 case "$SSH_ORIGINAL_COMMAND" in
+  *"$nl"*) echo "refused" >&2; exit 1 ;;
   *'` + "`" + `'*|*'$('*|*';'*|*'&'*|*'|'*|*'>'*|*'<'*) echo "refused" >&2; exit 1 ;;
   "sudo -n -- 'docker' 'compose' "*|"sudo -n -- 'docker' 'tag' "*|"sudo -n -- '` + HelperPath + `' "*) ;;
   "'df' '-Pk' "*|"'tail' '-n' "*|"'systemctl' 'is-active' "*|"'systemctl' 'list-timers' "*|"'test' '-x' "*) ;;

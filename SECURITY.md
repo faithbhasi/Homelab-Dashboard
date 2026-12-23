@@ -30,6 +30,6 @@ Please report vulnerabilities privately through GitHub's "Report a vulnerability
 - Anyone who can read the container's memory or log, or who holds both the database and `master.key`, can read stored read-only credentials.
 - The dashboard cannot protect a machine from an admin credential you type into a page served over a connection you do not trust. Use HTTPS.
 - Docker start and stop is off by default and needs a proxy that allows writes (POST=1, which also allows creating containers). Each action needs a signed-in session, CSRF protection and is audited. See docs/docker-control.md. Updating containers does not need it (docs/updates.md).
-- A stored SSH login in Armed or Scheduled mode can run whatever its remote user is allowed to. Limit it with a sudoers allowlist, and with `command=` on its key.
+- A stored SSH login in Armed or Scheduled mode can run whatever its remote user is allowed to. Limit it with a sudoers allowlist, and with `command=` on its key. On a Docker machine, count that login as an administrator all the same: whoever may run `docker compose` as root can start a container that reaches the whole machine.
 - Rolling back to the previous image relies on that image still being on the machine; `docker image prune` removes it.
 - The Docker socket proxy exposes container settings including environment variables to anyone who can reach it. Publish it only to the dashboard.

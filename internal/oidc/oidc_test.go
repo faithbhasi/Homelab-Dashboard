@@ -18,16 +18,17 @@ import (
 )
 
 type idp struct {
-	srv       *httptest.Server
-	key       *rsa.PrivateKey
-	sub       string
-	email     string
-	verified  bool
-	nonceOver string // if set, the token carries this nonce instead
-	challenge string
-	nonce     string
-	pkceOK    bool
-	age       time.Duration // how long ago the person signed in at the provider
+	srv        *httptest.Server
+	key        *rsa.PrivateKey
+	sub        string
+	email      string
+	verified   bool
+	nonceOver  string // if set, the token carries this nonce instead
+	challenge  string
+	nonce      string
+	pkceOK     bool
+	noAuthTime bool          // the provider does not say when the person signed in
+	age        time.Duration // how long ago the person signed in at the provider
 }
 
 func (p *idp) authTime() int64 { return time.Now().Add(-p.age).Unix() }
@@ -53,9 +54,13 @@ func newIdP(t *testing.T) *idp {
 		if p.nonceOver != "" {
 			nonce = p.nonceOver
 		}
+		claims := map[string]any{"nonce": nonce, "email": p.email, "email_verified": p.verified, "auth_time": p.authTime()}
+		if p.noAuthTime {
+			delete(claims, "auth_time")
+		}
 		sg, _ := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: jose.JSONWebKey{Key: p.key, KeyID: "k1"}}, (&jose.SignerOptions{}).WithType("JWT"))
 		raw, _ := jwt.Signed(sg).Claims(jwt.Claims{Issuer: p.srv.URL, Subject: p.sub, Audience: jwt.Audience{"updmon"}, IssuedAt: jwt.NewNumericDate(time.Now()), Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour))}).
-			Claims(map[string]any{"nonce": nonce, "email": p.email, "email_verified": p.verified, "auth_time": p.authTime()}).Serialize()
+			Claims(claims).Serialize()
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"access_token": "x", "token_type": "Bearer", "id_token": raw})
 	})
@@ -190,6 +195,13 @@ func TestReauthAsksProviderToPromptAndRejectsStaleSignIn(t *testing.T) {
 	p.age = time.Hour // the provider reused an old session instead of asking
 	if _, err, _ := run(); err == nil {
 		t.Fatal("a sign-in an hour old must not count as a confirmation")
+	}
+	p.age, p.noAuthTime = 0, true // it may have reused an old session: there is no way to tell
+	if _, err, _ := run(); err == nil {
+		t.Fatal("a sign-in of unknown age must not count as a confirmation")
+	}
+	if sub, err := login(t, pr, p, nil); err != nil || sub != "user-1" {
+		t.Fatalf("an ordinary sign-in does not need the time: %q %v", sub, err)
 	}
 	// a normal sign-in is not a re-authentication
 	rec := httptest.NewRecorder()

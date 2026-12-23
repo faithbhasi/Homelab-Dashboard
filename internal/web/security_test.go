@@ -136,7 +136,7 @@ func TestActionsStayRateLimitedWithEverySwitchOff(t *testing.T) {
 	for i := 0; i < 200; i++ {
 		h.srv.acts.Fail("act:admin")
 	}
-	for _, p := range []string{"/schedules/" + itoa(tid) + "/pause", "/schedules/" + itoa(tid) + "/delete", "/scripts/" + itoa(id) + "/delete", "/settings/summary-token/revoke"} {
+	for _, p := range []string{"/schedules/" + itoa(tid) + "/pause", "/schedules/" + itoa(tid) + "/delete", "/scripts/" + itoa(id) + "/delete", "/settings/summary-token/revoke", "/alerts", "/scan", "/scan/" + itoa(vm), "/start/test/" + itoa(vm)} {
 		if c, _, _ := h.post(p, url.Values{"csrf": {tok}}); c != 429 {
 			t.Errorf("%s: %d, want 429", p, c)
 		}
