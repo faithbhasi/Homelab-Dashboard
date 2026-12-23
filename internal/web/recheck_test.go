@@ -165,7 +165,7 @@ func TestStillPendingSaysWhy(t *testing.T) {
 func TestStillPendingOSReasons(t *testing.T) {
 	r := newRecheck(t)
 	h := r.harness
-	lid, _ := h.st.CreateTarget("Box", "linux", map[string]string{"addr": "10.0.0.9"})
+	lid, _ := h.st.CreateTarget("Box", "linux", map[string]string{"addr": "127.0.0.1"}) // refuses a web page at once on every network
 	for _, c := range []struct {
 		res  checks.Result
 		want string

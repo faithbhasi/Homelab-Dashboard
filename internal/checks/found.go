@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -157,7 +158,7 @@ func PVEFound(res []Resource) []Found {
 
 var webClient = &http.Client{
 	// Only "is this a web page" is read, and nothing is sent, so a self-signed certificate is fine.
-	Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true, DialContext: (&net.Dialer{Timeout: 2 * time.Second}).DialContext},
+	Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true, DialContext: (&net.Dialer{Timeout: time.Second}).DialContext},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	Timeout:       4 * time.Second,
 }
@@ -166,28 +167,33 @@ var webClient = &http.Client{
 // wants TLS comes back as https.
 func WebPage(ctx context.Context, links []string) string {
 	for _, l := range links {
-		if isPage(ctx, l) {
+		ok, silent := isPage(ctx, l)
+		if ok {
 			return l
 		}
-		if rest, ok := strings.CutPrefix(l, "http://"); ok && isPage(ctx, "https://"+rest) {
-			return "https://" + rest
+		if rest, plain := strings.CutPrefix(l, "http://"); plain && !silent {
+			if ok, _ := isPage(ctx, "https://"+rest); ok {
+				return "https://" + rest
+			}
 		}
 	}
 	return ""
 }
 
-func isPage(ctx context.Context, link string) bool {
+// isPage also reports whether the address stayed silent, so nobody waits for it twice.
+func isPage(ctx context.Context, link string) (ok, silent bool) {
 	req, err := http.NewRequestWithContext(ctx, "GET", link, nil)
 	if err != nil {
-		return false
+		return false, false
 	}
 	req.Header.Set("Accept", "text/html")
 	resp, err := webClient.Do(req)
 	if err != nil {
-		return false
+		var ne net.Error
+		return false, errors.As(err, &ne) && ne.Timeout()
 	}
 	defer resp.Body.Close()
 	io.CopyN(io.Discard, resp.Body, 512)
 	return resp.StatusCode < 500 && (resp.StatusCode/100 == 3 || resp.StatusCode == 401 ||
-		strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html"))
+		strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html")), false
 }

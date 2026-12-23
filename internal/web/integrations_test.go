@@ -99,6 +99,7 @@ func TestGuideStepsAndConnectionTest(t *testing.T) {
 		return checks.Result{Checked: time.Now(), System: kind, Err: nil}
 	}
 	h.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"docker"}, "name": {"VM"}, "url": {"http://x:2375"}, "action": {"save"}})
+	waitFor(t, "the first check of the new system", func() bool { return !h.srv.busy() })
 	c, body, _ := h.post("/start/test/1", url.Values{"csrf": {tok}})
 	if c != 200 || !strings.Contains(body, "connected") {
 		t.Fatalf("test connection: %d %.300s", c, body)

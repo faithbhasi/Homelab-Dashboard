@@ -2,11 +2,13 @@ package checks
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const foundJSON = `[
@@ -90,5 +92,22 @@ func TestWebPageProbe(t *testing.T) {
 	}
 	if got := WebPage(context.Background(), []string{api, page}); got != page {
 		t.Errorf("several ports: the one that is a page wins, got %q", got)
+	}
+}
+
+// An address that never answers is asked once, not again over TLS: every check waits for this.
+func TestWebPageGivesUpOnASilentAddress(t *testing.T) {
+	t.Parallel()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	start := time.Now()
+	if got := WebPage(context.Background(), []string{"http://" + l.Addr().String()}); got != "" {
+		t.Errorf("found a page: %q", got)
+	}
+	if d := time.Since(start); d > 6*time.Second {
+		t.Errorf("waited %s for an address that never answers", d.Round(time.Second))
 	}
 }
