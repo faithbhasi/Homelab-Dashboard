@@ -527,6 +527,10 @@ func (s *Server) systemDelete(w http.ResponseWriter, r *http.Request, ses *Sess)
 				Targets: []string{t.Name}, Lines: []string{"Lighthouse stops watching " + t.Name + " and deletes its stored credential.", "Jobs and schedules for it stop working. The machine itself is not touched."}, Button: "Remove " + t.Name}, "", 200)
 			return
 		}
+		if code, msg := s.act(r, ses); code != 0 {
+			s.fail(w, r, ses, code, msg)
+			return
+		}
 		s.Store.DeleteTarget(id)
 		s.Vault.Wipe(fmt.Sprintf("target:%d", id))
 		s.Store.Audit(s.actor(ses), "system-removed", t.Name)

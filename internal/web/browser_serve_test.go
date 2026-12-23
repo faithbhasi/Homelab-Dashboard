@@ -13,6 +13,7 @@ import (
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 )
 
 // TestServeForBrowser starts the app with a signed-in session and a slow fake job, writes the address and the
@@ -210,6 +211,13 @@ func TestServeSecurityForBrowser(t *testing.T) {
 	n, _ := strconv.Atoi(secs)
 	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": hostKeyServer(t)})
 	e.h.st.SetSetting(settingSecNotice, "1")
+	stub := e.h.srv.Runner.Check
+	e.h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
+		if kind == "docker" && cfg["host_addr"] != "" { // found.js adds a host with its own fake Docker API
+			return runner.RunCheck(ctx, kind, cfg, secret)
+		}
+		return stub(ctx, kind, cfg, secret)
+	}
 	e.reply = func(cmd string) string { return "0\n" }
 	e.h.st.CreateTarget("nas1", "truenas", map[string]string{"host": "10.0.0.2"})
 	e.h.post("/login", url.Values{"username": {"admin"}, "password": {"not the password"}})

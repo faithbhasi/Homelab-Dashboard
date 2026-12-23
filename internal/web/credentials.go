@@ -69,6 +69,10 @@ func (s *Server) credentialTest(w http.ResponseWriter, r *http.Request, ses *Ses
 	if t == nil {
 		return
 	}
+	if code, msg := s.act(r, ses); code != 0 {
+		s.fail(w, r, ses, code, msg)
+		return
+	}
 	var plain []byte
 	if t.SecretSealed != "" {
 		var err error
@@ -112,6 +116,10 @@ func (s *Server) renderRotate(w http.ResponseWriter, r *http.Request, ses *Sess,
 func (s *Server) rotatePost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	t := s.credTarget(w, r, ses)
 	if t == nil {
+		return
+	}
+	if code, msg := s.act(r, ses); code != 0 {
+		s.renderRotate(w, r, ses, t, msg, code)
 		return
 	}
 	if err := s.saveCheck(r.Context(), s.actor(ses), t, r.FormValue("secret")); err != nil {

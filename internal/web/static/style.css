@@ -1163,3 +1163,8 @@ form:not(:has(input[name=ask_signin]:checked)) .riskbox{display:block}
 .popbody section.card details{margin:.75rem 0}
 .credacts{margin:1rem 0}
 .popbody .setup{border-top:1px solid var(--line);padding-top:1rem}
+/* what was found on a Docker host */
+.found{border:1px solid var(--line);border-radius:var(--r);padding:1rem;margin-bottom:1.25rem}
+.found legend{padding:0 .4rem;margin:0}
+.found details{margin-top:.75rem}
+.foundrows{list-style:none;padding:0;margin:.5rem 0 0}

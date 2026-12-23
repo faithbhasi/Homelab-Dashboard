@@ -158,7 +158,9 @@ func (s *Store) ActiveJobs() ([]*jobs.Job, error) {
 }
 
 // JobsOf returns every job of one system.
-func (s *Store) JobsOf(target int64) ([]*jobs.Job, error) { return s.jobsWhere(`WHERE target_id=?`, target) }
+func (s *Store) JobsOf(target int64) ([]*jobs.Job, error) {
+	return s.jobsWhere(`WHERE target_id=?`, target)
+}
 
 // JobsInBatch lists the jobs confirmed together, in run order.
 func (s *Store) JobsInBatch(batch string) ([]*jobs.Job, error) {

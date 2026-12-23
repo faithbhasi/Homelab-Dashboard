@@ -4,7 +4,7 @@
 {{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on. Arming and scheduling need a fresh confirmation: <a href="/reauth">confirm with your identity provider</a>, or use a local account.</p>{{end}}
 <details class="tip"><summary>How this works</summary>
 <p><b>Nothing runs unless you set it up.</b> <b>Schedules</b> are things that happen on their own: a restart or power action on a day and time you pick, and updates you armed for a time or for a maintenance window. <b>Scripts &amp; patching</b> holds your saved shell scripts and the update status of every system; press an update badge to open the update dialog. <b>Jobs</b> is the history of everything Lighthouse did, with a log for each.</p>
-<p>Setting up anything that runs without you being there (arming, a schedule, a window, a stored login) asks for your Lighthouse password and a fresh authenticator code. Running something now needs only your signed-in session. A login you type is <b>held in memory only</b> for {{.HoldDays}} days by default (change it in Settings), then the task pauses until you arm it again, unless you keep logins encrypted. A task more than 10 minutes late is skipped, not run at a surprising time. Failures go to your alert channels.</p>
+<p>Settings, Security decides which actions ask for your Lighthouse password and an authenticator code. A login you type is <b>held in memory only</b> for {{.HoldDays}} days by default (change it in Settings), then the task pauses until you arm it again, unless you keep logins encrypted. A task more than 10 minutes late is skipped, not run at a surprising time. Failures go to your alert channels.</p>
 </details>
 
 <div class="sysbar autobar">

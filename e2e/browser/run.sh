@@ -9,7 +9,7 @@ export NODE_PATH=${NODE_PATH:-$(npm root -g)} out tmp
 one() {
   s=$1 w=$2 n=$s-$w
   case $s in
-    security) t=Security ;;
+    security|found) t=Security ;;
     popups|systems|systemstable|layout) t=Systems ;;
     updatedialog|newflow) t=UpdateDialog ;;
     updateopeners) t=UpdateOpeners ;;

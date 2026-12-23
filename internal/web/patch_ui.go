@@ -198,6 +198,10 @@ func (s *Server) timerCancel(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		s.fail(w, r, ses, 404, "That job is not armed.")
 		return
 	}
+	if code, msg := s.act(r, ses); code != 0 {
+		s.fail(w, r, ses, code, msg)
+		return
+	}
 	sp := planOf(run)
 	t, err := s.Store.Target(sp.TargetID)
 	if err != nil {

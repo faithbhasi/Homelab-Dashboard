@@ -32,7 +32,7 @@ var specList = []Spec{
 			{Key: "url", Label: "Address", Placeholder: "https://10.0.2.10:8006", Required: true},
 			{Key: "node", Label: "Node name", Placeholder: "homelab", Required: true, Help: "Shown under Datacenter in the Proxmox sidebar."},
 			{Key: "token_id", Label: "Token ID", Placeholder: "updmon@pve!monitor", Required: true, Help: "user@realm!tokenname"},
-			{Key: "control", Label: "Allow power actions from the VMs and LXCs page", Checkbox: true, Default: "0", Help: "Off by default. Start, shut down, reboot or stop a guest. Each action asks for your password, a fresh authenticator code and a Proxmox API token typed for that action (never stored), because the token above stays read-only."},
+			{Key: "control", Label: "Allow power actions from the VMs and LXCs page", Checkbox: true, Default: "0", Help: "Off by default. Start, shut down, reboot or stop a guest. Each action asks for a Proxmox API token typed for that action (never stored), because the token above stays read-only. Settings, Security decides which ones also ask for your password and a code."},
 			{Key: "tls_pin", Label: "Pinned certificate (SHA-256)", Help: "Proxmox uses a self-signed certificate. Use Fetch certificate, check it, and Lighthouse will trust only that one."},
 		},
 		SecretLabel: "Token secret", SecretHelp: "The UUID shown once when the token is created.",
@@ -96,7 +96,7 @@ var specList = []Spec{
 			{Key: "host_addr", Label: "Address of the Docker host", Placeholder: "192.168.1.20", Help: "The machine itself, as your browser reaches it. Links to published ports use it."},
 			{Key: "manual_only", Label: "Manual-only containers", Placeholder: "immich_server, immich_postgres", Help: "Comma-separated. Their updates are flagged: read the release notes first."},
 			{Key: "stats", Label: "Read CPU and memory use", Checkbox: true, Default: "1"},
-			{Key: "control", Label: "Allow start and stop from the Containers page", Checkbox: true, Default: "0", Help: "Off by default. Needs a proxy that allows writes (see the setup steps). Every start or stop asks for your password and a fresh authenticator code."},
+			{Key: "control", Label: "Allow start and stop from the Containers page", Checkbox: true, Default: "0", Help: "Off by default. Needs a proxy that allows writes (see the setup steps). Settings, Security decides whether a stop or restart asks for your password and a code."},
 		},
 		Steps: []string{
 			"Run a read-only proxy next to Docker: tecnativa/docker-socket-proxy with CONTAINERS=1, IMAGES=1, INFO=1 (everything else stays off, so it cannot change anything), the socket mounted read-only, and no published port.",

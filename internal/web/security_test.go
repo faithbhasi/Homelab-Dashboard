@@ -215,3 +215,18 @@ func TestSignInWithoutCodeWhenItsSwitchIsOff(t *testing.T) {
 		t.Fatalf("not signed in: %d", c)
 	}
 }
+
+func TestOlderActionsAreRateLimitedToo(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	tok := h.csrf("/systems")
+	id, _ := h.st.CreateTarget("nas1", "truenas", map[string]string{"host": "10.0.0.2"})
+	for i := 0; i < 2000 && h.srv.acts.Allow("act:admin") == nil; i++ {
+		h.srv.acts.Fail("act:admin")
+	}
+	for _, p := range []string{"/credentials/" + itoa(id) + "/test", "/credentials/" + itoa(id) + "/rotate", "/systems/" + itoa(id) + "/delete"} {
+		if c, _, _ := h.post(p, url.Values{"csrf": {tok}, "secret": {"x"}, "confirm": {"1"}}); c != 429 {
+			t.Errorf("%s: %d", p, c)
+		}
+	}
+}
