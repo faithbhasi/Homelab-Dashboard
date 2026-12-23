@@ -8,7 +8,7 @@ const fs = require('fs');
   const [base, , ...cookies] = fs.readFileSync(infoFile, 'utf8').trim().split('\n');
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: W, height: phone ? 844 : 900 }, hasTouch: phone });
+  const ctx = await browser.newContext({ viewport: { width: W, height: phone ? 844 : 900 }, hasTouch: phone, deviceScaleFactor: Number(process.env.SCALE || 1) });
   await ctx.addCookies(cookies.filter(Boolean).map(c => { const [name, ...v] = c.split('='); return { name, value: v.join('='), url: base }; }));
   const page = await ctx.newPage();
   const errors = []; page.on('console', m => { if (m.type() === 'error' && !/status of 40[0-9]/.test(m.text())) errors.push(m.text()); });
@@ -135,6 +135,7 @@ const fs = require('fs');
   await page.goto(base + '/systems');
   for (const th of ['dark', 'dev', 'light']) {
     await page.evaluate(t => { document.documentElement.dataset.theme = t; }, th);
+    await page.waitForTimeout(400); // colours fade
     await shot('systems-' + th, true);
   }
   if (errors.length) bad('console errors ' + errors.join('|'));

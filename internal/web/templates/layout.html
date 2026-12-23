@@ -95,7 +95,7 @@
 {{define "usermenu"}}<button type="button" class="avatar" popovertarget="usermenu" aria-label="Account of {{.User}}">{{.Initial}}</button>
 <div id="usermenu" popover class="dropmenu" role="menu" aria-label="Account">
   <p class="who">Signed in as <b>{{.User}}</b></p>
-  <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button role="menuitem">Theme: {{.ThemeNow}}{{if .Ap.Match}} (follows your device){{end}}<small>Switch to {{.ThemeNext}}</small></button></form>
+  <form class="themeform" method="post" action="/theme"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><button role="menuitem">Theme: {{if .Ap.Match}}same as your device{{else}}{{.ThemeNow}}{{end}}<small>Switch to {{.ThemeNext}}</small></button></form>
   <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button role="menuitem">Sign out</button></form>
 </div>{{end}}
 

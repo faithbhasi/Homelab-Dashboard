@@ -1170,8 +1170,8 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
  .systbl tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:2px 12px;padding:8px 6px;border-top:1px solid var(--line)}
  .systbl tbody td{border:0;padding:0}.systbl .nmc{grid-column:1/3}.systbl td.acts{grid-area:1/3/3/4}.systbl tr td.c-state{grid-area:2/1}.systbl td.c-upd{grid-area:2/2}
  .systbl .nm{gap:8px}.systbl .nmt{max-width:none}.systbl .c-state,.systbl .c-upd{font-size:13px}
- .systbl .d1 .nm,.systbl .d1 .c-state{padding-left:12px}.systbl .d2 .nm,.systbl .d2 .c-state{padding-left:24px}.systbl .d3 .nm,.systbl .d3 .c-state{padding-left:36px}
- .systbl.tree .c-state{text-indent:26px}.systbl.tree .hcard{text-indent:0}
+ .systbl .d1 .nm{padding-left:12px}.systbl .d2 .nm{padding-left:24px}.systbl .d3 .nm{padding-left:36px}
+ .systbl.tree .c-state{padding-left:28px}.systbl.tree .d1 .c-state{padding-left:40px}.systbl.tree .d2 .c-state{padding-left:52px}.systbl.tree .d3 .c-state{padding-left:64px}
  .systbl:not(.tree) .c-state{padding-left:36px}
  .credtbl,.credtbl tbody{display:block}.credtbl thead{display:none}
  .credtbl tr{display:block;padding:10px 6px;border-bottom:1px solid var(--line)}.credtbl tr:last-child{border:0}
@@ -1202,3 +1202,5 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
  .topact button.sm{padding:7px 11px}
 }
 @media(pointer:coarse){.systbl .hs{padding:10px 0;display:inline-block}.systbl .hm,button.tw{min-width:28px;min-height:32px}.dropmenu [role^=menuitem]{min-height:44px}button.avatar{min-height:0}input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px}}
+@media(pointer:coarse){a.btn:not([hidden]){display:inline-flex;align-items:center;justify-content:center}}
+@container (max-width:720px){.systbl td.acts>a.btn{display:none}}
