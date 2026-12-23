@@ -77,7 +77,11 @@ func (s *Server) installRescan() {
 	s.Runner.After = s.afterCheck
 	s.Sched.Engine.Explain = sched.Plain // a failure is stored on the job in plain words and shown everywhere
 	// the typed login is wiped as the outcome is decided, before the job can be read as finished
-	s.Sched.Engine.Before = func(j *jobs.Job) { s.Vault.Wipe(sched.JobKey(j.ID)) }
+	s.Sched.Engine.Before = func(j *jobs.Job) {
+		s.Vault.Wipe(sched.JobKey(j.ID))
+		s.Vault.Wipe(sched.VaultKey(j.ID))
+		s.Store.SetTaskCred(j.ID, "") // a one-time job never needs its saved login again
+	}
 }
 
 // afterJob is called by the engine when a job has ended, whatever the outcome. The re-check is marked

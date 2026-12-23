@@ -8,16 +8,6 @@ import (
 	jobspkg "github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
-func keepKind(in []autoItem, kind string) []autoItem {
-	var out []autoItem
-	for _, it := range in {
-		if it.Kind == kind {
-			out = append(out, it)
-		}
-	}
-	return out
-}
-
 // armedItems are the update jobs that are armed for a time or repeat in a window: they belong in the
 // Schedules list next to the scheduled tasks, each with a Cancel.
 func (s *Server) armedItems() []autoItem {

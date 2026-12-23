@@ -113,14 +113,6 @@ func (s *Server) updatesView() (rows []updateRow, recent []jobListRow, armed []j
 	return rows, recent, armed
 }
 
-// duration is how long a finished job took, for the recent-jobs list.
-func jobDuration(j *jobs.Job) string {
-	if j.LastRun.IsZero() || j.Finished.IsZero() || j.Finished.Before(j.LastRun) {
-		return ""
-	}
-	return j.Finished.Sub(j.LastRun).Round(time.Second).String()
-}
-
 // pendingFor lists the containers of a Docker system that have a pending update, from its last check.
 func pendingContainers(r *store.ResultRow) map[string]bool {
 	out := map[string]bool{}

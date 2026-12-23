@@ -166,7 +166,7 @@ func TestScheduleNeedsAStoredLoginAndSetsItUpItself(t *testing.T) {
 	sec := e.sec
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
 	tid := itoa(e.id)
-	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "start": {"03:30"}, "late": {"10"}, "ssh_user_" + tid: {"faith"}, "ssh_password_" + tid: {"pw"}}
+	win := url.Values{"repeat": {"weekly"}, "day": {"1"}, "time": {"03:30"}, "ssh_user_" + tid: {"faith"}, "ssh_password_" + tid: {"pw"}}
 	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "stored login") {
 		t.Fatalf("a schedule with no stored login and nothing remembered: %d", c)
 	}
@@ -189,7 +189,7 @@ func TestScheduleNeedsAStoredLoginAndSetsItUpItself(t *testing.T) {
 		t.Fatalf("scheduling sets the system up for it: %s", tg.Mode())
 	}
 	_, page, _ := e.h.get(strings.TrimSuffix(loc, "/run"))
-	if !strings.Contains(page, "Every Mon at 03:30") {
+	if !strings.Contains(page, "Every Monday at 03:30") {
 		t.Errorf("the dialog must say how often it runs: %.500s", page)
 	}
 }
@@ -268,7 +268,7 @@ func TestScheduleFromTheDialogArmsARecurringJobWithTheStoredLogin(t *testing.T) 
 	srv := e.h.srv
 	srv.Store.SetCred(sched.SSHCredKey(e.id), srv.Box.Seal(sched.EncodeCred(patch.Cred{User: "lh", Password: []byte("pw")}), store.CredAAD(sched.SSHCredKey(e.id))))
 	loc := e.preview(t, url.Values{"item": {"c:web"}})
-	win := url.Values{"when": {"window"}, "day_mon": {"1"}, "day_thu": {"1"}, "start": {"03:30"}, "late": {"10"}}
+	win := url.Values{"repeat": {"weekly"}, "day": {"1", "4"}, "time": {"03:30"}}
 	// Never cannot be scheduled
 	srv.Store.SetContainerPolicy(e.id, "web", jobs.PolicyNever)
 	if c, body, _ := e.h.post(loc+"/run", e.h.stepVals(e.sec, e.tok, 30, win)); c != 400 || !strings.Contains(body, "switched off") {

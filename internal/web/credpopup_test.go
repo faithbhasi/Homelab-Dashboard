@@ -192,7 +192,7 @@ func TestAContainersPopupPointsToItsHost(t *testing.T) {
 	if !strings.Contains(page, "uses the login of") || !strings.Contains(page, `href="`+e.creds()+`"`) || strings.Contains(page, `name="ssh_password"`) {
 		t.Fatalf("a container has no login of its own: %s", page)
 	}
-	for _, p := range []string{"/systems", "/automation?view=scripts"} {
+	for _, p := range []string{"/systems", "/automation"} {
 		if _, b, _ := e.h.get(p); !strings.Contains(b, e.creds()) {
 			t.Errorf("%s has no Credentials button", p)
 		}

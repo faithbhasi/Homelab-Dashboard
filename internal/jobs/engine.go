@@ -145,6 +145,9 @@ func (e *Engine) Cancel(j *Job, actor, why string) error {
 	if err := j.Move(Cancelled); err != nil {
 		return err
 	}
+	if e.Before != nil {
+		e.Before(j)
+	}
 	j.Finished = e.Now()
 	j.Next = time.Time{}
 	if err := e.Store.SaveJob(j); err != nil {
@@ -425,6 +428,9 @@ func (e *Engine) skip(j *Job, why string) {
 		return
 	}
 	if err := j.Move(Skipped); err == nil {
+		if e.Before != nil {
+			e.Before(j)
+		}
 		j.LastRun, j.LastOK, j.LastMsg, j.Finished = now, false, "skipped: "+why, now
 		j.Next = time.Time{}
 		e.Store.SaveJob(j)

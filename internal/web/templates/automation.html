@@ -1,25 +1,28 @@
+{{define "pageact"}}{{template "newmenu" .}}{{end}}
 {{define "content"}}
-{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
+{{template "autotabs" .}}
+{{if .Flash}}<p class="msg ok" role="status" data-toast>{{.Flash}}</p>{{end}}
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
-{{if not .Local}}<p class="msg bad" role="alert">You signed in with single sign-on. Arming and scheduling need a fresh confirmation: <a href="/reauth">confirm with your identity provider</a>, or use a local account.</p>{{end}}
-<details class="tip"><summary>How this works</summary>
-<p><b>Nothing runs unless you set it up.</b> <b>Schedules</b> are things that happen on their own: a restart or power action on a day and time you pick, and updates you armed for a time or for a maintenance window. <b>Scripts &amp; patching</b> holds your saved shell scripts and the update status of every system; press an update badge to open the update dialog. <b>Jobs</b> is the history of everything Lighthouse did, with a log for each.</p>
-<p>Settings, Security decides which actions ask for your Lighthouse password and an authenticator code. A login you type is <b>held in memory only</b> for {{.HoldDays}} days by default (change it in Settings), then the task pauses until you arm it again, unless you keep logins encrypted. A task more than 10 minutes late is skipped, not run at a surprising time. Failures go to your alert channels.</p>
-</details>
+{{if .SSO}}<p class="msg">You signed in with single sign-on. When a step asks you to confirm, <a href="/reauth">confirm with your identity provider</a> first.</p>{{end}}
 
-<div class="sysbar autobar">
-  {{template "autotabs" .}}
-  <span class="grow"></span>
-  <button type="button" class="secondary" popovertarget="storage">Credentials: {{if .StoreCred}}encrypted{{else}}memory only{{end}}</button>
-  <a class="btn newbtn" href="/automation/new">+ New</a>
-</div>
+{{if eq .View "updates"}}
+<nav class="seg subseg" aria-label="Show">{{range .Filters}}<a data-swap href="/automation{{if ne .Key "all"}}?f={{.Key}}{{end}}"{{if eq .Key $.F}} aria-current="page"{{end}}>{{.Label}} {{index $.Counts .Key}}</a>{{end}}</nav>
+{{if .Upd}}<div class="card tblcard"><table class="systbl uptbl"><thead><tr><th scope="col">Name</th><th scope="col">Host</th><th scope="col">Waiting</th><th scope="col">Last patched</th><th class="acts"><span class="vh">Actions</span></th></tr></thead>
+<tbody>{{range .Upd}}<tr data-key="{{.Sel}}">
+<td class="nmc"><span class="nm">{{template "logotile" (tileOf (orStr .Show .Name) 0 "" "")}}<a href="/systems/{{.HostID}}/details?sel={{.Sel}}"><b class="nmt">{{orStr .Show .Name}}</b></a></span></td>
+<td class="c-host mut">{{orStr .Host "Host"}}</td>
+<td class="c-upd">{{if .Checking}}<span class="mut"><i class="spin" aria-hidden="true"></i> Checking…</span>
+{{- else if .Failed}}<a class="upl bad" href="/automation?view=jobs&amp;f=failed">Last update failed</a>
+{{- else if .Pending}}<span class="hc upl{{if .Sec}} sec{{end}}" tabindex="0" aria-describedby="{{.HUpd.ID}}">{{.Pending}} waiting{{template "hcard" .HUpd}}</span>
+{{- else if eq .UpdKind "failed"}}<a class="upl bad" href="/systems/{{.HostID}}/details?sel={{.Sel}}">Could not check</a>
+{{- else if eq .UpdKind "current"}}<span class="mut">Up to date</span>{{else if eq .UpdKind "local"}}<span class="mut">Built locally</span>{{else}}<span class="mut">Not checked</span>{{end}}</td>
+<td class="c-pat mut">{{if .Patched.IsZero}}Unknown{{else}}{{day .Patched}}{{end}}</td>
+<td class="acts"><a class="btn secondary sm" href="{{template "credhref" .}}">Credentials</a> {{if .Failed}}<a class="btn sm" href="{{.Href}}">Retry</a>{{else if .Pending}}<a class="btn sm" href="{{.Href}}">Update</a>{{else}}<button type="button" class="sm" disabled>Update</button>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{else}}<div class="card empty"><p class="help">{{if eq .F "all"}}Nothing is being watched yet. <a href="/systems?add=host">Add a system</a>.{{else if eq .F "pending"}}Everything is up to date.{{else}}No update and no check has failed.{{end}}</p></div>{{end}}
 
-{{template "savedviews" (lp .SV .)}}
-{{if eq .View "jobs"}}
-<form method="get" action="/automation" class="systools" role="search" data-autosubmit><input type="hidden" name="view" value="jobs">
-  <label>Show <select name="f">{{range .Filters}}<option value="{{.Key}}"{{if eq .Key $.F}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <noscript><button class="secondary">Apply</button></noscript>{{if ne .F "all"}} <a href="/automation?view=jobs">Clear</a>{{end}}
-</form>
+{{else if eq .View "jobs"}}
+<nav class="seg subseg" aria-label="Show">{{range .Filters}}<a data-swap href="/automation?view=jobs{{if ne .Key "all"}}&amp;f={{.Key}}{{end}}"{{if eq .Key $.F}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 {{if .JobRows}}
 <div class="scroll"><table class="plain autolist jobtbl"><thead><tr><th>Started</th><th>Target</th><th>What</th><th>State</th><th>Duration</th><th>Failed at</th><th></th></tr></thead><tbody>
 {{range .JobRows}}<tr class="sysrow"><td>{{if .Started.IsZero}}<span class="help">not yet</span>{{else}}{{.Started.Format "Mon 2 Jan 15:04"}}{{end}}</td>
@@ -29,35 +32,21 @@
 <td>{{if .Err}}{{if .Step}}<b>{{.Step}}</b><br>{{end}}<span class="help">{{.Err}}</span>{{else}}<span class="help">-</span>{{end}}</td>
 <td class="acts"><a class="btn secondary sm" href="/jobs/{{.ID}}">Log</a>{{if .Retry}} <a class="btn sm" href="{{.Retry}}">Retry</a>{{end}}</td></tr>{{end}}
 </tbody></table></div>
-{{else}}<p class="help">{{if eq .F "all"}}Nothing has run yet. Open an update dialog from <a href="/automation?view=scripts">Scripts &amp; patching</a>, or create a schedule with <b>New</b>.{{else}}No job matches. <a href="/automation?view=jobs">Show every job</a>.{{end}}</p>{{end}}
+{{else}}<div class="card empty"><p class="help">{{if eq .F "all"}}Nothing has run yet.{{else}}No job matches.{{end}}</p></div>{{end}}
 
 {{else if eq .View "scripts"}}
-<form method="get" action="/automation" class="systools" role="search" data-autosubmit><input type="hidden" name="view" value="scripts">
-  <input type="search" name="q" value="{{.AQ}}" placeholder="Search" aria-label="Search scripts and systems">
-  <label>Show <select name="f">{{range .Filters}}<option value="{{.Key}}"{{if eq .Key $.F}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <noscript><button class="secondary">Apply</button></noscript>{{if or .AQ (ne .F "all")}} <a href="/automation?view=scripts">Clear</a>{{end}}
-</form>
-{{if .ShowPatching}}{{template "updatesview" .}}{{end}}
-{{if .ShowScripts}}
-<h3 class="sub">Scripts</h3>
-<p><button type="button" class="secondary sm" popovertarget="new-script">New script</button></p>
-{{if not .ScriptSystems}}<p class="help">No system can run scripts yet. Open an update dialog for a Linux or Proxmox system once, so Lighthouse has its SSH address and host key. See <a href="/automation?view=scripts&amp;f=pending">Pending updates</a>.</p>{{end}}
-{{if .Items}}
-<div class="scroll"><table class="plain autolist"><thead><tr><th>Name</th><th>State</th><th>Last run</th><th></th></tr></thead><tbody>
-{{range .Items}}<tr class="sysrow"><td class="name"><button type="button" class="rowopen" popovertarget="sdet-{{.ID}}">{{.Name}}</button><br><span class="help">{{.Detail}}{{if .Target}} · {{.Target}}{{end}}</span></td>
-<td><span class="pill {{if eq .State "ok"}}ok{{else if eq .State "failed"}}bad{{else if eq .State "running"}}updates{{end}}">{{.State}}</span></td>
-<td>{{if .Last.IsZero}}<span class="help">never</span>{{else}}{{ago .Last}}{{end}}</td>
-<td class="acts"><button type="button" class="sm" popovertarget="{{if $.ScriptSystems}}srun-{{else}}sdet-{{end}}{{.ID}}">{{if $.ScriptSystems}}Run…{{else}}Open{{end}}</button></td></tr>{{end}}
+{{if .Scripts}}<div class="card tblcard"><table class="plain autolist scripttbl"><thead><tr><th>Name</th><th>Last run</th><th class="acts"><a class="btn sm" href="/scripts/new">New script</a></th></tr></thead><tbody>
+{{range .Scripts}}<tr><td class="name"><b>{{.S.Name}}</b></td>
+<td>{{range .Runs}}<span class="st"><span class="dot {{if eq .State "ok"}}ok{{else if eq .State "running"}}warn{{else}}bad{{end}}"></span>{{if eq .State "ok"}}Finished{{else if eq .State "running"}}Running{{else}}Failed{{end}}</span> <span class="help">{{.Target}}, {{ago .Started}}</span>{{else}}<span class="help">Not run yet</span>{{end}}</td>
+<td class="acts"><a class="btn secondary sm" href="/scripts/{{.S.ID}}">Edit</a> <a class="btn sm" href="/automation/new?what=script&amp;script={{.S.ID}}">Run</a></td></tr>{{end}}
 </tbody></table></div>
-{{else}}<p class="help">{{if .AQ}}No script matches. <a href="/automation?view=scripts">Show everything</a>.{{else}}No saved scripts yet. Use <b>New</b> and pick <b>Script</b> to save shell commands you run often.{{end}}</p>{{end}}
-{{end}}
+{{else}}<div class="card empty"><h2>No scripts yet</h2><p class="help">Save shell commands you run often, then run them on a system now or on a schedule.</p><p><a class="btn" href="/scripts/new">New script</a></p></div>{{end}}
 
 {{else}}
-<form method="get" action="/automation" class="systools" role="search" data-autosubmit>
-  <input type="search" name="q" value="{{.AQ}}" placeholder="Search" aria-label="Search schedules">
+<form method="get" action="/automation" class="systools" data-autosubmit><input type="hidden" name="view" value="schedules">
   <label>Show <select name="f">{{range .Filters}}<option value="{{.Key}}"{{if eq .Key $.F}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
   <label>Sort <select name="sort">{{range .AutoSorts}}<option value="{{.Key}}"{{if eq .Key $.Sort}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <noscript><button class="secondary">Apply</button></noscript>{{if or .AQ (ne .F "all")}} <a href="/automation">Clear</a>{{end}}
+  <noscript><button class="secondary">Apply</button></noscript>
 </form>
 {{if .Items}}
 <div class="scroll"><table class="plain autolist"><thead><tr><th>Name</th><th>State</th><th>Next run</th><th>Last run</th><th></th></tr></thead><tbody>
@@ -65,7 +54,7 @@
 <td><span class="pill updates">{{.State}}</span><br><span class="help">{{.When}}</span></td>
 <td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
 <td>{{if .Last.IsZero}}<span class="help">never</span>{{else}}{{ago .Last}}{{end}}</td>
-<td class="acts">{{if .Job.Machine}}<button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel…</button>{{else}}<form method="post" action="/jobs/{{.ID}}/cancel" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation"><button class="secondary sm">Cancel</button></form>{{end}}</td></tr>
+<td class="acts">{{if .Job.Machine}}<button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel…</button>{{else}}<form method="post" action="/jobs/{{.ID}}/cancel" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=schedules"><button class="secondary sm">Cancel</button></form>{{end}}</td></tr>
 {{else}}<tr class="sysrow"><td class="name"><button type="button" class="rowopen" popovertarget="run-{{.ID}}">{{.Name}}</button><br><span class="help">{{.Detail}}{{if .Target}} · {{.Target}}{{end}}</span>{{if eq .Armed "not-armed"}}<br><span class="help"><b>Not armed</b>: the credential is not held</span>{{end}}</td>
 <td><span class="pill {{if eq .State "ok"}}ok{{else if eq .State "failed"}}bad{{else if eq .State "running"}}updates{{end}}">{{.State}}</span></td>
 <td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
@@ -78,25 +67,23 @@
 <label>Admin password <input type="password" name="password" autocomplete="off"></label>
 <label>or private key <textarea name="key" rows="4" spellcheck="false"></textarea></label>
 <button class="bad">Cancel the timer</button></form></div>{{end}}{{end}}
-{{else}}<p class="help">{{if or .AQ (ne .F "all")}}Nothing matches. <a href="/automation?view=schedules">Show everything</a>.{{else}}Nothing is scheduled. Press <b>+ New</b> and pick <b>Update schedule</b>, <b>Restart, start or stop</b>, <b>Run a script</b> or <b>Power action</b>, or open an update from <a href="/automation?view=scripts">Scripts &amp; patching</a> and choose a time.{{end}}</p>{{end}}
-{{end}}
-{{if .Rows}}
+{{else}}<div class="card empty"><p class="help">{{if ne .F "all"}}Nothing matches.{{else}}Nothing is scheduled. Press <b>New</b> and pick a day and a time.{{end}}</p></div>{{end}}
 {{range .Rows}}{{$id := .T.ID}}
 <div id="run-{{$id}}" popover class="modal"><header><h3>{{.T.Name}}</h3><button type="button" class="icon" popovertarget="run-{{$id}}" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/schedules/{{$id}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <p class="help">{{.T.Label}}. Arming lets Lighthouse run it later by itself.</p>
-{{if or (eq .T.Kind "guest") (eq .T.Kind "script")}}{{template "code" (taskCode $ .T "schedule")}}{{else}}{{template "code" (taskCode $ .T)}}{{end}}
+{{if or (eq .T.Kind "guest") (eq .T.Kind "script")}}{{template "code" (taskCode $ .T "schedule" "savelogin")}}{{else}}{{template "code" (taskCode $ .T)}}{{end}}
 {{if eq .T.Kind "guest"}}<p class="help">To arm (or re-arm), also type its Proxmox token. <b>Run now</b> uses the armed token.</p>
 <label>Proxmox token ID <input name="token_id" autocomplete="off"></label>
 <label>Proxmox token secret <input type="password" name="token_secret" autocomplete="off"></label>
-<label>Hold it for (days, 1 to 30) <input name="valid_days" value="{{$.HoldDays}}" inputmode="numeric"></label>
+<label class="check"><input type="checkbox" name="remember" value="1"> Save this login <span class="help">Encrypted. Without it the login is kept in memory for {{$.HoldDays}} days.</span></label>
 <div class="actions"><button>Run now</button><button formaction="/schedules/{{$id}}/arm" class="secondary">Arm with this token</button></div>
 {{else if eq .T.Kind "script"}}<p class="help">To arm (or re-arm), also type its SSH login. <b>Run now</b> uses the armed login.</p>
 <label>SSH user <input name="ssh_user" value="root" autocomplete="off"></label>
 <label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
 <label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>
-<label>Hold it for (days, 1 to 30) <input name="valid_days" value="{{$.HoldDays}}" inputmode="numeric"></label>
+<label class="check"><input type="checkbox" name="remember" value="1"> Save this login <span class="help">Encrypted. Without it the login is kept in memory for {{$.HoldDays}} days.</span></label>
 <div class="actions"><button>Run now</button><button formaction="/schedules/{{$id}}/arm" class="secondary">Arm with this login</button></div>
 {{else}}<div class="actions"><button>Run now</button></div>{{end}}
 </form>
@@ -107,73 +94,4 @@
 <form method="post" action="/schedules/{{$id}}/delete" class="actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bad">Remove</button><button type="button" class="secondary" popovertarget="rm-{{$id}}" popovertargetaction="hide">Keep it</button></form></div>
 {{end}}
 {{end}}
-{{if .ScriptRows}}
-{{range .ScriptRows}}{{$sid := .S.ID}}
-<div id="sdet-{{$sid}}" popover class="modal drawer"><header><h3>{{.S.Name}}</h3><button type="button" class="icon" popovertarget="sdet-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
-<div class="pad"><h3 class="sub">Commands</h3><pre class="script">{{.S.Body}}</pre>
-<h3 class="sub">Recent runs</h3>
-{{if .Runs}}{{range .Runs}}<div class="card"><p class="bar-row"><span class="pill {{if eq .State "ok"}}ok{{else if eq .State "running"}}updates{{else}}failed{{end}}">{{.State}}</span> <span class="help">{{.Started.Format "2 Jan 15:04"}} · {{.Actor}} · {{.Target}}</span></p>
-{{if .Output}}<pre class="script">{{.Output}}</pre>{{else}}<p class="help">No output.</p>{{end}}</div>{{end}}{{else}}<p class="help">Not run yet.</p>{{end}}
-<div class="actions drawact">{{if $.ScriptSystems}}<button type="button" class="sm" popovertarget="srun-{{$sid}}">Run…</button>{{end}}<button type="button" class="secondary sm" popovertarget="sedit-{{$sid}}">Edit…</button></div>
-</div></div>
-{{if $.ScriptSystems}}<div id="srun-{{$sid}}" popover class="modal"><header><h3>Run {{.S.Name}}</h3><button type="button" class="icon" popovertarget="srun-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
-<form method="post" action="/scripts/{{$sid}}/run" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-<label>System <select name="system" required>{{range $.ScriptSystems}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></label>
-<label>SSH user <input name="ssh_user" value="root" required autocomplete="off"></label>
-<label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
-<label>or SSH private key <textarea name="ssh_key" rows="3" autocomplete="off"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>
-{{template "code" (needCode $ "script")}}<button>Run {{.S.Name}}</button></form></div>{{end}}
-<div id="sedit-{{$sid}}" popover class="modal"><header><h3>Edit {{.S.Name}}</h3><button type="button" class="icon" popovertarget="sedit-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
-<form method="post" action="/scripts/{{$sid}}/edit" autocomplete="off"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-<label>Name <input name="name" value="{{.S.Name}}" required maxlength="60"></label>
-<label>Commands <textarea name="body" rows="10" required spellcheck="false">{{.S.Body}}</textarea></label>
-{{template "code" (needCode $ "script" "schedule")}}
-<button>Save changes</button></form></div>
-<div id="srm-{{$sid}}" popover class="modal small"><header><h3>Remove {{.S.Name}}?</h3><button type="button" class="icon" popovertarget="srm-{{$sid}}" popovertargetaction="hide" aria-label="Close">×</button></header>
-<p class="help">Its schedules are removed with it.</p>
-<form method="post" action="/scripts/{{$sid}}/delete" class="actions"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="bad">Remove</button><button type="button" class="secondary" popovertarget="srm-{{$sid}}" popovertargetaction="hide">Keep it</button></form></div>
-{{end}}
-{{end}}
-
-
-<div id="new-script" popover class="modal"><header><h3>New script</h3><button type="button" class="icon" popovertarget="new-script" popovertargetaction="hide" aria-label="Close">×</button></header>
-<form method="post" action="/scripts" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<p class="help"><b>Scripts run as root.</b> Plain shell, up to {{.MaxKB}} KB, run with <code>sh -c</code>.</p>
-<label>Name <input name="name" required maxlength="60" placeholder="Clean old logs"></label>
-<label>Commands <textarea name="body" rows="8" required spellcheck="false" placeholder="journalctl --vacuum-time=14d"></textarea></label>
-{{template "code" (needCode $ "script")}}
-<button>Save script</button></form></div>
-
-<div id="storage" popover class="modal"><header><h3>Where tokens and SSH logins are kept</h3><button type="button" class="icon" popovertarget="storage" popovertargetaction="hide" aria-label="Close">×</button></header>
-{{if .StoreCred}}<p><b>Encrypted on disk.</b> The token or SSH login of each Proxmox or script task you arm is kept encrypted (AES-256-GCM, key in <code>master.key</code>), so tasks survive restarts and expiry. Anyone who has both the data volume and <code>master.key</code> could read them, so give them only the <code>PVEVMUser</code> role, and for scripts a dedicated SSH user. Switching back erases every stored token.</p>
-<form method="post" action="/schedules/storage"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="bad">Go back to memory only</button></form>
-{{else}}<p><b>Memory only (default).</b> Nothing secret is written to disk. A restart or the end of the validity period pauses Proxmox and script tasks until you arm them again.</p>
-<form method="post" action="/schedules/storage" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="store" value="on">
-<p class="help">Keep them encrypted instead and tasks survive restarts, at the cost of a stored (encrypted) credential. It applies to tokens you arm after switching it on.</p>
-{{template "code" (needCode $ "savelogin")}}
-<button>Keep logins encrypted</button></form>{{end}}</div>
-{{end}}
-
-{{define "updatesview"}}
-<h3 class="sub">Pending updates</h3>
-<p class="help">Update status for every system. Press a number to choose what to update; nothing is installed until you confirm in the dialog.</p>
-{{if .UpdRows}}
-<form method="post" action="/systems/apply" id="selform" class="selbar"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/automation?view=scripts">
-  <b>Apply to selected</b>
-  <button name="op" value="update">Update now</button>
-</form>
-<div class="scroll"><table class="plain autolist updtbl"><thead><tr><th><span class="sr">Choose</span></th><th>System</th><th>Pending</th><th>Last checked</th><th><span class="sr">Actions</span></th></tr></thead>
-{{range .UpdRows}}{{$r := .}}<tbody>
-<tr class="sysrow"><td>{{if .Children}}<label class="twisty"><input type="checkbox" class="exp" aria-label="Show what can be updated in {{.System}}"{{if .Pending}} checked{{end}}><span aria-hidden="true"></span></label>{{end}}</td><td class="name"><b>{{.System}}</b><br><span class="help">{{.Kind}}{{if not .Next.IsZero}} · next run {{.Next.Format "Mon 2 Jan 15:04"}}{{end}}{{if .Last}} · last: {{.Last}}{{end}}</span></td>
-<td>{{if .Checking}}<span class="pill">Checking…</span>{{else if eq .Status "failed"}}<span class="pill bad">check failed</span>{{else if .Pending}}<span class="pill updates">{{.Pending}}</span>{{else if eq .Status "ok"}}<span class="pill ok">current</span>{{else}}<span class="help">not checked</span>{{end}}</td>
-<td>{{if .Checked.IsZero}}<span class="help">-</span>{{else}}{{ago .Checked}}{{end}}</td>
-<td class="acts"><a class="help" href="/systems/{{.ID}}/updates">settings</a> <a class="btn secondary sm" href="/systems/{{.ID}}/credentials">Credentials</a> {{if .TopSel}}<form method="post" action="/systems/apply" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=scripts"><input type="hidden" name="op" value="update">{{range .TopSel}}<input type="hidden" name="sel" value="{{.}}">{{end}}<button class="sm">{{if .Children}}Update…{{else}}Update now{{end}}</button></form> {{end}}</td></tr>
-{{range .Children}}<tr class="child"><td>{{if not .Current}}<input type="checkbox" name="sel" value="{{.Sel}}" form="selform" aria-label="Select {{.Name}} on {{$r.System}}">{{end}}</td><td class="name">{{if .OS}}<b>{{.Name}}</b>{{else}}{{.Name}}{{end}}<br><span class="help">{{.Detail}}{{if eq .Policy "never"}} · updates off{{else if eq .Policy "auto"}} · by itself{{end}}</span></td>
-<td>{{if .Pending}}<span class="pill updates">{{.Pending}}</span>{{else}}<span class="help">-</span>{{end}}</td><td></td>
-<td class="acts">{{if not .Current}}<form method="post" action="/systems/apply" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=scripts"><input type="hidden" name="op" value="update"><input type="hidden" name="sel" value="{{.Sel}}"><button class="sm secondary">{{if .OS}}Update the operating system{{else}}Update {{.Name}}{{end}}</button></form>{{end}}</td></tr>{{end}}
-</tbody>{{end}}
-</table></div>
-{{else}}<p class="help">No system matches. <a href="/automation?view=scripts">Show everything</a>.</p>{{end}}
-
 {{end}}

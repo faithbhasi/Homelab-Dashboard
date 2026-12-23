@@ -1,0 +1,12 @@
+{{define "content"}}
+{{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}
+<form method="post" action="/scripts{{if .S.ID}}/{{.S.ID}}/edit{{end}}" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">{{if .Flow}}<input type="hidden" name="flow" value="1">{{end}}
+<label>Name <input name="name" value="{{.S.Name}}" required maxlength="60" placeholder="Clean old logs"></label>
+<label>Commands <span class="help">Plain shell, up to {{.MaxKB}} KB. They run as root.</span> <textarea name="body" rows="9" required spellcheck="false" placeholder="journalctl --vacuum-time=14d">{{.S.Body}}</textarea></label>
+{{template "code" .Code}}
+<div class="actions"><button>Save script</button><a class="btn secondary" href="/automation?view=scripts">Cancel</a></div></form>
+{{if .Runs}}<h3>Last runs</h3>{{range .Runs}}<details class="runout"><summary><span class="st"><span class="dot {{if eq .State "ok"}}ok{{else if eq .State "running"}}warn{{else}}bad{{end}}"></span>{{if eq .State "ok"}}Finished{{else if eq .State "running"}}Running{{else}}Failed{{end}}</span> <span class="help">{{.Started.Format "Mon 2 Jan 15:04"}} on {{.Target}}, by {{.Actor}}</span></summary>
+<pre class="script">{{orStr .Output "No output."}}</pre></details>{{end}}{{end}}
+{{if .S.ID}}<details class="runout"><summary>Remove this script</summary><p class="help">{{if .Schedules}}Its {{plural .Schedules "schedule is" "schedules are"}} removed with it.{{else}}It has no schedules.{{end}}</p>
+<form method="post" action="/scripts/{{.S.ID}}/delete"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="bad sm">Remove {{.S.Name}}</button></form></details>{{end}}
+{{end}}

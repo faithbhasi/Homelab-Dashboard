@@ -99,7 +99,7 @@ func TestShellLandmarksAndOverviewCustomise(t *testing.T) {
 func TestAutomationFiltersSubmitOnChange(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
-	for _, p := range []string{"/automation", "/automation?view=updates"} {
+	for _, p := range []string{"/automation?view=schedules"} {
 		_, body, _ := h.get(p)
 		if !strings.Contains(body, "data-autosubmit") || !strings.Contains(body, `<noscript><button class="secondary">Apply</button></noscript>`) {
 			t.Errorf("%s: selects submit on change and keep Apply inside noscript", p)

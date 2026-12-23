@@ -713,7 +713,7 @@ func TestEndToEnd(t *testing.T) {
 		if !strings.Contains(string(script), "apt-get update") || strings.Contains(string(script), "BEGIN") || strings.Contains(strings.ToLower(string(script)), "password") {
 			t.Fatalf("script on the machine is wrong or carries a credential:\n%s", script)
 		}
-		if !strings.Contains(a.get("/automation?view=updates").body, "handed-off") {
+		if !strings.Contains(a.get("/automation?view=jobs&f=running").body, `">Log</a>`) {
 			t.Fatal("handed-off job not listed")
 		}
 	})

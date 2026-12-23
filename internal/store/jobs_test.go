@@ -106,7 +106,7 @@ VALUES(41,'Nightly reboot','guest',?,'pve1','qemu','100','pve/vm reboot','reboot
 	}
 	defer st.Close()
 	tk, err := st.Task(41)
-	if err != nil || tk.Name != "Nightly reboot" || tk.Days != 65 || tk.At != "03:00" || !tk.Enabled || !tk.LastOK || tk.Node != "pve1" || tk.Next.Unix() != next {
+	if err != nil || tk.Name != "Nightly reboot" || tk.When.Days != 65 || tk.When.Start != "03:00" || tk.When.Mode != jobs.ModeWindow || !tk.Enabled || !tk.LastOK || tk.Node != "pve1" || tk.Next.Unix() != next {
 		t.Fatalf("task: %+v %v", tk, err)
 	}
 	if st.TaskCred(41) != "SEALED" {

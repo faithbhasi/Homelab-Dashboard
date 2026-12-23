@@ -12,15 +12,15 @@ import (
 // recurring job (see jobs.go): the same row, in the shape the Schedules page and the scheduler use.
 // Kind is "docker" (Subject is the container name), "guest" (Node, CType and Subject = VMID) or "script".
 type Task struct {
-	ID, TargetID               int64
-	Name, Kind, Node, CType    string
-	Subject, Label, Action, At string
-	Days                       int // bit 0 = Sunday ... bit 6 = Saturday
-	Enabled                    bool
-	Next, Last                 time.Time
-	LastOK                     bool
-	LastMsg                    string
-	Created                    time.Time
+	ID, TargetID            int64
+	Name, Kind, Node, CType string
+	Subject, Label, Action  string
+	When                    jobs.When // once, or on days of the week or the month
+	Enabled                 bool
+	Next, Last              time.Time
+	LastOK                  bool
+	LastMsg                 string
+	Created                 time.Time
 }
 
 const taskCols = `id,name,kind,target_id,node,ctype,subject,label,action,days,at,enabled,next_run,last_run,last_ok,last_msg,created`
@@ -32,12 +32,12 @@ var taskKinds = []jobs.Kind{jobs.KindDocker, jobs.KindGuest, jobs.KindScript}
 
 func jobToTask(j *jobs.Job) *Task {
 	return &Task{ID: j.ID, TargetID: j.TargetID, Name: j.Name, Kind: string(j.Kind), Node: j.Node, CType: j.CType, Subject: j.Subject, Label: j.Label,
-		Action: j.Action, At: j.When.Start, Days: j.When.Days, Enabled: !j.Paused && j.State == jobs.Armed, Next: j.Next, Last: j.LastRun, LastOK: j.LastOK,
+		Action: j.Action, When: j.When, Enabled: !j.Paused && j.State == jobs.Armed, Next: j.Next, Last: j.LastRun, LastOK: j.LastOK,
 		LastMsg: j.LastMsg, Created: j.Created}
 }
 
 func isTask(j *jobs.Job) bool {
-	if j.When.Mode != jobs.ModeWindow {
+	if j.When.Mode != jobs.ModeWindow && (j.When.Mode != jobs.ModeAt || j.State != jobs.Armed) {
 		return false
 	}
 	for _, k := range taskKinds {

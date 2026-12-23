@@ -253,7 +253,6 @@ func (s *Server) routes() {
 	s.registerScriptRoutes()
 	s.registerJobRoutes()
 	s.registerSummaryRoutes()
-	s.registerViewRoutes()
 	s.mux.HandleFunc("GET /start", s.protected(s.guidePage))
 	s.mux.HandleFunc("POST /start/test/{id}", s.protected(s.guideTest))
 	s.mux.HandleFunc("POST /start/dismiss", s.protected(s.guideDismiss))
@@ -436,7 +435,6 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ses *Sess, page 
 	}
 	data["Version"] = s.Version
 	if ses != nil && ses.S.Stage == "full" {
-		data["JumpViews"] = s.loadViews()
 		if ts, err := s.Store.Targets(); err == nil {
 			data["JumpSystems"] = ts
 		}

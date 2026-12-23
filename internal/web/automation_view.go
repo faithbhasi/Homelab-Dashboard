@@ -1,39 +1,36 @@
 package web
 
 import (
-	"net/http"
+	"cmp"
+	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	jobspkg "github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
-// The Automation page's default view is one list of schedules and scripts. Its filter and sort are
-// query parameters, so every view is a link and nothing needs a script.
-
 type autoItem struct {
-	Kind   string // schedule or script
+	Kind   string // schedule or update
 	ID     int64
 	Name   string
 	Detail string
 	Target string
 	Next   time.Time
 	Last   time.Time
-	State  string // running, failed, ok, paused, never
+	State  string // running, failed, ok, paused, never, armed
 	Armed  string // "", armed, not-armed
-	When   string // for an armed update: "Armed for Mon 2 Jan 15:04 (in 2 h)" or "Every Mon at 03:00"
+	When   string // for an armed update: "Armed for Mon 2 Jan 15:04 (in 2 h)" or "Every Monday at 03:00"
 	Job    *jobRow
 }
 
 var (
-	// the filters of each of the three views
+	// the filters of each view; every one is a link, so nothing needs a script
 	autoFilters = map[string][]struct{ Key, Label string }{
+		"updates":   {{"all", "All"}, {"pending", "Pending"}, {"failed", "Failed"}},
 		"schedules": {{"all", "All"}, {"running", "Running"}, {"paused", "Paused"}, {"failed", "Failed"}},
-		"scripts":   {{"all", "All"}, {"scripts", "Scripts"}, {"pending", "Pending updates"}, {"failed", "Failed"}},
 		"jobs":      {{"all", "All"}, {"running", "Running"}, {"failed", "Failed"}, {"done", "Done"}},
+		"scripts":   {{"all", "All"}},
 	}
 	autoSorts = []struct{ Key, Label string }{{"next", "Next run"}, {"last", "Last run"}, {"name", "Name"}}
 )
@@ -46,10 +43,10 @@ func autoKeys(l []struct{ Key, Label string }) []string {
 	return out
 }
 
-func (s *Server) autoItems(rows []taskRow, scripts []scriptRow) []autoItem {
+func (s *Server) autoItems(rows []taskRow) []autoItem {
 	var out []autoItem
 	for _, r := range rows {
-		it := autoItem{Kind: "schedule", ID: r.T.ID, Name: r.T.Name, Detail: r.T.Label + " · " + r.DaysText + " at " + r.T.At, Target: r.System, Last: r.T.Last}
+		it := autoItem{Kind: "schedule", ID: r.T.ID, Name: r.T.Name, Detail: sentence(r.T.When.Text()), Target: r.System, Last: r.T.Last}
 		if r.T.Enabled {
 			it.Next = r.T.Next
 		}
@@ -71,34 +68,14 @@ func (s *Server) autoItems(rows []taskRow, scripts []scriptRow) []autoItem {
 		}
 		out = append(out, it)
 	}
-	for _, r := range scripts {
-		it := autoItem{Kind: "script", ID: r.S.ID, Name: r.S.Name, Detail: plural(len(r.S.Body), "byte", "bytes") + " of shell", State: "never"}
-		if len(r.Runs) > 0 {
-			x := r.Runs[0]
-			it.Last, it.Target = x.Started, x.Target
-			switch x.State {
-			case "ok":
-				it.State = "ok"
-			case "running":
-				it.State = "running"
-			default:
-				it.State = "failed"
-			}
-		}
-		out = append(out, it)
-	}
 	return out
 }
 
-func filterAuto(items []autoItem, f, sortBy, q string) []autoItem {
+func filterAuto(items []autoItem, f, sortBy string) []autoItem {
 	var out []autoItem
 	for _, it := range items {
 		switch {
-		case f == "scripts" && it.Kind != "script", f == "schedules" && it.Kind != "schedule",
-			f == "running" && it.State != "running", f == "failed" && it.State != "failed", f == "paused" && it.State != "paused":
-			continue
-		}
-		if q != "" && !strings.Contains(strings.ToLower(it.Name+" "+it.Detail+" "+it.Target), strings.ToLower(q)) {
+		case f == "running" && it.State != "running", f == "failed" && it.State != "failed", f == "paused" && it.State != "paused":
 			continue
 		}
 		out = append(out, it)
@@ -119,37 +96,6 @@ func filterAuto(items []autoItem, f, sortBy, q string) []autoItem {
 	return out
 }
 
-type updRow struct {
-	ID        int64
-	System    string
-	Kind      string
-	Pending   int
-	Status    string
-	Checked   time.Time
-	Mode      string
-	ModeLabel string
-	Next      time.Time
-	Last      string
-	Support   bool
-	PatchOn   bool
-	Items     []string
-	Checking  bool       // being checked again after a change
-	Children  []updChild // what can be updated inside this system: containers, linked guests, the operating system
-	TopSel    []string   // what the system's own Update button opens a preview for
-}
-
-// updChild is one line inside a system's row: a container with a pending update, a linked VM or LXC,
-// or the operating system. Each has its own checkbox and its own Update button, so a click never means
-// something other than what the row says.
-type updChild struct {
-	Name, Detail, Policy, Sel string
-	Pending                   int
-	OS                        bool
-	// Current is true when the operating system is known to be up to date, so there is nothing to
-	// update and the row shows no button or checkbox.
-	Current bool
-}
-
 type jobRow struct {
 	ID       int64
 	Target   string
@@ -167,156 +113,65 @@ type jobRow struct {
 	Result   string
 }
 
-// updatesData is the "Patching & updates" view: every system's update status, then the recent jobs.
-func (s *Server) updatesData(r *http.Request, f, query string) map[string]any {
-	q := r.URL.Query()
-	fu0 := lastValue(q, "updates")
-	if fu0 == "" && (f == "pending" || f == "failed") {
-		fu0 = f
+// updRow is one line of the Updates tab: a machine, VM, LXC or container.
+type updRow struct {
+	sysRow
+	Failed bool // Lighthouse's last update of it failed
+	Href   string
+}
+
+// updateRows is every machine and container, what waits first.
+func (s *Server) updateRows(f string) (out []updRow, counts map[string]int) {
+	last := map[string]bool{} // by system, or system/container: whether the newest update failed
+	list, _ := s.Store.Jobs(200)
+	for _, j := range list { // newest first
+		k := itoa(j.TargetID)
+		if j.Kind == jobspkg.KindContainer {
+			k += ":c:" + j.Subject
+		}
+		if _, seen := last[k]; !seen && j.Action == "update" && (j.State.Terminal() || j.LastRun.After(time.Time{})) && j.State != jobspkg.Cancelled {
+			last[k] = !j.LastOK
+		}
 	}
-	fq, fu, fm, fs := query, oneOf(fu0, sysUpdates, ""), oneOf(lastValue(q, "mode"), sysModes, ""), oneOf(lastValue(q, "sort"), []string{"attention", "name", "checked"}, "attention")
 	cs, _ := s.cards()
-	tasks, _ := s.Store.Tasks()
-	next := map[int64]time.Time{}
-	for _, t := range tasks {
-		if t.Enabled && !t.Next.IsZero() && (next[t.TargetID].IsZero() || t.Next.Before(next[t.TargetID])) {
-			next[t.TargetID] = t.Next
+	counts = map[string]int{}
+	for _, g := range s.buildSystems(cs, nil) {
+		all := "" // a Docker host's button covers its containers
+		for _, c := range g.Children {
+			if c.Pending > 0 {
+				all += "&sel=" + urlQuery(c.Sel)
+			}
+		}
+		for _, r := range append([]sysRow{g.Host}, g.Children...) {
+			u := updRow{sysRow: r, Failed: last[r.Sel], Href: "/updates/start?sel=" + urlQuery(r.Sel)}
+			if r.Kind == "host" && r.C.T.Kind == "docker" && all != "" {
+				u.Href = "/updates/start?" + all[1:]
+			}
+			failed := u.Failed || u.UpdKind == "failed"
+			counts["all"]++
+			if u.Pending > 0 {
+				counts["pending"]++
+			}
+			if failed {
+				counts["failed"]++
+			}
+			if f == "pending" && u.Pending == 0 || f == "failed" && !failed {
+				continue
+			}
+			out = append(out, u)
 		}
 	}
-	names := s.targetNames()
-	var jobs []jobRow
-	last := map[string]string{}
-	list, _ := s.Store.Jobs(80)
-	for _, x := range list {
-		if x.Kind != jobspkg.KindOS && x.Kind != jobspkg.KindContainer {
-			continue
+	rank := func(u updRow) int {
+		switch {
+		case u.Failed || u.UpdKind == "failed":
+			return 0
+		case u.Pending > 0:
+			return 1
 		}
-		sp := planOf(x)
-		state := string(x.State)
-		machine := x.Kind == jobspkg.KindOS && x.P("job_id") != "" && x.When.Mode != jobspkg.ModeWindow
-		if machine {
-			state = runState(x)
-		}
-		var logs []string
-		ls, _ := s.Store.JobLog(x.ID, 0)
-		if len(ls) > 40 {
-			ls = ls[len(ls)-40:]
-		}
-		for _, l := range ls {
-			logs = append(logs, l.Line)
-		}
-		j := jobRow{ID: x.ID, Target: names[x.TargetID], State: state, Mode: x.Label, Starts: x.Next, When: whenSummary(x, time.Now()), Logs: logs, Live: x.State == jobspkg.Armed || x.State == jobspkg.Running,
-			Addr: sp.Addr, JobID: sp.JobID, Machine: machine, Next: x.Next, Result: x.LastMsg}
-		if !x.Finished.IsZero() && !x.LastRun.IsZero() {
-			j.Duration = x.Finished.Sub(x.LastRun).Round(time.Second)
-		}
-		jobs = append(jobs, j)
-		if _, ok := last[j.Target]; !ok {
-			last[j.Target] = state
-		}
+		return 2
 	}
-	var rows []updRow
-	linked := s.linkedGuests()
-	for _, c := range cs {
-		mode := s.modeOf(c.T)
-		u := updRow{ID: c.T.ID, System: c.T.Name, Kind: c.Spec.Title, Pending: c.Pending, Status: c.Status, Mode: mode, ModeLabel: modeLabels[mode],
-			Next: next[c.T.ID], Last: last[c.T.Name], Support: patchable[c.T.Kind], PatchOn: c.T.PatchEnabled, Checking: c.Checking}
-		if c.R != nil {
-			u.Checked = c.R.Checked
-			u.Items = c.R.Pending
-		}
-		u.Children, u.TopSel = s.updChildren(c, linked)
-		upd := map[string]string{"ok": "current", "updates": "pending", "failed": "failed"}[c.Status]
-		if (fu != "" && fu != upd) || (fm != "" && fm != mode) ||
-			(fq != "" && !strings.Contains(strings.ToLower(c.T.Name), strings.ToLower(fq))) {
-			continue
-		}
-		rows = append(rows, u)
-	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
-		switch fs {
-		case "name":
-			return strings.ToLower(a.System) < strings.ToLower(b.System)
-		case "checked":
-			return a.Checked.After(b.Checked)
-		}
-		return a.Pending > b.Pending
+	slices.SortStableFunc(out, func(a, b updRow) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(strings.ToLower(orStr(a.Show, a.Name)), strings.ToLower(orStr(b.Show, b.Name))))
 	})
-	var armed []jobRow
-	for _, j := range jobs {
-		if j.Live {
-			armed = append(armed, j)
-		}
-	}
-	if len(jobs) > 15 {
-		jobs = jobs[:15]
-	}
-	return map[string]any{"UpdRows": rows, "Jobs": jobs, "ArmedJobs": armed, "UQ": fq, "UUpdates": fu, "UMode": fm, "USort": fs,
-		"UpdatesOpts": sysUpdates, "Modes": sysModes, "ModeLabels": modeLabels}
-}
-
-// linkedGuests maps a Proxmox system to the Linux systems that stand for its VMs and LXCs.
-func (s *Server) linkedGuests() map[int64][]*store.Target {
-	out := map[int64][]*store.Target{}
-	all, _ := s.Store.Targets()
-	for _, t := range all {
-		if g := t.Config["pve_guest"]; g != "" {
-			if tid, err := strconv.ParseInt(strings.SplitN(g, ":", 2)[0], 10, 64); err == nil {
-				out[tid] = append(out[tid], t)
-			}
-		}
-	}
-	return out
-}
-
-// updChildren lists what can be updated inside one system, and the rows its own Update button opens.
-// A Docker system's button covers its containers that have a pending update, never its operating
-// system: that has its own row.
-func (s *Server) updChildren(c card, linked map[int64][]*store.Target) (kids []updChild, top []string) {
-	id := strconv.FormatInt(c.T.ID, 10)
-	if !patchable[c.T.Kind] {
-		return nil, nil
-	}
-	if c.T.Kind == "docker" && c.R != nil {
-		image := map[string]string{}
-		for _, r := range c.R.Resources {
-			image[r.Name] = r.Detail
-		}
-		var names []string
-		for n := range pendingContainers(c.R) {
-			names = append(names, n)
-		}
-		sort.Strings(names)
-		for _, n := range names {
-			line := ""
-			for _, p := range c.R.Pending {
-				if strings.HasPrefix(p, n+": ") {
-					line = strings.TrimPrefix(p, n+": ")
-				}
-			}
-			sel := id + ":c:" + n
-			kids = append(kids, updChild{Name: n, Detail: line, Policy: s.containerPolicy(c.T.ID, n, image[n]), Sel: sel, Pending: 1})
-			top = append(top, sel)
-		}
-	}
-	os := updChild{Name: "Operating system", Sel: id, OS: true}
-	if c.T.Kind != "docker" {
-		os.Pending = c.Pending
-		os.Detail = "packages"
-		if c.Status == "ok" && c.Pending == 0 {
-			os.Current, os.Detail = true, "up to date"
-		} else {
-			top = append(top, id)
-		}
-	} else if at, ok := s.osUpdatedAt(c.T.ID); ok {
-		// Lighthouse does not read a Docker host's packages, but it knows its own update finished
-		os.Current, os.Detail = true, "up to date since the update "+fmtAgo(at)
-	} else {
-		os.Detail = "not checked: Lighthouse sees only its containers. Add it as a Linux system to see its packages, or update it on request"
-	}
-	for _, g := range linked[c.T.ID] {
-		kids = append(kids, updChild{Name: g.Name, Detail: "VM or LXC, updated as its own Linux system", Sel: strconv.FormatInt(g.ID, 10)})
-	}
-	return append(kids, os), top
+	return out, counts
 }

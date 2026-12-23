@@ -326,11 +326,11 @@ func (s *Store) migrateLegacy() error {
 		var en, ok int
 		var next, last, created int64
 		var cred string
-		if err := rows.Scan(&t.ID, &t.Name, &t.Kind, &t.TargetID, &t.Node, &t.CType, &t.Subject, &t.Label, &t.Action, &t.Days, &t.At, &en, &next, &last, &ok, &t.LastMsg, &created, &cred); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Kind, &t.TargetID, &t.Node, &t.CType, &t.Subject, &t.Label, &t.Action, &t.When.Days, &t.When.Start, &en, &next, &last, &ok, &t.LastMsg, &created, &cred); err != nil {
 			rows.Close()
 			return err
 		}
-		t.Enabled, t.LastOK = en == 1, ok == 1
+		t.When.Mode, t.Enabled, t.LastOK = jobs.ModeWindow, en == 1, ok == 1
 		t.Next, t.Last, t.Created = fromTs(next), fromTs(last), fromTs(created)
 		ts_ = append(ts_, legacy{&t, cred})
 	}
@@ -437,7 +437,7 @@ func runToJob(r *Run) (*jobs.Job, []string) {
 func taskToJob(t *Task) *jobs.Job {
 	j := &jobs.Job{ID: t.ID, Name: t.Name, Kind: jobs.Kind(t.Kind), TargetID: t.TargetID, Action: t.Action, Subject: t.Subject, Node: t.Node, CType: t.CType,
 		Label: t.Label, Trust: jobs.TrustNotify, State: jobs.Armed, Paused: !t.Enabled, Next: t.Next, LastRun: t.Last, LastOK: t.LastOK, LastMsg: t.LastMsg,
-		Created: t.Created, When: jobs.When{Mode: jobs.ModeWindow, Days: t.Days, Start: t.At}, Params: map[string]string{}}
+		Created: t.Created, When: t.When, Params: map[string]string{}}
 	if !t.Enabled {
 		j.Next = time.Time{}
 	}

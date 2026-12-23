@@ -36,12 +36,12 @@
 <details open><summary>Commands</summary><pre class="script">{{.Commands}}</pre></details>
 {{if .Policy}}<p class="help">{{.Policy}}</p>{{end}}</article>{{end}}{{end}}{{end}}
 {{if .AlsoOS}}<p class="help">The operating system is not in this update.{{range .AlsoOS}} <a href="{{.URL}}">Also update the operating system of {{.Name}}</a>{{end}}</p>{{end}}
-{{range .Scan}}<article class="card"><b>New host key for {{.Name}} ({{.Addr}})</b>
+{{range .Scan}}<article class="card askmore"><b>New host key for {{.Name}} ({{.Addr}})</b>
 <p class="help">Lighthouse reached the machine and read its SSH host key. Compare this fingerprint with <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on the machine.</p>
 <p><code>{{.Fingerprint}}</code></p>
 <input type="hidden" name="addr_{{.TID}}" value="{{.Addr}}">
 <label class="check"><input type="checkbox" name="trust_{{.TID}}" value="{{.Fingerprint}}" required> This is the right machine: pin this key</label></article>{{end}}
-{{if .Warns}}<article class="card"><b>Preflight warnings</b><ul class="list">{{range .Warns}}<li>{{.}}</li>{{end}}</ul>
+{{if .Warns}}<article class="card askmore"><b>Preflight warnings</b><ul class="list">{{range .Warns}}<li>{{.}}</li>{{end}}</ul>
 <label class="check"><input type="checkbox" name="confirm_warn" value="1" required> I understand and want to go on</label></article>{{end}}
 <h3>Connect</h3>
 {{range .Needs}}<article class="card"><details class="needlogin"{{if or (not .Stored) .NoAddr .Cand .Locked}} open{{end}}><summary><b>{{.Name}}</b>{{if .Stored}} <span class="pill ok">stored login: {{.Stored}}</span>{{end}}</summary>

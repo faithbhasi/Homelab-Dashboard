@@ -366,6 +366,7 @@ type loginNeed struct {
 	Helper bool   // the helper script is installed (a stored login may then run OS updates)
 	HasOS  bool   // the update includes the operating system
 	Locked bool   // locked to Notify only
+	Stop   bool   // it cannot go on without the helper script: this run needs a saved login
 }
 
 type previewGroup struct {
@@ -410,21 +411,7 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 			if err != nil {
 				continue
 			}
-			n := &loginNeed{TID: tg.ID, Name: tg.Name, Locked: tg.NotifyOnly(), Helper: tg.Config["helper"] == "1"}
-			_, _, aerr := sched.SSHEndpoint(tg)
-			n.NoAddr = aerr != nil
-			n.Addr, n.User = s.guessLogin(tg)
-			n.Pinned = tg.Config["patch_host_key"] != ""
-			if pk, _, _, _, err := parseAuthorizedKey(tg.Config["patch_host_key"]); err == nil {
-				n.Fpr = checksFingerprint(pk)
-			}
-			if !n.Pinned && tg.Config["ssh_cand_key"] != "" {
-				if pk, _, _, _, err := parseAuthorizedKey(tg.Config["ssh_cand_key"]); err == nil {
-					n.Cand = checksFingerprint(pk)
-				}
-			}
-			n.Stored = s.storedUser(tg.ID)
-			needs[tg.ID] = n
+			needs[tg.ID] = s.loginNeed(tg)
 			order = append(order, tg.ID)
 		}
 	}
@@ -524,6 +511,25 @@ func (s *Server) policyNote(j *jobs.Job) string {
 	return j.Subject + ": " + p.Allows()
 }
 
+// loginNeed is what Lighthouse knows about signing in to a system.
+func (s *Server) loginNeed(tg *store.Target) *loginNeed {
+	n := &loginNeed{TID: tg.ID, Name: tg.Name, Locked: tg.NotifyOnly(), Helper: tg.Config["helper"] == "1"}
+	_, _, aerr := sched.SSHEndpoint(tg)
+	n.NoAddr = aerr != nil
+	n.Addr, n.User = s.guessLogin(tg)
+	n.Pinned = tg.Config["patch_host_key"] != ""
+	if pk, _, _, _, err := parseAuthorizedKey(tg.Config["patch_host_key"]); err == nil {
+		n.Fpr = checksFingerprint(pk)
+	}
+	if !n.Pinned && tg.Config["ssh_cand_key"] != "" {
+		if pk, _, _, _, err := parseAuthorizedKey(tg.Config["ssh_cand_key"]); err == nil {
+			n.Cand = checksFingerprint(pk)
+		}
+	}
+	n.Stored = s.storedUser(tg.ID)
+	return n
+}
+
 // storedUser is the user name of the stored encrypted SSH login of a system, or "".
 func (s *Server) storedUser(tid int64) string {
 	c, err := s.storedLogin(tid)
@@ -582,9 +588,9 @@ func whenSummary(j *jobs.Job, now time.Time) string {
 		return "Armed for " + j.When.At.Format("Mon 2 Jan 15:04") + " (in " + humanDur(in) + ")"
 	case j.When.Mode == jobs.ModeWindow && j.State == jobs.Armed:
 		if j.Paused {
-			return "Every " + daysText(j.When.Days) + " at " + j.When.Start + " (paused)"
+			return sentence(j.When.Text()) + " (paused)"
 		}
-		return "Every " + daysText(j.When.Days) + " at " + j.When.Start
+		return sentence(j.When.Text())
 	}
 	return ""
 }

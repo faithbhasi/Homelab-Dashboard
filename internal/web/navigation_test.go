@@ -47,14 +47,6 @@ func TestNavigationLayout(t *testing.T) {
 			t.Errorf("%s: %d, no settings sub-nav", p, c)
 		}
 	}
-	for _, p := range []string{"/automation"} {
-		_, body, _ := h.get(p)
-		for _, want := range []string{`id="new-script"`, `id="storage"`} {
-			if !strings.Contains(body, want) {
-				t.Errorf("%s lacks %s", p, want)
-			}
-		}
-	}
 	if _, body, _ := h.get("/systems"); !strings.Contains(body, `class="systbl`) {
 		t.Error("systems page lacks the toolbar, category sections or a row drawer")
 	}

@@ -147,11 +147,13 @@ const (
 
 // When is the timing of a job.
 type When struct {
-	Mode   Mode          `json:"mode"`
-	At     time.Time     `json:"at,omitempty"`     // ModeAt
-	Days   int           `json:"days,omitempty"`   // ModeWindow: bit 0 = Sunday ... bit 6 = Saturday
-	Start  string        `json:"start,omitempty"`  // ModeWindow: HH:MM in the server's time zone
-	Length time.Duration `json:"length,omitempty"` // ModeWindow: how long after Start the job may still begin
+	Mode Mode      `json:"mode"`
+	At   time.Time `json:"at,omitempty"`   // ModeAt
+	Days int       `json:"days,omitempty"` // ModeWindow: bit 0 = Sunday ... bit 6 = Saturday
+	// MonthDay (ModeWindow) is a day of every month instead of Days; a shorter month uses its last day
+	MonthDay int           `json:"month_day,omitempty"`
+	Start    string        `json:"start,omitempty"`  // ModeWindow: HH:MM in the server's time zone
+	Length   time.Duration `json:"length,omitempty"` // ModeWindow: how long after Start the job may still begin
 }
 
 // DefaultLength is how far past its start a scheduled run may still begin. Longer than this and the
@@ -178,7 +180,7 @@ func (w When) Validate() error {
 			return errors.New("choose a time")
 		}
 	case ModeWindow:
-		if w.Days&0x7f == 0 {
+		if w.MonthDay < 0 || w.MonthDay > 31 || (w.MonthDay == 0 && w.Days&0x7f == 0) {
 			return errors.New("choose at least one day")
 		}
 		if t, err := time.Parse("15:04", w.Start); err != nil || t.Format("15:04") != w.Start {
@@ -220,9 +222,63 @@ func (w When) Next(now time.Time) time.Time {
 	case ModeAt:
 		return w.At
 	case ModeWindow:
+		if w.MonthDay > 0 {
+			return nextMonthDay(now, w.MonthDay, w.Start)
+		}
 		return NextDue(now, w.Days, w.Start)
 	}
 	return time.Time{}
+}
+
+func nextMonthDay(now time.Time, day int, hhmm string) time.Time {
+	t, _ := time.Parse("15:04", hhmm)
+	for i := 0; ; i++ {
+		last := time.Date(now.Year(), now.Month()+time.Month(i)+1, 0, 0, 0, 0, 0, now.Location())
+		if c := time.Date(last.Year(), last.Month(), min(day, last.Day()), t.Hour(), t.Minute(), 0, 0, now.Location()); c.After(now) {
+			return c
+		}
+	}
+}
+
+// Upcoming is the next n runs after now.
+func (w When) Upcoming(now time.Time, n int) (out []time.Time) {
+	for w.Recurring() && len(out) < n {
+		if now = w.Next(now); now.IsZero() {
+			break
+		}
+		out = append(out, now)
+	}
+	if w.Mode == ModeAt {
+		out = append(out, w.At)
+	}
+	return out
+}
+
+// Text is the timing in words, to follow "Restart web on Docker-VM ".
+func (w When) Text() string {
+	switch {
+	case w.Mode == ModeAt:
+		return "on " + w.At.Format("Mon 2 Jan 2006 at 15:04")
+	case w.Mode != ModeWindow:
+		return "now"
+	case w.MonthDay > 28:
+		return fmt.Sprintf("on day %d of every month, or its last day, at %s", w.MonthDay, w.Start)
+	case w.MonthDay > 0:
+		return fmt.Sprintf("on day %d of every month at %s", w.MonthDay, w.Start)
+	case w.Days&0x7f == 0x7f:
+		return "every day at " + w.Start
+	}
+	var ds []string
+	for i := 1; i <= 7; i++ { // Monday first
+		if d := time.Weekday(i % 7); w.Days&(1<<d) != 0 {
+			ds = append(ds, d.String())
+		}
+	}
+	days := strings.Join(ds, ", ")
+	if n := len(ds); n > 1 {
+		days = strings.Join(ds[:n-1], ", ") + " and " + ds[n-1]
+	}
+	return "every " + days + " at " + w.Start
 }
 
 // Guardrails are the safety checks around a job. The zero value switches nothing extra on.

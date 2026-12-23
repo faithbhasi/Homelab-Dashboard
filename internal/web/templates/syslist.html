@@ -35,10 +35,6 @@
 {{- else if .Ctl.Running}}<a role="menuitem" href="{{.Ctl.Base}}/reboot?n={{.Name}}">Restart</a><a role="menuitem" href="{{.Ctl.Base}}/shutdown?n={{.Name}}">Stop</a><a role="menuitem" href="{{.Ctl.Base}}/stop?n={{.Name}}">Force stop</a>{{else}}<a role="menuitem" href="{{.Ctl.Base}}/start?n={{.Name}}">Start</a>{{end}}
 {{- else if eq .Kind "host"}}<a role="menuitem" href="/systems/{{.HostID}}/power/reboot">Restart</a><a role="menuitem" href="/systems/{{.HostID}}/power/shutdown">Stop</a>{{end}}{{end}}
 
-{{define "savedviews"}}{{with .L}}<div class="savedviews"><span class="help">Saved views</span>
-{{range .Views}}<span class="chipv"><a href="{{.URL}}">{{.Name}}</a><form method="post" action="/views/delete" class="inl"><input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="path" value="{{.Path}}"><button class="icon" aria-label="Remove the view {{.Name}}">×</button></form></span>{{end}}
-<details class="saveview"><summary class="btn secondary sm">Save this view</summary><form method="post" action="/views/save" class="inl"><input type="hidden" name="csrf" value="{{$.P.CSRF}}"><input type="hidden" name="path" value="{{.ViewPath}}"><input type="hidden" name="query" value="{{.CurQ}}"><input name="name" required maxlength="40" placeholder="Name this view" aria-label="Name of the view"><button class="sm">Save</button></form></details></div>{{end}}{{end}}
-
 {{define "foundrows"}}<ul class="list foundrows">{{range .}}<li><input type="hidden" name="page" value="{{.Key}}"><label class="check"><input type="checkbox" name="tile" value="{{.Key}}"{{if .On}} checked{{end}}> <span><b>{{.Name}}</b>{{if .Group}} <span class="help">{{.Group}}</span>{{end}} <span class="help">{{.URL}}</span></span></label></li>{{end}}</ul>{{end}}
 
 {{define "systabs"}}<nav class="setnav" aria-label="Systems views">

@@ -41,7 +41,7 @@
 })();
 
 // Command palette and shortcuts, all optional. In the jump menu, typing narrows the list of pages, systems and
-// saved views as you type, and Enter opens the first one left (with nothing left, Enter searches the apps as before).
+// pages as you type, and Enter opens the first one left (with nothing left, Enter searches the apps as before).
 // "g" then a letter goes to a page, "?" lists the shortcuts. Nothing is stored and no request is made.
 (function () {
   var j = document.getElementById('jump');

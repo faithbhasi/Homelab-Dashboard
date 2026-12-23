@@ -415,10 +415,8 @@ func TestSystemsPageHasNoUpdateControlsAndPatchingTabHasThem(t *testing.T) {
 	if strings.Contains(body, `/mode"`) || strings.Contains(body, "Set mode") || strings.Contains(body, "<th>Mode</th>") {
 		t.Error("the Patching & updates view must have no Mode column or Set mode control")
 	}
-	for _, want := range []string{`action="/systems/apply"`, "Update now", "Apply to selected"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the Patching & updates view lacks %q", want)
-		}
+	if !strings.Contains(body, ">Update</button>") {
+		t.Error("the Updates tab lacks the Update button")
 	}
 }
 

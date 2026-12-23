@@ -1,292 +1,365 @@
 package web
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
-	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
-// The "+ New" flow of Automation: What, Where, When, Review, then the password and code. Every step is a
-// plain page that carries what was chosen so far in the address, so it works without JavaScript and the Back
-// button does what it should. Nothing is created until the last step, which posts to the same handlers the
-// older forms used (/schedules for power and scripts, /systems/{id}/window for recurring updates).
+// The New menu of Automation: Update, Restart / start / stop, Run a script. GET shows the Where and When
+// steps; posting them changes nothing and answers with the rest: Login (when no saved one fits), Review and
+// Confirm. The last button posts to what does the work: /updates/{batch}/run or /schedules. newflow.js shows
+// one step at a time in the popup and keeps everything that was typed.
 
-var newSteps = []string{"what", "where", "when", "review", "confirm"}
-
-// newPick is one target in the run-on picker.
-type newPick struct {
-	Value, Label, Kind string // Kind is Host, VM, LXC or Container
-}
-
-type newPickGroup struct {
-	System string
-	Items  []newPick
-	Err    string
-}
-
-var powerActions = map[string][]string{
-	"Container": {"restart", "start", "stop"},
-	"VM":        {"shutdown", "reboot", "start", "stop"},
-	"LXC":       {"shutdown", "reboot", "start", "stop"},
-}
+var flowTitles = map[string]string{"update": "New update", "power": "Restart / start / stop", "script": "Run a script"}
 
 func (s *Server) registerNewRoutes() {
 	s.mux.HandleFunc("GET /automation/new", s.protected(s.newFlow))
+	s.mux.HandleFunc("POST /automation/new", s.protected(s.newFlowReview))
+	s.mux.HandleFunc("GET /automation/when", s.protected(s.newFlowWhen))
 }
 
-// pickGroups is the run-on picker for what was chosen in step 1.
-func (s *Server) pickGroups(r *http.Request, what string) []newPickGroup {
-	var out []newPickGroup
-	switch what {
-	case "update":
-		var g newPickGroup
-		ts, _ := s.Store.Targets()
-		for _, t := range ts {
-			if t.Config["patch_addr"] != "" || t.Kind == "docker" || t.Kind == "proxmox" || t.Kind == "linux" {
-				g.Items = append(g.Items, newPick{"h|" + strconv.FormatInt(t.ID, 10), t.Name, "Host"})
+// flowPick is one line of the Where step.
+type flowPick struct {
+	Value, Name, Host, Note string
+	Waiting, On             bool
+}
+
+// updatePicks are the machines and containers Lighthouse can update, what waits first.
+func (s *Server) updatePicks(picked []string) (out []flowPick) {
+	cs, _ := s.cards()
+	for _, g := range s.buildSystems(cs, nil) {
+		if !g.Host.Patchable || g.Host.C.T.NotifyOnly() {
+			continue
+		}
+		for _, r := range append([]sysRow{g.Host}, g.Children...) {
+			if r.Gone || (r.Kind != "host" && (r.Kind != "container" || r.UpdKind == "local")) {
+				continue
 			}
-		}
-		if len(g.Items) > 0 {
-			g.System = "Hosts"
-			out = append(out, g)
-		}
-	case "power", "script":
-		for _, og := range s.scheduleGroups(r.Context()) {
-			g := newPickGroup{System: og.System, Err: og.Err}
-			for _, o := range og.Opts {
-				if (what == "script") == (o.Kind == "Script") {
-					g.Items = append(g.Items, newPick{o.Value, o.Label, o.Kind})
+			p := flowPick{Value: r.Sel, Name: orStr(r.Show, r.Name), Host: r.Host, On: slices.Contains(picked, r.Sel)}
+			n := r.Pending
+			if r.Kind == "host" {
+				p.Host = "Operating system"
+				if r.C.T.Kind == "docker" {
+					n = 0 // what waits there is its containers
+					if at, ok := s.osUpdatedAt(r.HostID); ok {
+						p.Note = "Updated " + at.Format("2 Jan")
+					}
 				}
 			}
-			if len(g.Items) > 0 || g.Err != "" {
-				out = append(out, g)
+			if n > 0 {
+				p.Waiting, p.Note = true, strconv.Itoa(n)+" waiting"
 			}
+			out = append(out, p)
 		}
 	}
+	slices.SortStableFunc(out, func(a, b flowPick) int {
+		if a.Waiting != b.Waiting {
+			return map[bool]int{true: -1, false: 1}[a.Waiting]
+		}
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	return out
-}
-
-func pickKind(v string) string {
-	switch {
-	case strings.HasPrefix(v, "d|"):
-		return "Container"
-	case strings.HasPrefix(v, "g|") && strings.Contains(v, "|lxc|"):
-		return "LXC"
-	case strings.HasPrefix(v, "g|"):
-		return "VM"
-	case strings.HasPrefix(v, "s|"):
-		return "Script"
-	}
-	return "Host"
 }
 
 func (s *Server) newFlow(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	q := r.URL.Query()
-	what := oneOf(q.Get("what"), []string{"update", "power", "script"}, "")
-	where := s.withNode(r.Context(), q.Get("where"))
-	if where != q.Get("where") {
-		q.Set("where", where)
-	}
-	if q.Get("repeat") == "daily" {
-		q["day"] = []string{"0", "1", "2", "3", "4", "5", "6"}
-	}
-	step := oneOf(q.Get("step"), newSteps, "what")
-	data := map[string]any{"Title": "New automation", "What": what, "Where": where, "Name": clean(q.Get("name"), 60), "Action": q.Get("action"),
-		"At": q.Get("at"), "Late": q.Get("late"), "Days": dayNames, "Local": !strings.HasPrefix(ses.User.Name, "oidc:")}
-	if data["At"] == "" {
-		data["At"] = "03:00"
-	}
-	if data["Late"] == "" {
-		data["Late"] = "10"
-	}
-	picked := map[int]bool{}
-	for _, d := range q["day"] {
-		if n, err := strconv.Atoi(d); err == nil && n >= 0 && n <= 6 {
-			picked[n] = true
+	r.ParseForm()
+	what := oneOf(r.FormValue("what"), []string{"update", "power", "script"}, "update")
+	d := map[string]any{"Title": flowTitles[what], "What": what, "Today": time.Now().Format("2006-01-02"), "Time": "03:00", "Days": dayNames, "TZ": zoneName()}
+	switch what {
+	case "update":
+		d["Picks"] = s.updatePicks(r.Form["sel"])
+	case "power":
+		var picks []flowPick
+		var errs []string
+		for _, g := range s.scheduleGroups(r.Context()) {
+			if g.Err != "" {
+				errs = append(errs, g.System+": "+g.Err)
+			}
+			for _, o := range g.Opts {
+				picks = append(picks, flowPick{Value: o.Value, Name: o.Label, Host: g.System, Note: o.Kind, On: o.Value == r.FormValue("subject")})
+			}
 		}
-	}
-	if len(q["day"]) == 0 && q.Get("step") != "confirm" && q.Get("step") != "review" {
-		picked[0], picked[6] = true, true
-	}
-	data["Picked"] = picked
-	// a later step needs the earlier ones
-	need := map[string]bool{}
-	switch step {
-	case "where":
-		need["what"] = what == ""
-	case "when", "review", "confirm":
-		need["what"] = what == ""
-		need["where"] = what != "" && where == ""
-	}
-	switch {
-	case need["what"]:
-		step = "what"
-	case need["where"]:
-		step = "where"
-	}
-	if step == "review" || step == "confirm" {
-		if len(picked) == 0 || !validHHMM(data["At"].(string)) {
-			data["Error"] = "Choose at least one day and a time like 03:00."
-			step = "when"
+		d["Picks"], d["PickErrs"] = picks, errs
+	case "script":
+		sid, _ := strconv.ParseInt(r.FormValue("script"), 10, 64)
+		scripts, _ := s.Store.Scripts()
+		d["Scripts"], d["Script"] = scripts, sid
+		var picks []flowPick
+		for _, t := range s.scriptSystems() {
+			picks = append(picks, flowPick{Value: itoa(t.ID), Name: t.Name, Note: specs[t.Kind].Title})
 		}
+		d["Picks"] = picks
 	}
-	kind := pickKind(where)
-	data["Kind"] = kind
-	data["Actions"] = powerActions[kind]
-	if what == "power" && step != "what" && step != "where" && step != "when" || what == "power" && step == "when" {
-		if data["Action"] == "" && len(powerActions[kind]) > 0 {
-			data["Action"] = powerActions[kind][0]
+	s.render(w, r, ses, "automation_new", 200, d)
+}
+
+// formTiming reads the When step: repeat is now, once, daily, weekly or monthly.
+func formTiming(r *http.Request, now time.Time) (jobs.When, error) {
+	r.ParseForm()
+	at := strings.TrimSpace(r.FormValue("time"))
+	w := jobs.When{Mode: jobs.ModeWindow, Start: at}
+	switch r.FormValue("repeat") {
+	case "now":
+		return jobs.When{Mode: jobs.ModeNow}, nil
+	case "once":
+		t, err := wallTime(strings.TrimSpace(r.FormValue("date"))+"T"+at, now)
+		return jobs.When{Mode: jobs.ModeAt, At: t}, err
+	case "daily":
+		w.Days = 0x7f
+	case "weekly":
+		w.Days = parseDays(r)
+	case "monthly":
+		if w.MonthDay, _ = strconv.Atoi(r.FormValue("month_day")); w.MonthDay < 1 {
+			return w, errors.New("choose a day of the month")
 		}
+	default:
+		return w, errors.New("choose when: now, once, daily, weekly or monthly")
 	}
-	data["Step"], data["Steps"] = step, []string{"What", "Where", "When", "Review", "Confirm"}
-	data["StepIdx"] = indexOf(newSteps, step)
-	if step == "where" {
-		data["Groups"] = s.pickGroups(r, what)
+	return w, w.Validate()
+}
+
+func sentence(v string) string {
+	if v == "" {
+		return ""
 	}
-	// the sentence and the commands for the review step
-	days := make([]string, 0, 7)
-	mask := 0
-	for i := 0; i < 7; i++ {
-		if picked[i] {
-			days = append(days, dayNames[i])
-			mask |= 1 << uint(i)
+	return strings.ToUpper(v[:1]) + v[1:]
+}
+
+func nextRuns(w jobs.When, now time.Time) string {
+	var out []string
+	for _, t := range w.Upcoming(now, 3) {
+		out = append(out, t.Format("Mon 2 Jan"))
+	}
+	return strings.Join(out, ", ")
+}
+
+// newFlowWhen tells the When step in words what is picked, so the dates come from the same code that runs it.
+func (s *Server) newFlowWhen(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	tm, err := formTiming(r, time.Now())
+	out := map[string]string{"text": sentence(tm.Text())}
+	if err != nil {
+		out = map[string]string{"text": sentence(err.Error())}
+	} else if tm.Recurring() {
+		out["next"] = nextRuns(tm, time.Now())
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(out)
+}
+
+func listOf(v []string) string {
+	switch n := len(v); {
+	case n == 0:
+		return ""
+	case n == 1:
+		return v[0]
+	case n > 4:
+		return strings.Join(v[:3], ", ") + " and " + strconv.Itoa(n-3) + " more"
+	default:
+		return strings.Join(v[:n-1], ", ") + " and " + v[n-1]
+	}
+}
+
+// newFlowReview checks the first two steps and shows what is left. Nothing runs and nothing is saved here,
+// except the previewed update the last button confirms.
+func (s *Server) newFlowReview(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	bad := func(msg string) { s.fail(w, r, ses, 400, msg) }
+	if code, msg := s.act(r, ses); code != 0 {
+		s.fail(w, r, ses, code, msg)
+		return
+	}
+	what := r.FormValue("what")
+	tm, err := formTiming(r, time.Now())
+	if err != nil {
+		bad(sentence(err.Error()) + ".")
+		return
+	}
+	later := tm.Mode != jobs.ModeNow
+	d := map[string]any{"Title": flowTitles[what], "What": what, "Ready": true, "When": sentence(tm.Text()), "Next": "",
+		"Go": map[bool]string{true: "Save", false: map[string]string{"update": "Update now", "power": "Do it now", "script": "Run now"}[what]}[later]}
+	if tm.Recurring() {
+		d["Next"] = nextRuns(tm, time.Now())
+	}
+	var asks []string
+	carry := []string{"what", "repeat", "date", "time", "day", "month_day"}
+	switch what {
+	case "update":
+		sel := s.selections(r)
+		if len(sel) == 0 {
+			bad("Tick what to update.")
+			return
 		}
-	}
-	data["DaysText"] = daysText(mask)
-	data["PickedNames"] = days
-	if step == "review" || step == "confirm" {
-		data["Summary"], data["Commands"], data["Target"] = s.newSummary(what, where, q.Get("action"), data["At"].(string), mask)
-		data["Carry"] = carryFields(q, "what", "where", "name", "action", "at", "late", "day")
-		data["StoreCred"] = s.Store.Setting("store_cred", "0") == "1"
-		data["HoldDays"] = s.holdDays()
-		data["WindowDays"] = windowDayValues(mask)
-		if what == "update" {
-			if id := hostID(where); id != 0 {
-				data["WinID"] = id
-				data["NoLogin"] = s.storedUser(id) == ""
+		s.cancelPreview(r.FormValue("from"), s.actor(ses))
+		ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
+		batch, js, skipped := s.buildUpdates(ctx, sel, false, s.actor(ses), "")
+		cancel()
+		if len(js) == 0 {
+			why := "Nothing you ticked can be updated."
+			for _, k := range skipped {
+				why += " " + k.What + ": " + k.Why + "."
+			}
+			bad(why)
+			return
+		}
+		s.Store.Audit(s.actor(ses), "update-preview", strconv.Itoa(len(js))+" job(s) previewed")
+		names := s.targetNames()
+		var things, cmds, signs []string
+		var needs []*loginNeed
+		at := map[int64]*loginNeed{}
+		for _, j := range js {
+			if j.Kind == jobs.KindOS {
+				things = append(things, "the operating system of "+names[j.TargetID])
+			} else {
+				things = append(things, j.Subject+" on "+names[j.TargetID])
+			}
+			cmds = append(cmds, "# "+j.Label+"\n"+j.P("commands"))
+			if at[j.TargetID] == nil {
+				tg, err := s.Store.Target(j.TargetID)
+				if err != nil {
+					continue
+				}
+				at[j.TargetID] = s.loginNeed(tg)
+				needs = append(needs, at[j.TargetID])
+			}
+			at[j.TargetID].HasOS = at[j.TargetID].HasOS || j.Kind == jobs.KindOS
+		}
+		asks = append(asks, map[jobs.Mode]string{jobs.ModeNow: askUpdate, jobs.ModeAt: askArm, jobs.ModeWindow: askSchedule}[tm.Mode])
+		hours, _ := strconv.Atoi(s.Store.Setting("arm_hours", "24"))
+		must := tm.Recurring() || (tm.Mode == jobs.ModeAt && time.Until(tm.At)+time.Hour > time.Duration(hours)*time.Hour)
+		var ask []*loginNeed
+		save := true
+		for _, n := range needs {
+			rootShell := n.HasOS && !n.Helper // a saved login may update an operating system only through the helper
+			if n.Stored != "" && !n.NoAddr && !rootShell {
+				signs = append(signs, n.Name+" as "+n.Stored+" (saved login)")
+				continue
+			}
+			save = save && !rootShell
+			n.Stop = rootShell && must
+			ask = append(ask, n)
+		}
+		d["Post"], d["Batch"], d["Needs"], d["Skipped"], d["Signs"] = "/updates/"+batch+"/run", batch, ask, skipped, signs
+		d["Must"], d["CanSave"] = must && save, save && len(ask) > 0
+		d["Sentence"], d["Commands"] = "Update "+listOf(things)+" "+tm.Text()+".", strings.Join(cmds, "\n\n")
+	case "power", "script":
+		t, tg, msg, code := s.taskFromForm(r)
+		if msg != "" {
+			s.fail(w, r, ses, code, msg)
+			return
+		}
+		d["Post"], d["Sentence"] = "/schedules", t.Label+" "+tm.Text()+"."
+		carry = append(carry, "subject", "action", "script", "system")
+		asks = taskAsks(t)
+		if later {
+			asks = append(asks, askSchedule)
+		}
+		d["HoldDays"] = s.holdDays()
+		switch t.Kind {
+		case "docker":
+			d["Commands"] = "docker " + t.Action + " " + t.Subject
+		case "guest":
+			d["Commands"] = "POST /nodes/" + t.Node + "/" + t.CType + "/" + t.Subject + "/status/" + t.Action
+			d["Token"], d["TokenID"], d["CanSave"] = tg.Name, s.Store.Setting("token_id:"+itoa(tg.ID), ""), later
+		case "script":
+			sid, _ := strconv.ParseInt(t.Subject, 10, 64)
+			if sc, err := s.Store.Script(sid); err == nil {
+				d["Commands"] = sc.Body
+			}
+			n := s.loginNeed(tg)
+			if n.Stored == "" {
+				d["SSH"], d["CanSave"] = n, true
+			} else {
+				d["Signs"] = []string{n.Name + " as " + n.Stored + " (saved login)"}
 			}
 		}
 	}
-	data["Flow"] = newURL(q, "")
-	data["Flash"] = flashFrom(r)
-	s.render(w, r, ses, "automation_new", 200, data)
-}
-
-func hostID(where string) int64 {
-	if p := strings.Split(where, "|"); len(p) == 2 && p[0] == "h" {
-		n, _ := strconv.ParseInt(p[1], 10, 64)
-		return n
+	if d["Must"] == true {
+		asks = append(asks, askSaveLogin)
 	}
-	return 0
-}
-
-func windowDayValues(mask int) []string {
-	var out []string
-	for i, n := range winDayNames {
-		if mask&(1<<uint(i)) != 0 {
-			out = append(out, n)
-		}
+	data := map[string]any{"User": ses.User.Name}
+	d["Code"] = s.needCode(data, asks...)
+	if canSave, _ := d["CanSave"].(bool); canSave && !s.asksAny(asks...) && s.asks(askSaveLogin) {
+		d["SaveCode"] = s.maybeCode(data, askSaveLogin) // asked only when the box is ticked
 	}
-	return out
+	d["Later"] = later
+	d["Carry"] = carryFields(r, carry...)
+	s.render(w, r, ses, "automation_new", 200, d)
 }
 
-func indexOf(l []string, v string) int {
-	for i, x := range l {
-		if x == v {
-			return i
-		}
-	}
-	return 0
-}
-
-// carryFields keeps what was chosen so far as hidden form fields.
-func carryFields(q url.Values, keys ...string) [][2]string {
+// carryFields keeps the first two steps as hidden fields, for a browser without JavaScript.
+func carryFields(r *http.Request, keys ...string) [][2]string {
 	var out [][2]string
 	for _, k := range keys {
-		for _, v := range q[k] {
+		for _, v := range r.Form[k] {
 			out = append(out, [2]string{k, v})
 		}
 	}
 	return out
 }
 
-// newURL is the address of a step with what was chosen so far.
-func newURL(q url.Values, step string) string {
-	v := url.Values{}
-	for k, x := range q {
-		if k != "step" {
-			v[k] = x
-		}
+// taskFromForm reads what a schedule or an immediate run acts on, and checks that it may. msg is empty when it may.
+func (s *Server) taskFromForm(r *http.Request) (t *store.Task, tg *store.Target, msg string, code int) {
+	action, parts := r.FormValue("action"), strings.Split(r.FormValue("subject"), "|")
+	if sc := r.FormValue("script"); sc != "" {
+		parts, action = []string{"s", sc, r.FormValue("system")}, "run"
 	}
-	return "/automation/new?" + v.Encode()
-}
-
-// newSummary says in one sentence what will happen, and shows the commands that will run.
-func (s *Server) newSummary(what, where, action, at string, mask int) (summary, commands, target string) {
-	when := "every " + daysText(mask) + " at " + at
-	p := strings.Split(where, "|")
+	id := func(v string) int64 { n, _ := strconv.ParseInt(v, 10, 64); return n }
+	t = &store.Task{Action: action}
 	switch {
-	case what == "update" && len(p) == 2:
-		id, _ := strconv.ParseInt(p[1], 10, 64)
-		if t, err := s.Store.Target(id); err == nil {
-			target = t.Name
+	case len(parts) == 3 && parts[0] == "d":
+		t.Kind, t.TargetID, t.Subject = "docker", id(parts[1]), parts[2]
+		if !sched.DockerActions[action] {
+			return nil, nil, "Containers can be restarted, started or stopped.", 400
 		}
-		return "Update " + target + " " + when + ".", "# Lighthouse updates what you ticked in the update dialog of " + target + ", using its stored login:\n# - the operating system (apt, dnf or the helper script)\n# - containers whose policy is Auto", target
-	case what == "power" && len(p) >= 3 && p[0] == "d":
-		id, _ := strconv.ParseInt(p[1], 10, 64)
-		if t, err := s.Store.Target(id); err == nil {
-			target = t.Name
+	case len(parts) == 5 && parts[0] == "g" && (parts[3] == "qemu" || parts[3] == "lxc") && id(parts[4]) > 0:
+		t.Kind, t.TargetID, t.Node, t.CType, t.Subject = "guest", id(parts[1]), parts[2], parts[3], parts[4]
+		t.Action = orStr(map[string]string{"restart": "reboot", "stop": "shutdown"}[action], action)
+		if !sched.GuestActions[t.Action] {
+			return nil, nil, "VMs and LXCs can be restarted, started or stopped.", 400
 		}
-		return strings.ToUpper(action[:1]) + action[1:] + " container " + p[2] + " on " + target + " " + when + ".", "docker " + action + " " + p[2], target
-	case what == "power" && len(p) == 5 && p[0] == "g":
-		id, _ := strconv.ParseInt(p[1], 10, 64)
-		if t, err := s.Store.Target(id); err == nil {
-			target = t.Name
-		}
-		kind := map[string]string{"qemu": "qm", "lxc": "pct"}[p[3]]
-		return strings.ToUpper(action[:1]) + action[1:] + " " + pickKind(where) + " " + p[4] + " on " + target + " " + when + ".", "POST /nodes/" + p[2] + "/" + p[3] + "/" + p[4] + "/status/" + action + "   (same as: " + kind + " " + action + " " + p[4] + ")", target
-	case what == "script" && len(p) == 3:
-		sid, _ := strconv.ParseInt(p[1], 10, 64)
-		tid, _ := strconv.ParseInt(p[2], 10, 64)
-		var body, name string
-		if sc, err := s.Store.Script(sid); err == nil {
-			body, name = sc.Body, sc.Name
-		}
-		if t, err := s.Store.Target(tid); err == nil {
-			target = t.Name
-		}
-		return "Run " + name + " on " + target + " " + when + ".", body, target
+	case len(parts) == 3 && parts[0] == "s" && action == "run":
+		t.Kind, t.Subject, t.TargetID = "script", parts[1], id(parts[2])
+	default:
+		return nil, nil, "Choose where to run it.", 400
 	}
-	return "", "", ""
-}
-
-// withNode fills in the Proxmox node of a VM or LXC pick when it is missing, from the live guest list, so
-// the preview never shows "/nodes//qemu/102".
-func (s *Server) withNode(ctx context.Context, where string) string {
-	p := strings.Split(where, "|")
-	if len(p) != 5 || p[0] != "g" || p[2] != "" {
-		return where
-	}
-	id, _ := strconv.ParseInt(p[1], 10, 64)
-	vmid, _ := strconv.Atoi(p[4])
-	t, err := s.Store.Target(id)
-	if err != nil {
-		return where
-	}
-	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	gs, err := s.guestList(cctx, t)
-	if err != nil {
-		return where
-	}
-	for _, g := range gs {
-		if g.VMID == vmid && g.Type == p[3] && g.Node != "" {
-			p[2] = g.Node
-			return strings.Join(p, "|")
+	tg, err := s.Store.Target(t.TargetID)
+	verb := map[string]string{"start": "Start ", "stop": "Stop ", "restart": "Restart ", "shutdown": "Shut down ", "reboot": "Restart "}[t.Action]
+	switch {
+	case t.Kind == "script":
+		sc, serr := s.Store.Script(id(t.Subject))
+		if err != nil || serr != nil {
+			return nil, nil, "Choose a script and a system to run it on.", 404
 		}
+		if _, _, e := sched.ScriptEndpoint(tg); e != nil {
+			return nil, nil, e.Error(), 403
+		}
+		t.Label = "Run " + sc.Name + " on " + tg.Name
+	case err != nil || tg.Kind != map[string]string{"docker": "docker", "guest": "proxmox"}[t.Kind] || tg.Config["control"] != "1":
+		return nil, nil, "That system does not have its power or start-and-stop option switched on.", 403
+	case t.Kind == "docker":
+		t.Label = verb + clean(t.Subject, 80) + " on " + tg.Name
+	default:
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		gs, err := s.guestList(ctx, tg)
+		i := slices.IndexFunc(gs, func(g checks.Guest) bool {
+			return strconv.Itoa(g.VMID) == t.Subject && g.Type == t.CType && (t.Node == "" || g.Node == t.Node)
+		})
+		if err != nil || i < 0 {
+			return nil, nil, "That VM or LXC was not found on " + tg.Name + ". Nothing was changed.", 404
+		}
+		t.Node, t.Label = gs[i].Node, verb+clean(gs[i].Name, 80)+" on "+tg.Name
 	}
-	return where
+	return t, tg, "", 0
 }

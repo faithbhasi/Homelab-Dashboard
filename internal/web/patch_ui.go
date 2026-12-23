@@ -172,20 +172,6 @@ func planOf(j *jobs.Job) storedPlan {
 	return p
 }
 
-func runState(j *jobs.Job) string {
-	switch j.State {
-	case jobs.Armed, jobs.Running, jobs.Verifying, jobs.Preview:
-		return "handed-off"
-	case jobs.Done:
-		return "done"
-	case jobs.Cancelled:
-		return "aborted"
-	case jobs.Skipped:
-		return "skipped"
-	}
-	return "failed"
-}
-
 // timerCancel removes the timer of a hand-off job from the machine itself. It needs the admin login
 // typed again, because it signs in to the machine.
 func (s *Server) timerCancel(w http.ResponseWriter, r *http.Request, ses *Sess) {

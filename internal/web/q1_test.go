@@ -19,30 +19,6 @@ func TestCustomiseIsADropDown(t *testing.T) {
 	}
 }
 
-// /automation lands on Scripts & patching, with that tab first; the old links still work.
-func TestAutomationTabOrderAndLanding(t *testing.T) {
-	h := newHarness(t)
-	h.login()
-	_, body, _ := h.get("/automation")
-	body = body[strings.Index(body, `aria-label="Automation views"`):]
-	a, b, c := strings.Index(body, ">Scripts &amp; patching<"), strings.Index(body, ">Armed &amp; schedules<"), strings.Index(body, ">Jobs<")
-	if !(a > 0 && a < b && b < c) {
-		t.Fatalf("tab order wrong: %d %d %d", a, b, c)
-	}
-	if !strings.Contains(body, `aria-current="page">Scripts &amp; patching`) {
-		t.Error("Scripts & patching must be the landing tab")
-	}
-	_, body, _ = h.get("/automation?view=schedules")
-	if !strings.Contains(body, `aria-current="page">Armed &amp; schedules`) || !strings.Contains(body, "Update schedule") {
-		t.Error("the schedules view and its empty-state text")
-	}
-	for _, old := range []string{"/automation?view=updates", "/automation?view=scripts", "/automation?view=jobs"} {
-		if c, _, _ := h.get(old); c != 200 {
-			t.Errorf("%s: %d", old, c)
-		}
-	}
-}
-
 // Updates that are merely waiting never count on the Automation badge.
 func TestAutomationBadgeIgnoresPendingUpdates(t *testing.T) {
 	h := newHarness(t)
