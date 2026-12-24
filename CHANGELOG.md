@@ -4,6 +4,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-23
 
+- **Sign-in page** The form is in the middle again on wide screens, as are first setup, the authenticator page and the code page.
 - **Security fixes** The optional SSH key filter (`lighthouse-ssh-gate`) let a second command through after a line break: **if you installed it, copy it again** from the system's update settings, which now show it. With single sign-on, a confirmation now needs a provider that says when you signed in (`auth_time`). The database file is private to Lighthouse's own user. Checks and alert channels follow the same rate limit as every other action.
 - **Polish** Labels in sentence case, small text on the same line as the name beside it, even gaps above buttons, line icons for the theme button and widget settings, and widgets listed by their real names. Tooltips no longer flash when a page loads.
 - **Automation** Four tabs: **Updates**, **Armed & schedules**, **Jobs** and **Scripts**. Saved views and the search boxes are gone. **New** updates systems, runs a script or restarts, stops or shuts down containers, VMs and LXCs, now or once, daily, weekly or monthly.

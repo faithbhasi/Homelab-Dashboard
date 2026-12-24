@@ -940,6 +940,7 @@ form:not(:has(input[name=ask_signin]:checked)) .riskbox{display:block}
 .topbar h1{font-size:18px}
 .topact,#pageact{display:flex;align-items:center;gap:10px}
 main{padding:22px 28px 40px;max-width:1290px;margin:0;animation:none}
+body.bare main{max-width:48rem;margin:0 auto} /* signed out: no menu beside it, so centred, and text lines up with the form */
 body.wide main{max-width:none}
 button,.btn{padding:7px 13px;font-size:1rem;font-weight:550;border-radius:8px;white-space:nowrap}
 .sm,.btn.sm,button.sm{padding:4px 10px;font-size:13px}
