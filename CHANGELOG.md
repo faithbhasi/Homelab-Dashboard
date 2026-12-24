@@ -7,6 +7,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 - **Apps and bookmarks** Small groups share a row instead of taking one each, and a long section no longer runs over the one below it.
 - **Adding and editing systems** The forms of Proxmox, Linux and Docker ask for the **SSH user** for updates, and the whole update login (for Home Assistant its update token) follows on the same page after saving. An address typed without `http://` and port gets the usual ones, and a failed test says when the port is missing and what the address was before.
 - **Start and Stop buttons** Every container, VM and LXC row under Systems shows the one that fits. With a read-only Docker proxy Lighthouse now does it **over SSH** at the machine's own address, see [docs/docker-control.md](docs/docker-control.md).
+- **Home Assistant** One token can now do both: **Use the check token** under Credentials takes over the one saved for checks, and pasting it is no longer refused.
 
 ## 2026-12-23
 

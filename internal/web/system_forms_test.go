@@ -28,7 +28,7 @@ func TestEverySystemFormHasItsUpdateLogin(t *testing.T) {
 			t.Errorf("%s: SSH user when adding: %v", sp.Kind, got)
 		}
 		if sp.Kind == "homeassistant" && !strings.Contains(add, "pdate token") {
-			t.Error("adding Home Assistant says that installing needs a second token")
+			t.Error("adding Home Assistant says that installing needs an update token")
 		}
 		if got := strings.Contains(edit, `name="ssh_user"`) && strings.Contains(edit, "Update login"); got != patchable[sp.Kind] {
 			t.Errorf("%s: update login when editing: %v", sp.Kind, got)

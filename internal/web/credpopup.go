@@ -62,9 +62,6 @@ func (s *Server) saveLogin(actor string, t *store.Target, c patch.Cred) error {
 	if sched.Endpoint(t) != nil {
 		return errors.New("Confirm the address and host key of the machine first, so the login can only ever go there.")
 	}
-	if err := s.Sched.NotCheckToken(t, string(c.Password)); err != nil {
-		return errors.New(sentence(err.Error()) + ".")
-	}
 	blob, key := sched.EncodeCred(c), sched.SSHCredKey(t.ID)
 	sealed := s.Box.Seal(blob, store.CredAAD(key))
 	secrets.Zero(blob)
@@ -226,7 +223,7 @@ func (s *Server) credPopupPost(w http.ResponseWriter, r *http.Request, ses *Sess
 
 	var asks []string
 	switch action {
-	case "login-save":
+	case "login-save", "login-same":
 		asks = []string{askSaveLogin}
 	case "setup": // it saves a login and runs a script as root
 		asks = []string{askSaveLogin, askScript}
@@ -296,6 +293,22 @@ func (s *Server) credPopupPost(w http.ResponseWriter, r *http.Request, ses *Sess
 		s.pinFromPopup(w, r, ses, t, show)
 	case "login-save":
 		if err := s.saveLogin(actor, t, typed); err != nil {
+			show(400, err.Error())
+			return
+		}
+		done("login-stored")
+	case "login-same": // Home Assistant only: its check token installs updates too, because the owner said so
+		if t.Kind != "homeassistant" || t.SecretSealed == "" {
+			show(400, "There is no saved check token to use.")
+			return
+		}
+		plain, err := s.Box.Open(t.SecretSealed, t.AAD())
+		if err != nil {
+			show(400, "The saved check token cannot be read. Save it again.")
+			return
+		}
+		defer secrets.Zero(plain)
+		if err := s.saveLogin(actor, t, patch.Cred{User: sched.HATokenUser, Password: plain}); err != nil {
 			show(400, err.Error())
 			return
 		}

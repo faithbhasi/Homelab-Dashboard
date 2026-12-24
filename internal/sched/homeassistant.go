@@ -3,7 +3,6 @@ package sched
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,7 +21,7 @@ import (
 )
 
 // Home Assistant is updated through its own API (the update.install action), never over SSH. Its update login is
-// a second long-lived token, kept in the place where other systems keep their SSH login, so everything that
+// a long-lived token, the one of the checks or another, kept in the place where other systems keep their SSH login, so everything that
 // erases, locks or asks for that login holds for it too.
 
 // HATokenUser stands where the SSH user name would be.
@@ -73,28 +72,12 @@ func haClient(tg *store.Target, timeout time.Duration) *http.Client {
 
 func haURL(tg *store.Target) string { return strings.TrimRight(tg.Config["url"], "/") }
 
-// NotCheckToken refuses the token of the checks as an update token: what may only look never installs.
-func (s *Scheduler) NotCheckToken(tg *store.Target, token string) error {
-	if tg.Kind != "homeassistant" || tg.SecretSealed == "" {
-		return nil
-	}
-	plain, err := s.Box.Open(tg.SecretSealed, tg.AAD())
-	defer secrets.Zero(plain)
-	if err == nil && subtle.ConstantTimeCompare(bytes.TrimSpace(plain), []byte(strings.TrimSpace(token))) == 1 {
-		return errors.New("this is the token used for checks, which never installs anything. Create a second long-lived token for updates")
-	}
-	return nil
-}
-
 // haPing checks an update token without changing anything.
 func (s *Scheduler) haPing(ctx context.Context, tg *store.Target, c patch.Cred) error {
 	if c.User != HATokenUser || len(c.Password) == 0 { // a login saved for SSH must not travel to its API
 		return errors.New("Home Assistant needs an update token, not an SSH login. Save one under Credentials")
 	}
 	token := string(c.Password)
-	if err := s.NotCheckToken(tg, token); err != nil {
-		return err
-	}
 	if _, err := haCall(ctx, haClient(tg, 20*time.Second), "GET", haURL(tg)+"/api/", token, nil); err != nil {
 		return haPlain(err)
 	}

@@ -3,7 +3,7 @@
 <div class="actions"><a class="btn" href="/systems/{{.T.ID}}/credentials">Credentials for {{.T.Name}}</a></div>
 {{else}}
 {{if $.Flash}}<p class="msg ok" role="status">{{$.Flash}}</p>{{end}}
-<section class="card" aria-labelledby="cr-check"><h3 id="cr-check">Check credential <span class="help">Read-only. Used to look for updates and usage, never to install anything.</span></h3>
+<section class="card" aria-labelledby="cr-check"><h3 id="cr-check">Check credential <span class="help">Read-only. Used to look for updates and usage, {{if .Token}}and to install them only if you choose the same token below.{{else}}never to install anything.{{end}}</span></h3>
 {{if .CheckE}}<p class="msg bad" role="alert">{{.CheckE}}</p>{{end}}{{if .CheckOK}}<p class="msg ok" role="status">{{.CheckOK}}</p>{{end}}
 {{if .Spec.SecretLabel}}
 <p>{{if .CheckSaved}}Saved login: <b>{{.CheckName}}</b>{{if not .CheckAt.IsZero}}, changed {{ago .CheckAt}}{{end}}.{{else}}Nothing saved.{{end}}</p>

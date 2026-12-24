@@ -49,6 +49,10 @@ const fs = require('fs');
   if (!/Updates itself/.test(t) || !/Update token/.test(t) || /SSH/.test(t)) bad('details popup: ' + t.slice(0, 300));
   await shot('ha-details');
 
+  await page.goto(base + '/systems/' + id + '/credentials');
+  if (!(await page.locator('button[value=login-same]').isVisible())) bad('no button to use the check token for updates');
+  await wide('ha credentials'); await shot('ha-credentials');
+
   await page.goto(base + '/updates/start?sel=' + id);
   t = await page.innerText('main');
   if (!/Update token/.test(t) || /SSH/.test(t)) bad('the update dialog must ask for the token only');
