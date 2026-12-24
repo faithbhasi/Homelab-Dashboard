@@ -3,13 +3,13 @@
 {{if .OK}}<p class="msg ok" role="status" data-toast>{{.OK}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
 <div class="cards two-up">
 <form method="post" action="/settings" class="card">
-  <h2>When to send</h2>
+  <h2>When to tell about updates</h2>
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="general"><input type="hidden" name="group" value="alerts">
-  <fieldset><legend>Alerts</legend>
+  <fieldset><legend>Available updates</legend>
     <label class="check"><input type="radio" name="alert_mode" value="daily"{{if ne .AlertMode "weekly"}} checked{{end}}> After a check, only when something is new</label>
     <label class="check"><input type="radio" name="alert_mode" value="weekly"{{if eq .AlertMode "weekly"}} checked{{end}}> One summary a week</label></fieldset>
   <label>Day of the weekly summary <select name="weekly_day">{{range .Days}}<option{{if eq . $.WeeklyDay}} selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <p class="help">New means an update that was not there before, or a check that starts failing. {{if .ExtURL}}Links in alerts open <code>{{.ExtURL}}</code>.{{else}}Alerts have no links until you set the <a href="/settings?s=address">external URL</a>.{{end}}</p>
+  <p class="help">New means an update that was not there before, or a check that starts failing. Everything else is sent as it happens. {{if .ExtURL}}Links in alerts open <code>{{.ExtURL}}</code>.{{else}}Alerts have no links until you set the <a href="/settings?s=address">external URL</a>.{{end}}</p>
   <button>Save</button>
 </form>
 <form method="post" action="/alerts" class="card" autocomplete="off">
@@ -19,6 +19,14 @@
   <label>Address <span class="help">A <a href="https://shoutrrr.nickfedor.com/services/overview/" target="_blank" rel="noopener noreferrer">Shoutrrr</a> URL for ntfy, Gotify, Telegram, Discord, Pushover, email, Home Assistant or a webhook. It is kept encrypted and never shown again.</span>
     <input name="url" required placeholder="ntfy://ntfy.sh/your-private-topic"></label>
   <button>Save and send a test</button>
+</form>
+<form method="post" action="/alerts" class="card wide">
+  <h2>What to send</h2>
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="events">
+  <div class="alertgrid">{{range .Groups}}<fieldset><legend>{{.Name}}</legend>
+    {{range .Boxes}}<label class="check"><input type="checkbox" name="on_{{.Key}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>
+    {{end}}</fieldset>{{end}}</div>
+  <div class="alertsave"><button>Save</button><p class="help">Each message names the app or system and the time. {{if .LiveOff}}<b>Refresh usage is off</b>, so a stop, start or failure is only noticed at the next check. Change it under <a href="/settings?s=limits">Limits</a>.{{else}}Stops, starts and failures are read from Docker and Proxmox about once a minute.{{end}}</p></div>
 </form>
 <section class="card wide"><h2>Channels</h2>
 {{if .Rows}}<table class="plain chans"><thead><tr><th>Name</th><th>Service</th><th></th></tr></thead><tbody>

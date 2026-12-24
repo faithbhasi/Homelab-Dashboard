@@ -36,6 +36,9 @@ type Runner struct {
 	queued  int // baseline scans waiting for the running one to finish
 	Last    time.Time
 
+	stateMu sync.Mutex
+	states  map[int64]*compared // what ran at the last reading, see compare
+
 	liveMu   sync.Mutex
 	liveBusy bool
 	liveLast time.Time
@@ -57,6 +60,7 @@ type Runner struct {
 func New(s *store.Store, b *secrets.Box) *Runner {
 	r := &Runner{Store: s, Box: b, Check: RunCheck}
 	r.Send = r.sendToChannels
+	r.LiveWanted = r.wantsState
 	return r
 }
 
@@ -228,7 +232,7 @@ func (r *Runner) scanClaimed(ctx context.Context, actor string, targets []*store
 	var weeklySent bool
 	if weekly {
 		// weekly mode: on the chosen weekday send everything still pending, once
-		if r.weeklyDue() {
+		if r.weeklyDue() && AlertOn(r.Store, "updates") {
 			title, body = notify.Digest(r.allPending(), true)
 			weeklySent = title != ""
 		} else {
@@ -288,6 +292,7 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 	// The silent baseline is the first *successful* check. A first check that failed (wrong password,
 	// host down) must not turn the first good one into a flood of "new" updates.
 	baseline := !r.Store.EverOK(t.ID)
+	r.compare(t, res.Resources, false, res.Err)
 	if err := r.Store.SaveResult(t.ID, res); err != nil {
 		log.Printf("save result: %v", err)
 	}
@@ -299,7 +304,7 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 	if res.Err != nil {
 		sum.Failed++
 		// alert when a check starts failing, not on every nightly repeat
-		if !hadPrev || p.OK || retryFail[t.ID] {
+		if (!hadPrev || p.OK || retryFail[t.ID]) && AlertOn(r.Store, "checkfail") {
 			*items = append(*items, notify.Item{ID: t.ID, System: t.Name, Kind: t.Kind, Failed: res.Err.Error(), Link: r.Link(t.ID, t.Kind, nil, true)})
 		}
 		return
@@ -318,7 +323,7 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 		return
 	}
 	sum.NewItems += len(fresh2)
-	if len(fresh2) > 0 {
+	if len(fresh2) > 0 && AlertOn(r.Store, "updates") {
 		fresh[t.ID] = fresh2
 		*items = append(*items, notify.Item{ID: t.ID, System: t.Name, Kind: t.Kind, Lines: fresh2, Link: r.Link(t.ID, t.Kind, fresh2, false)})
 	}
@@ -576,8 +581,3 @@ func (r *Runner) LastScan() time.Time { r.mu.Lock(); defer r.mu.Unlock(); return
 
 // UndeliveredAlerts counts systems whose "check failed" alert could not be sent and will be tried again.
 func (r *Runner) UndeliveredAlerts() int { return len(r.unalertedFailures()) }
-
-// Alert sends a message to every alert channel.
-func (r *Runner) Alert(ctx context.Context, title, body string) error {
-	return r.sendToChannels(ctx, title, body)
-}

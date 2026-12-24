@@ -111,7 +111,7 @@ func Digest(items []Item, weekly bool) (title, body string) {
 	}
 	body = strings.TrimSpace(b.String())
 	if len(body) > 1500 {
-		body = cut(body, 1500) + "\n..."
+		body = Cut(body, 1500) + "\n..."
 	}
 	return title, body
 }
@@ -119,14 +119,14 @@ func Digest(items []Item, weekly bool) (title, body string) {
 func short(s string, n int) string {
 	s = strings.Join(strings.Fields(s), " ")
 	if len(s) > n {
-		return cut(s, n-len("…")) + "…"
+		return Cut(s, n-len("…")) + "…"
 	}
 	return s
 }
 
-// cut shortens s to at most n bytes without splitting a character: a half character is invalid
+// Cut shortens s to at most n bytes without splitting a character: a half character is invalid
 // UTF-8, which several services refuse, and a refused alert would be retried and refused again.
-func cut(s string, n int) string {
+func Cut(s string, n int) string {
 	if len(s) <= n {
 		return s
 	}

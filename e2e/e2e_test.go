@@ -549,6 +549,25 @@ func TestEndToEnd(t *testing.T) {
 		}
 	})
 
+	ok("a ticked event reaches the channel by itself", func(t *testing.T) {
+		boxes := url.Values{"csrf": {chanTok}, "action": {"events"}, "on_updates": {"1"}, "on_checkfail": {"1"}, "on_autofail": {"1"}, "on_runfail": {"1"}}
+		for _, on := range []bool{true, false} { // switching the box off is still told
+			before := len(w.hookBodies())
+			if boxes.Del("on_security"); on {
+				boxes.Set("on_security", "1")
+			}
+			if p := a.post("/alerts", boxes); p.code != 303 {
+				t.Fatalf("save the boxes: %d", p.code)
+			}
+			for end := time.Now().Add(15 * time.Second); len(w.hookBodies()) == before && time.Now().Before(end); {
+				time.Sleep(100 * time.Millisecond)
+			}
+			if got := w.hookBodies()[before:]; len(got) != 1 || !strings.Contains(got[0], "Changed what alerts are sent") {
+				t.Fatalf("want one message, got %q", got)
+			}
+		}
+	})
+
 	ok("only NEW updates alert, and only once", func(t *testing.T) {
 		before := len(w.hookBodies())
 		w.pvePkgs.Store([]string{"libc6|2.41-1|2.41-2", "proxmox-kernel-6.14|6.14.8-1|6.14.11-2", "openssl|3.5.0-1|3.5.1-1"})

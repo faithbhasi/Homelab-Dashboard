@@ -44,7 +44,6 @@ type Scheduler struct {
 	Store  *store.Store
 	Box    *secrets.Box
 	Vault  *secrets.Vault
-	Notify func(ctx context.Context, title, body string) error // optional: failures are sent here
 	Now    func() time.Time
 
 	foundMu sync.Mutex
@@ -61,12 +60,6 @@ func New(st *store.Store, box *secrets.Box, v *secrets.Vault) *Scheduler {
 		Dial:         patch.DialSSH}
 	s.Engine = jobs.NewEngine(st)
 	s.Engine.Now = func() time.Time { return s.Now() }
-	s.Engine.Notify = func(ctx context.Context, title, body string) error {
-		if s.Notify != nil {
-			return s.Notify(ctx, title, body)
-		}
-		return nil
-	}
 	s.Engine.Register(jobs.KindDocker, power{s})
 	s.Engine.Register(jobs.KindGuest, power{s})
 	s.Engine.Register(jobs.KindScript, power{s})

@@ -15,6 +15,8 @@ No agent runs on anything you monitor. It uses read-only API tokens and SSH.
 
 Optional, off by default: update systems and containers from the dashboard ([docs/updates.md](docs/updates.md): Notify only, Manual, Armed or Scheduled per system), restart containers, start, stop or reboot VMs and LXCs, and run these on a schedule ([docker-control.md](docs/docker-control.md), [proxmox-control.md](docs/proxmox-control.md), [schedules.md](docs/schedules.md), [scripts.md](docs/scripts.md)).
 
+**Alerts** on your phone, by chat or email, with a box for each kind of event: sign-ins, checks, apps that stop, start or fail, and updates. Step-by-step setup with Home Assistant, with one automation to copy for all of them: [docs/alerts.md](docs/alerts.md#your-phone-through-home-assistant).
+
 How the parts connect: [docs/architecture.html](docs/architecture.html) (download it and open it in a browser).
 
 The **Overview** shows (patching status and history, under *History*) 30 days of check results per system, 7-day CPU, memory and disk trends for Proxmox and TrueNAS nodes, guests and pools (sampled about every 15 minutes, kept 7 days), and what needs attention now.

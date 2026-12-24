@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/auth"
@@ -44,15 +45,17 @@ type Server struct {
 	// DataDir is where the database and the daily snapshots live.
 	DataDir string
 
-	pages     map[string]*template.Template
-	mux       *http.ServeMux
-	byIP      *auth.Limiter
-	byUser    *auth.Limiter
-	acts      *auth.Limiter // counts normal actions, which need no password
-	setupMu   sync.Mutex
-	appsMu    sync.Mutex // held from reading the list of apps to writing it back
-	secondMu  sync.Mutex // serialises spending of second-check codes
-	setupCode string
+	pages       map[string]*template.Template
+	alertq      chan string  // messages for the alert channels, see queueAlert
+	alertMissed atomic.Int64 // events that found the queue full
+	mux         *http.ServeMux
+	byIP        *auth.Limiter
+	byUser      *auth.Limiter
+	acts        *auth.Limiter // counts normal actions, which need no password
+	setupMu     sync.Mutex
+	appsMu      sync.Mutex // held from reading the list of apps to writing it back
+	secondMu    sync.Mutex // serialises spending of second-check codes
+	setupCode   string
 
 	// optional features, wired by main
 	Patch *PatchUI
@@ -113,6 +116,8 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 		s.pages[name] = t
 	}
 	st.OnForget = s.forgotten
+	s.alertq = make(chan string, 100)
+	st.OnAudit = s.queueAlert
 	// people upgrading are told once that the switches exist and that idle sessions now end
 	if st.CountUsers() > 0 && st.Setting(settingSecNotice, "") == "" {
 		st.SetSetting(settingSecNotice, "1")

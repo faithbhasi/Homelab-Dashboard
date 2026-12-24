@@ -34,6 +34,11 @@ const fs = require('fs');
   await page.waitForSelector('.alist li', { timeout: 5000 }).catch(() => bad('the day did not load'));
   await page.screenshot({ path: `${outDir}/audit-open-${W}.png`, fullPage: true });
   if (page.url() !== at) bad('opening a day changed the address');
+  // ticking an alert is kept
+  await page.goto(base + '/settings/alerts');
+  await page.setChecked('[name=on_signin]', true);
+  await Promise.all([page.waitForNavigation(), page.click('form:has([name=on_signin]) button:text("Save")')]);
+  if (!(await page.isChecked('[name=on_signin]')) || !(await page.isChecked('[name=on_updates]')) || await page.isChecked('[name=on_run]')) bad('the alert boxes were not kept');
   // saving one card shows a toast, which then goes away, without leaving the page
   await page.goto(base + '/settings?s=address');
   await page.fill('input[name=external_url]', 'https://lighthouse.example.net');

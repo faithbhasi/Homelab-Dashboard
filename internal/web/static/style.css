@@ -1245,3 +1245,5 @@ ol.arrange li:only-child{grid-column:1/-1}
 .when>div,.when>.help{margin:0 0 8px 28px}
 .when:not(:has([value=found]:checked)) .w-found,.when:not(:has([value=weekly]:checked)) .w-weekly,.when:not(:has([value=once]:checked)) .w-once,.when:has([value=found]:checked) .w-timed{display:none}
 form.card + section.card[aria-labelledby=cr-login]{margin-top:16px}
+.alertgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:0 1.2rem}.alertgrid fieldset{margin-bottom:.8rem;min-width:0}
+.alertsave{display:flex;gap:12px;align-items:center}.alertsave .help{margin:0}

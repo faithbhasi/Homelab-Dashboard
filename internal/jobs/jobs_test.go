@@ -232,14 +232,12 @@ func TestFailureStatesAndAutoRollback(t *testing.T) {
 	m := newMem()
 	x := &fakeExec{verifyErr: errors.New("unhealthy")}
 	e := NewEngine(m)
-	var notified []string
-	e.Notify = func(_ context.Context, title, body string) error { notified = append(notified, body); return nil }
 	e.Register(KindContainer, x)
 	j := newJob(m, KindContainer, "web", Preview)
 	e.Run(context.Background(), j.ID, "f")
 	got, _ := m.Job(j.ID)
-	if got.State != Failed || got.LastOK || !strings.Contains(got.LastMsg, "unhealthy") || len(notified) != 1 {
-		t.Fatalf("%+v %v", got, notified)
+	if got.State != Failed || got.LastOK || !strings.Contains(got.LastMsg, "unhealthy") {
+		t.Fatalf("%+v", got)
 	}
 	// with automatic rollback the previous version is put back
 	j2 := newJob(m, KindContainer, "api", Preview)
