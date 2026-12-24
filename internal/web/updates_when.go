@@ -377,7 +377,9 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		go s.runBatch(ids, actor)
 		redirect(w, r, "/updates/"+batch)
 	default:
+		var names []string
 		for _, j := range js {
+			names = append(names, j.Name)
 			tg, _ := s.Store.Target(j.TargetID)
 			j.When, j.Trust = tm, tg.Mode()
 			if when == "at" && !remember && typed[tg.ID] != nil {
@@ -400,7 +402,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			}
 		}
 		s.Store.SetSetting("preview_skips:"+batch, "")
-		s.Store.Audit(actor, "update-"+when, fmt.Sprintf("%d job(s): %s", len(js), whenText(tm)))
+		s.Store.Audit(actor, "update-"+when, clipRunes(strings.Join(names, ", "), 300)+": "+whenText(tm))
 		redirect(w, r, "/updates/"+batch)
 	}
 }

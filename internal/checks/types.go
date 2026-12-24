@@ -17,7 +17,8 @@ type Resource struct {
 	Name     string  `json:"name"`
 	Type     string  `json:"type"` // node, qemu, lxc, container, pool
 	Status   string  `json:"status"`
-	CPUPct   float64 `json:"cpu_pct"` // of allocated CPUs, 0-100
+	Failed   string  `json:"failed,omitempty"` // why it is not well, such as "exited with code 1"
+	CPUPct   float64 `json:"cpu_pct"`          // of allocated CPUs, 0-100
 	MemUsed  int64   `json:"mem_used"`
 	MemMax   int64   `json:"mem_max"`
 	DiskUsed int64   `json:"disk_used"`

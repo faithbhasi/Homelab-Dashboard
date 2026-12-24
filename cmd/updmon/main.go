@@ -149,7 +149,7 @@ func main() {
 	srv.Sched.Engine.Recover()
 	go rn.Schedule(ctx)
 	go rn.LiveLoop(ctx)
-	srv.Sched.Notify = rn.Alert
+	go srv.AlertLoop(ctx)
 	go srv.Sched.Run(ctx)
 	st.Prune(time.Now())
 	st.PruneJobs(time.Now())

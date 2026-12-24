@@ -90,6 +90,7 @@ func (r *Runner) liveOne(ctx context.Context, t *store.Target) {
 	}
 	res := r.safeCheck(checks.WithLive(ctx), t)(secret)
 	secrets.Zero(secret)
+	r.compare(t, res.Resources, true, res.Err)
 	if res.Err != nil {
 		return // a failed poll keeps the last good reading; the next update check reports the failure
 	}

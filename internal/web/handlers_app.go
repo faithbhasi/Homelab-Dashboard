@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -569,7 +570,23 @@ func (s *Server) renderAlerts(w http.ResponseWriter, r *http.Request, ses *Sess,
 		}
 		rows = append(rows, row{c.ID, c.Name, sch})
 	}
-	data := map[string]any{"Title": "Settings", "Tab": "alerts", "Rows": rows, "OK": ok, "Bad": bad,
+	type box struct {
+		Key, Label string
+		On         bool
+	}
+	type group struct {
+		Name  string
+		Boxes []box
+	}
+	var groups []group
+	for _, e := range runner.AlertEvents {
+		if len(groups) == 0 || groups[len(groups)-1].Name != e.Group {
+			groups = append(groups, group{Name: e.Group})
+		}
+		g := &groups[len(groups)-1]
+		g.Boxes = append(g.Boxes, box{e.Key, e.Label, runner.AlertOn(s.Store, e.Key)})
+	}
+	data := map[string]any{"Title": "Settings", "Tab": "alerts", "Groups": groups, "LiveOff": s.Runner.LiveOff(), "Rows": rows, "OK": ok, "Bad": bad,
 		"ExtURL": s.Store.Setting("external_url", ""), "AlertMode": s.Store.Setting("alert_mode", "daily"), "WeeklyDay": s.Store.Setting("weekly_day", "Monday"), "Days": weekdayNames}
 	s.render(w, r, ses, "alerts", status, data)
 }
@@ -580,6 +597,32 @@ func (s *Server) alertsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	switch r.FormValue("action") {
+	case "events":
+		var on, off []string
+		for _, e := range runner.AlertEvents {
+			if v := r.FormValue("on_"+e.Key) == "1"; v != runner.AlertOn(s.Store, e.Key) {
+				if v {
+					on = append(on, e.Key)
+				} else {
+					off = append(off, e.Key)
+				}
+			}
+		}
+		save := func(keys []string, v string) (err error) {
+			for _, k := range keys {
+				err = errors.Join(err, s.Store.SetSetting(runner.AlertKey(k), v))
+			}
+			return err
+		}
+		err := save(on, "1")
+		if len(on)+len(off) > 0 { // between the two, so switching the security alert on or off is told
+			s.Store.Audit(s.actor(ses), "alerts-changed", "turned on: "+orNone(on)+"; turned off: "+orNone(off))
+		}
+		if err = errors.Join(err, save(off, "0")); err != nil {
+			s.renderAlerts(w, r, ses, "", "The choices could not be saved: "+err.Error(), 500)
+			return
+		}
+		redirect(w, r, "/settings/alerts"+flashParam("settings"))
 	case "add":
 		name, u := strings.TrimSpace(r.FormValue("name")), strings.TrimSpace(r.FormValue("url"))
 		if !nameRe.MatchString(name) || u == "" {

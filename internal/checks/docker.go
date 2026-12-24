@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -321,9 +322,30 @@ func collectStats(ctx context.Context, c *http.Client, base string, list []docke
 	return stats
 }
 
+// ctFailed says why a container failed, or nothing. Codes 137 and 143 are what a container that was told to stop
+// ends with, so they are not a failure.
+func ctFailed(ct dockerContainer) string {
+	switch ct.State {
+	case "dead":
+		return "dead"
+	case "restarting":
+		return "keeps restarting"
+	case "exited":
+		var code int
+		if fmt.Sscanf(ct.Status, "Exited (%d)", &code); code != 0 && code != 137 && code != 143 {
+			return "exited with code " + strconv.Itoa(code)
+		}
+	case "running":
+		if strings.Contains(ct.Status, "(unhealthy)") {
+			return "unhealthy"
+		}
+	}
+	return ""
+}
+
 // containerResource turns one container and its stats into a Resource.
 func containerResource(ct dockerContainer, st *dockerStats, memTotal uint64) Resource {
-	res := Resource{Name: ctName(ct), Type: "container", Status: ct.State, Detail: ct.Image}
+	res := Resource{Name: ctName(ct), Type: "container", Status: ct.State, Failed: ctFailed(ct), Detail: ct.Image}
 	if st == nil {
 		return res
 	}

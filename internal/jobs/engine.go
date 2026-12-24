@@ -75,11 +75,10 @@ func NewLog(st Store, id int64) *Log { return &Log{st: st, id: id, now: time.Now
 type Engine struct {
 	Store     Store
 	Now       func() time.Time
-	Notify    func(ctx context.Context, title, body string) error // optional: failures are sent here
-	Base      context.Context                                     // jobs started from a web request run under this
-	After     func(j Job)                                         // optional: called once a job has finished, whatever the outcome
-	Explain   func(err error) string                              // optional: turns a failure into words a person can act on (login refused, sudo asked for a password ...)
-	Before    func(j *Job)                                        // optional: called when a job's outcome is decided, before its state is saved (wipes the typed login)
+	Base      context.Context        // jobs started from a web request run under this
+	After     func(j Job)            // optional: called once a job has finished, whatever the outcome
+	Explain   func(err error) string // optional: turns a failure into words a person can act on (login refused, sudo asked for a password ...)
+	Before    func(j *Job)           // optional: called when a job's outcome is decided, before its state is saved (wipes the typed login)
 	executors map[Kind]Executor
 	sem       chan struct{}
 	mu        sync.Mutex
@@ -197,7 +196,7 @@ func (e *Engine) Run(ctx context.Context, id int64, actor string) error {
 	}
 	l := e.logOf(j.ID)
 	l.Printf("Started: %s", j.Label)
-	e.Store.Audit(j.Actor, "job-run", j.Label)
+	e.Store.Audit(who(j), "job-run", j.Label)
 	e.drive(ctx, j, x, l)
 	return nil
 }
@@ -267,6 +266,14 @@ func (e *Engine) Complete(j *Job, ok bool, msg string) {
 	e.finish(j, Failed, false, msg)
 }
 
+// who is the actor for the audit log: a job that a schedule made runs by itself, whoever set that up.
+func who(j *Job) string {
+	if j.P("by") == "schedule" {
+		return "schedule"
+	}
+	return j.Actor
+}
+
 func (e *Engine) finish(j *Job, to State, ok bool, msg string) {
 	if err := j.Move(to); err != nil {
 		j.State = to // the executor decided; the state machine only guards the callers above it
@@ -276,15 +283,12 @@ func (e *Engine) finish(j *Job, to State, ok bool, msg string) {
 	switch to {
 	case Done:
 		l.Printf("Finished.")
-		e.Store.Audit(j.Actor, "job-done", j.Label+": "+j.LastMsg)
+		e.Store.Audit(who(j), "job-done", j.Label+": "+j.LastMsg)
 	case RolledBack:
 		l.Printf("Rolled back.")
-		e.Store.Audit(j.Actor, "job-rolled-back", j.Label)
+		e.Store.Audit(who(j), "job-rolled-back", j.Label)
 	default:
-		e.Store.Audit(j.Actor, "job-"+string(to), j.Label+": "+j.LastMsg)
-	}
-	if (to == Failed || to == RolledBack) && e.Notify != nil {
-		e.Notify(e.Base, "Lighthouse: a job failed", j.Name+" ("+j.Label+"): "+j.LastMsg)
+		e.Store.Audit(who(j), "job-"+string(to), j.Label+": "+j.LastMsg)
 	}
 	if j.When.Recurring() {
 		j.State = Armed // a recurring job waits for its next window (a paused one waits to be resumed)
@@ -474,7 +478,7 @@ func Reconcile(st Store, now time.Time) (finished []*Job) {
 			j.State, j.LastOK, j.LastMsg, j.Finished = Done, true, "done", now
 			st.SaveJob(j)
 			st.AddLog(j.ID, "info", "The job's time has passed. The machine ran it on its own. Check the Overview for the result.")
-			st.Audit(j.Actor, "job-done", j.Label)
+			st.Audit(who(j), "job-done", j.Label)
 			finished = append(finished, j)
 		}
 	}

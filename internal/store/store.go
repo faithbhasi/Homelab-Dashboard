@@ -21,7 +21,9 @@ type Store struct {
 	// OnForget is told, after the change is saved, that a system moved and which of its credentials were
 	// erased for it: "login", "check" or both.
 	OnForget func(old *Target, what string)
-	db       *sql.DB
+	// OnAudit is told of every new entry of the audit log. It must not wait for anything.
+	OnAudit func(AuditRow)
+	db      *sql.DB
 
 	logMu   sync.Mutex
 	logWake chan struct{} // closed and replaced each time a job log line is added, so streams wake at once
@@ -691,6 +693,13 @@ func (s *Store) AuditCheck(actor, detail string, c CheckRun) {
 
 func (s *Store) audit(at time.Time, actor, action, detail, info string) {
 	s.db.Exec(`INSERT INTO audit(ts,actor,action,detail,info) VALUES(?,?,?,?,?)`, ts(at), actor, action, detail, info)
+	if s.OnAudit != nil {
+		a := AuditRow{TS: at, Actor: actor, Action: action, Detail: detail}
+		if info != "" {
+			json.Unmarshal([]byte(info), &a.Check)
+		}
+		s.OnAudit(a)
+	}
 }
 
 // Retention: how long old rows are kept. History is shown for 30 days on its page.

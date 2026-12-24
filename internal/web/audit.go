@@ -280,19 +280,20 @@ var auditText = map[string]string{
 	"layout-export": "Downloaded the layout", "layout-import": "Loaded a layout", "backup-downloaded": "Downloaded a backup", "backup-restored": "Restored a backup",
 	"apps-edited": "Changed the apps", "apps-reordered": "Reordered the apps", "tiles-chosen": "Chose the app tiles", "item-edited": "Changed something found", "item-removed": "Removed something found", "runs-on": "Changed what runs where",
 	"logo-added": "Added a logo", "logo-removed": "Removed a logo", "widget-added": "Added a widget", "widget-duplicated": "Copied a widget", "widget-removed": "Removed a widget", "widget-settings": "Changed a widget", "widgets-edited": "Changed the widgets",
-	"alert-channel-added": "Added an alert channel", "alert-channel-removed": "Removed an alert channel", "alert-failed": "Could not send an alert", "view-saved": "Saved a view",
+	"state-started": "Started", "state-stopped": "Stopped", "state-crashed": "Failed", "state-down": "Stopped answering", "state-up": "Answers again",
+	"alerts-changed": "Changed what alerts are sent", "alert-channel-added": "Added an alert channel", "alert-channel-removed": "Removed an alert channel", "alert-failed": "Could not send an alert", "view-saved": "Saved a view",
 }
 
 var powerWords = map[string]string{"start": "Started", "stop": "Stopped", "restart": "Restarted", "reboot": "Restarted", "shutdown": "Shut down"}
 
 // auditWords is the plain words for a stored action name, the filter it falls under, and whether it went wrong.
 func auditWords(action string) (text, kind string, failed bool) {
-	failed = strings.HasSuffix(action, "-failed") || strings.HasSuffix(action, "-denied") || action == "lockout" || action == "job-rolled-back"
+	failed = strings.HasSuffix(action, "-failed") || strings.HasSuffix(action, "-denied") || action == "lockout" || action == "job-rolled-back" || action == "state-crashed" || action == "state-down"
 	head, _, _ := strings.Cut(action, "-")
 	switch head {
 	case "scan":
 		kind = "checks"
-	case "job", "update", "patch", "guest", "container", "host":
+	case "job", "update", "patch", "guest", "container", "host", "state":
 		kind = "updates"
 	case "login", "logout", "lockout", "push", "reauth", "sso", "second", "device":
 		kind = "signins"

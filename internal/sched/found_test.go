@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
 const webPending = "web: newer image behind nginx:1.27"
@@ -64,7 +65,11 @@ func TestAFailedAutomaticUpdateIsNotTriedForever(t *testing.T) {
 	u.st.SetContainerPolicy(u.tid, "web", jobs.PolicyAuto)
 	u.reply = func(cmd string) (string, error) { return "", context.DeadlineExceeded }
 	told := 0
-	u.s.Notify = func(context.Context, string, string) error { told++; return nil }
+	u.st.OnAudit = func(a store.AuditRow) {
+		if a.Action == "job-failed" && a.Actor == "schedule" {
+			told++
+		}
+	}
 	js := u.found(t, false, webPending)
 	u.s.Tick(context.Background())
 	if j, _ := u.st.Job(js[0].ID); j.LastOK || told != 1 {
