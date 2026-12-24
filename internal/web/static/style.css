@@ -1065,8 +1065,8 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .board>.wg{padding:14px 18px}.wghead{min-height:28px}.wghead h2.group{font-size:1rem;color:var(--fg)}.wghead h2 .mut{font-weight:400}.wghead form{margin:0}
 /* Health and Notifications keep one height whatever they hold: a long list scrolls inside its box */
 .board.fit>.wg-health,.board.fit>.wg-attention{height:calc(var(--rh,2)*98px);max-height:none;overflow:hidden}
-.board.fit>.wg-syslist{max-height:none;overflow:visible}
-.board.fit>.wg-apps{overflow:visible}
+/* the cards of the tiles reach over the edge, so this one cannot scroll: it is as tall as its tiles */
+.board.fit>.wg-syslist,.board.fit>.wg-apps{max-height:none;overflow:visible}
 .health{display:flex;align-items:center;gap:26px;flex:1;min-height:0}
 .ring{flex:none;width:124px;height:124px}
 .ring circle{fill:none;stroke:var(--mut);stroke-width:13}.ring .ok{stroke:var(--ok)}.ring .warn{stroke:var(--warn)}.ring .bad{stroke:var(--bad)}.ring .none{stroke:var(--line)}
@@ -1081,7 +1081,11 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .notelist .nt{flex:1;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .notelist .nt a{color:inherit;font-weight:600;text-decoration:none}.notelist .nt a:hover{text-decoration:underline}
 
-.agroup+.agroup{margin-top:14px}.agroup h3{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--mut)}
+/* groups share a row while they fit, on one grid of equal tiles; one without a name, or with its own number of columns, takes the row */
+.agroups{--tw:130px;container-type:inline-size;display:flex;flex-wrap:wrap;gap:14px 10px}
+.agroup{flex:none;max-width:100%}.agroup[data-gname=""],.agroup:has(>.agrid[class*=" c"]){flex:0 0 100%}
+.agrid:not([class*=" c"]){display:flex;flex-wrap:wrap}.agrid:not([class*=" c"])>.app{width:var(--tw)}
+.agroup h3{width:0;min-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 0 6px;font-size:13px;font-weight:600;color:var(--mut)}
 .agrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;min-height:3rem}
 .agrid.c1{grid-template-columns:minmax(0,1fr)}.agrid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.agrid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.agrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}.agrid.c5{grid-template-columns:repeat(5,minmax(0,1fr))}.agrid.c6{grid-template-columns:repeat(6,minmax(0,1fr))}.agrid.c7{grid-template-columns:repeat(7,minmax(0,1fr))}
 .app{display:block;border:1px solid transparent;border-radius:12px;font-size:13px;min-width:0;-webkit-touch-callout:none;user-select:none}
@@ -1114,14 +1118,13 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .applist .logoctl{grid-column:1/4;display:flex;flex-wrap:wrap;align-items:center;gap:10px}.applist .moves{display:flex;gap:6px;justify-content:flex-end;align-items:center}
 .everyrow{display:flex;gap:8px}.everyrow input{width:6rem}.everyrow select{width:auto}
 
-@media(max-width:1000px){.agrid:not([class*=" c"]){grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}}
 @media(max-width:800px){
  .applist li{grid-template-columns:repeat(2,minmax(0,1fr))}.applist .logoctl,.applist .moves{grid-column:1/-1}
  .lastchk,.topact .cust{display:none}.topact,#pageact{gap:6px}.topbar{gap:8px;padding:0 12px}#pageact button.sm{padding:7px 9px}
- .agrid{gap:4px}.app .open{padding:10px 2px 8px}
+ .agroups{gap:14px 4px}.agrid{gap:4px}.agrid:not([class*=" c"])>.app{width:calc((100cqw - 12px)/4)}.app .open{padding:10px 2px 8px}
  .board.fit>.wg-health{height:auto}.board.fit>.wg-attention{height:auto}.notelist{max-height:170px}
  .health{flex-wrap:wrap;gap:16px}.nextjob{flex-basis:100%;border:0;padding:0}
- .agrid,.agrid:not([class*=" c"]),.agrid.c5,.agrid.c6,.agrid.c7,.agrid.c8{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .agrid.c5,.agrid.c6,.agrid.c7,.agrid.c8{grid-template-columns:repeat(4,minmax(0,1fr))}
  .hist-strip{grid-template-columns:repeat(auto-fill,minmax(155px,1fr))}.app{font-size:12px}.app .st{display:block;text-align:center}.app .st b{white-space:normal;overflow-wrap:anywhere}.app .dot{margin-right:4px}
 }
 
