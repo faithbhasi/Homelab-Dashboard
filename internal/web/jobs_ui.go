@@ -115,6 +115,7 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 		data["CanRollback"] = j.Kind == jobs.KindContainer && j.P("prev_image") != "" && (j.State == jobs.Failed || j.State == jobs.Done) && j.Action == "update"
 		data["CanRun"] = j.State == jobs.Preview
 		if tg, err := s.Store.Target(j.TargetID); err == nil {
+			_, data["SSHUser"] = s.guessLogin(tg)
 			data["NeedLogin"] = tg.Mode() == jobs.TrustManual
 		}
 		live = live || j.State.Live()

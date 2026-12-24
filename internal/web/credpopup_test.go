@@ -263,8 +263,8 @@ func TestALoginTypedOnceDoesNotReplaceTheSavedOne(t *testing.T) {
 		t.Fatalf("saved login is now %q", u)
 	}
 	_, page, _ := e.h.get(e.preview(t, url.Values{"item": {"c:web"}}))
-	if !strings.Contains(page, `name="ssh_user_`+itoa(e.id)+`" value="faith"`) {
-		t.Fatal("the popup must offer the saved login's user")
+	if !strings.Contains(page, `name="ssh_user_`+itoa(e.id)+`" value="guest"`) || !strings.Contains(page, "stored login: faith") {
+		t.Fatal("the popup must offer the name typed last, and still say which login is saved")
 	}
 }
 

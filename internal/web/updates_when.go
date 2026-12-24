@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -27,6 +28,9 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if len(all) == 0 {
 		s.fail(w, r, ses, 404, "That update is gone or was already started.")
 		return
+	}
+	for _, j := range all {
+		s.rememberUser(j.TargetID, r.FormValue("ssh_user_"+itoa(j.TargetID)))
 	}
 	// what is ticked: a job that is not ticked is left out
 	var js []*jobs.Job
@@ -212,12 +216,12 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 		// a stored login may run OS updates only through the helper script: without it the login is a root shell
-		if hasOS && (remember || (!haveTyped && storedUser != "")) && tg.Config["helper"] != "1" {
+		if hasOS && (remember || (!haveTyped && storedUser != "")) && !helperOK(tg) {
 			show(400, tg.Name+": a stored login may run operating system updates only when the helper is installed on the machine (otherwise a stored login is a root shell). Press Credentials on the system to set that up, or untick Save this login and type the login each time.", nil)
 			return
 		}
 		// the host key: scan and pin it when it is not pinned yet, showing the fingerprint
-		if _, _, err := sched.SSHEndpoint(tg); err != nil {
+		if err := sched.Endpoint(tg); err != nil {
 			addr := strings.TrimSpace(r.FormValue("addr_" + strconv.FormatInt(tid, 10)))
 			if addr == "" {
 				addr = strings.TrimSpace(tg.Config["patch_addr"])
@@ -269,8 +273,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	var warns []string
 	for _, tid := range order {
 		tg, _ := s.Store.Target(tid)
-		addr, hk, err := sched.SSHEndpoint(tg)
-		if err != nil {
+		if err := sched.Endpoint(tg); err != nil {
 			show(400, err.Error(), nil)
 			return
 		}
@@ -284,8 +287,11 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		if len(cred.Password) == 0 {
 			typedNote = fmt.Sprintf("You gave user %q and a private key.", cred.User)
 		}
+		if tg.Kind == "homeassistant" {
+			typedNote = ""
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		ex, err := s.Sched.Dial(ctx, addr, hk, cred)
+		ex, err := s.Sched.Connect(ctx, tg, cred)
 		zeroCred(&cred)
 		if err != nil {
 			cancel()
@@ -293,7 +299,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 		for _, j := range byTarget[tid] {
-			if j.Kind != jobs.KindOS {
+			if j.Kind != jobs.KindOS || tg.Kind == "homeassistant" {
 				continue
 			}
 			p, perr := sched.PlanOS(tg, patch.Reboot(j.P("reboot")), j.P("job_id"))
@@ -313,9 +319,6 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		ex.Close()
 		cancel()
-		if u := strings.TrimSpace(r.FormValue("ssh_user_" + strconv.FormatInt(tid, 10))); u != "" && (remember || s.storedUser(tid) == "") {
-			s.Store.SetSetting("ssh_user:"+strconv.FormatInt(tid, 10), u) // prefilled next time; not a secret
-		}
 	}
 	if len(warns) > 0 && r.FormValue("confirm_warn") != "1" {
 		pressAgain = true
@@ -383,6 +386,10 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			j.Guard = jobs.Guardrails{DiskCheck: true, HealthCheck: true, AutoRollback: true}
 			if when == "window" {
 				j.Params["by"] = "schedule"
+				if tg.Kind == "homeassistant" { // each run takes what waits then, not today's list
+					all, _ := sched.PlanSystem(tg, patch.RebootNever, "", nil)
+					maps.Copy(j.Params, all)
+				}
 			}
 			if when == "window" || remember {
 				s.Vault.Wipe(sched.JobKey(j.ID)) // the login is stored, sealed: nothing typed stays in memory

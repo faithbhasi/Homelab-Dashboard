@@ -233,9 +233,12 @@ func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, ses *Ses
 }
 
 func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, ses *Sess, t *store.Target, errMsg string, status int, over map[string]string) {
-	acc := map[string]string{"addr": t.Config["patch_addr"], "user": t.Config["patch_user"], "host_key": t.Config["patch_host_key"], "pve_guest": t.Config["pve_guest"], "helper": t.Config["helper"]}
+	acc := map[string]string{"addr": t.Config["patch_addr"], "user": orStr(s.lastUser(t.ID), t.Config["patch_user"]), "host_key": t.Config["patch_host_key"], "pve_guest": t.Config["pve_guest"], "helper": t.Config["helper"]}
 	for k, v := range over {
 		acc[k] = v
+	}
+	if t.Kind == "homeassistant" {
+		acc["user"] = sched.HATokenUser
 	}
 	if acc["user"] == "" {
 		acc["user"] = "lighthouse"
@@ -276,7 +279,7 @@ func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, se
 	user := acc["user"]
 	data := map[string]any{"Title": "Updates for " + t.Name, "T": t, "Info": s.updateInfo(t), "Acc": acc, "Fpr": fpr, "Stored": s.storedUser(t.ID),
 		"Ctrs": ctrs, "CtrErr": cerr, "Error": errMsg, "Flash": flashFrom(r), "SSO": strings.HasPrefix(ses.User.Name, "oidc:"),
-		"Sudoers": updater.Sudoers(user), "AuthKey": updater.AuthorizedKeyExample(user), "Gate": updater.GateScript(), "Helper": updater.HelperScript(), "IsDocker": t.Kind == "docker"}
+		"Sudoers": updater.Sudoers(user), "AuthKey": updater.AuthorizedKeyExample(user), "Gate": updater.GateScript(), "Helper": updater.HelperScript(), "IsDocker": t.Kind == "docker", "Token": t.Kind == "homeassistant"}
 	win := sched.WindowOf(t)
 	data["SnapToken"] = false
 	if g := s.Sched.GuestOf(t); g != nil {
@@ -348,6 +351,7 @@ func (s *Server) accessSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderUpdateSettings(w, r, ses, t, err.Error(), 500, over)
 		return
 	}
+	s.rememberUser(t.ID, user)
 	s.Store.Audit(s.actor(ses), "access-saved", t.Name+": "+user+"@"+addr+" host key pinned")
 	redirect(w, r, "/systems/"+itoa(t.ID)+"/updates"+flashParam("access-saved"))
 }
@@ -374,6 +378,7 @@ func (s *Server) loginStore(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.renderUpdateSettings(w, r, ses, t, "This system is locked to Notify only, so no login is stored. Unlock it first.", 400, nil)
 		return
 	}
+	s.rememberUser(t.ID, r.FormValue("ssh_user"))
 	cred, err := sshCredFrom(r, "")
 	if err != nil {
 		s.renderUpdateSettings(w, r, ses, t, err.Error()+" Nothing was stored.", 400, nil)

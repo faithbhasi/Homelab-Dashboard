@@ -13,6 +13,7 @@
 {{if .R.Uptime}}<dt>Up for</dt><dd>{{uptime .R.Uptime}}</dd>{{end}}
 <dt>Last checked</dt><dd>{{if .Checked.IsZero}}Never{{else}}{{ago .Checked}}{{end}}{{if $h}}. Refreshes: {{.C.Every}}{{end}}</dd>
 <dt>Last patched</dt><dd>{{if .Patched.IsZero}}Unknown. {{.PatchedBy}}{{else}}{{day .Patched}}, {{.PatchedBy}}{{end}}</dd>
+{{if and $h .Patchable}}<dt>Updates itself</dt><dd>{{if $.Auto}}Yes, {{$.Auto}}{{else}}No{{end}}. <a href="/systems/{{.HostID}}/updates#auto">{{if $.Auto}}Change{{else}}Turn on{{end}}</a></dd>{{end}}
 </dl>
 {{if .Gone}}<p>This was not in the last check of {{.C.T.Name}}. If it is gone for good, take it off the list.</p>{{end}}
 {{if $h}}{{if $.Machines}}<form method="post" action="/systems/{{.HostID}}/runs-on" class="inl runson"><input type="hidden" name="csrf" value="{{$.CSRF}}"><label>Runs on <select name="item"><option value="no">Its own machine</option>{{range $.Machines}}<option value="{{.ID}}"{{if eq .ID $.RunsOn}} selected{{end}}>{{.Name}} ({{.Key}})</option>{{end}}</select></label> <button class="secondary sm">Save</button></form>{{end}}
@@ -22,9 +23,12 @@
 {{if $.Log}}<h3 class="sub">Recent activity</h3><ul class="list capped">{{range $.Log}}<li>{{ago .When}} · {{.Action}} · {{.Detail}}</li>{{end}}</ul>{{end}}
 {{else if .Items}}<h3 class="sub">Update available</h3><ul class="list">{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if and (not .Ctl) (not .Gone) (not $h)}}<p class="help">To start and stop it here, tick <i>{{if eq .Kind "container"}}Allow start and stop{{else}}Allow power actions{{end}}</i> in the <a href="/systems/{{.HostID}}">settings of {{.C.T.Name}}</a>.</p>{{end}}
+{{if $.F}}<details class="edit"><summary>Edit name, address and check credential</summary>{{template "sysform" $}}</details>{{end}}
+{{if and $.V $.V.CanUpdate}}<details class="edit"><summary>Edit update login</summary>{{template "loginform" $}}</details>{{end}}
+{{if $.I}}<details class="edit"><summary>Edit name and address</summary>{{template "itemform" $}}</details>{{end}}
 <div class="actions">
 {{if $h}}<form method="post" action="/scan/{{.HostID}}" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="sm">Check now</button></form>
-{{if .Patchable}}<a class="btn secondary sm" href="/systems/{{.HostID}}/updates">Update settings</a>{{end}}<a class="btn secondary sm" href="/systems/{{.HostID}}">Edit</a>
-{{else if .ItemID}}<a class="btn secondary sm" href="/items/{{.ItemID}}">{{if .Gone}}Remove{{else}}Edit{{end}}</a>{{end}}
+{{if .Patchable}}<a class="btn secondary sm" href="/systems/{{.HostID}}/updates">Update settings</a>{{end}}<a class="btn secondary sm" href="/systems/{{.HostID}}">Setup and remove</a>
+{{else if and .ItemID .Gone}}<a class="btn secondary sm" href="/items/{{.ItemID}}">Remove</a>{{end}}
 </div>
 {{end}}{{end}}

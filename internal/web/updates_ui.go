@@ -135,6 +135,7 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, _ bool, actor,
 		targets[id] = t
 		return t
 	}
+	results, _ := s.Store.Results()
 	done := map[string]bool{}
 	for _, it := range sel {
 		tg := get(it.TID)
@@ -195,15 +196,22 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, _ bool, actor,
 			}
 			idb := make([]byte, 4)
 			rand.Read(idb)
-			p, err := sched.PlanOS(tg, patch.Reboot(reboot), hex.EncodeToString(idb))
+			var pending []string
+			if r := results[tg.ID]; r != nil {
+				pending = r.Pending
+			}
+			ha := tg.Kind == "homeassistant"
+			p, err := sched.PlanSystem(tg, patch.Reboot(reboot), hex.EncodeToString(idb), pending)
 			if err != nil {
 				skipped = append(skipped, skipNote{What: tg.Name, Why: err.Error()})
 				continue
 			}
 			j := &jobs.Job{Name: "OS update on " + tg.Name, Kind: jobs.KindOS, TargetID: tg.ID, Action: "update", Subject: tg.Name,
 				Label: "Update the operating system of " + tg.Name, Trust: tg.Mode(), State: jobs.Preview, Actor: actor, Batch: batch,
-				When: jobs.When{Mode: jobs.ModeNow}, Guard: jobs.Guardrails{DiskCheck: true},
-				Params: map[string]string{"job_id": p.Job.ID, "reboot": string(p.Job.Reboot), "commands": p.Commands, "target_name": tg.Name, "mode": string(p.Mode)}}
+				When: jobs.When{Mode: jobs.ModeNow}, Guard: jobs.Guardrails{DiskCheck: true}, Params: p}
+			if ha {
+				j.Name, j.Label = "Update "+tg.Name, "Update "+tg.Name
+			}
 			if err := s.Store.SaveJob(j); err != nil {
 				skipped = append(skipped, skipNote{What: tg.Name, Why: err.Error()})
 				continue
@@ -240,7 +248,7 @@ func (s *Server) pendingSelection() []selItem {
 			}
 			continue
 		}
-		if t.Kind == "linux" || t.Kind == "proxmox" {
+		if t.Kind == "linux" || t.Kind == "proxmox" || t.Kind == "homeassistant" {
 			out = append(out, selItem{TID: t.ID, Kind: "host", Raw: strconv.FormatInt(t.ID, 10)})
 		}
 	}
@@ -370,6 +378,7 @@ type loginNeed struct {
 	Helper bool   // the helper script is installed (a stored login may then run OS updates)
 	HasOS  bool   // the update includes the operating system
 	Locked bool   // locked to Notify only
+	Token  bool   // Home Assistant: an update token instead of an SSH login
 	Stop   bool   // it cannot go on without the helper script: this run needs a saved login
 }
 
@@ -516,10 +525,14 @@ func (s *Server) policyNote(j *jobs.Job) string {
 }
 
 // loginNeed is what Lighthouse knows about signing in to a system.
+// helperOK is true when a saved login may update the system itself: through the helper script, or the API of Home Assistant.
+func helperOK(t *store.Target) bool {
+	return t.Config["helper"] == "1" || t.Kind == "homeassistant"
+}
+
 func (s *Server) loginNeed(tg *store.Target) *loginNeed {
-	n := &loginNeed{TID: tg.ID, Name: tg.Name, Locked: tg.NotifyOnly(), Helper: tg.Config["helper"] == "1"}
-	_, _, aerr := sched.SSHEndpoint(tg)
-	n.NoAddr = aerr != nil
+	n := &loginNeed{TID: tg.ID, Name: tg.Name, Locked: tg.NotifyOnly(), Helper: helperOK(tg), Token: tg.Kind == "homeassistant"}
+	n.NoAddr = sched.Endpoint(tg) != nil
 	n.Addr, n.User = s.guessLogin(tg)
 	n.Pinned = tg.Config["patch_host_key"] != ""
 	if pk, _, _, _, err := parseAuthorizedKey(tg.Config["patch_host_key"]); err == nil {
@@ -706,6 +719,7 @@ func (s *Server) jobRollback(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		s.fail(w, r, ses, 404, "The system is gone.")
 		return
 	}
+	s.rememberUser(tg.ID, r.FormValue("ssh_user"))
 	if r.FormValue("ssh_password") != "" || r.FormValue("ssh_key") != "" || s.storedUser(tg.ID) == "" {
 		c, cerr := sshCredFrom(r, "")
 		if cerr != nil {

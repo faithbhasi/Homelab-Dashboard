@@ -43,8 +43,8 @@ func (o osUpdate) target(j *jobs.Job) (*store.Target, error) {
 
 func (o osUpdate) plan(j *jobs.Job, tg *store.Target) (*OSPlan, error) {
 	id := j.P("job_id")
-	window := j.When.Mode == jobs.ModeWindow
-	if window { // every run gets its own timer and log on the machine
+	window := j.When.Mode == jobs.ModeWindow || windowJob(j) // a one-off window has no preview either
+	if window {                                              // every run gets its own timer and log on the machine
 		b := make([]byte, 4)
 		rand.Read(b)
 		id = hex.EncodeToString(b)

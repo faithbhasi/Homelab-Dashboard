@@ -29,7 +29,7 @@ var specList = []Spec{
 		Kind: "proxmox", Least: "API token with only the PVEAuditor role on /, privilege separation on", Title: "Proxmox VE", Pin: true, CertAddrKey: "url",
 		Blurb: "The host: pending Debian and Proxmox packages, plus status and usage for the node, VMs, LXCs and storage.",
 		Fields: []Field{
-			{Key: "url", Label: "Address", Placeholder: "https://10.0.2.10:8006", Required: true},
+			{Key: "url", Label: "Address", Placeholder: "https://10.0.2.10:8006", Required: true, Help: "With its port."},
 			{Key: "node", Label: "Node name", Placeholder: "homelab", Required: true, Help: "Shown under Datacenter in the Proxmox sidebar."},
 			{Key: "token_id", Label: "Token ID", Placeholder: "updmon@pve!monitor", Required: true, Help: "user@realm!tokenname"},
 			{Key: "control", Label: "Allow power actions from the VMs and LXCs page", Checkbox: true, Default: "0", Help: "Off by default. Start, shut down, reboot or stop a guest. Each action asks for a Proxmox API token typed for that action (never stored), because the token above stays read-only. Settings, Security decides which ones also ask for your password and a code."},
@@ -61,7 +61,7 @@ var specList = []Spec{
 		Kind: "homeassistant", Least: "Long-lived token of a non-administrator user. Home Assistant has no read-only role, so keep it private", Title: "Home Assistant", Pin: true, CertAddrKey: "url",
 		Blurb: "A newer Core, OS, Supervisor or add-on version, from Home Assistant's own update entities.",
 		Fields: []Field{
-			{Key: "url", Label: "Address", Placeholder: "http://10.0.3.30:8123", Required: true},
+			{Key: "url", Label: "Address", Placeholder: "http://10.0.3.30:8123", Required: true, Help: "With its port."},
 			{Key: "tls_pin", Label: "Pinned certificate (SHA-256)", Help: "Only for https addresses with a self-signed certificate."},
 		},
 		SecretLabel: "Long-lived access token", SecretHelp: "From the dedicated user's profile page, Security, Long-lived access tokens.",
@@ -92,7 +92,7 @@ var specList = []Spec{
 		Kind: "docker", Least: "No credential. Read-only socket proxy with POST=0 (POST=1 only if you enable start and stop)", Title: "Docker",
 		Blurb: "Containers, their CPU and memory, and whether a newer image is out. Reads through a read-only proxy, never the Docker socket itself.",
 		Fields: []Field{
-			{Key: "url", Label: "Socket proxy address", Placeholder: "http://docker-proxy:2375", Required: true, Help: "Where the read-only proxy listens. If Lighthouse and the proxy share a Docker network, use the proxy container's name."},
+			{Key: "url", Label: "Socket proxy address", Placeholder: "http://docker-proxy:2375", Required: true, Help: "Where the read-only proxy listens, with its port. If Lighthouse and the proxy share a Docker network, use the proxy container's name."},
 			{Key: "host_addr", Label: "Address of the Docker host", Placeholder: "192.168.1.20", Help: "The machine itself, as your browser reaches it. Links to published ports use it."},
 			{Key: "manual_only", Label: "Manual-only containers", Placeholder: "immich_server, immich_postgres", Help: "Comma-separated. Their updates are flagged: read the release notes first."},
 			{Key: "stats", Label: "Read CPU and memory use", Checkbox: true, Default: "1"},

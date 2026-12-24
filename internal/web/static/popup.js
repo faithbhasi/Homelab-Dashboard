@@ -86,7 +86,7 @@
     if (LH.pickers) LH.pickers(body);
     if (LH.livelog) LH.livelog(body);
     if (LH.newflow) LH.newflow(body);
-    var f = body.querySelector('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea') || dlg.querySelector('button.icon');
+    var f = Array.prototype.find.call(body.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea'), function (i) { return !i.closest('details:not([open])'); }) || dlg.querySelector('button.icon');
     f.focus({ preventScroll: true });
     body.scrollTop = 0;
     return true;

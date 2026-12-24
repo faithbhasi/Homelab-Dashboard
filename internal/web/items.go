@@ -138,6 +138,9 @@ func askTilesKey(tid int64) string { return "ask_tiles:" + strconv.FormatInt(tid
 // afterCheck runs after each good check of a system.
 func (s *Server) afterCheck(ctx context.Context, t *store.Target, res checks.Result) {
 	s.syncItems(ctx, t, res)
+	if err := s.Sched.ArmFound(ctx, t.ID, res.Pending, res.Partial); err != nil {
+		s.Store.Audit("schedule", "window-sync-failed", t.Name+": "+err.Error())
+	}
 }
 
 // ownLink is the address of a system's own web page.
@@ -428,12 +431,17 @@ func (s *Server) itemFrom(w http.ResponseWriter, r *http.Request, ses *Sess) (st
 }
 
 func (s *Server) renderItem(w http.ResponseWriter, r *http.Request, ses *Sess, it store.Item, msg string, code int) {
-	where := ""
+	d := map[string]any{"Title": "Edit " + it.Name(), "Error": msg}
+	s.itemForm(d, it)
+	s.render(w, r, ses, "item", code, d)
+}
+
+// itemForm adds what the form of a container, VM or LXC needs.
+func (s *Server) itemForm(d map[string]any, it store.Item) {
 	if t, err := s.Store.Target(it.TargetID); err == nil {
-		where = t.Name
+		d["Where"] = t.Name
 	}
-	hasTile := slices.ContainsFunc(s.loadApps(), func(a App) bool { return a.Item == it.ID })
-	s.render(w, r, ses, "item", code, map[string]any{"Title": "Edit " + it.Name(), "I": it, "Where": where, "HasTile": hasTile, "Error": msg})
+	d["I"], d["HasTile"] = it, slices.ContainsFunc(s.loadApps(), func(a App) bool { return a.Item == it.ID })
 }
 
 func (s *Server) itemPost(w http.ResponseWriter, r *http.Request, ses *Sess) {

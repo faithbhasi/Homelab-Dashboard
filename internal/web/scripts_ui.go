@@ -33,7 +33,7 @@ func (s *Server) scriptSystems() []*store.Target {
 	ts, _ := s.Store.Targets()
 	var out []*store.Target
 	for _, t := range ts {
-		if patchable[t.Kind] && t.Kind != "docker" {
+		if patchable[t.Kind] && t.Kind != "docker" && t.Kind != "homeassistant" {
 			if _, _, err := sched.ScriptEndpoint(t); err == nil {
 				out = append(out, t)
 			}

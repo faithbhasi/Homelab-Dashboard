@@ -31,7 +31,7 @@ func (s *Server) hostPowerRender(w http.ResponseWriter, r *http.Request, ses *Se
 		s.fail(w, r, ses, 404, "No such system or action.")
 		return
 	}
-	s.render(w, r, ses, "hostpower", status, map[string]any{"Title": hp.label + " " + t.Name, "T": t, "Action": r.PathValue("action"), "Label": hp.label,
+	s.render(w, r, ses, "hostpower", status, map[string]any{"Title": hp.label + " " + t.Name, "T": t, "SSHUser": orStr(s.lastUser(t.ID), "root"), "Action": r.PathValue("action"), "Label": hp.label,
 		"Error": msg, "SSO": strings.HasPrefix(ses.User.Name, "oidc:"), "Next": localPath(r.FormValue("next"), "/systems")})
 }
 
@@ -47,6 +47,7 @@ func (s *Server) hostPowerRun(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.fail(w, r, ses, 404, "No such system or action.")
 		return
 	}
+	s.rememberUser(t.ID, r.FormValue("ssh_user"))
 	if code, msg := s.guard(r, ses, hp.class, askPower); code != 0 {
 		s.hostPowerRender(w, r, ses, msg, code)
 		return

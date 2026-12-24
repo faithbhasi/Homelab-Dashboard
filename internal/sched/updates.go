@@ -69,7 +69,7 @@ func (c container) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) error
 	case p.Policy == jobs.PolicyNever:
 		return fmt.Errorf("updates are switched off for %s, so Lighthouse will not update it. Allow updates for it under the system's update settings first", j.Subject)
 	case automatic && p.Policy != jobs.PolicyAuto:
-		return fmt.Errorf("%s is not set to update by itself. Tick \"Also by itself in the maintenance window\" for it first", j.Subject)
+		return fmt.Errorf("%s is not set to update by itself. Tick \"Also by itself (automatic updates)\" for it first", j.Subject)
 	}
 	l.Printf("%s runs image %s (%s).", j.Subject, p.Container.Image, short(p.Container.ImageID))
 	for k, v := range p.Params() {

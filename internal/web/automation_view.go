@@ -11,7 +11,7 @@ import (
 )
 
 type autoItem struct {
-	Kind   string // schedule or update
+	Kind   string // schedule, update, or found (a system that updates as soon as something is found)
 	ID     int64
 	Name   string
 	Detail string

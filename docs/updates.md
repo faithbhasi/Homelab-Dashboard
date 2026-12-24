@@ -4,7 +4,7 @@ Lighthouse can run updates for you, not only tell you about them. Everything is 
 
 ## What Lighthouse may do, per system
 
-Lighthouse never updates anything unless you ask. The only per-system setting is one switch:
+Lighthouse never updates anything unless you ask or switch automatic updates on. The only per-system setting is one switch:
 
 - **Notify only** (Systems > a system > Update settings): Lighthouse watches the system and tells you about updates, and refuses to update it, whatever else is set. Switching it on also erases a stored login and pauses the system's window. Switching it off needs no password.
 
@@ -15,8 +15,9 @@ Everything else is something you do, not a mode you pick:
 | Press **Update now** and type a login | Runs the update once, shows the commands and the live log, wipes the login afterwards. | if *Updating now* is on |
 | **Arm an update** for a time | Runs it once at that time. | if *Arming an update* is on |
 | **Save a login** (encrypted, AES-256-GCM under `master.key`) | Can sign in by itself for armed updates and windows. | if *Saving a login* is on |
-| Set up a **maintenance window** or an **Update schedule** in Automation | Updates by itself on chosen days at a start time. | if *Creating or changing a schedule* is on |
-| Turn on **Allow Lighthouse to update this container** and **Also by itself in the maintenance window** | Includes that container in the window. | the second one, if the schedule switch is on |
+| Turn on **automatic updates** for a system | Installs each update as soon as a check finds it, or on chosen days at a start time. | if *Creating or changing a schedule* is on |
+| Set up an **Update schedule** in Automation | Updates by itself on chosen days at a start time. | if *Creating or changing a schedule* is on |
+| Turn on **Allow Lighthouse to update this container** and **Also by itself (automatic updates)** | Includes that container in the automatic updates. | the second one, if the schedule switch is on |
 
 The switches are in **Settings > Security**.
 
@@ -51,11 +52,32 @@ Live status is polled in the background every `live_every` seconds (15 to 3600, 
 Each container has two switches under Systems > a system > Update settings > Containers:
 
 - **Allow Lighthouse to update this container**: on lets you update it with its own Update now. Off means Lighthouse will not update it, even from Update now. Defaults: **off** for databases and DNS servers (postgres, mariadb, redis, adguard, pihole), **on** for everything else.
-- **Also by itself in the maintenance window**: on includes it in the window. Turning it on follows the schedule switch in Settings > Security.
+- **Also by itself (automatic updates)**: on lets the automatic updates below include it. Turning it on follows the schedule switch in Settings > Security.
 
-## Maintenance windows
+## Automatic updates
 
-On the update settings of a system (or in Automation, + New, Update schedule) choose recurring weekdays and a start time, or a single date and time. Choose what it updates (OS packages, containers you allowed to update by themselves, or both).
+Systems > a system > Update settings > **Automatic updates** (the details popup has a link to it). Off by default, and it needs a saved login. Pick one:
+
+- **As soon as one is found**: every check that finds something new installs it, with nobody asked. This works for:
+  - **Containers** you allowed to update by themselves, or all of them with **Allow every container here**, which also covers containers added later but never databases, DNS servers or a container you set yourself. A newer fixed version (`1.27.1 -> 1.28.0`) needs an edited compose file, so it stays yours to do.
+  - **Linux and Proxmox** packages, when the helper is installed (**Credentials > Set up saved updates**). The machine is never restarted by itself.
+  - **Home Assistant**, see below.
+  - Not the operating system packages of a Docker host: Lighthouse does not read those. Give them a weekly time instead.
+- **Every week** on chosen days at a start time, or **once** at a date and time.
+
+An update that failed is not tried again by itself: you get an alert, and **Retry** is on the job. The next new update is installed as usual. Two versions of a container behind the same tag look the same to Lighthouse, so after a failure update that container once by hand. Turning automatic updates off cancels what is still waiting.
+
+Updates that run by themselves can break something while you are away. Keep backups.
+
+### Home Assistant
+
+Home Assistant is updated through its own API, never over SSH, so it has no user name. It needs a **second** long-lived token: sign in to Home Assistant as the user you made for Lighthouse, open the profile, **Security**, **Long-lived access tokens**, and paste it under **Credentials > Update login**. The token used for checks is refused there. If Home Assistant refuses to install with that user, make the token as an administrator instead; such a token can do everything in Home Assistant. Lighthouse keeps it encrypted like any saved login.
+
+It installs what Home Assistant offers under Settings > Updates: add-ons and devices first (that includes device firmware), then the Supervisor, Core and the operating system, with a backup first where Home Assistant can make one. The first failure stops the rest. Skip an update in Home Assistant to leave it out. There is no rollback from Lighthouse: restore the backup in Home Assistant.
+
+### Days and guardrails
+
+For days and times (also in Automation, + New, Update schedule), choose what it updates (OS packages, containers you allowed to update by themselves, or both).
 
 - A run that cannot start within the allowed lateness (10 minutes by default) is **skipped**, not fired at a surprising moment.
 - Guardrails, always on: one job at a time, a disk space check, a health check after each container, stop at the first failure, an alert on failure, and a kept copy of the previous image digest for **one-click rollback**.
@@ -64,7 +86,11 @@ On the update settings of a system (or in Automation, + New, Update schedule) ch
 
 ## Credentials
 
-Every system has a **Credentials** button (Systems, in the ⋯ menu, and Automation > Updates). It opens one popup with two separate credentials:
+Click a system to open its details: name, address, port and logins can be changed right there, and saving stays in the popup.
+
+The user name you type is remembered for that system each time, also when the update is refused. The password never is, unless you tick *Save this login*.
+
+Every system also has a **Credentials** button (Systems, in the ⋯ menu, and Automation > Updates). It opens one popup with two separate credentials:
 
 - The **check credential** is read-only. It looks for updates and usage and never installs anything.
 - The **update login** installs updates and runs scripts. It is never used for checks, and it is saved only if you save it.

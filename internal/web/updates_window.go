@@ -47,8 +47,22 @@ func (s *Server) syncWindow(r *http.Request, t *store.Target, actor string) {
 	}
 }
 
+// autoText says when a system updates itself, or "" when it does not.
+func autoText(t *store.Target) string {
+	w := sched.WindowOf(t)
+	switch {
+	case !w.On || t.Mode() != jobs.TrustScheduled || w.Once && !w.At.After(time.Now()):
+		return ""
+	case w.Found:
+		return "as soon as one is found"
+	case w.Once:
+		return "once, on " + w.At.Format("Mon 2 Jan 2006 at 15:04")
+	}
+	return (jobs.When{Mode: jobs.ModeWindow, Days: w.Days, Start: w.Start}).Text()
+}
+
 func windowFromForm(r *http.Request) (sched.Window, error) {
-	w := sched.Window{On: r.FormValue("on") == "1", OS: r.FormValue("os") == "1", Containers: r.FormValue("ctr") == "1", Snapshot: r.FormValue("snapshot") == "1",
+	w := sched.Window{On: r.FormValue("on") == "1", OS: r.FormValue("os") == "1", Containers: r.FormValue("ctr") == "1", Snapshot: r.FormValue("snapshot") == "1", Found: r.FormValue("when") == "found", All: r.FormValue("all") == "1",
 		Start: strings.TrimSpace(r.FormValue("start"))}
 	w.Late, _ = strconv.Atoi(r.FormValue("late"))
 	if w.Late == 0 {
@@ -106,8 +120,24 @@ func (s *Server) windowSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	if s.storedUser(t.ID) == "" {
-		s.renderUpdateSettings(w, r, ses, t, "A window runs by itself, so it needs a stored login. Store one above first.", 400, nil)
+		s.renderUpdateSettings(w, r, ses, t, "Updates that run by themselves need a saved login. Save one above first.", 400, nil)
 		return
+	}
+	if t.Kind == "homeassistant" {
+		win.OS = true // there is one thing to update
+	}
+	if win.Found && win.OS {
+		why := ""
+		switch {
+		case t.Kind == "docker":
+			why = "Lighthouse does not read the operating system packages of a Docker host, so it cannot find updates for them. Untick them here, or pick a weekly time."
+		case !helperOK(t):
+			why = "A saved login may update the operating system only through the helper on the machine. Press Credentials on the system, then Set up saved updates, and come back."
+		}
+		if why != "" {
+			s.renderUpdateSettings(w, r, ses, t, why, 400, nil)
+			return
+		}
 	}
 	if err := win.Validate(time.Now()); err != nil {
 		s.renderUpdateSettings(w, r, ses, t, err.Error(), 400, nil)
@@ -127,7 +157,11 @@ func (s *Server) windowSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	s.syncWindow(r, t, s.actor(ses))
 	what := "once at " + win.At.Format("2006-01-02 15:04")
-	if !win.Once {
+	switch {
+	case win.Found:
+		what = "as soon as one is found"
+		s.Runner.QueueScanOne(s.actor(ses), t.ID) // what already waits is picked up now, not at the next check
+	case !win.Once:
 		what = "weekly at " + win.Start
 	}
 	s.Store.Audit(s.actor(ses), "window-saved", fmt.Sprintf("%s: %s, OS %v, containers %v, backup %dh, snapshot %v", t.Name, what, win.OS, win.Containers, win.BackupHours, win.Snapshot))

@@ -498,7 +498,7 @@ func (t Trust) NeedsStepUp() bool { return t == TrustArmed || t == TrustSchedule
 func (p Policy) Allows() string {
 	switch p {
 	case PolicyAuto:
-		return "Lighthouse may update this container, including by itself in a maintenance window you set up."
+		return "Lighthouse may update this container, including by itself when automatic updates are on."
 	case PolicyNever:
 		return "Lighthouse will not update this container, not even from Update now, until you allow it again. It still reports pending updates."
 	}

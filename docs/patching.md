@@ -20,7 +20,7 @@ Timers live in `/run`, so a reboot of the machine before the start time cancels 
 - **Proxmox VE host**: `apt-get update`, `apt-get dist-upgrade` (Proxmox needs `dist-upgrade`), and a second timer that reboots the host at least 10 minutes later.
   Guests only come back if they have *Start at boot*; the preview warns about any that do not.
 
-TrueNAS and Home Assistant are updated from their own screens for now.
+TrueNAS is updated from its own screen. Home Assistant is updated through its API: see [updates.md](updates.md).
 
 ## Cancel
 

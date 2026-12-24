@@ -19,6 +19,8 @@ import (
 // Window is the maintenance window of one system.
 type Window struct {
 	On          bool
+	Found       bool      // no time at all: install an update as soon as a check finds it (see ArmFound)
+	All         bool      // every container counts as Auto, except databases, DNS servers and the ones a person set (see store.ContainerPolicy)
 	Once        bool      // a one-off at At instead of a weekly window
 	At          time.Time // one-off start, server time zone
 	Days        int       // bit 0 = Sunday ... bit 6 = Saturday
@@ -33,7 +35,7 @@ type Window struct {
 // WindowOf reads a system's window.
 func WindowOf(tg *store.Target) Window {
 	c := tg.Config
-	w := Window{On: c["win_on"] == "1", Once: c["win_once"] != "", Start: c["win_start"], OS: c["win_os"] == "1", Containers: c["win_ctr"] == "1", Snapshot: c["win_snap"] == "1"}
+	w := Window{On: c["win_on"] == "1", Found: c["win_found"] == "1", All: c["win_all"] == "1", Once: c["win_once"] != "", Start: c["win_start"], OS: c["win_os"] == "1", Containers: c["win_ctr"] == "1", Snapshot: c["win_snap"] == "1"}
 	w.Days, _ = strconv.Atoi(c["win_days"])
 	w.Late, _ = strconv.Atoi(c["win_late"])
 	w.BackupHours, _ = strconv.Atoi(c["win_backup"])
@@ -55,6 +57,7 @@ func (w Window) Config(cfg map[string]string) {
 		return ""
 	}
 	cfg["win_on"], cfg["win_os"], cfg["win_ctr"], cfg["win_snap"] = b(w.On), b(w.OS), b(w.Containers), b(w.Snapshot)
+	cfg["win_found"], cfg["win_all"] = b(w.Found), b(w.All)
 	cfg["win_days"], cfg["win_start"] = strconv.Itoa(w.Days), w.Start
 	cfg["win_late"], cfg["win_backup"] = strconv.Itoa(w.Late), strconv.Itoa(w.BackupHours)
 	cfg["win_once"] = ""
@@ -87,6 +90,9 @@ func (w Window) Validate(now time.Time) error {
 	if !w.OS && !w.Containers {
 		return fmt.Errorf("pick what the window updates: operating system packages, containers, or both")
 	}
+	if w.Found {
+		return nil
+	}
 	if w.Late < 1 || w.Late > 180 {
 		return fmt.Errorf("a run may start late by 1 to 180 minutes")
 	}
@@ -103,8 +109,8 @@ func windowJob(j *jobs.Job) bool { return j.P("window") == "1" }
 func (s *Scheduler) SyncWindow(ctx context.Context, tg *store.Target, actor string) error {
 	w := WindowOf(tg)
 	want := map[string]*jobs.Job{}
-	if tg.Mode() == jobs.TrustScheduled && w.On && (!w.Once || w.At.After(s.now())) {
-		if w.OS && (tg.Kind == "linux" || tg.Kind == "proxmox" || tg.Kind == "docker") {
+	if tg.Mode() == jobs.TrustScheduled && w.On && !w.Found && (!w.Once || w.At.After(s.now())) {
+		if w.OS && (tg.Kind == "linux" || tg.Kind == "proxmox" || tg.Kind == "docker" || tg.Kind == "homeassistant") {
 			want["os"] = &jobs.Job{Name: "Scheduled OS update on " + tg.Name, Kind: jobs.KindOS, Action: "update", Subject: tg.Name,
 				Label: "Scheduled OS update of " + tg.Name, Params: map[string]string{"reboot": "never", "mode": "update", "target_name": tg.Name}}
 		}
@@ -128,6 +134,12 @@ func (s *Scheduler) SyncWindow(ctx context.Context, tg *store.Target, actor stri
 	have, _ := s.Store.ActiveJobs()
 	seen := map[string]bool{}
 	for _, j := range have {
+		if j.TargetID == tg.ID && j.P("found") == "1" && j.State == jobs.Armed {
+			if !w.foundOn(tg) || j.Kind == jobs.KindContainer && s.Store.ContainerPolicy(tg.ID, j.Subject, j.P("image")) != jobs.PolicyAuto {
+				s.Engine.Cancel(j, actor, "Automatic updates were switched off for it.")
+			}
+			continue
+		}
 		if j.TargetID != tg.ID || !windowJob(j) || j.State != jobs.Armed {
 			continue
 		}

@@ -11,7 +11,7 @@
 <label class="choice"><input type="checkbox" name="on" value="1"{{if .Info.Locked}} checked{{end}}> <b>Lock this system to Notify only</b> <span class="help">Lighthouse watches it and tells you about updates, and refuses to update it, whatever else is set. Locking also erases a stored login and pauses its schedules.</span></label>
 <div class="actions"><button>Save</button></div></form>
 
-<h2>SSH access</h2>
+{{if not .Token}}<h2>SSH access</h2>
 <p class="help">Lighthouse connects only to this address and this exact host key. Use the IP address of the machine itself, not a container name.</p>
 <form method="post" action="/systems/{{.T.ID}}/access" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <label>Address <input name="addr" value="{{.Acc.addr}}" placeholder="192.168.1.20" required></label>
@@ -21,17 +21,19 @@
 <label>Linked Proxmox guest <span class="help">Optional, for a VM or LXC: <code>proxmoxId:node:qemu|lxc:vmid</code>, for example <code>3:pve1:qemu:100</code>. It lets the guest's Update now button on the Systems page update this machine.</span> <input name="pve_guest" value="{{.Acc.pve_guest}}"></label>
 <label class="choice"><input type="checkbox" name="helper" value="1"{{if .Acc.helper}} checked{{end}}> I installed the helper on this machine (step 3 below). OS updates then need no root shell.</label>
 <div class="actions"><button name="action" value="scan" class="secondary">Scan host key</button>{{if .Acc.host_key}} <button name="action" value="save">Pin this key and save</button>{{end}}</div></form>
-
+{{end}}
 <h2>Stored login</h2>
 {{if .Stored}}<p>An encrypted login for user <b>{{.Stored}}</b> is stored. It is sealed with the master key and never shown again.</p>
 <form method="post" action="/systems/{{.T.ID}}/login" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="remove" class="bad">Erase it</button></form>{{end}}
 {{if not .Info.Locked}}
 <form method="post" action="/systems/{{.T.ID}}/login" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="store">
-<p class="help">{{if .Stored}}Replacing it{{else}}Storing it{{end}} lets Lighthouse sign in without you typing it. Use the dedicated user below, never root.</p>
-<label>SSH user <input name="ssh_user" value="{{.Acc.user}}" required></label>
+<p class="help">{{if .Stored}}Replacing it{{else}}Storing it{{end}} lets Lighthouse sign in without you typing it.{{if not .Token}} Use the dedicated user below, never root.{{end}}</p>
+{{if .Token}}<input type="hidden" name="ssh_user" value="{{.Acc.user}}">
+<label>Update token <span class="help">{{template "tokenhelp"}}</span><input type="password" name="ssh_password" autocomplete="new-password"></label>
+{{else}}<label>SSH user <input name="ssh_user" value="{{.Acc.user}}" required></label>
 <label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
 <label>or SSH private key <textarea name="ssh_key" rows="3" spellcheck="false"></textarea></label>
-<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label>{{end}}
 {{template "code" (needCode $ "savelogin")}}
 <div class="actions"><button>{{if .Stored}}Replace{{else}}Store{{end}} the login, encrypted</button></div></form>
 {{else}}<p class="help">Locked to Notify only: no login is stored or used.</p>{{end}}
@@ -44,33 +46,37 @@
 {{range .Ctrs}}<tr><td><b>{{.Name}}</b>{{if .Pending}} <span class="pill updates">update pending</span>{{end}}</td><td>{{.Image}}</td>
 <td colspan="2"><form method="post" action="/systems/{{$.T.ID}}/policy" class="allowrow"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/systems/{{$.T.ID}}/updates"><input type="hidden" name="item" value="c:{{.Name}}"><input type="hidden" name="allow_set" value="1">
 <label class="check"><input type="checkbox" name="allow" value="1"{{if ne .Policy "never"}} checked{{end}}> Allow Lighthouse to update this container</label>
-<label class="check"><input type="checkbox" name="window" value="1"{{if eq .Policy "auto"}} checked{{end}}> Also by itself in the maintenance window</label>
+<label class="check"><input type="checkbox" name="window" value="1"{{if eq .Policy "auto"}} checked{{end}}> Also by itself (automatic updates)</label>
 {{if .Manual}}<span class="help">Update manually: {{.Manual}}</span>{{end}}
 <button class="secondary sm">Review</button></form></td></tr>{{end}}
 </tbody></table>
 {{else}}<p class="help">No containers found.</p>{{end}}
 {{end}}
 
-<h2>Maintenance window</h2>
+<h2 id="auto">Automatic updates</h2>
 {{if not .Info.Locked}}
 <form method="post" action="/systems/{{.T.ID}}/window" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<label class="check"><input type="checkbox" name="on" value="1"{{if .Win.On}} checked{{end}}> Update this system by itself during a window</label>
-<fieldset class="seg"><legend>When</legend><div>
-<label class="check"><input type="radio" name="when" value="weekly"{{if not .Win.Once}} checked{{end}}> Every week on</label>
-{{range .Days}}<label class="check"><input type="checkbox" name="day_{{.Name}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}
-<label>at {{template "tpick" (timePick "start" .Win.Start "Start time")}}</label>
-<label class="check"><input type="radio" name="when" value="once"{{if .Win.Once}} checked{{end}}> Once, at</label>
-<label>{{template "tpick" (dateTimePick "at" .WinAt "Date and time")}}</label></div></fieldset>
-<label>Skip the run if it cannot start within <input name="late" value="{{.Win.Late}}" size="4" inputmode="numeric"> minutes of the start <span class="help">A run that is later than this (for example Lighthouse was off) is skipped, not fired at a surprising moment. 1 to 180.</span></label>
-<fieldset><legend>What it updates</legend>
-<label class="check"><input type="checkbox" name="os" value="1"{{if .Win.OS}} checked{{end}}> Operating system packages</label>
-<label class="check"><input type="checkbox" name="ctr" value="1"{{if .Win.Containers}} checked{{end}}> Containers you allowed to update by themselves (databases last)</label></fieldset>
+<label class="check"><input type="checkbox" name="on" value="1"{{if .Win.On}} checked{{end}}> Let this system update itself</label>
+<p class="help">Nobody is asked before each update, so an update that breaks something breaks it while you are away. Keep backups. You are told when one fails, and a failed one is not tried again by itself.</p>
+<fieldset class="when"><legend>When</legend>
+<label class="check"><input type="radio" name="when" value="found"{{if or .Win.Found (not .Win.On)}} checked{{end}}> As soon as one is found</label>
+<p class="help w-found">Every check that finds something new installs it. The machine is never restarted.</p>
+<label class="check"><input type="radio" name="when" value="weekly"{{if and .Win.On (not .Win.Once) (not .Win.Found)}} checked{{end}}> Every week</label>
+<div class="w-weekly"><div class="days">{{range .Days}}<label class="check"><input type="checkbox" name="day_{{.Name}}" value="1"{{if .On}} checked{{end}}> {{.Label}}</label>{{end}}</div>
+<label>Start time {{template "tpick" (timePick "start" .Win.Start "Start time")}}</label></div>
+<label class="check"><input type="radio" name="when" value="once"{{if .Win.Once}} checked{{end}}> Once</label>
+<div class="w-once"><label>Date and time {{template "tpick" (dateTimePick "at" .WinAt "Date and time")}}</label></div>
+<label class="w-timed">Skip it when it cannot start within this many minutes <span class="help">For example because Lighthouse was off. 1 to 180.</span><input name="late" value="{{.Win.Late}}" size="4" inputmode="numeric"></label></fieldset>
+{{if not .Token}}<fieldset><legend>What it updates</legend>
+<label class="check"><input type="checkbox" name="os" value="1"{{if or .Win.OS (not (or .Win.On .IsDocker))}} checked{{end}}> Operating system packages</label>
+{{if .IsDocker}}<label class="check"><input type="checkbox" name="ctr" value="1"{{if or .Win.Containers (not .Win.On)}} checked{{end}}> Containers you allowed to update by themselves (databases last)</label>
+<label class="check"><input type="checkbox" name="all" value="1"{{if .Win.All}} checked{{end}}> Allow every container here, also ones added later <span class="help">Except databases, DNS servers and the ones you set yourself above.</span></label>{{end}}</fieldset>
 <fieldset><legend>Guardrails</legend>
 <p class="help">Always on: one update at a time, disk space check, health check after each container, stop at the first failure, an alert when something fails, and one-click rollback to the previous image.</p>
 <label>Require a Proxmox backup newer than <input name="backup" value="{{.Win.BackupHours}}" size="4" inputmode="numeric"> hours <span class="help">0 switches it off. Needs this system linked to its Proxmox guest.</span></label>
-<label class="check"><input type="checkbox" name="snapshot" value="1"{{if .Win.Snapshot}} checked{{end}}> Take a Proxmox snapshot of the guest first <span class="help">Needs a snapshot token, below.</span></label></fieldset>
+<label class="check"><input type="checkbox" name="snapshot" value="1"{{if .Win.Snapshot}} checked{{end}}> Take a Proxmox snapshot of the guest first <span class="help">Needs a snapshot token, below.</span></label></fieldset>{{else}}<p class="help">It installs everything Home Assistant offers, add-ons and devices first, then Core and the operating system, with a backup first where Home Assistant can make one. Skip an update in Home Assistant to leave it out.</p>{{end}}
 {{template "code" (maybeCode $ "schedule")}}
-<div class="actions"><button>Save the window</button></div></form>
+<div class="actions"><button>Save</button></div></form>
 {{if .Guest}}
 <h3>Proxmox snapshot token</h3>
 {{if .SnapToken}}<p class="help">A token is stored, encrypted.</p><form method="post" action="/systems/{{.T.ID}}/snapshot-token" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="remove" class="bad">Erase it</button></form>{{end}}
@@ -82,7 +88,7 @@
 <div class="actions"><button>Store the token, encrypted</button></div></form>{{end}}
 {{else}}<p class="help">Locked to Notify only: no window can run.</p>{{end}}
 
-<h2>Least-privilege setup on the machine</h2>
+{{if not .Token}}<h2>Least-privilege setup on the machine</h2>
 <p class="help">Create a dedicated user that can run only what Lighthouse shows you before each update. Never use root for Update now.</p>
 <details><summary>1. A dedicated user and a sudoers allowlist</summary>
 <pre class="script">sudo adduser --disabled-password --gecos "" {{.Acc.user}}
@@ -96,4 +102,4 @@ sudo usermod -aG docker {{.Acc.user}}   # optional: reads docker without sudo, b
 <details><summary>3. Optional: the helper for OS updates without a root shell</summary>
 <p class="help">With the helper installed, an OS update is armed by one fixed script that takes only an id, a delay, a mode and a reboot choice. Tick <i>helper</i> in the system's settings when it is installed. Without it, OS updates need a login that can run <code>sh -c</code> as root.</p>
 <pre class="script">{{.Helper}}</pre></details>
-{{end}}
+{{end}}{{end}}

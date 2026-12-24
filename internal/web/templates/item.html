@@ -1,18 +1,5 @@
 {{define "content"}}{{with .I}}
 {{if $.Error}}<p class="msg bad" role="alert">{{$.Error}}</p>{{end}}
 {{if .Missing}}<p class="msg warn"><b>Not found.</b> {{.Name}} was not in the last check of {{$.Where}}.</p>{{end}}
-<form method="post" action="/items/{{.ID}}" class="card"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-{{if .Missing}}<div class="actions"><button name="act" value="remove" class="bad">Remove {{.Name}}</button><a href="/systems">Cancel</a></div>
-{{else}}
-<p class="help">On {{$.Where}}{{if .Detected.Image}}, image {{.Detected.Image}}{{end}}</p>
-<label>Name <input name="name" value="{{.Name}}" maxlength="40" required></label>
-{{if index .Edited "name"}}<button name="reset" value="name" class="secondary sm" formnovalidate>Use detected value: {{.Detected.Name}}</button>{{end}}
-<label>Group <input name="group" value="{{.Group}}" maxlength="40"></label>
-{{if ne .Group .Detected.Group}}<button name="reset" value="group" class="secondary sm" formnovalidate>Use detected value: {{orStr .Detected.Group "none"}}</button>{{end}}
-<label>Address <span class="help">What opens when you click it.</span><input name="url" value="{{.URL}}" inputmode="url" placeholder="http://192.168.1.20:8080" maxlength="500"></label>
-{{if ne .URL .Detected.URL}}<button name="reset" value="url" class="secondary sm" formnovalidate>Use detected value: {{orStr .Detected.URL "none"}}</button>{{end}}
-{{if gt (len .Detected.Links) 1}}<label>Or pick another port <select name="link"><option value="">Keep the address above</option>{{range .Detected.Links}}<option>{{.}}</option>{{end}}</select></label>{{end}}
-<label class="check"><input type="checkbox" name="tile" value="1"{{if $.HasTile}} checked{{end}}> Show a tile on the overview</label>
-<div class="actions"><button>Save</button><a href="/systems">Cancel</a></div>
-{{end}}</form>
+{{template "itemform" $}}
 {{end}}{{end}}

@@ -50,6 +50,7 @@ const check = (ok, msg) => { if (!ok) { fail.push(msg); console.error('FAIL ' + 
   await page.evaluate(() => { document.documentElement.dataset.clock = '12'; });
   // 2. date and time: a system's maintenance window
   await page.goto(base + '/systems/1/updates');
+  await page.check('[name=when][value=once]'); // the date shows only for this choice
   const p2 = page.locator('.tpick[data-kind=datetime]').first();
   await p2.locator('.tpbtn').click();
   const today = page.locator('.tpday.today');

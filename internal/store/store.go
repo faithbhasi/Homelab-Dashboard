@@ -365,7 +365,8 @@ func (s *Store) updateTarget(id int64, name string, cfg map[string]string, only 
 		return false, err
 	}
 	check := CheckMoved(was.Config, cfg)
-	login := moved(was.Config, cfg, "url", "host", "addr", "host_key", "patch_addr", "patch_host_key")
+	login := moved(was.Config, cfg, "url", "host", "addr", "host_key", "patch_addr", "patch_host_key") ||
+		was.Kind == "homeassistant" && check // its update login goes to the same address as its check
 	var what []string
 	if login {
 		what = append(what, "login")
@@ -427,6 +428,11 @@ func (s *Store) DeleteTarget(id int64) error {
 	// SQLite gives the id of the last system to the next one, which must not inherit its logins
 	if _, err := s.db.Exec(`DELETE FROM creds WHERE key IN (?,?)`, "ssh:"+strconv.FormatInt(id, 10), "pve-snap:"+strconv.FormatInt(id, 10)); err != nil {
 		return err
+	}
+	for _, k := range []string{"ssh_user:", "token_id:", "auto_tried:", "os_updated:"} {
+		if _, err := s.db.Exec(`DELETE FROM settings WHERE k=?`, k+strconv.FormatInt(id, 10)); err != nil {
+			return err
+		}
 	}
 	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM job_log WHERE job_id IN (SELECT id FROM jobs WHERE target_id=?)`, `DELETE FROM jobs WHERE target_id=?`, `DELETE FROM samples WHERE target_id=?`, `DELETE FROM script_runs WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
 		if _, err := s.db.Exec(q, id); err != nil {

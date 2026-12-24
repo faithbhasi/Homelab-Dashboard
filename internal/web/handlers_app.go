@@ -179,6 +179,11 @@ func (s *Server) renderSystemForm(w http.ResponseWriter, r *http.Request, ses *S
 	s.render(w, r, ses, "system_form", status, map[string]any{"Title": title, "F": f})
 }
 
+// formOf fills the form of a saved system. Its secret is never sent, only whether one is saved.
+func formOf(t *store.Target) formState {
+	return formState{ID: t.ID, Kind: t.Kind, Spec: specs[t.Kind], Name: t.Name, Values: t.Config, HasSecret: t.SecretSealed != "", Patch: t.PatchEnabled}
+}
+
 func (s *Server) systemForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if idStr := r.PathValue("id"); idStr != "" {
 		id, _ := strconv.ParseInt(idStr, 10, 64)
@@ -187,7 +192,7 @@ func (s *Server) systemForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			s.fail(w, r, ses, 404, "No such system.")
 			return
 		}
-		s.renderSystemForm(w, r, ses, formState{ID: t.ID, Kind: t.Kind, Spec: specs[t.Kind], Name: t.Name, Values: t.Config, HasSecret: t.SecretSealed != "", Patch: t.PatchEnabled}, 200)
+		s.renderSystemForm(w, r, ses, formOf(t), 200)
 		return
 	}
 	spec, ok := specs[r.URL.Query().Get("kind")]

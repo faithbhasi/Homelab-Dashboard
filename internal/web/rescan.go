@@ -277,6 +277,9 @@ func stillPendingReason(j *jobs.Job, tg *store.Target, r *store.ResultRow) strin
 	if len(r.Pending) == 0 {
 		return ""
 	}
+	if tg != nil && tg.Kind == "homeassistant" {
+		return "Home Assistant still offers an update (see its own page)"
+	}
 	for _, n := range r.Notes {
 		if strings.Contains(strings.ToLower(n), "reboot") {
 			return "a reboot is needed"
