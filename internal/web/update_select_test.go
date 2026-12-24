@@ -157,3 +157,20 @@ func TestAppBadgeHiddenAtZero(t *testing.T) {
 		t.Error("a badge with a count of 0 must be hidden")
 	}
 }
+
+// Home Assistant and TrueNAS update themselves from their own pages: an apt-get job would never work there.
+func TestNoPackageUpdateForAppliances(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	for kind, cfg := range map[string]map[string]string{
+		"homeassistant": {"url": "http://192.0.2.40:8123", "mode": "manual"},
+		"truenas":       {"host": "192.0.2.30", "mode": "manual"},
+	} {
+		id, _ := h.st.CreateTarget(kind, kind, cfg)
+		h.st.SaveResult(id, checks.Result{Checked: time.Now(), Pending: []string{"Core 1 -> 2"}})
+		_, body, loc := h.get("/updates/start?sel=" + itoa(id))
+		if loc != "" || strings.Contains(body, "apt-get") || !strings.Contains(body, "from its own page") {
+			t.Errorf("%s: the dialog must say where to update it, and offer no job (went to %q)", kind, loc)
+		}
+	}
+}
