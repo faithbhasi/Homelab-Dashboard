@@ -26,7 +26,7 @@
   <label>{{.Spec.SecretLabel}} <span class="help">{{.Spec.SecretHelp}} {{if .HasSecret}}A secret is stored. Leave blank to keep it.{{end}}</span>
     {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>
   {{end}}
-  {{if and (not .ID) $.Updates}}{{if eq .Kind "homeassistant"}}<p class="help">To install updates too, Home Assistant needs a second token, the update token. The next step asks for it.</p>
+  {{if and (not .ID) $.Updates}}{{if eq .Kind "homeassistant"}}<p class="help">To install updates too, Home Assistant needs an update token. The next step asks for it, and it can be this same token.</p>
   {{else}}<label>SSH user for installing updates <span class="help">Optional. Not used for checks. The next step confirms the machine and asks for the password or key.</span><input name="ssh_user" value="{{.SSHUser}}" placeholder="lighthouse" autocomplete="off"></label>{{end}}{{end}}
   <div class="actions">
     {{if or .Spec.Pin .Spec.HostKey}}<button name="action" value="fetch" class="secondary" formnovalidate>{{if .Spec.Pin}}Fetch certificate{{else}}Scan host key{{end}}</button>{{end}}
@@ -36,7 +36,7 @@
 </form>
 {{end}}{{end}}
 {{define "loginform"}}{{with .V}}{{if .CanUpdate}}
-<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">{{if not .Token}}Administrator. {{end}}Used to install updates, run scripts, and start and stop containers when the Docker proxy is read-only, never for checks. Not saved unless you save it here.</span></h3>
+<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">{{if not .Token}}Administrator. {{end}}{{if .Token}}Used to install updates.{{else}}Used to install updates, run scripts, and start and stop containers when the Docker proxy is read-only, never for checks.{{end}} Not saved unless you save it here.</span></h3>
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}
 {{if .Locked}}<p class="help">Locked to Notify only, so no login is saved or used. Unlock it in its <a href="/systems/{{.T.ID}}/updates">update settings</a>.</p>
 {{else}}
@@ -83,9 +83,9 @@
 <div class="actions"><button>Save</button><a href="/systems">Cancel</a></div>
 {{end}}</form>
 {{end}}{{end}}
-{{define "tokenhelp"}}A second long-lived token, only for installing updates: in Home Assistant open your profile, Security, Long-lived access tokens. The token used for checks is not accepted here.{{end}}
+{{define "tokenhelp"}}A long-lived token that may install updates: in Home Assistant open your profile, Security, Long-lived access tokens. It can be the same one as for checks.{{end}}
 {{define "tokenform"}}<form method="post" action="/systems/{{.V.T.ID}}/credentials" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="ssh_user" value="{{.V.User}}">
 <label>Update token <span class="help">{{template "tokenhelp"}}</span><input type="password" name="ssh_password" autocomplete="new-password"></label>
 {{template "code" (codeOpt (needCode $ "savelogin"))}}
 {{if .V.Lines}}<ul class="list testlines" role="status">{{range .V.Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
-<div class="actions credacts"><button name="action" value="login-save">{{if .V.Login}}Change{{else}}Save{{end}}</button><button class="secondary" name="action" value="login-test">Test</button>{{if .V.Login}}<button class="secondary danger" name="action" value="login-forget">Forget</button>{{end}}</div></form>{{end}}
+<div class="actions credacts"><button name="action" value="login-save">{{if .V.Login}}Change{{else}}Save{{end}}</button>{{if .V.CheckSaved}}<button class="secondary" name="action" value="login-same">Use the check token</button>{{end}}<button class="secondary" name="action" value="login-test">Test</button>{{if .V.Login}}<button class="secondary danger" name="action" value="login-forget">Forget</button>{{end}}</div></form>{{end}}

@@ -176,10 +176,11 @@ func TestHomeAssistantFailuresAreSaidAndStopTheRest(t *testing.T) {
 	}
 }
 
-func TestTheCheckTokenNeverInstallsAnything(t *testing.T) {
+// The owner may save the token of the checks as the update token too.
+func TestTheCheckTokenInstallsOnceItIsTheUpdateToken(t *testing.T) {
 	u, f, _ := haSetup(t)
 	u.saveToken("check-token-value")
-	if j := u.haJob(t, haPending...); j.State != jobs.Failed || len(f.calls) != 0 || !strings.Contains(j.LastMsg, "check") {
+	if j := u.haJob(t, haPending...); j.State != jobs.Done || len(f.calls) == 0 {
 		t.Fatalf("%s %q %v", j.State, j.LastMsg, f.calls)
 	}
 }

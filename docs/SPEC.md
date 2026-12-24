@@ -110,7 +110,7 @@ If a skill isn't available, do the job without it and say so in the PR.
 | Given | When the system is added | When first needed |
 | Saved | Always, encrypted | **Not saved by default.** Saved only if the owner chooses |
 
-1. The check credential is never used to install anything, and the update login is never used for checks.
+1. The check credential is never used to install anything, and the update login is never used for checks. Exception, decided by the owner on 2026-12-24: Home Assistant may use one token for both.
 2. Every row in Systems and in Automation > Updates has a **Credentials** button. Both open the same popup: Save, Change, Test, Forget.
 3. A container updates through its host, so its popup says "Uses the login of Docker-VM" and links there. Don't ask for one login per container.
 4. No saved value is ever shown again or sent to the browser. Show only "Saved login: name, changed 3 days ago".

@@ -133,9 +133,6 @@ func TestHomeAssistantIsUpdatedWithATokenAndNoSSH(t *testing.T) {
 		c, b, _ := h.post(loc+"/run", url.Values{"csrf": {tok}, "when": {"now"}, "remember": {"1"}, "ssh_user_" + tid: {sched.HATokenUser}, "ssh_password_" + tid: {token}})
 		return c, b
 	}
-	if c, b := run("made-up-check"); c != 502 || !strings.Contains(b, "used for checks") {
-		t.Fatalf("the check token never installs anything: %d", c)
-	}
 	if c, b := run("wrong"); c != 502 || !strings.Contains(b, "did not accept the update token") || strings.Contains(b, "SSH password") {
 		t.Fatalf("%d", c)
 	}
@@ -176,9 +173,31 @@ func TestTheUpdateTokenIsSavedAndTestedInThePopup(t *testing.T) {
 	if _, b, _ := h.post(p, form("login-test", "made-up-update")); !strings.Contains(b, "✓ Home") || strings.Contains(b, "✗") {
 		t.Fatal("test")
 	}
-	if c, _, _ := h.post(p, form("login-save", "made-up-check")); c == 303 || h.srv.storedUser(id) != "" {
-		t.Fatal("the check token is not taken as the update token")
+	// the token of the checks may be typed here too, or taken over without typing it; the page never holds it
+	if c, _, _ := h.post(p, form("login-save", "made-up-check")); c != 303 || h.srv.storedUser(id) == "" {
+		t.Fatal("the check token is accepted as the update token")
 	}
+	tg, _ := h.st.Target(id)
+	h.srv.forgetLogin("admin", tg)
+	h.askFor(askSaveLogin)
+	if c, _, _ := h.post(p, form("login-same", "")); c != 401 || h.srv.storedUser(id) != "" {
+		t.Fatalf("taking it over asks for the password and code like any saved login: %d", c)
+	}
+	h.askFor()
+	if _, b, _ := h.get(p); !strings.Contains(b, `value="login-same"`) || strings.Contains(b, "made-up-") {
+		t.Fatal("no button to use the check token")
+	}
+	if c, _, _ := h.post(p, form("login-same", "")); c != 303 {
+		t.Fatalf("use the check token: %d", c)
+	}
+	if cr, err := h.srv.storedLogin(id); err != nil || cr.User != sched.HATokenUser || string(cr.Password) != "made-up-check" {
+		t.Fatal("the check token was not taken over")
+	}
+	h.st.SetTargetSecret(id, "")
+	if c, _, _ := h.post(p, form("login-same", "")); c != 400 {
+		t.Fatalf("no check token saved: %d", c)
+	}
+	h.st.SetTargetSecret(id, h.srv.Box.Seal([]byte("made-up-check"), tg.AAD()))
 	if c, _, _ := h.post(p, form("login-save", "made-up-update")); c != 303 || h.srv.storedUser(id) == "" {
 		t.Fatal("save")
 	}
