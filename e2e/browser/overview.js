@@ -29,6 +29,17 @@ const check = (ok, msg) => { if (!ok) { fail.push(msg); console.error('FAIL ' + 
     check(box.health.y === box.attention.y && box.health.h === box.attention.h, `Health and Notifications line up: ${box.health.h} and ${box.attention.h} px high`);
     check(await page.evaluate(() => { const l = document.querySelector('.notelist').getBoundingClientRect(), r = document.querySelector('.wg-health'); return l.bottom <= r.getBoundingClientRect().bottom && r.scrollHeight <= r.clientHeight + 1; }), 'nothing sticks out of the two boxes');
   }
+  // many groups with one app each, as Docker projects make them: they share rows and stay inside the box
+  const many = await page.evaluate(() => {
+    const all = document.querySelector('.agroups'), docs = all.querySelector('[data-gname=Docs]');
+    for (let i = 0; i < 9; i++) { const g = docs.cloneNode(true); g.dataset.gname = 'group' + i; g.querySelector('h3').textContent = 'group' + i; g.querySelectorAll('.app').forEach((t, n) => n && t.remove()); all.appendChild(g); }
+    const box = document.querySelector('.wg-apps').getBoundingClientRect(), gs = [...all.querySelectorAll('.agroup')].slice(-9);
+    return { over: Math.round(Math.max(...gs.map(g => g.getBoundingClientRect().bottom)) - box.bottom), next: Math.round(document.querySelector('.wg-history').getBoundingClientRect().y - box.bottom), rows: new Set(gs.map(g => Math.round(g.getBoundingClientRect().y))).size, wide: document.documentElement.scrollWidth - innerWidth };
+  });
+  check(many.over <= 0 && many.next >= 0 && many.wide <= 0, 'many groups stay inside their box: ' + JSON.stringify(many));
+  check(phone ? many.rows < 9 : many.rows <= 2, 'small groups share a row: ' + many.rows + ' rows for 9 groups');
+  await page.screenshot({ path: `${outDir}/groups-${W}.png`, fullPage: true });
+  await page.reload();
   // more notifications change nothing but the length of the list inside its box
   const before = box.apps.y;
   await page.evaluate(() => { const l = document.querySelector('.notelist'); for (let i = 0; i < 30; i++) l.appendChild(l.children[0].cloneNode(true)); });
