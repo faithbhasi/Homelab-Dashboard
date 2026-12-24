@@ -70,7 +70,7 @@ const fs = require('fs');
   await page.locator('.dropmenu.sub:popover-open a', { hasText: 'Docker' }).click();
   await dlg.locator('input[name=ssh_user]').waitFor({ timeout: 5000 }).catch(() => bad('adding Docker has no SSH user'));
   await dlg.locator('input[name=name]').fill('spare-docker');
-  await dlg.locator('input[name=url]').fill('192.0.2.77');
+  await dlg.locator('input[name=url]').fill('127.0.0.2');
   await dlg.locator('input[name=host_addr]').fill('192.0.2.77');
   await dlg.locator('input[name=ssh_user]').fill('guest');
   await dlg.locator('button[value=save]').click();
@@ -78,7 +78,7 @@ const fs = require('fs');
   await again.waitFor({ timeout: 15000 }).catch(() => bad('Look for containers did not answer'));
   if (!(await dlg.locator('#cr-login').count())) { if (await dlg.locator('input[name=ssh_user]').inputValue() !== 'guest') bad('the list of containers lost the SSH user'); await again.click(); }
   await dlg.locator('#cr-login').waitFor({ timeout: 15000 }).catch(() => bad('no update login after saving'));
-  if (await dlg.locator('input[name=url]').inputValue() !== 'http://192.0.2.77:2375') bad('the address was not completed');
+  if (await dlg.locator('input[name=url]').inputValue() !== 'http://127.0.0.2:2375') bad('the address was not completed');
   if (await dlg.locator('section input[name=ssh_user]').inputValue() !== 'guest') bad('the update login lost the SSH user');
   await dlg.locator('#cr-login').scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${outDir}/added-docker-${W}.png` });

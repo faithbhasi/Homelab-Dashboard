@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"net"
 	"net/url"
 	"strings"
 	"testing"
@@ -85,5 +86,24 @@ func TestAnAddressWithoutItsPortIsCompletedOrExplained(t *testing.T) {
 		if !strings.Contains(b, want) {
 			t.Errorf("the failed test does not say %q", want)
 		}
+	}
+}
+
+// An address that takes the connection and never answers must not hold the page until the server gives up on it.
+func TestAnAddressThatNeverAnswersDoesNotHoldThePage(t *testing.T) {
+	was := findWait
+	findWait = 200 * time.Millisecond
+	defer func() { findWait = was }()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	h := newHarness(t)
+	h.login()
+	start := time.Now()
+	c, _, _ := h.post("/systems/new", dockerAdd(h.csrf("/systems"), "url", "http://"+ln.Addr().String(), "preview", "1"))
+	if ts, _ := h.st.Targets(); c != 200 || len(ts) != 1 || time.Since(start) > 5*time.Second {
+		t.Fatalf("%d after %s, %d saved", c, time.Since(start), len(ts))
 	}
 }
