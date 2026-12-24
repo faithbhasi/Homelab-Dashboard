@@ -2,6 +2,10 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2026-12-24
+
+- **Adding and editing systems** The forms of Proxmox, Linux and Docker ask for the **SSH user** for updates, and the whole update login (for Home Assistant its update token) follows on the same page after saving. An address typed without `http://` and port gets the usual ones, and a failed test says when the port is missing and what the address was before.
+
 ## 2026-12-23
 
 - **Automatic updates** A system can install each update **as soon as a check finds it**, next to weekly and once. Off by default, under Update settings. One box allows every container on a Docker host except databases and DNS servers. A failed update sends an alert and is not tried again by itself.

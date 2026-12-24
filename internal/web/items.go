@@ -300,11 +300,17 @@ func foundText(n, pages int) string {
 	return "Found " + plural(n, "container", "containers") + ". " + strconv.Itoa(pages) + have + " a web page."
 }
 
+// findWait is how long an address may take to list its containers. The connection test (45 s) follows in the
+// same request when it does not answer, and a page must be written within 60 s.
+var findWait = 10 * time.Second
+
 // previewFound looks at a Docker host that is being added, before anything is saved.
 func (s *Server) previewFound(ctx context.Context, cfg map[string]string) (*foundList, error) {
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	fs, err := checks.DockerFound(ctx, dockerClient(), cfg["url"], runner.DockerHost(cfg))
+	lctx, lcancel := context.WithTimeout(ctx, findWait)
+	fs, err := checks.DockerFound(lctx, dockerClient(), cfg["url"], runner.DockerHost(cfg))
+	lcancel()
 	if err != nil {
 		return nil, err
 	}

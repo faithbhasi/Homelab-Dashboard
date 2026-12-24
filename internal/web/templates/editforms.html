@@ -26,6 +26,8 @@
   <label>{{.Spec.SecretLabel}} <span class="help">{{.Spec.SecretHelp}} {{if .HasSecret}}A secret is stored. Leave blank to keep it.{{end}}</span>
     {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>
   {{end}}
+  {{if and (not .ID) $.Updates}}{{if eq .Kind "homeassistant"}}<p class="help">To install updates too, Home Assistant needs a second token, the update token. The next step asks for it.</p>
+  {{else}}<label>SSH user for installing updates <span class="help">Optional. Not used for checks. The next step confirms the machine and asks for the password or key.</span><input name="ssh_user" value="{{.SSHUser}}" placeholder="lighthouse" autocomplete="off"></label>{{end}}{{end}}
   <div class="actions">
     {{if or .Spec.Pin .Spec.HostKey}}<button name="action" value="fetch" class="secondary" formnovalidate>{{if .Spec.Pin}}Fetch certificate{{else}}Scan host key{{end}}</button>{{end}}
     <button name="action" value="save">{{if and (not .ID) (eq .Kind "docker") (not .Found)}}Look for containers{{else}}Save and test connection{{end}}</button>
@@ -46,6 +48,7 @@
 <label>Machine address <span class="help">The machine itself, not a container. Add :port if SSH is not on port 22.</span><input name="addr" value="{{.Addr}}" placeholder="192.168.1.20" autocomplete="off"></label>
 {{if .Scan}}<p class="help">Compare this fingerprint with <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on the machine.</p><p><code>{{.Scan}}</code></p>
 <label class="check"><input type="checkbox" name="trust" value="{{.Scan}}" required> This is the right machine</label>{{end}}
+{{if not .Pinned}}<label>SSH user <span class="help">The password or key comes after the machine is confirmed.</span><input name="ssh_user" value="{{.User}}" autocomplete="off"></label>{{end}}
 <div class="actions"><button name="action" value="pin"{{if .Pinned}} class="secondary"{{end}}>{{if .Scan}}Confirm the machine{{else}}Read its host key{{end}}</button></div>
 {{if .Pinned}}</details>{{end}}
 </form>

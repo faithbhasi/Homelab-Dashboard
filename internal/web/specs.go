@@ -76,7 +76,7 @@ var specList = []Spec{
 		Blurb: "Pending Debian or Ubuntu packages, reboot needed, disk and memory, over SSH. For VMs and LXCs.",
 		Fields: []Field{
 			{Key: "addr", Label: "Address", Placeholder: "10.0.3.40", Required: true, Help: "Port 22 unless you add :port."},
-			{Key: "user", Label: "SSH user", Default: "updmon", Required: true},
+			{Key: "user", Label: "SSH user for checks", Default: "updmon", Required: true},
 			{Key: "host_key", Label: "Host key", Help: "Use Scan host key, then compare the fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host."},
 			{Key: "refresh", Label: "Refresh package lists first (needs a sudo rule)", Checkbox: true, Help: "Without it Lighthouse shows the host's own cached list, which Debian refreshes daily."},
 		},
@@ -92,8 +92,8 @@ var specList = []Spec{
 		Kind: "docker", Least: "No credential. Read-only socket proxy with POST=0 (POST=1 only if you enable start and stop)", Title: "Docker",
 		Blurb: "Containers, their CPU and memory, and whether a newer image is out. Reads through a read-only proxy, never the Docker socket itself.",
 		Fields: []Field{
-			{Key: "url", Label: "Socket proxy address", Placeholder: "http://docker-proxy:2375", Required: true, Help: "Where the read-only proxy listens, with its port. If Lighthouse and the proxy share a Docker network, use the proxy container's name."},
-			{Key: "host_addr", Label: "Address of the Docker host", Placeholder: "192.168.1.20", Help: "The machine itself, as your browser reaches it. Links to published ports use it."},
+			{Key: "url", Label: "Socket proxy address", Placeholder: "http://docker-proxy:2375", Required: true, Help: "Where the read-only proxy listens, with its port: usually http and 2375. If Lighthouse and the proxy share a Docker network, use the proxy container's name."},
+			{Key: "host_addr", Label: "Address of the Docker host", Placeholder: "192.168.1.20", Help: "The machine itself, as your browser reaches it. Links to published ports use it, and so does SSH for updates."},
 			{Key: "manual_only", Label: "Manual-only containers", Placeholder: "immich_server, immich_postgres", Help: "Comma-separated. Their updates are flagged: read the release notes first."},
 			{Key: "stats", Label: "Read CPU and memory use", Checkbox: true, Default: "1"},
 			{Key: "control", Label: "Allow start and stop from the Containers page", Checkbox: true, Default: "0", Help: "Off by default. Needs a proxy that allows writes (see the setup steps). Settings, Security decides whether a stop or restart asks for your password and a code."},

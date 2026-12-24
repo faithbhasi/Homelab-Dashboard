@@ -6,6 +6,7 @@
 <details class="card help-card" {{if not .ID}}open{{end}}><summary>{{if .Spec.SecretLabel}}How to create the read-only credential{{else}}How to set this up{{end}}</summary>
 <ol>{{range .Spec.Steps}}<li>{{.}}</li>{{end}}</ol></details>
 {{template "sysform" $}}
+{{if $.V}}{{template "loginform" $}}{{end}}
 {{if .ID}}
 <form method="post" action="/systems/{{.ID}}/delete" class="card danger"><input type="hidden" name="csrf" value="{{$.CSRF}}">
   <p>Stop watching this system and delete its stored credential.</p><button class="bad">Remove {{.Name}}</button></form>
