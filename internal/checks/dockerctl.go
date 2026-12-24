@@ -2,6 +2,7 @@ package checks
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -38,6 +39,15 @@ func DockerContainers(ctx context.Context, c *http.Client, base string) ([]Conta
 	return out, nil
 }
 
+// ErrProxyReadOnly is what DockerControl returns when the socket proxy does not allow writes.
+var ErrProxyReadOnly = errors.New("the Docker socket proxy is read-only")
+
+// DockerReadOnly reports whether the socket proxy refuses writes. It asks to start a container that cannot exist,
+// so nothing happens when it does not refuse.
+func DockerReadOnly(ctx context.Context, c *http.Client, base string) bool {
+	return errors.Is(DockerControl(ctx, c, base, strings.Repeat("0", 64), "start"), ErrProxyReadOnly)
+}
+
 // DockerControl starts, stops or restarts one container. It is the only write Lighthouse ever makes to Docker,
 // and it needs a socket proxy that allows POST (see docs/docker-control.md).
 func DockerControl(ctx context.Context, c *http.Client, base, id, action string) error {
@@ -59,7 +69,7 @@ func DockerControl(ctx context.Context, c *http.Client, base, id, action string)
 	case 204, 304: // done, or already in that state
 		return nil
 	case 403:
-		return fmt.Errorf("the Docker socket proxy refused it. Start and stop need POST=1 on the proxy (see docs/docker-control.md)")
+		return ErrProxyReadOnly
 	case 404:
 		return fmt.Errorf("that container no longer exists")
 	}

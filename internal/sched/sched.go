@@ -189,10 +189,53 @@ func (s *Scheduler) docker(ctx context.Context, t *jobs.Job, tg *store.Target) (
 	if t.Action == "stop" && ct.State != "running" {
 		return "already stopped, nothing to do", nil
 	}
-	if err := checks.DockerControl(ctx, cl, tg.Config["url"], ct.ID, t.Action); err != nil {
+	ssh, err := s.DockerPower(ctx, tg, ct.ID, t.Action, func() (patch.Cred, error) {
+		c, err := s.Login(t, tg)
+		if err != nil {
+			err = fmt.Errorf("the Docker socket proxy is read-only and no update login is saved for %s. Save one under Credentials", tg.Name)
+		}
+		return c, err
+	})
+	if err != nil {
 		return "", err
 	}
+	if ssh {
+		return "done over SSH", nil
+	}
 	return "done", nil
+}
+
+// DockerPower starts, stops or restarts one container through the socket proxy or, when that is read-only, over
+// SSH on the confirmed machine with the login that login returns, which it zeroes. ssh says which way it went.
+func (s *Scheduler) DockerPower(ctx context.Context, tg *store.Target, id, action string, login func() (patch.Cred, error)) (ssh bool, err error) {
+	err = checks.DockerControl(ctx, s.DockerClient(), tg.Config["url"], id, action)
+	if !errors.Is(err, checks.ErrProxyReadOnly) {
+		return false, err
+	}
+	addr, hk, err := SSHEndpoint(tg)
+	if err != nil {
+		return false, fmt.Errorf("the Docker socket proxy is read-only. Confirm the machine under Credentials, Update login, and Lighthouse does it over SSH. Or set POST=1 on the proxy (see docs/docker-control.md)")
+	}
+	cred, err := login()
+	if err != nil {
+		return true, err
+	}
+	defer func() {
+		secrets.Zero(cred.Password)
+		secrets.Zero(cred.Key)
+		secrets.Zero(cred.Passphrase)
+	}()
+	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ex, err := s.Dial(dctx, addr, hk, cred)
+	if err != nil {
+		return true, fmt.Errorf("could not sign in to %s: %s", addr, Plain(err))
+	}
+	defer ex.Close()
+	if _, err := patch.Run(ctx, ex, true, "docker", action, id); err != nil {
+		return true, errors.New(Plain(err))
+	}
+	return true, nil
 }
 
 func (s *Scheduler) guest(ctx context.Context, t *jobs.Job, tg *store.Target) (string, error) {

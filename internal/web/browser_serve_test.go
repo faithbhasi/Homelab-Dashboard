@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -117,13 +118,19 @@ func TestServeSystemsForBrowser(t *testing.T) {
 	if pid, err := h.st.CreateTarget("pve1", "proxmox", map[string]string{"url": "https://pve.invalid:8006"}); err == nil {
 		h.st.SaveJob(&jobs.Job{Name: "Update pve1", Kind: jobs.KindOS, TargetID: pid, TargetKind: "host", Action: "update", Label: "Update pve1", State: jobs.Done, Actor: "admin"})
 	}
-	// a fake Docker socket proxy, so the container rows have their power actions
+	// a fake Docker socket proxy, so the container rows have their power actions; db is stopped until it is started
+	dbID := strings.Repeat("d", 64)
+	var dbState atomic.Value
+	dbState.Store("exited")
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
+			if strings.HasSuffix(r.URL.Path, dbID+"/start") {
+				dbState.Store("running")
+			}
 			w.WriteHeader(204)
 			return
 		}
-		w.Write([]byte(`[{"Id":"` + ctrID + `","Names":["/web"],"Image":"nginx","ImageID":"sha256:x","State":"running","Status":"Up 2 hours"}]`))
+		w.Write([]byte(`[{"Id":"` + ctrID + `","Names":["/web"],"Image":"nginx","ImageID":"sha256:x","State":"running","Status":"Up 2 hours"},{"Id":"` + dbID + `","Names":["/db"],"Image":"db","ImageID":"sha256:y","State":"` + dbState.Load().(string) + `"}]`))
 	}))
 	defer proxy.Close()
 	h.st.UpdateTarget(1, "Docker-VM", map[string]string{"url": proxy.URL, "control": "1", "host_addr": "192.0.2.50"})

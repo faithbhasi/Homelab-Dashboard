@@ -2,9 +2,18 @@
 <form method="post" action="{{.Post}}" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <h2>{{.Label}} {{.Name}}</h2>
 {{if .Warn}}<p class="help">{{.Warn}}</p>{{end}}
+{{with .SSH}}{{if not .Confirmed}}<p class="msg warn">The Docker proxy is read-only, so Lighthouse has to do this over SSH. <a href="/systems/{{.ID}}/credentials">Confirm the machine under Update login</a> first, then come back.</p>
+{{else if .Saved}}<p class="help">The Docker proxy is read-only, so Lighthouse signs in to {{.Addr}} over SSH as {{.Saved}}, with the saved update login.</p>
+{{else}}<p class="help">The Docker proxy is read-only, so Lighthouse signs in to {{.Addr}} over SSH. The login is used once and not kept. <a href="/systems/{{.ID}}/credentials">Save it</a> to skip this next time.</p>
+<label>SSH user <input name="ssh_user" value="{{.User}}" autocomplete="off"></label>
+<label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
+<details><summary>Use a private key instead</summary>
+<label>SSH private key <textarea name="ssh_key" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+<label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label></details>
+{{end}}{{end}}
 {{if .Proxmox}}<label>Proxmox token ID <span class="help">user@realm!tokenname, with VM.PowerMgmt on this guest. Used once, never kept.</span> <input name="token_id" required autocomplete="off"></label>
 <label>Proxmox token secret <input type="password" name="token_secret" required autocomplete="off"></label>{{end}}
 {{if .NeedMFA}}{{template "code" (needCode $ "power")}}{{end}}
-<div class="actions"><button{{if .Bad}} class="bad"{{end}}>{{.Label}} {{.Name}}</button> <a class="btn secondary" href="{{.Next}}">Cancel</a></div>
+<div class="actions">{{if or (not .SSH) .SSH.Confirmed}}<button{{if .Bad}} class="bad"{{end}}>{{.Label}} {{.Name}}</button> {{end}}<a class="btn secondary" href="{{.Next}}">Cancel</a></div>
 </form>
 {{end}}

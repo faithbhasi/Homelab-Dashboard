@@ -1,11 +1,15 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/sched"
+	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
 // The ⋯ menu of a container, VM or LXC row opens these small pages, so Restart, Stop, Shut down and
@@ -20,14 +24,14 @@ func (s *Server) registerRowPowerRoutes() {
 
 var rowActionLabels = map[string]string{"restart": "Restart", "stop": "Stop", "start": "Start", "shutdown": "Shut down", "reboot": "Reboot"}
 
-func (s *Server) rowConfirm(w http.ResponseWriter, r *http.Request, ses *Sess, post, action string, proxmox bool, warn string) {
+func (s *Server) rowConfirm(w http.ResponseWriter, r *http.Request, ses *Sess, post, action string, proxmox bool, warn string, ssh map[string]any) {
 	name := strings.TrimSpace(r.URL.Query().Get("n"))
 	if len(name) > 80 || name == "" {
 		name = "this system"
 	}
 	label := rowActionLabels[action]
 	s.render(w, r, ses, "rowpower", 200, map[string]any{"Title": label + " " + name, "Post": post, "Label": label, "Name": name, "Proxmox": proxmox,
-		"Warn": warn, "NeedMFA": action != "start", "SSO": strings.HasPrefix(ses.User.Name, "oidc:"), "Next": localPath(r.URL.Query().Get("next"), "/systems"), "Bad": action == "stop"})
+		"Warn": warn, "SSH": ssh, "NeedMFA": action != "start", "SSO": strings.HasPrefix(ses.User.Name, "oidc:"), "Next": localPath(r.URL.Query().Get("next"), "/systems"), "Bad": action == "stop"})
 }
 
 func (s *Server) containerConfirm(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -49,7 +53,7 @@ func (s *Server) containerConfirm(w http.ResponseWriter, r *http.Request, ses *S
 	case "restart":
 		warn = "The container stops and starts again. Whatever it serves is unavailable for a moment."
 	}
-	s.rowConfirm(w, r, ses, "/containers/"+r.PathValue("id")+"/"+cid+"/"+action, action, false, warn)
+	s.rowConfirm(w, r, ses, "/containers/"+r.PathValue("id")+"/"+cid+"/"+action, action, false, warn, s.dockerSSH(r.Context(), t))
 }
 
 func (s *Server) guestConfirm(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -67,5 +71,17 @@ func (s *Server) guestConfirm(w http.ResponseWriter, r *http.Request, ses *Sess)
 	warn := map[string]string{"shutdown": "The guest is asked to power off cleanly.", "reboot": "The guest is asked to restart cleanly.",
 		"stop": "This cuts the power at once and can lose unsaved data."}[action]
 	post := "/guests/" + r.PathValue("id") + "/" + r.PathValue("node") + "/" + r.PathValue("kind") + "/" + r.PathValue("vmid") + "/" + action
-	s.rowConfirm(w, r, ses, post, action, true, warn)
+	s.rowConfirm(w, r, ses, post, action, true, warn, nil)
+}
+
+// dockerSSH is what the question says about the way it will be done, or nil when the socket proxy allows it.
+func (s *Server) dockerSSH(ctx context.Context, t *store.Target) map[string]any {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	if !checks.DockerReadOnly(ctx, dockerClient(), t.Config["url"]) {
+		return nil
+	}
+	_, user := s.guessLogin(t)
+	addr, _, err := sched.SSHEndpoint(t)
+	return map[string]any{"Addr": addr, "Confirmed": err == nil, "Saved": s.storedUser(t.ID), "User": user, "ID": t.ID}
 }

@@ -97,6 +97,16 @@ const fs = require('fs');
   await page.keyboard.press('Escape');
   if (await dlg.locator('.leave').count()) await dlg.locator('.leave button', { hasText: 'Close' }).click();
 
+  // one button per container: Stop while it runs, Start while it does not, and it turns around after a start
+  const db = page.locator('.systbl tr', { has: page.locator('.nmt', { hasText: /^db$/ }) });
+  is((await web.locator('a.pow').innerText()) === 'Stop' && await web.locator('a.pow').isVisible(), 'a running container has no Stop button');
+  is((await db.locator('a.pow').innerText()) === 'Start' && await db.locator('a.pow').isVisible(), 'a stopped container has no Start button');
+  await wide('Systems with its buttons');
+  await shot('startstop');
+  await db.locator('a.pow').click();
+  await dlg.locator('button', { hasText: 'Start db' }).click();
+  await until(async () => (await db.locator('a.pow').innerText()) === 'Stop', 'the button did not turn into Stop after a start');
+
   // the tabs change without a page load, and Back works
   await page.evaluate(() => { window.stay = 1; });
   await page.locator('.setnav a', { hasText: 'Credentials' }).click();

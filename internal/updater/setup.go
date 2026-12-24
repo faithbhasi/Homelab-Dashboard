@@ -25,7 +25,10 @@ func Sudoers(user string) string {
 		"    " + dc + " -f * pull *, \\",
 		"    " + dc + " -f * up -d *, \\",
 		"    " + dc + " -f * up -d --force-recreate *, \\",
-		"    /usr/bin/docker tag sha256\\:* *",
+		"    /usr/bin/docker tag sha256\\:* *, \\",
+		"    /usr/bin/docker start [0-9a-f]*, \\",
+		"    /usr/bin/docker stop [0-9a-f]*, \\",
+		"    /usr/bin/docker restart [0-9a-f]*",
 		"Cmnd_Alias LIGHTHOUSE_OS = " + HelperPath + " *",
 		fmt.Sprintf("%s ALL=(root) NOPASSWD: LIGHTHOUSE_COMPOSE, LIGHTHOUSE_OS", user),
 		"",
@@ -48,7 +51,7 @@ nl='
 case "$SSH_ORIGINAL_COMMAND" in
   *"$nl"*) echo "refused" >&2; exit 1 ;;
   *'` + "`" + `'*|*'$('*|*';'*|*'&'*|*'|'*|*'>'*|*'<'*) echo "refused" >&2; exit 1 ;;
-  "sudo -n -- 'docker' 'compose' "*|"sudo -n -- 'docker' 'tag' "*|"sudo -n -- '` + HelperPath + `' "*) ;;
+  "sudo -n -- 'docker' 'compose' "*|"sudo -n -- 'docker' 'tag' "*|"sudo -n -- 'docker' 'start' "*|"sudo -n -- 'docker' 'stop' "*|"sudo -n -- 'docker' 'restart' "*|"sudo -n -- '` + HelperPath + `' "*) ;;
   "'df' '-Pk' "*|"'tail' '-n' "*|"'systemctl' 'is-active' "*|"'systemctl' 'list-timers' "*|"'test' '-x' "*) ;;
   *) echo "refused" >&2; exit 1 ;;
 esac

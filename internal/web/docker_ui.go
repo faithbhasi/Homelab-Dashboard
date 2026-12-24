@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
@@ -88,12 +89,24 @@ func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess)
 		s.renderContainers(w, r, ses, "Lighthouse will not "+action+" the Docker socket proxy it relies on. Use the Docker host for that.", 400)
 		return
 	}
-	if err := checks.DockerControl(ctx, cl, t.Config["url"], cid, action); err != nil {
+	typed := r.FormValue("ssh_password") != "" || r.FormValue("ssh_key") != ""
+	s.rememberUser(t.ID, r.FormValue("ssh_user"))
+	ssh, err := s.Sched.DockerPower(ctx, t, cid, action, func() (patch.Cred, error) {
+		if typed || s.storedUser(t.ID) == "" {
+			return sshCredFromForm(r)
+		}
+		return s.storedLogin(t.ID)
+	})
+	if err != nil {
 		s.Store.Audit(s.actor(ses), "container-"+action+"-failed", t.Name+"/"+ct.Name+": "+err.Error())
 		s.renderContainers(w, r, ses, "Could not "+action+" "+ct.Name+": "+err.Error(), 502)
 		return
 	}
-	s.Store.Audit(s.actor(ses), "container-"+action, t.Name+"/"+ct.Name)
+	how := ""
+	if ssh {
+		how = " over SSH"
+	}
+	s.Store.Audit(s.actor(ses), "container-"+action, t.Name+"/"+ct.Name+how)
 	s.afterChange(t.ID, "after container "+action)
 	redirect(w, r, "/systems"+flashParam("ctr-"+action))
 }
