@@ -21,6 +21,7 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/auth"
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/notify"
+	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
@@ -161,6 +162,7 @@ type formState struct {
 	BannerBad bool
 	Error     string
 	Patch     bool
+	SSHUser   string     // typed when adding: the name to offer for the update login
 	Found     *foundList // a Docker host being added: what runs on it, before it is saved
 }
 
@@ -176,7 +178,11 @@ func (s *Server) renderSystemForm(w http.ResponseWriter, r *http.Request, ses *S
 	if f.ID != 0 {
 		title = "Edit " + f.Name
 	}
-	s.render(w, r, ses, "system_form", status, map[string]any{"Title": title, "F": f})
+	d := map[string]any{"Title": title, "F": f, "Updates": patchable[f.Kind]}
+	if t, err := s.Store.Target(f.ID); err == nil {
+		d["V"] = s.credView(t)
+	}
+	s.render(w, r, ses, "system_form", status, d)
 }
 
 // formOf fills the form of a saved system. Its secret is never sent, only whether one is saved.
@@ -212,6 +218,38 @@ func (s *Server) systemForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
 }
 
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9 ._()-]{1,40}$`)
+
+// usualPort is where each kind listens when nobody changed it.
+var usualPort = map[string][2]string{"proxmox": {"https", "8006"}, "homeassistant": {"http", "8123"}, "docker": {"http", "2375"}}
+
+// fullURL completes an address typed without http:// or https://. One typed with it is left as it is: it may be behind a reverse proxy.
+func fullURL(kind, v string) string {
+	u, ok := usualPort[kind]
+	if !ok || v == "" || strings.Contains(v, "://") {
+		return v
+	}
+	if _, _, err := net.SplitHostPort(v); err != nil && !strings.Contains(v, "/") {
+		v = net.JoinHostPort(strings.Trim(v, "[]"), u[1])
+	}
+	return u[0] + "://" + v
+}
+
+// addrHint explains a failed connection when the address looks incomplete, and names the one it replaced.
+func addrHint(kind string, was, now map[string]string) string {
+	out := ""
+	if u, err := url.Parse(now["url"]); err == nil && u.Host != "" && u.Port() == "" && usualPort[kind][1] != "" {
+		out = ". This address has no port. The usual one is " + usualPort[kind][0] + "://" + net.JoinHostPort(u.Hostname(), usualPort[kind][1])
+		if kind == "docker" {
+			out += " if the proxy publishes that port, or http://<name of the proxy container>:2375 if it shares a Docker network with Lighthouse"
+		}
+	}
+	for _, k := range []string{"url", "host", "addr"} {
+		if was[k] != "" && was[k] != now[k] {
+			out += ". It was " + was[k] + " before"
+		}
+	}
+	return out
+}
 
 func normalisePEM(s string) string {
 	s = strings.ReplaceAll(strings.TrimSpace(s), "\r\n", "\n")
@@ -254,7 +292,11 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		f.Values[fld.Key] = v
 	}
+	if u := f.Values["url"]; u != "" {
+		f.Values["url"] = fullURL(kind, u)
+	}
 	f.Values["group"] = strings.TrimSpace(r.FormValue("group"))
+	f.SSHUser = strings.TrimSpace(r.FormValue("ssh_user"))
 	if existing != nil { // what other pages keep in here (the update address, the mode, the tile) stays
 		for k, v := range existing.Config {
 			if _, ok := f.Values[k]; !ok {
@@ -294,6 +336,10 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	if !groupRe.MatchString(f.Values["group"]) {
 		bad("The group can be up to 24 letters, numbers, spaces or . _ ( ) & ' -")
+		return
+	}
+	if f.SSHUser != "" && !patch.ValidUser(f.SSHUser) {
+		bad("The SSH user can hold letters, numbers, dots, dashes and underscores.")
 		return
 	}
 	if everyErr != "" {
@@ -366,6 +412,10 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 
 	var id int64
 	var err error
+	var was map[string]string
+	if existing != nil {
+		was = existing.Config
+	}
 	if existing == nil {
 		if id, err = s.Store.CreateTarget(f.Name, kind, f.Values); err != nil {
 			bad(err.Error())
@@ -375,7 +425,12 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		if kind == "docker" { // until the owner has seen what runs there
 			s.Store.SetSetting(askTilesKey(id), "1")
 		}
-		go s.captureSSH(id) // remember where to connect for updates, from addresses already known
+		s.rememberUser(id, f.SSHUser)
+		if kind == "linux" {
+			s.captureSSH(id) // only copies the key that was just confirmed, and the page below shows it
+		} else {
+			go s.captureSSH(id) // remember where to connect for updates, from addresses already known
+		}
 	} else {
 		id = existing.ID
 		if err = s.Store.UpdateTarget(id, f.Name, f.Values); err != nil {
@@ -408,7 +463,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	tcancel()
 	secrets.Zero(plain)
 	if res.Err != nil {
-		f.Banner, f.BannerBad = "Saved, but the connection test failed: "+res.Err.Error(), true
+		f.Banner, f.BannerBad = "Saved, but the connection test failed: "+res.Err.Error()+addrHint(kind, was, f.Values), true
 	} else {
 		s.syncItems(r.Context(), t, res)
 		if picked && existing == nil {
