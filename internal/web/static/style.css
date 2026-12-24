@@ -1009,13 +1009,14 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .nm:has(button.tw[hidden])::before{content:"";width:16px;flex:none}
 .st{display:inline-flex;align-items:center;gap:7px}.dot{width:8px;height:8px;margin:0;flex:none}
 .upl{color:var(--warn);font-weight:600;text-decoration:none}.upl:hover{text-decoration:underline}.upl.sec,.upl.bad{color:var(--bad)}
-.systbl .acts{text-align:right}.systbl td.acts .more{margin-left:4px;padding:4px 8px}
+.systbl .acts{text-align:right}.systbl .pow{min-width:58px;text-align:center}.systbl td.acts .more{margin-left:4px;padding:4px 8px}
 .systbl td.acts .dropmenu{text-align:left}
 .res{color:var(--bad);white-space:normal}
-@container (max-width:1060px){.systbl .c-chk,.systbl:not(.uptbl) th:nth-child(7){display:none}}
-@container (max-width:960px){.systbl .c-pat,.systbl:not(.uptbl) th:nth-child(8){display:none}}
-@container (max-width:830px){.systbl .c-host,.systbl:not(.uptbl) th:nth-child(3){display:none}}
-@container (max-width:720px){.systbl .c-ram,.systbl:not(.uptbl) th:nth-child(5),.systbl .c-cpu,.systbl:not(.uptbl) th:nth-child(4){display:none}.systbl:not(.uptbl) td.acts>.btn{display:none}}
+@container (max-width:1240px){.tree th,.tree td{padding-left:7px;padding-right:7px}}
+@container (max-width:1124px){.systbl .c-chk,.systbl:not(.uptbl) th:nth-child(7){display:none}}
+@container (max-width:1024px){.systbl .c-pat,.systbl:not(.uptbl) th:nth-child(8){display:none}}
+@container (max-width:894px){.systbl .c-host,.systbl:not(.uptbl) th:nth-child(3){display:none}}
+@container (max-width:720px){.systbl .c-ram,.systbl:not(.uptbl) th:nth-child(5),.systbl .c-cpu,.systbl:not(.uptbl) th:nth-child(4){display:none}.systbl:not(.uptbl) td.acts>.btn:not(.pow){display:none}}
 @media(max-width:640px){
  .systbl,.systbl tbody{display:block}
  .systbl thead tr{display:flex;gap:18px}.systbl thead th{border:0;padding:8px 6px}.systbl thead .acts{display:none}
@@ -1058,7 +1059,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 }
 @media(pointer:coarse){.systbl .hs{padding:10px 0;display:inline-block}.systbl .hm,button.tw{min-width:28px;min-height:32px}.dropmenu [role^=menuitem]{min-height:44px}button.avatar{min-height:0}input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px}}
 @media(pointer:coarse){a.btn:not([hidden]){display:inline-flex;align-items:center;justify-content:center}}
-@container (max-width:720px){.systbl:not(.uptbl) td.acts>a.btn{display:none}}
+@container (max-width:720px){.systbl:not(.uptbl) td.acts>a.btn:not(.pow){display:none}}
 
 /* ---- the Overview ---- */
 .lastchk{white-space:nowrap}

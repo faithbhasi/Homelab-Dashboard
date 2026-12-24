@@ -19,6 +19,7 @@ type ctrlInfo struct {
 	ID                                  string // container id
 	Base                                string // /guests/{tid}/{node}/{type}/{vmid}
 	Running                             bool
+	Keep                                bool // Lighthouse itself or its Docker proxy: the server refuses to stop or restart it
 	Err                                 string
 	Name, Kind, KindLabel, State, Image string
 }
@@ -111,7 +112,7 @@ func (s *Server) liveControls(ctx context.Context, only int64) (map[string]*ctrl
 			}
 			id := itoa(t.ID)
 			for _, c := range cts {
-				out["d|"+id+"|"+c.Name] = &ctrlInfo{Docker: true, TID: t.ID, ID: c.ID, Running: c.State == "running", Name: c.Name, Kind: "container", KindLabel: "Container", State: c.State, Image: c.Image}
+				out["d|"+id+"|"+c.Name] = &ctrlInfo{Docker: true, TID: t.ID, ID: c.ID, Running: c.State == "running", Keep: isSelf(c) || isProxy(c), Name: c.Name, Kind: "container", KindLabel: "Container", State: c.State, Image: c.Image}
 			}
 			for _, g := range gs {
 				if g.Template {

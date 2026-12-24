@@ -17,7 +17,7 @@
 {{- else if eq .UpdKind "current"}}<span class="mut">Up to date</span>{{else if eq .UpdKind "local"}}<span class="mut">Built locally</span>{{else}}<span class="mut">Not checked</span>{{end}}</td>
 <td class="c-chk mut">{{if .Checked.IsZero}}Never{{else}}{{ago .Checked}}{{end}}</td>
 <td class="c-pat"><span class="hc{{if .Patched.IsZero}} mut{{end}}" tabindex="0" aria-describedby="{{.HPatch.ID}}">{{if .Patched.IsZero}}Unknown{{else}}{{day .Patched}}{{end}}{{template "hcard" .HPatch}}</span></td>
-{{if $L.Page}}<td class="acts"><a class="btn secondary sm" href="{{template "credhref" .}}">Credentials</a>
+{{if $L.Page}}<td class="acts">{{template "powerbtn" .}}<a class="btn secondary sm" href="{{template "credhref" .}}">Credentials</a>
 <button type="button" class="secondary sm more" popovertarget="rm-{{$i}}" aria-label="Actions for {{orStr .Show .Name}}">⋯</button><div id="rm-{{$i}}" popover class="dropmenu rowmenu" role="menu" aria-label="Actions for {{orStr .Show .Name}}">{{template "rowmenu" .}}</div></td>{{end}}</tr>{{end}}
 </tbody></table>{{end}}{{end}}
 
@@ -31,9 +31,13 @@
 {{if eq .Kind "host"}}<a role="menuitem" class="bad" href="/systems/{{.HostID}}/delete">Remove</a>{{else if .Gone}}<a role="menuitem" class="bad" href="/items/{{.ItemID}}">Remove</a>{{end}}{{end}}
 
 {{/* what can be started and stopped; each link opens the question first */}}
-{{define "powerlinks"}}{{if .Ctl}}{{if .Ctl.Docker}}{{$b := printf "/containers/%d/%s" .Ctl.TID .Ctl.ID}}{{if .Ctl.Running}}<a role="menuitem" href="{{$b}}/restart?n={{.Name}}">Restart</a><a role="menuitem" href="{{$b}}/stop?n={{.Name}}">Stop</a>{{else}}<a role="menuitem" href="{{$b}}/start?n={{.Name}}">Start</a>{{end}}
+{{define "powerlinks"}}{{if .Ctl}}{{if .Ctl.Docker}}{{$b := printf "/containers/%d/%s" .Ctl.TID .Ctl.ID}}{{if .Ctl.Keep}}{{else if .Ctl.Running}}<a role="menuitem" href="{{$b}}/restart?n={{.Name}}">Restart</a><a role="menuitem" href="{{$b}}/stop?n={{.Name}}">Stop</a>{{else}}<a role="menuitem" href="{{$b}}/start?n={{.Name}}">Start</a>{{end}}
 {{- else if .Ctl.Running}}<a role="menuitem" href="{{.Ctl.Base}}/reboot?n={{.Name}}">Restart</a><a role="menuitem" href="{{.Ctl.Base}}/shutdown?n={{.Name}}">Stop</a><a role="menuitem" href="{{.Ctl.Base}}/stop?n={{.Name}}">Force stop</a>{{else}}<a role="menuitem" href="{{.Ctl.Base}}/start?n={{.Name}}">Start</a>{{end}}
 {{- else if eq .Kind "host"}}<a role="menuitem" href="/systems/{{.HostID}}/power/reboot">Restart</a><a role="menuitem" href="/systems/{{.HostID}}/power/shutdown">Stop</a>{{end}}{{end}}
+
+{{/* the one that fits now, beside the menu; it opens the same question */}}
+{{define "powerbtn"}}{{with .Ctl}}{{if not .Keep}}<a class="btn secondary sm pow" href="{{if .Docker}}/containers/{{.TID}}/{{.ID}}{{else}}{{.Base}}{{end}}/{{if not .Running}}start{{else if .Docker}}stop{{else}}shutdown{{end}}?n={{.Name}}" aria-label="{{if .Running}}Stop{{else}}Start{{end}} {{.Name}}">{{if .Running}}Stop{{else}}Start{{end}}</a>
+{{end}}{{end}}{{end}}
 
 {{define "foundrows"}}<ul class="list foundrows">{{range .}}<li><input type="hidden" name="page" value="{{.Key}}"><label class="check"><input type="checkbox" name="tile" value="{{.Key}}"{{if .On}} checked{{end}}> <span><b>{{.Name}}</b>{{if .Group}} <span class="help">{{.Group}}</span>{{end}} <span class="help">{{.URL}}</span></span></label></li>{{end}}</ul>{{end}}
 

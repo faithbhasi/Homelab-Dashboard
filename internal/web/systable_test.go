@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -255,5 +256,53 @@ func TestOverviewTableSortsButDoesNotFilterOrAct(t *testing.T) {
 	}
 	if !strings.Contains(body, "sl_sort=name") || strings.Contains(body, `class="hm"`) || strings.Contains(body, "⋯") {
 		t.Error("the Overview sorts, but has no filters and no actions")
+	}
+}
+
+// Each container row has one button beside the ⋯ menu: Stop while it runs, Start while it does not. Lighthouse
+// and the proxy it reads Docker through offer neither Stop nor Restart, because the server refuses both.
+func TestRowsHaveAStartOrStopButton(t *testing.T) {
+	ids := map[string]string{}
+	var list []string
+	for i, c := range []string{"web running", "db exited", "lighthouse running", "docker-proxy running"} {
+		name, state, _ := strings.Cut(c, " ")
+		ids[name] = strings.Repeat(strconv.Itoa(i+1), 64)
+		list = append(list, `{"Id":"`+ids[name]+`","Names":["/`+name+`"],"Image":"x","State":"`+state+`"}`)
+	}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("[" + strings.Join(list, ",") + "]")) }))
+	defer proxy.Close()
+	h, _, docker := homelab(t)
+	h.srv.Runner.Check = func(context.Context, string, map[string]string, []byte) checks.Result {
+		r := checks.Result{Checked: time.Now()}
+		for name := range ids {
+			r.Resources = append(r.Resources, checks.Resource{Name: name, Type: "container", Status: "running"})
+		}
+		return r
+	}
+	h.scan()
+	page := func(control string) string {
+		h.st.UpdateTarget(docker, "Docker-VM", map[string]string{"url": proxy.URL, "control": control})
+		_, body, _ := h.get("/systems")
+		return body
+	}
+	body := page("1")
+	link := func(name, act string) string {
+		return "/containers/" + itoa(docker) + "/" + ids[name] + "/" + act + "?n=" + name
+	}
+	for name, act := range map[string]string{"web": "stop", "db": "start"} {
+		if !strings.Contains(body, `<a class="btn secondary sm pow" href="`+link(name, act)+`"`) {
+			t.Errorf("%s has no %s button", name, act)
+		}
+	}
+	if n := strings.Count(body, `sm pow"`); n != 2 {
+		t.Errorf("%d buttons, want 2", n)
+	}
+	for _, name := range []string{"lighthouse", "docker-proxy"} {
+		if strings.Contains(body, link(name, "stop")) || strings.Contains(body, link(name, "restart")) {
+			t.Errorf("%s offers what the server refuses", name)
+		}
+	}
+	if strings.Contains(page("0"), `sm pow"`) {
+		t.Error("a button although start and stop is switched off")
 	}
 }

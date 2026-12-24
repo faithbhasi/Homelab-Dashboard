@@ -153,6 +153,9 @@ func TestGateRefusesASecondCommand(t *testing.T) {
 	if out, err := run("'df' '-Pk' '/'"); err != nil {
 		t.Fatalf("a command Lighthouse sends was refused: %v %s", err, out)
 	}
+	if out, _ := run("sudo -n -- 'docker' 'start' 'abc'"); strings.Contains(out, "refused") {
+		t.Errorf("start was refused: %s", out)
+	}
 	for _, sep := range []string{"\n", ";", "&", "|", "\r\n"} {
 		if out, err := run("'df' '-Pk' '/'" + sep + "echo broken-out"); err == nil || strings.Contains(out, "broken-out") {
 			t.Errorf("a second command after %q got through: %s", sep, out)
