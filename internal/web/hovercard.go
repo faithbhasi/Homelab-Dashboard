@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
 
 // HC is the content of one hover card. The markup and the CSS are shared (template "hcard" and the
@@ -105,13 +107,13 @@ func (s *Server) hoverFor(row *sysRow, next time.Time) {
 		if c.R != nil {
 			inst = c.R.Installed
 		}
-		row.HState = hcd(id+"s", row.StateText, "Last checked", clock(row.Checked), "Next check", next.Format("Mon 15:04"), "Installed", inst, "Memory", mem, "Up for", up)
+		row.HState = hcd(id+"s", row.StateText, "Last checked", clock(row.Checked), "Next check", next.Format("Mon 15:04"), "Installed", inst, "Memory", mem, "Disk", diskText(row.R), "Up for", up)
 	default:
 		what := "Details"
 		if row.Kind == "container" {
 			what = "Image"
 		}
-		row.HState = hcd(id+"s", row.StateText, what, row.Sub, "Why", row.R.Failed, "Up for", up, "Memory", mem, "Checked", clock(row.Checked))
+		row.HState = hcd(id+"s", row.StateText, what, row.Sub, "Why", row.R.Failed, "Up for", up, "Memory", mem, "Disk", diskText(row.R), "Checked", clock(row.Checked))
 	}
 	switch {
 	case row.Kind == "host" && c.R != nil && row.Pending > 0:
@@ -129,6 +131,17 @@ func (s *Server) hoverFor(row *sysRow, next time.Time) {
 	} else {
 		row.HPatch = hcd(id+"p", row.Patched.Format("Mon 2 Jan 2006, 15:04")).withFoot("How this is known: " + row.PatchedBy + ".")
 	}
+}
+
+// diskText is what something uses of its disk, or nothing when that is not known.
+func diskText(r checks.Resource) string {
+	switch {
+	case r.DiskUsed == 0:
+		return ""
+	case r.DiskMax == 0:
+		return fmtBytes(r.DiskUsed)
+	}
+	return fmtBytes(r.DiskUsed) + " of " + fmtBytes(r.DiskMax)
 }
 
 func clockWord(t time.Time) string {

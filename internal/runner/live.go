@@ -94,6 +94,15 @@ func (r *Runner) liveOne(ctx context.Context, t *store.Target) {
 	if res.Err != nil {
 		return // a failed poll keeps the last good reading; the next update check reports the failure
 	}
+	if rows, _ := r.Store.Results(); t.Kind == "docker" && rows[t.ID] != nil { // a poll does not read the sizes
+		size := map[string]int64{}
+		for _, x := range rows[t.ID].Resources {
+			size[x.Name] = x.DiskUsed
+		}
+		for i := range res.Resources {
+			res.Resources[i].DiskUsed = size[res.Resources[i].Name]
+		}
+	}
 	if err := r.Store.SaveLive(t.ID, res.Resources, time.Now()); err != nil {
 		log.Printf("save live status: %v", err)
 	}

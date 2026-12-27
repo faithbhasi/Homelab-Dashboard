@@ -8,10 +8,12 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -25,14 +27,15 @@ type DockerOpts struct {
 }
 
 type dockerContainer struct {
-	ID      string `json:"Id"`
-	Names   []string
-	Image   string
-	ImageID string
-	State   string
-	Status  string
-	Labels  map[string]string
-	Ports   []dockerPort
+	ID         string `json:"Id"`
+	Names      []string
+	Image      string
+	ImageID    string
+	State      string
+	Status     string
+	Labels     map[string]string
+	SizeRootFs int64 // image and own files; only in an answer that was asked for sizes
+	Ports      []dockerPort
 
 	NetworkSettings struct{ Networks map[string]dockerNet }
 }
@@ -168,16 +171,26 @@ func Docker(ctx context.Context, c *http.Client, base string, o DockerOpts) Resu
 	wg.Wait()
 
 	// 3. optional stats for running containers
-	stats := map[string]*dockerStats{}
+	stats, sizes := map[string]*dockerStats{}, map[string]int64{}
 	if o.Stats {
 		stats = collectStats(ctx, c, base, list)
+		// Docker adds the sizes up on request, which can take a while: not in a live poll, and never a reason to fail
+		sctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		var sized []dockerContainer
+		getJSON(sctx, c, base+"/containers/json?all=1&size=1", &sized)
+		cancel()
+		for _, x := range sized {
+			sizes[x.ID] = x.SizeRootFs
+		}
 	}
 
 	sort.Slice(list, func(i, j int) bool { return ctName(list[i]) < ctName(list[j]) })
 	var statsFail int
+	diskUsed, disk := selfDisk(list)
 	for _, ct := range list {
 		n := ctName(ct)
 		res := containerResource(ct, stats[ct.ID], info.MemTotal)
+		res.DiskUsed, res.DiskMax, res.HostDisk = sizes[ct.ID], disk, diskUsed
 		if stats[ct.ID] == nil && o.Stats && ct.State == "running" {
 			statsFail++
 		}
@@ -322,6 +335,16 @@ func collectStats(ctx context.Context, c *http.Client, base string, list []docke
 	return stats
 }
 
+// selfDisk reads the disk Docker keeps its containers on. Docker does not tell its size, but when Lighthouse is one
+// of the containers its own root is on that disk.
+func selfDisk(list []dockerContainer) (used, total int64) {
+	var fs syscall.Statfs_t
+	if !slices.ContainsFunc(list, func(ct dockerContainer) bool { return IsSelf(Container{Name: ctName(ct), ID: ct.ID}) }) || syscall.Statfs("/", &fs) != nil {
+		return 0, 0
+	}
+	return int64(fs.Blocks-fs.Bfree) * int64(fs.Bsize), int64(fs.Blocks) * int64(fs.Bsize)
+}
+
 // ctFailed says why a container failed, or nothing. Codes 137 and 143 are what a container that was told to stop
 // ends with, so they are not a failure.
 func ctFailed(ct dockerContainer) string {
@@ -375,8 +398,11 @@ func dockerLive(ctx context.Context, c *http.Client, base string, list []dockerC
 		stats = collectStats(ctx, c, base, list)
 	}
 	sort.Slice(list, func(i, j int) bool { return ctName(list[i]) < ctName(list[j]) })
+	diskUsed, disk := selfDisk(list)
 	for _, ct := range list {
-		r.Resources = append(r.Resources, containerResource(ct, stats[ct.ID], memTotal))
+		res := containerResource(ct, stats[ct.ID], memTotal)
+		res.DiskMax, res.HostDisk = disk, diskUsed
+		r.Resources = append(r.Resources, res)
 	}
 	return r
 }

@@ -23,7 +23,7 @@ const fs = require('fs');
 
   await page.goto(base + '/systems');
   await wide('Systems');
-  if (!phone) for (const h of ['Name', 'Status', 'Host', 'CPU', 'RAM', 'Updates', 'Last checked', 'Last patched']) is(await page.locator('.systbl th', { hasText: h }).first().isVisible(), 'missing column ' + h);
+  if (!phone) for (const h of ['Name', 'Status', 'Host', 'CPU', 'RAM', 'Disk', 'Updates', 'Last patched']) is(await page.locator('.systbl th', { hasText: h }).first().isVisible(), 'missing column ' + h);
   await shot('suggest');
   // the Docker host has the address of a VM: say yes, and it moves under it without a page load
   await page.evaluate(() => { window.stay = 1; });

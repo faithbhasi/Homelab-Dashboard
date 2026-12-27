@@ -29,6 +29,7 @@ var sysCols = []struct {
 	Key, Label string
 	Num, Desc  bool // Desc: the first click puts the highest or newest on top
 }{{"name", "Name", false, false}, {"status", "Status", false, false}, {"host", "Host", false, false}, {"cpu", "CPU", true, true}, {"ram", "RAM", true, true},
+	{"disk", "Disk", true, true},
 	{"updates", "Updates", false, true}, {"checked", "Last checked", false, true}, {"patched", "Last patched", false, true}}
 
 var (
@@ -86,6 +87,8 @@ func (v sysView) compare(a, b sysRow) int {
 			return r.R.CPUPct, r.R.CPUPct > 0
 		case "ram":
 			return float64(r.R.MemUsed), r.R.MemMax > 0
+		case "disk":
+			return float64(r.R.DiskUsed), r.R.DiskUsed > 0
 		case "updates":
 			return float64(r.Pending) + map[string]float64{"failed": .5}[r.UpdKind], r.UpdKind != "" && r.UpdKind != "off"
 		case "checked":
@@ -250,6 +253,7 @@ func usageOf(res []checks.Resource) (u checks.Resource) {
 			u.CPUPct += x.CPUPct
 			u.MemUsed += x.MemUsed
 			u.MemMax = max(u.MemMax, x.MemMax, x.HostMem)
+			u.DiskUsed, u.DiskMax = max(u.DiskUsed, x.HostDisk), max(u.DiskMax, x.DiskMax) // not a sum: containers share image files
 		}
 	}
 	if u.MemUsed > u.MemMax { // the proxy did not tell the memory of the machine

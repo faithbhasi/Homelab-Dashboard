@@ -23,7 +23,8 @@ type Resource struct {
 	CPUPct   float64 `json:"cpu_pct"`          // of allocated CPUs, 0-100
 	MemUsed  int64   `json:"mem_used"`
 	MemMax   int64   `json:"mem_max"`
-	HostMem  int64   `json:"host_mem,omitempty"` // the memory of the machine a container runs on
+	HostMem  int64   `json:"host_mem,omitempty"`  // the memory of the machine a container runs on
+	HostDisk int64   `json:"host_disk,omitempty"` // what is used on the disk of that machine
 	DiskUsed int64   `json:"disk_used"`
 	DiskMax  int64   `json:"disk_max"`
 	Uptime   int64   `json:"uptime"` // seconds

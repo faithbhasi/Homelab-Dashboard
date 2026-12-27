@@ -207,6 +207,7 @@ func (s *Server) appTiles(groups []sysGroup, q string) []appGroup {
 			if r.R.MemMax > 0 {
 				add("RAM", fmtBytes(r.R.MemUsed)+" of "+fmtBytes(r.R.MemMax))
 			}
+			add("Disk", diskText(r.R))
 			upd := map[string]string{"current": "Up to date", "local": "Built locally", "failed": "Could not check", "": "Not checked"}[r.UpdKind]
 			if r.Pending > 0 {
 				upd = strconv.Itoa(r.Pending) + " available"

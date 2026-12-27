@@ -6,6 +6,8 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 - **Off is grey, not red** An app, VM or LXC that is switched off has a grey dot, is counted as off and not as a problem, and has no updates: none are shown, alerted or installed by themselves until it runs again. Red is for what failed or cannot be reached.
 - **Fixed** Containers without a memory limit showed no RAM, and the RAM of their Docker host was a share of the wrong total (more than 100%).
+- **Disk** A new column shows the disk use of each container, VM, LXC and host, next to CPU and RAM. For a container that is its image and what it wrote itself, not its volumes and mounted folders. The total of the disk is known for the Docker host Lighthouse runs on.
+- **Totals** The row of a host shows its use and the whole: 4.9 GB (51%) of 9.7 GB.
 
 ## 2026-12-24
 

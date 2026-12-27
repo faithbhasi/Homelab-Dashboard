@@ -48,7 +48,7 @@ func TestLivePollKeepsThePendingList(t *testing.T) {
 			live = true
 			return checks.Result{Checked: time.Now(), Resources: []checks.Resource{{Name: "web", Type: "container", Status: state}}}
 		}
-		return checks.Result{Checked: time.Now().Add(-time.Hour), Pending: []string{"web: 1 -> 2"}, Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}}}
+		return checks.Result{Checked: time.Now().Add(-time.Hour), Pending: []string{"web: 1 -> 2"}, Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running", DiskUsed: 7}}}
 	}
 	id, _ := st.CreateTarget("D", "docker", map[string]string{"url": "http://x"})
 	r.ScanAll(context.Background(), "test")
@@ -60,6 +60,9 @@ func TestLivePollKeepsThePendingList(t *testing.T) {
 	a, b := after[id], before[id]
 	if len(a.Pending) != 0 || !a.Checked.Equal(b.Checked) {
 		t.Errorf("an update does not count while the container is off: %v %v", a.Pending, a.Checked)
+	}
+	if a.Resources[0].DiskUsed != 7 {
+		t.Error("the size from the last check must stay: a live poll does not read it")
 	}
 	if a.Resources[0].Status != "exited" || a.LiveChecked.Before(a.Checked) || time.Since(a.LiveChecked) > time.Minute {
 		t.Errorf("live status not saved: %+v live=%v", a.Resources, a.LiveChecked)

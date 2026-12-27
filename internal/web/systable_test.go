@@ -104,14 +104,14 @@ func TestSystemsColumnsAndWords(t *testing.T) {
 	h, _, docker := homelab(t)
 	_, body, _ := h.get("/systems")
 	i := 0
-	for _, c := range []string{"Name", "Status", "Host", "CPU", "RAM", "Updates", "Last checked", "Last patched"} {
+	for _, c := range []string{"Name", "Status", "Host", "CPU", "RAM", "Disk", "Updates", "Last checked", "Last patched"} {
 		j := strings.Index(body[i:], ">"+c+"<")
 		if j < 0 {
 			t.Fatalf("column %s missing or out of order", c)
 		}
 		i += j
 	}
-	for _, want := range []string{"Running", "Stopped", "Failed", "1 available", "Up to date", "Could not check", "Unknown", "11.0 GB (34%)", `/updates/start?sel=` + itoa(docker) + `%3ac%3aimmich`} {
+	for _, want := range []string{"Running", "Stopped", "Failed", "1 available", "Up to date", "Could not check", "Unknown", `11.0 GB (34%) <small class="of">of 32.0 GB</small>`, `/updates/start?sel=` + itoa(docker) + `%3ac%3aimmich`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the table lacks %q", want)
 		}
