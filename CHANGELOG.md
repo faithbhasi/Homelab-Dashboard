@@ -2,6 +2,11 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2026-12-27
+
+- **Off is grey, not red** An app, VM or LXC that is switched off has a grey dot, is counted as off and not as a problem, and has no updates: none are shown, alerted or installed by themselves until it runs again. Red is for what failed or cannot be reached.
+- **Fixed** Containers without a memory limit showed no RAM, and the RAM of their Docker host was a share of the wrong total (more than 100%).
+
 ## 2026-12-24
 
 - **Apps and bookmarks** Small groups share a row instead of taking one each, and a long section no longer runs over the one below it.

@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 	"io"
 	"math"
@@ -183,6 +184,14 @@ type ctrRow struct {
 	Mem                int64
 }
 
+// statusWord is the state as the containers and guests widgets show it; it is also the colour of the dot.
+func statusWord(r checks.Resource) string {
+	if r.Failed != "" && r.Status != "running" {
+		return "failed"
+	}
+	return r.Status
+}
+
 // quietHead types show no heading unless one is asked for, as they always have.
 var quietHead = map[string]bool{"clock": true, "weather": true, "note": true, "text": true, "search": true, "systile": true}
 
@@ -325,7 +334,7 @@ func (s *Server) widgetViews(cs []card, q string) ([]widgetView, bool) {
 				for _, r := range c.R.Resources {
 					v.Total++
 					if len(v.Rows) < 12 {
-						v.Rows = append(v.Rows, ctrRow{Name: r.Name, Status: r.Status, Host: c.T.Name, CPU: r.CPUPct, Mem: r.MemUsed})
+						v.Rows = append(v.Rows, ctrRow{Name: r.Name, Status: statusWord(r), Host: c.T.Name, CPU: r.CPUPct, Mem: r.MemUsed})
 					}
 				}
 			}

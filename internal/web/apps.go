@@ -193,6 +193,8 @@ func (s *Server) appTiles(groups []sysGroup, q string) []appGroup {
 		if r := rowOf(a, groups); r != nil {
 			state := r.StateText
 			switch {
+			case r.State == "off": // its page cannot answer
+				t.Dot = "off"
 			case t.Dot != "bad":
 				t.Dot = r.State
 			case r.State != "bad": // it runs, but its page is down
@@ -209,7 +211,9 @@ func (s *Server) appTiles(groups []sysGroup, q string) []appGroup {
 			if r.Pending > 0 {
 				upd = strconv.Itoa(r.Pending) + " available"
 			}
-			add("Updates", upd)
+			if r.UpdKind != "off" {
+				add("Updates", upd)
+			}
 			chk, pat := "Never", "Unknown"
 			if !r.Checked.IsZero() {
 				chk = fmtAgo(r.Checked)

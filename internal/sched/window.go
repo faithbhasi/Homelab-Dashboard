@@ -120,7 +120,7 @@ func (s *Scheduler) SyncWindow(ctx context.Context, tg *store.Target, actor stri
 				return fmt.Errorf("could not list the containers of %s: %w", tg.Name, err)
 			}
 			for _, c := range items {
-				if s.Store.ContainerPolicy(tg.ID, c.Name, c.Image) != jobs.PolicyAuto {
+				if c.Off() || s.Store.ContainerPolicy(tg.ID, c.Name, c.Image) != jobs.PolicyAuto {
 					continue
 				}
 				if p, err := s.PlanContainer(ctx, tg, c.Name); err != nil || p.Manual != "" {

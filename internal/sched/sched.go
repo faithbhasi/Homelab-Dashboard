@@ -60,12 +60,26 @@ func New(st *store.Store, box *secrets.Box, v *secrets.Vault) *Scheduler {
 		Dial:         patch.DialSSH}
 	s.Engine = jobs.NewEngine(st)
 	s.Engine.Now = func() time.Time { return s.Now() }
+	s.Engine.Hold = s.off
 	s.Engine.Register(jobs.KindDocker, power{s})
 	s.Engine.Register(jobs.KindGuest, power{s})
 	s.Engine.Register(jobs.KindScript, power{s})
 	s.Engine.Register(jobs.KindContainer, container{s})
 	s.Engine.Register(jobs.KindOS, systemUpdate{osUpdate{s}})
 	return s
+}
+
+// off holds back an automatic update of a container that was switched off after the job was armed.
+func (s *Scheduler) off(ctx context.Context, j *jobs.Job) string {
+	if j.Kind != jobs.KindContainer || j.P("by") != "schedule" {
+		return ""
+	}
+	if tg, err := s.Store.Target(j.TargetID); err == nil {
+		if p, err := s.PlanContainer(ctx, tg, j.Subject); err == nil && p.Container.Off() {
+			return j.Subject + " is off, and an update would start it"
+		}
+	}
+	return ""
 }
 
 // VaultKey is where a task's Proxmox credential is held.

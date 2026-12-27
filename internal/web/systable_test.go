@@ -40,7 +40,7 @@ func homelab(t *testing.T) (h *harness, pve, docker int64) {
 				{Kind: "qemu", Key: "101", Name: "docker", State: "running", Addrs: []string{"192.0.2.50"}}, {Kind: "lxc", Key: "102", Name: "dns", State: "stopped"}}}
 		}
 		return checks.Result{Checked: time.Now(), Installed: "Docker 29", Pending: []string{"immich: newer image behind immich:1"}, Notes: []string{"db: could not check db:1: DENIED"},
-			Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running", CPUPct: 2, MemUsed: 1 << 30, MemMax: 8 << 30}, {Name: "immich", Type: "container", Status: "running", CPUPct: 5}, {Name: "db", Type: "container", Status: "exited"}},
+			Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running", CPUPct: 2, MemUsed: 1 << 30, MemMax: 8 << 30}, {Name: "immich", Type: "container", Status: "running", CPUPct: 5}, {Name: "db", Type: "container", Status: "exited", Failed: "exited with code 1"}},
 			FoundAll:  true, Found: []checks.Found{{Kind: "container", Key: "web", Name: "web", Version: "sha256:1"}, {Kind: "container", Key: "immich", Name: "immich"}, {Kind: "container", Key: "db", Name: "db"}}}
 	}
 	h.scan()
@@ -111,7 +111,7 @@ func TestSystemsColumnsAndWords(t *testing.T) {
 		}
 		i += j
 	}
-	for _, want := range []string{"Running", "Stopped", "1 available", "Up to date", "Could not check", "Unknown", "11.0 GB (34%)", `/updates/start?sel=` + itoa(docker) + `%3ac%3aimmich`} {
+	for _, want := range []string{"Running", "Stopped", "Failed", "1 available", "Up to date", "Could not check", "Unknown", "11.0 GB (34%)", `/updates/start?sel=` + itoa(docker) + `%3ac%3aimmich`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the table lacks %q", want)
 		}
@@ -121,8 +121,8 @@ func TestSystemsColumnsAndWords(t *testing.T) {
 			t.Errorf("%q must be gone", gone)
 		}
 	}
-	// a running container with an update waiting is orange, one that is off is red
-	for name, dot := range map[string]string{"immich": "warn", "db": "bad", "web": "ok"} {
+	// a running container with an update waiting is orange, one that failed is red, one that is off is grey
+	for name, dot := range map[string]string{"immich": "warn", "db": "bad", "web": "ok", `dns \(102\)`: "off"} {
 		if !regexp.MustCompile(`(?s)<b class="nmt">` + name + `</b>.{0,400}?<span class="dot ` + dot + `">`).MatchString(body) {
 			t.Errorf("%s should have the dot %s", name, dot)
 		}

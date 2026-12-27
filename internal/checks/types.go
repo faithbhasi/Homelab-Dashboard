@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -21,11 +23,25 @@ type Resource struct {
 	CPUPct   float64 `json:"cpu_pct"`          // of allocated CPUs, 0-100
 	MemUsed  int64   `json:"mem_used"`
 	MemMax   int64   `json:"mem_max"`
+	HostMem  int64   `json:"host_mem,omitempty"` // the memory of the machine a container runs on
 	DiskUsed int64   `json:"disk_used"`
 	DiskMax  int64   `json:"disk_max"`
 	Uptime   int64   `json:"uptime"` // seconds
 	Detail   string  `json:"detail,omitempty"`
 	Node     string  `json:"node,omitempty"` // the Proxmox node a guest runs on
+}
+
+// Off is true for something that is switched off. What failed or cannot be reached is not off.
+func (x Resource) Off() bool {
+	return x.Failed == "" && slices.Contains([]string{"exited", "stopped", "created", "paused"}, x.Status)
+}
+
+// Applying leaves out the lines ("name: ...") about containers that are off: an update would start them.
+func Applying(lines []string, res []Resource) []string {
+	return slices.DeleteFunc(slices.Clone(lines), func(l string) bool {
+		name, _, ok := strings.Cut(l, ": ")
+		return ok && slices.ContainsFunc(res, func(x Resource) bool { return x.Type == "container" && x.Name == name && x.Off() })
+	})
 }
 
 type Result struct {

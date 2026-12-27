@@ -75,10 +75,11 @@ func NewLog(st Store, id int64) *Log { return &Log{st: st, id: id, now: time.Now
 type Engine struct {
 	Store     Store
 	Now       func() time.Time
-	Base      context.Context        // jobs started from a web request run under this
-	After     func(j Job)            // optional: called once a job has finished, whatever the outcome
-	Explain   func(err error) string // optional: turns a failure into words a person can act on (login refused, sudo asked for a password ...)
-	Before    func(j *Job)           // optional: called when a job's outcome is decided, before its state is saved (wipes the typed login)
+	Base      context.Context                          // jobs started from a web request run under this
+	After     func(j Job)                              // optional: called once a job has finished, whatever the outcome
+	Hold      func(ctx context.Context, j *Job) string // optional: why a due job must not run now, or nothing
+	Explain   func(err error) string                   // optional: turns a failure into words a person can act on (login refused, sudo asked for a password ...)
+	Before    func(j *Job)                             // optional: called when a job's outcome is decided, before its state is saved (wipes the typed login)
 	executors map[Kind]Executor
 	sem       chan struct{}
 	mu        sync.Mutex
@@ -407,6 +408,12 @@ func (e *Engine) Tick(ctx context.Context) {
 		if stopped && update {
 			e.skip(j, "an earlier update in this run failed, so the rest were not started")
 			continue
+		}
+		if e.Hold != nil {
+			if why := e.Hold(ctx, j); why != "" {
+				e.skip(j, why)
+				continue
+			}
 		}
 		if err := e.Run(ctx, j.ID, ""); err != nil {
 			if errors.Is(err, ErrBusy) {

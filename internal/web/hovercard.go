@@ -111,7 +111,7 @@ func (s *Server) hoverFor(row *sysRow, next time.Time) {
 		if row.Kind == "container" {
 			what = "Image"
 		}
-		row.HState = hcd(id+"s", row.StateText, what, row.Sub, "Up for", up, "Memory", mem, "Checked", clock(row.Checked))
+		row.HState = hcd(id+"s", row.StateText, what, row.Sub, "Why", row.R.Failed, "Up for", up, "Memory", mem, "Checked", clock(row.Checked))
 	}
 	switch {
 	case row.Kind == "host" && c.R != nil && row.Pending > 0:

@@ -106,7 +106,7 @@ func (v sysView) heads(u *url.URL, base string, filters bool, hosts map[string]b
 			case "name":
 				h.Filters, h.Clear = opts("type", v.Type, "host", "Hosts", "vm", "VMs", "lxc", "LXCs", "container", "Containers")
 			case "status":
-				h.Filters, h.Clear = opts("state", v.State, "running", "Running", "waiting", "Update or restart waiting", "stopped", "Off or unreachable")
+				h.Filters, h.Clear = opts("state", v.State, "running", "Running", "waiting", "Update or restart waiting", "stopped", "Off, failed or unreachable")
 			case "updates":
 				h.Filters, h.Clear = opts("updates", v.Updates, "pending", "Available", "current", "Up to date", "failed", "Could not check")
 			case "host":

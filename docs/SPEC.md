@@ -145,7 +145,7 @@ Logos: one box that accepts paste, drag and drop, or a click to choose. Fallback
 | Column | Shows |
 |---|---|
 | Name | Logo and name |
-| Status | Green = running, orange = running with an update or restart waiting, red = off or unreachable. Always with a word |
+| Status | Green = running, orange = running with an update or restart waiting, grey = off, red = failed or unreachable. Always with a word |
 | Host | Docker host or Proxmox node |
 | CPU, RAM | Percent; RAM also shows the amount used |
 | Updates | "2 available" or "Up to date" |

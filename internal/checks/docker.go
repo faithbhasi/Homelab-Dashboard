@@ -360,8 +360,9 @@ func containerResource(ct dockerContainer, st *dockerStats, memTotal uint64) Res
 		}
 	}
 	res.MemUsed = int64(used)
-	if lim := st.MemoryStats.Limit; lim > 0 && (memTotal == 0 || lim < memTotal) {
-		res.MemMax = int64(lim) // 0 means "no limit set"
+	res.MemMax = int64(st.MemoryStats.Limit) // the whole machine's memory when the container has no limit
+	if memTotal > 0 {
+		res.MemMax, res.HostMem = min(res.MemMax, int64(memTotal)), int64(memTotal)
 	}
 	return res
 }

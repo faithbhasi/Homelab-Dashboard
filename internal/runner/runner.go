@@ -296,6 +296,7 @@ func (r *Runner) record(t *store.Target, res checks.Result, prev map[int64]*stor
 	if err := r.Store.SaveResult(t.ID, res); err != nil {
 		log.Printf("save result: %v", err)
 	}
+	res.Pending = checks.Applying(res.Pending, res.Resources)
 	r.Store.AddHistory(today, t.ID, res)
 	if res.Err == nil {
 		r.Store.AddSamples(t.ID, time.Now(), res.Resources)

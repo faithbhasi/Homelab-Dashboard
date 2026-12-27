@@ -19,6 +19,11 @@ type Container struct {
 	Labels                         map[string]string // includes the Docker Compose labels
 }
 
+// Off is true for a container that is switched off, not for one that failed.
+func (c Container) Off() bool {
+	return Resource{Status: c.State, Failed: ctFailed(dockerContainer{State: c.State, Status: c.Status})}.Off()
+}
+
 var containerIDRe = regexp.MustCompile(`^[0-9a-f]{12,64}$`)
 
 // ValidContainerID reports whether id looks like a Docker container id. Nothing else is ever put in a URL.
