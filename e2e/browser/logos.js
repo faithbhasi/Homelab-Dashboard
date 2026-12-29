@@ -16,7 +16,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwA
   const errors = []; page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); page.on('pageerror', e => errors.push(String(e)));
   await page.goto(base + '/');
   if (W < 600) await page.goto(base + '/apps');
-  else { await page.getByRole('button', { name: 'Customise' }).click(); await page.getByRole('menuitem', { name: 'Apps and bookmarks' }).click(); await page.waitForSelector('dialog[open] #appsform'); }
+  else { await page.getByRole('link', { name: 'Customise' }).click(); await page.locator('#editbar').getByRole('link', { name: 'Apps and bookmarks' }).click(); await page.waitForSelector('dialog[open] #appsform'); }
   const ctl = i => page.locator('[data-logoctl]').nth(i), val = i => ctl(i).locator('input[name^=logo_]');
   const set = i => page.waitForFunction(i => /^l:\d+$/.test(document.querySelectorAll('[data-logoctl] input[name^=logo_]')[i].value), i, { timeout: 5000 }).then(() => true, () => false);
   check((await ctl(1).locator('.lt').innerText()) === 'HA' && (await ctl(5).locator('.lt').innerText()) === 'PX', 'without a logo the box shows the first and last letter');

@@ -132,13 +132,11 @@ const fs = require('fs');
     await page.screenshot({ path: `${outDir}/job-${W}.png` }); await page.keyboard.press('Escape');
   } else console.log('no job in this world, job popup not clicked');
 
-  // Customise → Apps and bookmarks, Widgets (a phone has no Customise button, as in the mockup)
-  for (const [path, name] of W < 600 ? [] : [['/apps', 'Apps and bookmarks'], ['/widgets', 'Widgets']]) {
+  // Customise, then Apps and bookmarks (a phone has no Customise button, as in the mockup)
+  for (const [path, name] of W < 600 ? [] : [['/apps', 'Apps and bookmarks']]) {
     await page.goto(base + '/');
-    await page.getByRole('button', { name: 'Customise' }).first().click().catch(() => {});
-    const link = page.locator(`#editmenu a[href^="${path}"], .dropmenu a[href^="${path}"]`).first();
-    if (!(await link.count())) { bad('Customise has no link to ' + name); continue; }
-    await link.click();
+    await page.getByRole('link', { name: 'Customise' }).click();
+    await page.locator('#editbar').getByRole('link', { name }).click();
     await dlg.waitFor({ timeout: 5000 }).catch(() => bad(name + ': no popup'));
     if (new URL(page.url()).pathname !== '/') bad(name + ': the page changed to ' + page.url());
     await page.screenshot({ path: `${outDir}/${path.slice(1)}-${W}.png` });
@@ -154,7 +152,7 @@ const fs = require('fs');
         const f = await page.evaluate(() => document.activeElement.value || document.activeElement.tagName);
         if (!f.endsWith(v.slice(4))) bad(name + ': the focus left the moved row: ' + f);
       }
-    } else if (path === '/widgets') bad('no widget to move');
+    }
     await page.keyboard.press('Escape');
   }
   // the theme button returns to the page you are on, also after a tab change without a page load

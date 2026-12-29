@@ -36,7 +36,7 @@ func TestOverviewOrderAndTableLast(t *testing.T) {
 		t.Error("Check for updates sits in the top bar, not in a widget")
 	}
 	// whatever is saved, the table of all systems stays at the bottom
-		places := map[string]Place{}
+	places := map[string]Place{}
 	for i, it := range h.srv.layoutItems() {
 		places[it.Key] = Place{0, 100 - i*12, 48, 4}
 	}

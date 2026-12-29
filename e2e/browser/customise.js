@@ -142,6 +142,7 @@ const fs = require('fs');
   // narrower windows: nothing sticks out, nothing overlaps
   for (const w of [1100, 820]) {
     await page.setViewportSize({ width: w, height: 900 });
+    check(await page.locator('.topuser').evaluate(e => e.getBoundingClientRect().right <= innerWidth), `at ${w} the whole top bar is in view`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth) && !overlap(await rects()), `at ${w} nothing overlaps or sticks out`);
     await shot('saved-at-' + w);
   }

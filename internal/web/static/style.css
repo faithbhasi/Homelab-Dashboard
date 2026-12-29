@@ -685,7 +685,7 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 /* the settings button stays in the corner, also of a widget that is smaller than its heading */
 .board.editing .wgset{pointer-events:auto;position:absolute;top:12px;right:14px;z-index:6}
 .board.editing .wghead{padding-right:34px}.board.editing .wghead h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.board:is(.exact,.editing) .health{flex-wrap:wrap}.board:is(.exact,.editing) .counts{flex-basis:11rem}.board:is(.exact,.editing) .nextjob{flex-basis:10rem}
+.board:is(.exact,.editing) .health{flex-wrap:wrap;align-content:center}.board:is(.exact,.editing) .counts{flex-basis:11rem}.board:is(.exact,.editing) .nextjob{flex-basis:10rem}
 .wgset{background:var(--soft)!important;color:var(--fg)!important;border:1px solid var(--line);border-radius:8px;padding:.1rem .45rem;box-shadow:none}
 .board.editing .wg h2.hc .hcard{display:none}
 
@@ -949,6 +949,7 @@ button.secondary:hover,.btn.secondary:hover{background:var(--soft)}
 button.danger,.btn.danger{color:var(--bad)}
 .topact button.sm,.topact .btn.sm{padding:7px 13px;font-size:1rem}
 .topact button.find{width:190px;min-width:0;padding:7px 13px;font-size:1rem;border-radius:8px}
+@media(min-width:641px) and (max-width:960px){.topact button.find{width:auto}.topact button.find :not(svg,svg *),.topbar .lastchk{display:none}}
 .themeform button.icon{width:34px;height:34px;border-radius:8px;background:var(--card);border-color:var(--line)}
 button.avatar{width:32px;height:32px;min-height:0;padding:0;border-radius:50%;font-weight:700}
 .card{padding:16px 18px;border-radius:12px}
