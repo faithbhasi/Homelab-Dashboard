@@ -25,7 +25,7 @@
   {{else}}<li class="help">No widgets yet. Add one below.</li>{{end}}
   </ol>
   <h2 class="group">Add a widget</h2>
-  <ol class="arrange"><li>
+  <ol class="arrange"><li class="newwg">
     <label>Type <select name="type_new"><option value="">Choose…</option>{{range .Types}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
     <label>Title <input name="title_new" maxlength="40" placeholder="optional"></label>
     <label>Time zone (clock) <input name="tz_new" placeholder="Europe/London"></label>

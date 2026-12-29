@@ -130,3 +130,15 @@ func TestGeneralSettingsSaveAndValidate(t *testing.T) {
 		}
 	}
 }
+
+// Add and New stand in the row of tabs, next to the last one, not at the far end of the top bar.
+func TestAddAndNewAreInTheTabRow(t *testing.T) {
+	h := newHarness(t)
+	h.signedIn()
+	for path, menu := range map[string]string{"/systems": "addsys", "/systems/credentials": "addsys", "/automation": "newauto", "/automation?view=schedules": "newauto", "/automation?view=jobs": "newauto", "/automation?view=scripts": "newauto"} {
+		_, body, _ := h.get(path)
+		if !strings.Contains(between(body, `class="setnav"`, "</nav>"), `popovertarget="`+menu+`"`) || strings.Count(body, `popovertarget="`+menu+`"`) != 1 {
+			t.Errorf("%s: the button of %s belongs in the row of tabs, once", path, menu)
+		}
+	}
+}

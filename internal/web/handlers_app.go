@@ -97,7 +97,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	edit := r.URL.Query().Get("edit") == "1" && q == ""
 	locked := s.boardLocked()
 	items := s.boardItems(cs, q, b)
-	refresh, clock := 0, false
+	refresh, clock, guided := 0, false, false
 	for i := range items {
 		items[i].Edit, items[i].Locked = edit, locked
 		items[i].Widget.CSRF, items[i].Widget.EditMode = ses.S.CSRF, edit || q != ""
@@ -106,6 +106,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			items[i].Widget.SL["CSRF"] = ses.S.CSRF
 		}
 		clock = clock || items[i].Widget.Type == "clock"
+		guided = guided || items[i].Widget.Ov != nil && items[i].Widget.Ov.Guide != ""
 		if n, _ := strconv.Atoi(items[i].Widget.Opt["refresh"]); n > 0 && (refresh == 0 || n < refresh) {
 			refresh = n
 		}
@@ -118,7 +119,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		"Title": "Overview", "Flash": flashFrom(r), "Refresh": running && !edit,
 		"Check": s.checkState(cs), "RefreshSlow": clock && !running && refresh == 0 && !edit, "RefreshN": map[bool]int{true: 0, false: refresh}[edit],
 	}
-	if gp, gd, gt := s.guidePending(); gp && !edit {
+	if gp, gd, gt := s.guidePending(); gp && !edit && !guided { // it is one of the notifications, when the board shows them
 		data["Guide"], data["GuideDone"], data["GuideTotal"] = true, gd, gt
 	}
 	if edit {

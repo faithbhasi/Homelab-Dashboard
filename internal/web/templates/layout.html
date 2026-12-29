@@ -118,7 +118,7 @@
 <a href="/automation?view=schedules"{{if eq .View "schedules"}} aria-current="page"{{end}}>Armed &amp; schedules</a>
 <a href="/automation?view=jobs"{{if eq .View "jobs"}} aria-current="page"{{end}}>Jobs</a>
 <a href="/automation?view=scripts"{{if eq .View "scripts"}} aria-current="page"{{end}}>Scripts</a>
-</nav>{{end}}
+{{template "newmenu"}}</nav>{{end}}
 {{define "newmenu"}}<button type="button" class="sm" popovertarget="newauto">New</button>
-<div id="newauto" popover class="dropmenu" role="menu" aria-label="New"><a role="menuitem" href="/automation/new?what=update">Update</a><a role="menuitem" href="/automation/new?what=power">Restart / start / stop</a><a role="menuitem" href="/automation/new?what=script">Run a script</a></div>{{end}}
+<div id="newauto" popover class="dropmenu" role="menu" data-align="left" aria-label="New"><a role="menuitem" href="/automation/new?what=update">Update</a><a role="menuitem" href="/automation/new?what=power">Restart / start / stop</a><a role="menuitem" href="/automation/new?what=script">Run a script</a></div>{{end}}
 {{define "tpick"}}<span class="tpick" data-kind="{{.Kind}}" data-label="{{.Label}}" data-tz="{{.TZ}}">{{if eq .Kind "datetime"}}<input type="date" name="{{.Name}}_date" value="{{.Date}}" min="{{.Min}}" aria-label="{{.Label}}, date"{{if .Required}} required{{end}}>{{end}}<input type="time" name="{{if eq .Kind "datetime"}}{{.Name}}_time{{else}}{{.Name}}{{end}}" value="{{.Time}}" aria-label="{{.Label}}, time"{{if .Required}} required{{end}}> <span class="tz help">{{.TZ}}</span></span>{{end}}
