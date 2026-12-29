@@ -5,7 +5,7 @@ The **Systems** page shows these steps beside each form. They are repeated here.
 ## Proxmox VE
 1. Datacenter, Permissions, Users: add `updmon` in the `pve` realm.
 2. Datacenter, Permissions, API Tokens: add token `monitor` for it. Keep Privilege Separation on.
-3. Datacenter, Permissions: add an API Token Permission, path `/`, token `updmon@pve!monitor`, role `PVEAuditor`.
+3. Datacenter, Permissions: add a User Permission, path `/`, user `updmon@pve`, role `PVEAuditor`. Then add an API Token Permission, path `/`, token `updmon@pve!monitor`, role `PVEAuditor`. Both are needed: with privilege separation a token never gets more rights than its user.
    Reading the pending-update list needs `Sys.Audit`, included in `PVEAuditor` from Proxmox VE 9.2.31. On older versions the endpoint needs `Sys.Modify`; avoid granting that and update from the Proxmox screen instead.
 4. In Lighthouse use **Fetch certificate** to pin the host's self-signed certificate. Compare the fingerprint with Datacenter, Node, System, Certificates.
 

@@ -39,7 +39,7 @@ var specList = []Spec{
 		Steps: []string{
 			"Datacenter, Permissions, Users: add a user such as updmon in the pve realm.",
 			"Datacenter, Permissions, API Tokens: add a token for that user. Keep Privilege Separation switched on.",
-			"Datacenter, Permissions: add an API Token Permission for path / with role PVEAuditor. Nothing more is needed. Reading the update list needs Sys.Audit, which PVEAuditor includes (Proxmox 9.2.31 or newer; older versions need Sys.Modify).",
+			"Datacenter, Permissions: add a User Permission for path / with your user and role PVEAuditor, then an API Token Permission for path / with the token and the same role. Both are needed: a token never gets more rights than its user. Nothing more is needed. Reading the update list needs Sys.Audit, which PVEAuditor includes (Proxmox 9.2.31 or newer; older versions need Sys.Modify).",
 			"Proxmox only refreshes its update list on its own schedule. Lighthouse reads that list and never changes anything.",
 		},
 	},

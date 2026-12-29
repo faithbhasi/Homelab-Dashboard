@@ -4,6 +4,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-29
 
+- **Proxmox steps** say that the user needs the PVEAuditor role on `/` too, not only its token.
 - **Customise** opens edit mode at once. Widgets sit on a grid of small squares: drag them anywhere, pull any edge or corner, very small or very big, and see the result while you drag. Add widgets and apps from the same bar. S, M, L and Full width, the Widgets page and the number of columns are gone. Your board keeps its look until you save a new one.
 - **Several Apps widgets** Add Apps and bookmarks again and choose which groups each one shows. Tiles can be dragged from one to the other.
 - **Order and filter** Containers, VMs and LXCs, Resources and Apps can be sorted in their settings; the first two can show only what runs, or only what does not.
