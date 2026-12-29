@@ -93,7 +93,7 @@ The user name you type is remembered for that system each time, also when the up
 Every system also has a **Credentials** button (Systems, in the ⋯ menu, and Automation > Updates). It opens one popup with two separate credentials:
 
 - The **check credential** is read-only. It looks for updates and usage and never installs anything.
-- The **update login** installs updates, runs scripts, and starts and stops containers when the Docker proxy is read-only. It is never used for checks, and it is saved only if you save it.
+- The **update login** installs updates, runs scripts, and starts and stops containers when the Docker proxy is read-only. It is saved only if you save it. A check uses it for one thing: after checking a Docker host it signs in, without sudo, to see whether the machine needs a restart (`/run/reboot-required`, on Debian and Ubuntu).
 
 Each can be saved, changed, tested and forgotten. A saved value is never shown again. A container has none of its own: it uses its host's.
 

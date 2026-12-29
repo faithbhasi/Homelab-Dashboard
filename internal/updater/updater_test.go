@@ -150,6 +150,9 @@ func TestGateRefusesASecondCommand(t *testing.T) {
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
+	if out, _ := run("'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'"); strings.Contains(out, "refused") {
+		t.Fatalf("the restart check was refused: %s", out)
+	}
 	if out, err := run("'df' '-Pk' '/'"); err != nil {
 		t.Fatalf("a command Lighthouse sends was refused: %v %s", err, out)
 	}

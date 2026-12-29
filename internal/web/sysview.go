@@ -288,10 +288,11 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 					status = "unreachable"
 				}
 			}
-			restart = slices.Contains(c.R.Notes, "reboot required")
+			restart = slices.Contains(c.R.Notes, restartNote)
 		}
 		// what waits on a Docker host is its containers' images, and their own rows say so
 		host.setState(status, host.UpdKind == "pending" && c.T.Kind != "docker", restart)
+		host.Restart = s.restartText(c)
 		g := sysGroup{Host: host}
 		add := func(r sysRow) {
 			r.HostID, r.C, r.Checked, r.Checking = c.T.ID, c, host.Checked, c.Checking
