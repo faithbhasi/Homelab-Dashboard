@@ -96,6 +96,8 @@ func (v sysView) heads(u *url.URL, base string, filters bool, hosts map[string]b
 			switch c.Key {
 			case "cpu", "ram", "disk", "updates":
 				words = [2]string{"Lowest first", "Highest first"}
+			case "uptime":
+				words = [2]string{"Shortest first", "Longest first"}
 			case "checked", "patched":
 				words = [2]string{"Oldest first", "Newest first"}
 			}

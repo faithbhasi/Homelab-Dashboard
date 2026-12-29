@@ -306,3 +306,15 @@ func TestRowsHaveAStartOrStopButton(t *testing.T) {
 		t.Error("a button although start and stop is switched off")
 	}
 }
+
+func TestTheTableShowsAndSortsByUptime(t *testing.T) {
+	h := newHarness(t)
+	h.signedIn()
+	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://192.0.2.9:2375"})
+	h.st.SaveResult(id, checks.Result{Checked: time.Now(), Resources: []checks.Resource{{Name: "old", Type: "container", Status: "running", Uptime: 35 * 86400}, {Name: "new", Type: "container", Status: "running", Uptime: 300}, {Name: "mid", Type: "container", Status: "running", Uptime: 30 * 3600}, {Name: "off", Type: "container", Status: "exited"}}})
+	_, body, _ := h.get("/systems?sort=uptime&dir=desc")
+	if got := tree(body); got != "0 VM\n1 old\n1 mid\n1 new\n1 off" {
+		t.Errorf("longest first, stopped last:\n%s", got)
+	}
+	has(t, body, `<td class="c-up n">35 days</td>`, `<td class="c-up n">30 h</td>`, `<td class="c-up n">5 min</td>`, `<td class="c-up n"></td>`)
+}

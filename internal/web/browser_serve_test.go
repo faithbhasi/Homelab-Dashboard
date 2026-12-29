@@ -95,10 +95,14 @@ func TestServeSystemsForBrowser(t *testing.T) {
 	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
 		if kind == "proxmox" {
 			guest := func(id, name, typ, state string, cpu float64, used, size int64) checks.Resource {
-				return checks.Resource{Name: name + " (" + id + ")", Type: typ, Status: state, Node: "pve1", CPUPct: cpu, MemUsed: used << 20, MemMax: size << 20, Uptime: 9 * 3600}
+				up := int64(9 * 3600)
+				if state == "stopped" {
+					up = 0
+				}
+				return checks.Resource{Name: name + " (" + id + ")", Type: typ, Status: state, Node: "pve1", CPUPct: cpu, MemUsed: used << 20, MemMax: size << 20, Uptime: up}
 			}
 			return checks.Result{Checked: time.Now().Add(-5 * time.Minute), System: kind, Installed: "Proxmox VE 9.1", FoundAll: true, Patched: time.Now().Add(-72 * time.Hour),
-				Resources: []checks.Resource{{Name: "pve1", Type: "node", Status: "online", CPUPct: 9, MemUsed: 11 << 30, MemMax: 32 << 30},
+				Resources: []checks.Resource{{Name: "pve1", Type: "node", Status: "online", CPUPct: 9, MemUsed: 11 << 30, MemMax: 32 << 30, Uptime: 112 * 86400},
 					guest("101", "docker", "qemu", "running", 4, 2900, 9600), guest("102", "home-assistant", "qemu", "running", 3, 1400, 4096), guest("110", "dns", "lxc", "running", .3, 64, 512), guest("111", "test-box", "lxc", "stopped", 0, 0, 0)},
 				Found: []checks.Found{{Kind: "qemu", Key: "101", Name: "docker", State: "running", Addrs: []string{"192.0.2.50"}}, {Kind: "qemu", Key: "102", Name: "home-assistant", State: "running", Addrs: []string{"192.0.2.51"}},
 					{Kind: "lxc", Key: "110", Name: "dns", State: "running", Addrs: []string{"192.0.2.53"}}, {Kind: "lxc", Key: "111", Name: "test-box", State: "stopped"}}}
@@ -207,7 +211,7 @@ func TestServeOverviewForBrowser(t *testing.T) {
 		}
 		switch kind {
 		case "proxmox":
-			r.Resources = []checks.Resource{{Name: "pve", Type: "node", Status: "online", CPUPct: 9, MemUsed: 11 << 30, MemMax: 32 << 30}}
+			r.Resources = []checks.Resource{{Name: "pve", Type: "node", Status: "online", CPUPct: 9, MemUsed: 11 << 30, MemMax: 32 << 30, Uptime: 112 * 86400}}
 		case "docker":
 			r.Pending = []string{"Immich: newer image behind immich:release", "Plex: newer image behind plex:latest"}
 			r.Notes = []string{"Homer: could not check ghcr.io/x/homer:latest: digest: GET https://ghcr.io/token?scope=repository%3Ax%2Fhomer%3Apull: DENIED: requested access to the resource is denied"}

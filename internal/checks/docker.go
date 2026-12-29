@@ -367,8 +367,27 @@ func ctFailed(ct dockerContainer) string {
 }
 
 // containerResource turns one container and its stats into a Resource.
+var (
+	upFor   = regexp.MustCompile(`^Up (Less than a|About an?|\d+) (second|minute|hour|day|week|month|year)s?\b`)
+	upUnits = map[string]int64{"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 7 * 86400, "month": 30 * 86400, "year": 365 * 86400}
+)
+
+// ctUptime reads the seconds from "Up 3 days (healthy)". Docker rounds it down, to weeks after two weeks; the exact
+// start would take one more call per container.
+func ctUptime(status string) int64 {
+	m := upFor.FindStringSubmatch(status)
+	if m == nil {
+		return 0
+	}
+	n, err := strconv.ParseInt(m[1], 10, 32)
+	if err != nil { // "About an" and "Less than a"
+		n = 1
+	}
+	return n * upUnits[m[2]]
+}
+
 func containerResource(ct dockerContainer, st *dockerStats, memTotal uint64) Resource {
-	res := Resource{Name: ctName(ct), Type: "container", Status: ct.State, Failed: ctFailed(ct), Detail: ct.Image}
+	res := Resource{Name: ctName(ct), Type: "container", Status: ct.State, Failed: ctFailed(ct), Detail: ct.Image, Uptime: ctUptime(ct.Status)}
 	if st == nil {
 		return res
 	}

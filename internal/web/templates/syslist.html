@@ -12,6 +12,7 @@
 <td class="c-cpu n">{{if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}</td>
 <td class="c-ram n">{{if .R.MemMax}}{{bytes .R.MemUsed}} ({{share .R.MemUsed .R.MemMax}}%){{if eq .Kind "host"}} <small class="of">of {{bytes .R.MemMax}}</small>{{end}}{{end}}</td>
 <td class="c-disk n">{{if .R.DiskUsed}}{{bytes .R.DiskUsed}}{{if .R.DiskMax}} ({{share .R.DiskUsed .R.DiskMax}}%){{if eq .Kind "host"}} <small class="of">of {{bytes .R.DiskMax}}</small>{{end}}{{end}}{{end}}</td>
+<td class="c-up n">{{if .R.Uptime}}{{uptime .R.Uptime}}{{end}}</td>
 <td class="c-upd">{{if .Checking}}<span class="mut"><i class="spin" aria-hidden="true"></i> Checking…</span>
 {{- else if .Pending}}<a class="hc upl{{if .Sec}} sec{{end}}" href="/updates/start?sel={{.Sel}}" aria-label="{{plural .Pending "update" "updates"}}{{if .Sec}}, including security{{end}} for {{.Name}}: open the update dialog">{{.Pending}} available{{template "hcard" .HUpd}}</a>
 {{- else if eq .UpdKind "failed"}}<a class="hc upl bad" href="/systems/{{.HostID}}/details?sel={{.Sel}}">Could not check{{if .HUpd.ID}}{{template "hcard" .HUpd}}{{end}}</a>

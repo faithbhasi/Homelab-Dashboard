@@ -41,6 +41,13 @@ const fs = require('fs');
       await page.goto(base + '/');
       const h = await page.evaluate(() => document.documentElement.scrollHeight);
       if (h > 2200) { console.error(`overview is ${h}px tall at 1440: blank blocks are back (the systems list is part of it now)`); failed = true; }
+      // the table stays inside its card, whichever columns the width leaves room for
+      await page.goto(base + '/systems');
+      for (let w = 660; w <= 1720; w += 20) {
+        await page.setViewportSize({ width: w, height: 900 });
+        const over = await page.evaluate(() => { const t = document.querySelector('main .systbl'); return Math.round(t.getBoundingClientRect().right - t.closest('.tblcard').getBoundingClientRect().right); });
+        if (over > 0) { console.error(`/systems at ${w}: the table is ${over}px wider than its card`); failed = true; }
+      }
     }
     await ctx.close();
   }

@@ -45,11 +45,15 @@ func fmtUptime(sec int64) string {
 	if sec <= 0 {
 		return "-"
 	}
-	d := time.Duration(sec) * time.Second
-	if d >= 24*time.Hour {
-		return fmt.Sprintf("%dd %dh", int(d.Hours()/24), int(d.Hours())%24)
+	switch {
+	case sec >= 48*3600:
+		return fmt.Sprintf("%d days", sec/86400)
+	case sec >= 3600:
+		return fmt.Sprintf("%d h", sec/3600)
+	case sec >= 60:
+		return fmt.Sprintf("%d min", sec/60)
 	}
-	return fmt.Sprintf("%dh %dm", int(d.Hours()), int(d.Minutes())%60)
+	return "< 1 min"
 }
 
 func barWidth(used, max int64) int {
