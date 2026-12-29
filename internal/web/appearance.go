@@ -130,6 +130,9 @@ func safeNext(p string) string {
 
 // themeToggle is the header button: one click moves dark, light, dev round.
 func (s *Server) themeToggle(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if !s.savePending(w, r, ses) {
+		return
+	}
 	s.Store.SetSetting("ui_theme", nextTheme(s.appearance().Pick))
 	s.Store.SetSetting("ui_match", "0") // choosing by hand turns "Match my device" off
 	redirect(w, r, safeNext(strings.TrimSpace(r.FormValue("next"))))
@@ -139,6 +142,9 @@ func (s *Server) themeToggle(w http.ResponseWriter, r *http.Request, ses *Sess) 
 // The choice is stored on the server, like the theme, so it is the same on every device and the page
 // is drawn the right way on first paint.
 func (s *Server) navToggle(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	if !s.savePending(w, r, ses) {
+		return
+	}
 	next := "rail"
 	if s.appearance().Nav == "rail" {
 		next = "full"

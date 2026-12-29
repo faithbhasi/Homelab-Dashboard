@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -243,5 +244,17 @@ func TestSecondaryAndIconButtonsKeepAVisibleEdgeInEveryTheme(t *testing.T) {
 	}
 	if !strings.Contains(css, "button.secondary,.btn.secondary,button.icon{border:1px solid var(--ctl)}") {
 		t.Error("Close and the theme switch must use the --ctl edge")
+	}
+}
+
+// In the layout editor every form carries the moves that are not saved yet; the theme button must not lose them.
+func TestThemeToggleKeepsUnsavedMoves(t *testing.T) {
+	h := newHarness(t)
+	tok := h.signedIn()
+	key := "w" + strconv.Itoa(h.srv.loadWidgets()[0].ID)
+	was := h.st.Setting("board_layout", "")
+	h.post("/theme", url.Values{"csrf": {tok}, "next": {"/?edit=1"}, "layout": {`{"` + key + `":{"X":3,"Y":40,"W":4,"H":6}}`}})
+	if l := h.st.Setting("board_layout", ""); l == was || !strings.Contains(l, `"X":3`) {
+		t.Errorf("the move is gone: %q", l)
 	}
 }

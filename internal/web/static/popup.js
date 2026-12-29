@@ -9,6 +9,7 @@
   // the pages that open here, by path
   var POPUP = /^\/(start|apps|widgets|board\/layout|automation\/new|systems\/new|systems\/\d+|systems\/\d+\/(updates|credentials|credentials\/forget|details|delete|power\/\w+)|containers\/\d+\/\w+\/\w+|guests\/\d+\/[^/]+\/\w+\/\d+\/\w+|credentials\/\d+\/rotate|jobs\/\d+|patch\/\d+|items\/\d+|tiles\/choose|scripts\/(new|\d+)|updates\/[0-9a-f]{12})$/;
   var WIDE = /^\/(start|apps|widgets|board|automation\/new|jobs|scripts|updates|patch|systems\/\d+\/updates)/;
+  var STAY = /^\/(apps|widgets)$|\/credentials$/; // lists you go on working in after a save
   var dlg = null, body = null, title = null, opener = null, path = '', dirty = false, changed = false, turn = 0;
 
   function make() {
@@ -151,7 +152,7 @@
         var to = new URL(r.url).pathname;
         if (r.redirected && to === '/login') { location.assign(r.url); return; }
         if (post && r.ok) changed = true;
-        if (r.redirected && post && (!POPUP.test(to) || (to === was && !/\/credentials$/.test(to)))) {
+        if (r.redirected && post && (!POPUP.test(to) || (to === was && !STAY.test(to)))) {
           // the action is done: say so on the page you were on
           var ok = parse(t).querySelector('main [data-toast], main .msg.ok[role=status]');
           dirty = false; close();
@@ -166,7 +167,12 @@
             return;
           }
         }
+        var y = body.scrollTop, act = by && /^(up|down):/.test(by.value) && by.value;
         if (!show(t, r.url)) throw new Error('page');
+        if (!act || r.status >= 400) return;
+        body.scrollTop = y; // the same arrow is ready for the next step, or the other one at the end of the list
+        var id = act.split(':')[1], b = body.querySelector('button[value="' + act + '"]:not(:disabled)') || body.querySelector('button[value="up:' + id + '"]:not(:disabled), button[value="down:' + id + '"]:not(:disabled)');
+        if (b) b.focus();
       });
     }).catch(function () { ready(); note('Could not reach Lighthouse. Nothing was changed.'); });
   }
