@@ -290,11 +290,11 @@ func TestRowsHaveAStartOrStopButton(t *testing.T) {
 		return "/containers/" + itoa(docker) + "/" + ids[name] + "/" + act + "?n=" + name
 	}
 	for name, act := range map[string]string{"web": "stop", "db": "start"} {
-		if !strings.Contains(body, `<a class="btn secondary sm pow" href="`+link(name, act)+`"`) {
+		if !strings.Contains(body, `<a class="btn secondary sm pow p`+act+`" href="`+link(name, act)+`"`) {
 			t.Errorf("%s has no %s button", name, act)
 		}
 	}
-	if n := strings.Count(body, `sm pow"`); n != 2 {
+	if n := strings.Count(body, `sm pow p`); n != 2 {
 		t.Errorf("%d buttons, want 2", n)
 	}
 	for _, name := range []string{"lighthouse", "docker-proxy"} {
@@ -302,7 +302,7 @@ func TestRowsHaveAStartOrStopButton(t *testing.T) {
 			t.Errorf("%s offers what the server refuses", name)
 		}
 	}
-	if strings.Contains(page("0"), `sm pow"`) {
+	if strings.Contains(page("0"), `sm pow p`) {
 		t.Error("a button although start and stop is switched off")
 	}
 }

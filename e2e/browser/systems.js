@@ -101,6 +101,8 @@ const fs = require('fs');
   const db = page.locator('.systbl tr', { has: page.locator('.nmt', { hasText: /^db$/ }) });
   is((await web.locator('a.pow').innerText()) === 'Stop' && await web.locator('a.pow').isVisible(), 'a running container has no Stop button');
   is((await db.locator('a.pow').innerText()) === 'Start' && await db.locator('a.pow').isVisible(), 'a stopped container has no Start button');
+  const col = r => r.locator('a.pow').evaluate(e => getComputedStyle(e).color);
+  is(await col(web) !== await col(db), 'Start and Stop have the same colour');
   await wide('Systems with its buttons');
   await shot('startstop');
   await db.locator('a.pow').click();
