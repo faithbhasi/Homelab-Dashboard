@@ -23,7 +23,7 @@ type liveEnv struct {
 func newLiveEnv(t *testing.T) *liveEnv {
 	e := &liveEnv{harness: newHarness(t), state: "running"}
 	tok := e.signedIn()
-	e.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"containers"}, "title_new": {"Containers"}})
+	e.addWidget(tok, "containers", url.Values{"title": {"Containers"}})
 	e.st.CreateTarget("Docker VM", "docker", map[string]string{"url": "http://10.0.0.1:2375"})
 	e.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
 		e.mu.Lock()

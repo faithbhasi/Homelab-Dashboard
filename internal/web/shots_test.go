@@ -72,12 +72,12 @@ func TestRenderPagesForScreenshots(t *testing.T) {
 	}
 	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Proxmox docs"}, "url_new": {"https://pve.proxmox.com/wiki"}, "group_new": {"Docs"}})
 	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Homelab subreddit"}, "url_new": {"https://reddit.com/r/homelab"}, "group_new": {"Docs"}})
-	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"syslist"}})
-	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"clock"}, "tz_new": {"Europe/London"}})
-	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"containers"}, "title_new": {"Containers"}})
-	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"note"}, "title_new": {"Reminder"}, "text_new": {"Renew the TrueNAS cert in March."}})
+	h.addWidget(tok, "syslist", nil)
+	h.addWidget(tok, "clock", url.Values{"tz": {"Europe/London"}})
+	h.addWidget(tok, "containers", url.Values{"title": {"Containers"}})
+	h.addWidget(tok, "note", url.Values{"title": {"Reminder"}, "text": {"Renew the TrueNAS cert in March."}})
 	h.post("/views/save", url.Values{"csrf": {tok}, "name": {"Needs updates"}, "path": {"/systems"}, "query": {"updates=pending"}})
-	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"lhealth"}})
+	h.addWidget(tok, "lhealth", nil)
 	h.post("/scan", url.Values{"csrf": {tok}})
 	for i := 0; i < 100 && h.srv.Runner.Running(); i++ {
 		time.Sleep(50 * time.Millisecond)

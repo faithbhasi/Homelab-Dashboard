@@ -20,43 +20,24 @@ type wdef struct {
 }
 
 var widgetDefs = []wdef{
-	{Key: "health", Label: "Health", Desc: "How many hosts, VMs, LXCs and containers are up to date, wait for an update or have a problem, and the next scheduled job.", W: 7, H: 2, Prev: "gauge", Cat: "Status"},
-	{Key: "attention", Label: "Notifications", Desc: "Failed checks, waiting updates and tasks that did not run, each with its next step, and Update all for everything waiting.", W: 5, H: 2, Sys: true, Prev: "list", Cat: "Status"},
-	{Key: "lhealth", Label: "Lighthouse health", Desc: "Whether Lighthouse itself is healthy: version, how long it has run, the last and next check, alert channels and any alert that could not be sent.", W: 4, H: 3, Prev: "list", Cat: "Status"},
-	{Key: "strip", Label: "Systems status strip", Desc: "Every system as one dot: green, amber or red.", W: 6, H: 1, Sys: true, Prev: "dots", Cat: "Status"},
-	{Key: "systile", Label: "System tile", Desc: "One system, as on the old overview: status, updates and a link. Adding it makes one for each system.", W: 3, H: 2, Multi: true, Sys: true, Prev: "tile", Cat: "Systems"},
-	{Key: "history", Label: "Check history", Desc: "The last 7 nightly checks of every system.", W: 12, H: 3, Prev: "squares", Cat: "Systems"},
-	{Key: "historyfull", Label: "Full history", Desc: "30 days of checks and a week of trends for every system.", W: 12, H: 5, Prev: "squares", Cat: "Systems"},
-	{Key: "syslist", Label: "All systems", Desc: "Every system, VM, LXC and container in one list: state, host, CPU, RAM, updates and when it was last checked. Rows open in place and groups collapse.", W: 12, H: 10, Prev: "list", Cat: "Systems"},
-	{Key: "containers", Label: "Containers", Desc: "Docker containers with state, CPU and memory.", W: 6, H: 4, Multi: true, Sys: true, Prev: "list", Cat: "Systems"},
-	{Key: "guests", Label: "VMs and LXCs", Desc: "Proxmox virtual machines and containers with state, CPU and memory.", W: 6, H: 4, Multi: true, Sys: true, Prev: "list", Cat: "Systems"},
-	{Key: "resources", Label: "Resources", Desc: "The containers, VMs and LXCs using the most CPU and memory right now, as bars.", W: 6, H: 4, Sys: true, Prev: "gauge", Cat: "Systems"},
-	{Key: "gauges", Label: "Resource gauges", Desc: "CPU, memory and storage per host, with a trend, average and peak over the history you keep (Settings).", W: 6, H: 3, Multi: true, Sys: true, Figs: []string{"cpu", "mem", "disk"}, Prev: "gauge", Cat: "Systems"},
-	{Key: "apps", Label: "Apps and bookmarks", Desc: "Your apps and links as tiles. Point at one to see how its system is doing.", W: 12, H: 4, Prev: "tiles", Cat: "Launcher"},
-	{Key: "search", Label: "Search box", Desc: "Filters your apps by name.", W: 6, H: 1, Prev: "bar", Cat: "Launcher"},
-	{Key: "clock", Label: "Clock and date", Desc: "The time and date, in the time zone you choose.", W: 3, H: 2, Multi: true, Prev: "clock", Cat: "Extras"},
-	{Key: "weather", Label: "Weather", Desc: "Temperature and outlook for a place you set.", W: 3, H: 2, Multi: true, Prev: "clock", Cat: "Extras"},
-	{Key: "note", Label: "Note", Desc: "A short plain-text note.", W: 3, H: 2, Multi: true, Prev: "text", Cat: "Extras"},
-	{Key: "text", Label: "Text or Markdown", Desc: "A note with headings, bold, lists and links.", W: 4, H: 3, Multi: true, Prev: "text", Cat: "Extras"},
-}
-
-// MinH is the fewest rows a widget can have before its content spills out of the box. One-line widgets
-// (search, the dot strip, a note or text block, the clock) can be one row; everything with a heading and
-// figures or a list needs two.
-func (d wdef) MinH() int {
-	switch d.Key {
-	case "search", "strip", "note", "text", "clock":
-		return 1
-	}
-	return 2
-}
-
-// minRows is MinH for a widget type.
-func minRows(typ string) int {
-	if d, ok := widgetDef(typ); ok {
-		return d.MinH()
-	}
-	return 1
+	{Key: "health", Label: "Health", Desc: "How many hosts, VMs, LXCs and containers are up to date, wait for an update or have a problem, and the next scheduled job.", W: 28, H: 8, Prev: "gauge", Cat: "Status"},
+	{Key: "attention", Label: "Notifications", Desc: "Failed checks, waiting updates and tasks that did not run, each with its next step, and Update all for everything waiting.", W: 20, H: 8, Sys: true, Prev: "list", Cat: "Status"},
+	{Key: "lhealth", Label: "Lighthouse health", Desc: "Whether Lighthouse itself is healthy: version, how long it has run, the last and next check, alert channels and any alert that could not be sent.", W: 16, H: 12, Prev: "list", Cat: "Status"},
+	{Key: "strip", Label: "Systems status strip", Desc: "Every system as one dot: green, amber or red.", W: 24, H: 4, Sys: true, Prev: "dots", Cat: "Status"},
+	{Key: "systile", Label: "System tile", Desc: "One system, as on the old overview: status, updates and a link. Adding it makes one for each system.", W: 12, H: 8, Multi: true, Sys: true, Prev: "tile", Cat: "Systems"},
+	{Key: "history", Label: "Check history", Desc: "The last 7 nightly checks of every system.", W: 48, H: 12, Prev: "squares", Cat: "Systems"},
+	{Key: "historyfull", Label: "Full history", Desc: "30 days of checks and a week of trends for every system.", W: 48, H: 20, Prev: "squares", Cat: "Systems"},
+	{Key: "syslist", Label: "All systems", Desc: "Every system, VM, LXC and container in one list: state, host, CPU, RAM, updates and when it was last checked. Rows open in place and groups collapse.", W: 48, H: 40, Prev: "list", Cat: "Systems"},
+	{Key: "containers", Label: "Containers", Desc: "Docker containers with state, CPU and memory.", W: 24, H: 16, Multi: true, Sys: true, Prev: "list", Cat: "Systems"},
+	{Key: "guests", Label: "VMs and LXCs", Desc: "Proxmox virtual machines and containers with state, CPU and memory.", W: 24, H: 16, Multi: true, Sys: true, Prev: "list", Cat: "Systems"},
+	{Key: "resources", Label: "Resources", Desc: "The containers, VMs and LXCs using the most CPU and memory right now, as bars.", W: 24, H: 16, Sys: true, Prev: "gauge", Cat: "Systems"},
+	{Key: "gauges", Label: "Resource gauges", Desc: "CPU, memory and storage per host, with a trend, average and peak over the history you keep (Settings).", W: 24, H: 12, Multi: true, Sys: true, Figs: []string{"cpu", "mem", "disk"}, Prev: "gauge", Cat: "Systems"},
+	{Key: "apps", Label: "Apps and bookmarks", Desc: "Your apps and links as tiles. Point at one to see how its system is doing. Add it again to keep some groups in a widget of their own.", W: 48, H: 16, Multi: true, Prev: "tiles", Cat: "Launcher"},
+	{Key: "search", Label: "Search box", Desc: "Filters your apps by name.", W: 24, H: 4, Prev: "bar", Cat: "Launcher"},
+	{Key: "clock", Label: "Clock and date", Desc: "The time and date, in the time zone you choose.", W: 12, H: 8, Multi: true, Prev: "clock", Cat: "Extras"},
+	{Key: "weather", Label: "Weather", Desc: "Temperature and outlook for a place you set.", W: 12, H: 8, Multi: true, Prev: "clock", Cat: "Extras"},
+	{Key: "note", Label: "Note", Desc: "A short plain-text note.", W: 12, H: 8, Multi: true, Prev: "text", Cat: "Extras"},
+	{Key: "text", Label: "Text or Markdown", Desc: "A note with headings, bold, lists and links.", W: 16, H: 12, Multi: true, Prev: "text", Cat: "Extras"},
 }
 
 func widgetDef(key string) (wdef, bool) {
@@ -67,15 +48,6 @@ func widgetDef(key string) (wdef, bool) {
 	}
 	return wdef{}, false
 }
-
-// widgetTypes is the list the older Widgets form and the layout import check types against.
-var widgetTypes = func() []struct{ Key, Label string } {
-	var out []struct{ Key, Label string }
-	for _, d := range widgetDefs {
-		out = append(out, struct{ Key, Label string }{d.Key, d.Label})
-	}
-	return out
-}()
 
 const maxWidgets = 80
 
@@ -89,7 +61,7 @@ func nextWidgetID(ws []Widget) int {
 	return n
 }
 
-// ---- presets: a list of widgets with places, for a 12 column grid
+// ---- presets: a list of widgets with places
 
 type presetItem struct {
 	Type       string
@@ -103,13 +75,13 @@ type preset struct {
 
 var presets = []preset{
 	{"default", "Default", "Health and notifications, your apps, check history, and all systems at the bottom.", []presetItem{
-		{"health", 0, 0, 7, 2}, {"attention", 7, 0, 5, 2}, {"apps", 0, 2, 12, 4}, {"history", 0, 6, 12, 3}, {"syslist", 0, 9, 12, 10}}},
+		{"health", 0, 0, 28, 8}, {"attention", 28, 0, 20, 8}, {"apps", 0, 8, 48, 16}, {"history", 0, 24, 48, 12}, {"syslist", 0, 36, 48, 40}}},
 	{"compact", "Compact", "The same information in less space.", []presetItem{
-		{"health", 0, 0, 7, 2}, {"attention", 7, 0, 5, 2}, {"strip", 0, 2, 12, 1}, {"apps", 0, 3, 12, 3}}},
+		{"health", 0, 0, 28, 8}, {"attention", 28, 0, 20, 8}, {"strip", 0, 8, 48, 4}, {"apps", 0, 12, 48, 12}}},
 	{"wall", "Monitoring wall", "Gauges, containers, VMs and history for a screen on the wall.", []presetItem{
-		{"strip", 0, 0, 12, 1}, {"gauges", 0, 1, 6, 4}, {"containers", 6, 1, 6, 4}, {"guests", 0, 5, 6, 4}, {"attention", 6, 5, 6, 4}, {"history", 0, 9, 12, 3}}},
+		{"strip", 0, 0, 48, 4}, {"gauges", 0, 4, 24, 16}, {"containers", 24, 4, 24, 16}, {"guests", 0, 20, 24, 16}, {"attention", 24, 20, 24, 16}, {"history", 0, 36, 48, 12}}},
 	{"apps", "Apps first", "Search and your apps on top, health below.", []presetItem{
-		{"search", 0, 0, 12, 1}, {"apps", 0, 1, 12, 4}, {"health", 0, 5, 7, 2}, {"attention", 7, 5, 5, 2}}},
+		{"search", 0, 0, 48, 4}, {"apps", 0, 4, 48, 16}, {"health", 0, 20, 28, 8}, {"attention", 28, 20, 20, 8}}},
 }
 
 func presetFor(key string) (preset, bool) {
@@ -121,15 +93,13 @@ func presetFor(key string) (preset, bool) {
 	return preset{}, false
 }
 
-// build turns a preset into widgets (ids from 1) and their places on a board of cols columns.
-func (p preset) build(cols int) ([]Widget, map[string]Place) {
+// build turns a preset into widgets (ids from 1) and their places.
+func (p preset) build() ([]Widget, map[string]Place) {
 	var ws []Widget
 	pl := map[string]Place{}
 	for i, it := range p.Items {
-		w := Widget{ID: i + 1, Type: it.Type}
-		ws = append(ws, w)
-		x, end := it.X*cols/12, (it.X+it.W)*cols/12
-		pl["w"+strconv.Itoa(w.ID)] = Place{x, it.Y, end - x, it.H}
+		ws = append(ws, Widget{ID: i + 1, Type: it.Type})
+		pl["w"+strconv.Itoa(i+1)] = Place{it.X, it.Y, it.W, it.H}
 	}
 	return ws, pl
 }
@@ -142,29 +112,55 @@ func (s *Server) savePlaces(m map[string]Place) {
 // ---- boards saved by an older version
 
 const (
-	boardVersion       = "3"
+	boardVersion       = "4"
 	settingBoardBefore = "board_before" // the widgets and places migrateBoard replaced
 )
 
 type boardCopy struct {
 	Widgets []Widget
 	Places  map[string]Place
+	Fine    bool // the places are in small squares already
 }
 
-// migrateBoard runs once: the default order replaces what was saved. A standard widget keeps its settings, one the
+// toSquares scales places from the grid of cols large columns that boards had before version 4.
+func toSquares(m map[string]Place, cols int) map[string]Place {
+	out := map[string]Place{}
+	at := func(x int) int { return (x*boardCols + cols/2) / cols }
+	for k, p := range m {
+		out[k] = Place{at(p.X), p.Y * boardScale, at(p.X+p.W) - at(p.X), p.H * boardScale}
+	}
+	return out
+}
+
+// migrateBoard runs once. The places become small squares. In a board from before version 3 the default order also
+// replaces what was saved: a standard widget keeps its settings, one the
 // person added goes between the check history and the table, and the old board is kept as a preset.
 func (s *Server) migrateBoard() {
-	if s.Store.Setting("board_v", "") == boardVersion {
+	was := s.Store.Setting("board_v", "")
+	if was == boardVersion {
 		return
 	}
-	old := boardCopy{Places: s.savedPlaces()}
+	cols := atoiIn(s.Store.Setting("board_cols", ""), 4, 24, 12)
+	s.Store.SetSetting("board_cols", "")
+	old := boardCopy{Places: toSquares(s.savedPlaces(), cols), Fine: true}
+	if was == "3" {
+		var c boardCopy
+		if json.Unmarshal([]byte(s.Store.Setting(settingBoardBefore, "")), &c) == nil && !c.Fine {
+			c.Places, c.Fine = toSquares(c.Places, cols), true
+			j, _ := json.Marshal(c)
+			s.Store.SetSetting(settingBoardBefore, string(j))
+		}
+		s.savePlaces(old.Places)
+		s.Store.SetSetting("board_v", boardVersion)
+		return
+	}
 	_ = json.Unmarshal([]byte(s.Store.Setting("widgets", "[]")), &old.Widgets)
 	if len(old.Widgets) > 0 {
 		j, _ := json.Marshal(old)
 		s.Store.SetSetting(settingBoardBefore, string(j))
 	}
 	def, _ := presetFor("default")
-	ws, places := def.build(s.board().Cols)
+	ws, places := def.build()
 	table, last := ws[len(ws)-1], places["w"+strconv.Itoa(len(ws))]
 	ws = ws[:len(ws)-1]
 	have := map[string]*Widget{}

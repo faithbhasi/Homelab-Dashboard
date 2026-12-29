@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
@@ -205,7 +206,6 @@ type widgetView struct {
 	Words   string
 	Err     string
 	Rows    []ctrRow
-	Total   int
 	Missing bool
 	Hist    []histRow
 	// the system-backed widgets
@@ -219,6 +219,8 @@ type widgetView struct {
 	Top      []topRow
 	Stat     []statusSys
 	Apps     []appGroup
+	More     bool        // there are apps, but none in this widget
+	Picks    []groupPick // the groups an Apps widget can show, in edit mode
 	Health   *healthView
 	MD       []mdBlock
 	Q        string
@@ -244,7 +246,9 @@ func (s *Server) widgetViews(cs []card, q string) ([]widgetView, bool) {
 	var out []widgetView
 	clock := false
 	groups := s.buildSystems(cs, nil)
-	for _, w := range s.loadWidgets() {
+	ws := s.loadWidgets()
+	var tiles map[int][]appGroup
+	for _, w := range ws {
 		v := widgetView{Widget: w, Q: q}
 		def, _ := widgetDef(w.Type)
 		v.Def = def
@@ -276,13 +280,22 @@ func (s *Server) widgetViews(cs []card, q string) ([]widgetView, bool) {
 			st := s.statusData()
 			v.Stat, _ = st["Systems"].([]statusSys)
 		case "guests":
-			v.Rows, v.Total = s.guestRows(cs, sys)
+			v.Rows = arrangeRows(s.guestRows(cs, sys), w.Opt)
 		case "resources":
-			v.Top = s.topResources(cs, sys, 8)
+			v.Top = s.topResources(cs, sys, w.Opt["sort"], 50)
 		case "gauges":
 			v.Gauge = s.gauges(cs, sys, v.Figs)
 		case "apps":
-			v.Apps = s.appTiles(groups, q)
+			if tiles == nil {
+				tiles = splitApps(ws, s.appTiles(groups, q), q != "")
+			}
+			v.Apps = tiles[w.ID]
+			v.More = len(v.Apps) == 0 && len(s.loadApps()) > 0
+			if w.Opt["sort"] == "name" {
+				for i := range v.Apps {
+					slices.SortStableFunc(v.Apps[i].Tiles, func(a, b appTile) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+				}
+			}
 		case "text":
 			v.MD = mdLite(w.Opt["text"])
 		}
@@ -332,12 +345,10 @@ func (s *Server) widgetViews(cs []card, q string) ([]widgetView, bool) {
 				}
 				v.Missing = false
 				for _, r := range c.R.Resources {
-					v.Total++
-					if len(v.Rows) < 12 {
-						v.Rows = append(v.Rows, ctrRow{Name: r.Name, Status: statusWord(r), Host: c.T.Name, CPU: r.CPUPct, Mem: r.MemUsed})
-					}
+					v.Rows = append(v.Rows, ctrRow{Name: r.Name, Status: statusWord(r), Host: c.T.Name, CPU: r.CPUPct, Mem: r.MemUsed})
 				}
 			}
+			v.Rows = arrangeRows(v.Rows, w.Opt)
 		}
 		out = append(out, v)
 	}
@@ -386,18 +397,7 @@ func (s *Server) historyStrip(n int) []histRow {
 	return out
 }
 
-// ---- manage page
-
-func (s *Server) widgetsForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	var docker []sysOpt
-	cs, _ := s.cards()
-	for _, c := range cs {
-		if c.T.Kind == "docker" {
-			docker = append(docker, sysOpt{c.T.ID, c.T.Name})
-		}
-	}
-	s.render(w, r, ses, "widgets", 200, map[string]any{"Title": "Widgets", "Widgets": s.loadWidgets(), "Types": widgetTypes, "Docker": docker, "Flash": flashFrom(r)})
-}
+// ---- settings of a widget
 
 // readWidgetForm reads one widget's fields from a form. p is the suffix of the field names (the widget's
 // id, or "new"). It checks every value and returns a message when one is not allowed.
@@ -434,8 +434,16 @@ func readWidgetForm(r *http.Request, p string, x Widget, sysOK map[int64]bool) (
 			o["sys"] = strconv.FormatInt(id, 10)
 		}
 	}
-	// header, figures and refresh come from the settings popover; the older Widgets form does not send them
-	if r.FormValue("common_"+p) == "1" {
+	if r.FormValue("common_"+p) == "1" { // the settings popover
+		listOpts(x.Type, func(k string) string { return r.FormValue(k + "_" + p) }, o)
+		if gs := r.Form["grp_"+p]; x.Type == "apps" {
+			if n := clipRunes(r.FormValue("grpnew_"+p), 40); n != "" {
+				gs = append(gs, n)
+			}
+			if len(gs) > 0 {
+				o["groups"], _ = jsonMarshal(cleanGroups(gs))
+			}
+		}
 		o["hdr"] = "0"
 		if r.FormValue("hdr_"+p) == "1" {
 			o["hdr"] = "1"
@@ -457,7 +465,7 @@ func readWidgetForm(r *http.Request, p string, x Widget, sysOK map[int64]bool) (
 			o["figs"] = strings.Join(figs, ",")
 		}
 	} else {
-		for _, k := range []string{"hdr", "refresh", "figs"} {
+		for _, k := range []string{"hdr", "refresh", "figs", "sort", "show", "groups"} {
 			if v := x.Opt[k]; v != "" {
 				o[k] = v
 			}
@@ -465,78 +473,4 @@ func readWidgetForm(r *http.Request, p string, x Widget, sysOK map[int64]bool) (
 	}
 	x.Opt = o
 	return x, ""
-}
-
-func (s *Server) widgetsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	ws := s.loadWidgets()
-	read := func(p string, x Widget) (Widget, string) { return readWidgetForm(r, p, x, nil) }
-	for i := range ws {
-		if _, sent := r.Form["title_"+strconv.Itoa(ws[i].ID)]; !sent {
-			continue // not in this form, keep as it is
-		}
-		x, msg := read(strconv.Itoa(ws[i].ID), ws[i])
-		if msg != "" {
-			s.fail(w, r, ses, 400, msg)
-			return
-		}
-		ws[i] = x
-	}
-	act := r.FormValue("act")
-	if t := r.FormValue("type_new"); t != "" {
-		ok := false
-		for _, k := range widgetTypes {
-			ok = ok || k.Key == t
-		}
-		if !ok {
-			s.fail(w, r, ses, 400, "Unknown widget type.")
-			return
-		}
-		next := 1
-		for _, x := range ws {
-			if x.ID >= next {
-				next = x.ID + 1
-			}
-		}
-		x, msg := read("new", Widget{ID: next, Type: t})
-		if msg != "" {
-			s.fail(w, r, ses, 400, msg)
-			return
-		}
-		ws = append(ws, x)
-	}
-	if dir, ids, ok := strings.Cut(act, ":"); ok {
-		id, _ := strconv.Atoi(ids)
-		for i := range ws {
-			if ws[i].ID != id {
-				continue
-			}
-			switch dir {
-			case "delete":
-				ws = append(ws[:i], ws[i+1:]...)
-			case "up":
-				if i > 0 {
-					ws[i], ws[i-1] = ws[i-1], ws[i]
-				}
-			case "down":
-				if i+1 < len(ws) {
-					ws[i], ws[i+1] = ws[i+1], ws[i]
-				}
-			}
-			break
-		}
-	}
-	if len(ws) > 30 {
-		s.fail(w, r, ses, 400, "That is more than 30 widgets.")
-		return
-	}
-	if err := s.saveWidgets(ws); err != nil {
-		s.fail(w, r, ses, 500, err.Error())
-		return
-	}
-	s.Store.Audit(s.actor(ses), "widgets-edited", "")
-	if act == "done" {
-		redirect(w, r, "/")
-		return
-	}
-	redirect(w, r, "/widgets"+flashParam("saved"))
 }

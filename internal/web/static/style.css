@@ -281,31 +281,35 @@ footer{border-top:1px solid var(--line);margin-top:1rem;padding:1.1rem 1rem}
 
 .widgets{align-items:stretch}
 
-/* board: apps and widgets on a grid. Places come from /board.css; the cell size follows the width. */
+/* the board: widgets on a grid of small squares. Places come from /board.css. The space between widgets is their own
+   margin, so a widget can start and end on every line of the grid. Rows only grow for a widget that may not scroll. */
 .boardwrap{container-type:inline-size;margin-bottom:var(--gap)}
-.board{--cols:12;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));--row:max(4.75rem,calc((100cqw - (var(--cols) - 1)*var(--gap))/var(--cols)));grid-auto-rows:var(--row);gap:var(--gap);grid-auto-flow:row dense}
-.board>.wg{margin:0;min-width:0;min-height:0}
+.board{--cols:48;--row:1.75rem;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:minmax(var(--row),auto);margin:calc(var(--gap)/-2);grid-auto-flow:row dense}
+.board>.wg{margin:calc(var(--gap)/2);min-width:0;min-height:0;contain:size}
+.board>.wg-apps,.board>.wg-syslist{contain:none}
 
 .board>.wg{display:flex;flex-direction:column;overflow:hidden;padding:.8rem 1rem}
 .board>.wg .scroll{flex:1;min-height:0;overflow:auto}
 .board>.wg .clock{margin:auto 0;align-items:center;text-align:center}.board>.wg .clock .help{display:none}
 
-.board.flow{grid-auto-flow:row dense}
-.board.flow>*{grid-column:auto/span 1!important;grid-row:auto/span 1!important}
-@media(max-width:640px){.board{grid-auto-rows:max(4.5rem,calc((100cqw - (var(--cols) - 1)*var(--gap))/var(--cols)))}}
 .logo{display:block;width:auto;max-width:9rem;object-fit:contain}
 
 /* edit mode (needs board.js) */
-.editbar{margin-bottom:var(--gap)}.editbar .actions{margin:0}
-.editbar form,.editbar>.help{display:none}
-html.js .editbar form{display:flex}html.js .editbar>.help{display:block;margin:0 0 .7rem}
-.board.editing>*{cursor:grab;touch-action:none;user-select:none;outline:2px dashed var(--sec,var(--acc));outline-offset:-2px;position:relative}
-.board.editing>*:focus-visible{outline:2px solid var(--acc)}
+.editbar{position:sticky;top:68px;z-index:12;margin-bottom:var(--gap);padding:10px 14px;box-shadow:0 6px 18px rgb(0 0 0/.12)}
+.editbar .actions{margin:0;flex-wrap:wrap;gap:.5rem;align-items:center}.editbar form{margin:0}
+.editbar #layoutform,.editbar .editnote{display:none}
+html.js .editbar #layoutform:not([hidden]){display:flex}html.js .editbar .editnote:not([hidden]){display:block;flex:1 1 16rem;margin:0}
+.editnote.unsaved{color:var(--warn);font-weight:600}
+.board.editing{background:linear-gradient(to right,var(--line) 1px,transparent 1px) 0 0/calc(100%/var(--cols)) var(--row),linear-gradient(var(--line) 1px,transparent 1px) 0 0/calc(100%/var(--cols)) var(--row);min-height:60vh}
+.board.editing>.wg{overflow:hidden;cursor:grab;user-select:none;outline:1px dashed var(--sec,var(--acc));outline-offset:-1px;position:relative}
+.board.editing:not(.locked)>.wg:not([data-pin]){touch-action:none}
+.board.editing>.wg:focus-visible,.board.editing>.wg.drag{outline:2px solid var(--acc);outline-offset:-2px}
 .board.editing a,.board.editing button{pointer-events:none}
-.board.editing>.drag{z-index:4;opacity:.85;box-shadow:0 10px 30px rgb(0 0 0/.3);cursor:grabbing;transition:none}
-
-.board .grip{position:absolute;right:2px;bottom:2px;width:1.1rem;height:1.1rem;cursor:nwse-resize;border-right:3px solid var(--sec,var(--acc));border-bottom:3px solid var(--sec,var(--acc));border-radius:0 0 calc(var(--r) - 2px) 0;z-index:5;touch-action:none;pointer-events:auto}
-.board .ghost{border:2px dashed var(--acc);border-radius:var(--r);background:var(--accbg);pointer-events:none;z-index:1}
+.board.editing>.drag{z-index:4;opacity:.92;box-shadow:0 10px 30px rgb(0 0 0/.3);cursor:grabbing}
+.board .grip{position:absolute;right:3px;bottom:3px;width:14px;height:14px;border:solid var(--sec,var(--acc));border-width:0 3px 3px 0;border-radius:0 0 calc(var(--r) - 4px) 0;pointer-events:none}
+.board .ghost{border:2px dashed var(--acc);border-radius:var(--r);background:var(--accbg);margin:calc(var(--gap)/2);pointer-events:none;contain:size}
+.board.locked.editing>.wg,.board.editing>[data-pin]{cursor:default;outline-color:var(--line)}
+.agempty{margin:0}.agrid:not(:empty)+.agempty{display:none}
 .layouttable input{width:5rem;margin:0}
 .lookgrid .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:0 1.25rem}
 .lookgrid .three{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:0 1.25rem}
@@ -678,10 +682,12 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 /* ---- Overview widget board: every block is a widget in one grid ---- */
 .wghead{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:0 0 .5rem}
 .wghead h2.group{margin:0;font-size:.95rem}
-.board.editing .wgset{pointer-events:auto;position:relative;z-index:6}
+/* the settings button stays in the corner, also of a widget that is smaller than its heading */
+.board.editing .wgset{pointer-events:auto;position:absolute;top:12px;right:14px;z-index:6}
+.board.editing .wghead{padding-right:34px}.board.editing .wghead h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board:is(.exact,.editing) .health{flex-wrap:wrap}.board:is(.exact,.editing) .counts{flex-basis:11rem}.board:is(.exact,.editing) .nextjob{flex-basis:10rem}
 .wgset{background:var(--soft)!important;color:var(--fg)!important;border:1px solid var(--line);border-radius:8px;padding:.1rem .45rem;box-shadow:none}
 .board.editing .wg h2.hc .hcard{display:none}
-.board.locked.editing>*{cursor:default;outline-style:solid;outline-color:var(--line)}
 
 .board>.wg-health,.board>.wg-strip,.board>.wg-search{overflow:visible}
 
@@ -708,7 +714,6 @@ button.rowopen{background:none!important;box-shadow:none!important;color:var(--f
 .prev.dots,.prev.squares{grid-template-columns:repeat(8,1fr)}.prev.dots i{height:.7rem;border-radius:50%;background:var(--ok)}.prev.squares i{height:1.2rem}
 .prev.tiles{grid-template-columns:repeat(4,1fr)}.prev.tiles i{height:1.4rem;border-radius:6px}
 .prev.tile i:first-child{height:2rem}.prev.gauge i{background:var(--acc);opacity:.6}.prev.clock i:first-child{height:1.6rem;width:60%;margin:auto}
-.editbar .actions{flex-wrap:wrap;gap:.5rem;align-items:center}.editbar form{margin:0}
 /* hidden hover cards must never widen the page */
 .stage{overflow-x:clip}
 
@@ -772,7 +777,6 @@ html[data-theme=dev] pre.joblog>:last-child::after{content:"\2588";margin-left:.
 @media(prefers-reduced-motion:reduce){html[data-theme=dev] pre.joblog>:last-child::after{animation:none}}
 html[data-theme=dev] .help,html[data-theme=dev] label .help{text-transform:none;letter-spacing:0;font-size:.8rem}
 .editnarrow[hidden]{display:none}
-.editdirty[hidden]{display:none}
 /* Secondary and icon buttons (Close, theme switch) keep a visible edge in every theme. */
 button.secondary,.btn.secondary,button.icon{border:1px solid var(--ctl)}
 button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(--mut)}
@@ -787,8 +791,8 @@ button.secondary:hover,.btn.secondary:hover,button.icon:hover{border-color:var(-
 .board>.wg-health{padding:.6rem .9rem}
 
 .board>.wg-health>.help{margin:.25rem 0 0;font-size:.75rem}
-/* one-row widgets keep their settings gear out of the way instead of adding a header row in edit mode */
-.board.editing>.wg-search .wghead,.board.editing>.wg-strip .wghead,.board.editing>.wg-note .wghead,.board.editing>.wg-text .wghead,.board.editing>.wg-clock .wghead{position:absolute;top:.3rem;right:2rem;z-index:6}
+/* one-row widgets have no header row for the settings button in edit mode */
+.board.editing>:is(.wg-search,.wg-strip,.wg-note,.wg-text,.wg-clock) .wghead:not(:has(h2)){min-height:0;margin:0}
 /* clock picker (clockpick.js); without JavaScript the plain date and time inputs show */
 .tpick{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap}
 .tpick .tz{margin-left:.15rem}
@@ -871,12 +875,9 @@ form:not(:has(input[name=control]:checked)) .ctlmfa{display:none}
 .systools select,.systools input[type=search],.systools>button{padding:.3rem .6rem;font-size:.88rem;min-height:2rem}
 .systools label{font-size:.75rem}
 
-/* the Overview outside edit mode: every block is as tall as its content, so empty widgets take one line and
-   tall ones show everything. Columns stay where the layout put them; edit mode keeps the fixed grid. */
+/* a board that arranges itself (board.go): every widget is as tall as its content, but never taller than its place */
 .board.fit{grid-auto-rows:auto;align-items:stretch}
-.board.fit>*{grid-row:auto!important}
-/* ...but never taller than the size set in Customise: longer content scrolls inside the widget */
-.board.fit>.wg,.board.fit>.wg-health{min-height:0;max-height:calc(var(--rh,6)*var(--row) + (var(--rh,6) - 1)*var(--gap));overflow:auto}
+.board.fit>.wg{contain:none;max-height:calc(var(--rh,6)*var(--row) - var(--gap));overflow:auto}
 .board.fit>.wg .scroll,.board.fit>.wg .lhealth{overflow:visible;flex:none}
 
 .scroll{max-width:100%}
@@ -1071,9 +1072,14 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .lastchk{white-space:nowrap}
 .board>.wg{padding:14px 18px}.wghead{min-height:28px}.wghead h2.group{font-size:1rem;color:var(--fg)}.wghead h2 .mut{font-weight:400}.wghead form{margin:0}
 /* Health and Notifications keep one height whatever they hold: a long list scrolls inside its box */
-.board.fit>.wg-health,.board.fit>.wg-attention{height:calc(var(--rh,2)*98px);max-height:none;overflow:hidden}
+.board.fit>.wg-health,.board.fit>.wg-attention{height:max(196px,calc(var(--rh,8)*var(--row) - var(--gap)));max-height:none;overflow:hidden}
 /* the cards of the tiles reach over the edge, so this one cannot scroll: it is as tall as its tiles */
-.board.fit>.wg-syslist,.board.fit>.wg-apps{max-height:none;overflow:visible}
+.board>.wg-syslist,.board>.wg-apps,.board.fit>.wg-syslist,.board.fit>.wg-apps{max-height:none;overflow:visible}
+/* placed by hand: exactly the size it was given (from the width at which board.go stops arranging it) */
+@media(min-width:1000px){
+ .board.fit.exact{grid-auto-rows:minmax(var(--row),auto)}
+ .board.fit.exact>.wg:not(.wg-apps,.wg-syslist){contain:size;height:auto;max-height:none;overflow:auto}
+}
 .health{display:flex;align-items:center;gap:26px;flex:1;min-height:0}
 .ring{flex:none;width:124px;height:124px}
 .ring circle{fill:none;stroke:var(--mut);stroke-width:13}.ring .ok{stroke:var(--ok)}.ring .warn{stroke:var(--warn)}.ring .bad{stroke:var(--bad)}.ring .none{stroke:var(--line)}
@@ -1091,7 +1097,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 /* groups share a row while they fit, on one grid of equal tiles; one without a name, or with its own number of columns, takes the row */
 .agroups{--tw:130px;container-type:inline-size;display:flex;flex-wrap:wrap;gap:14px 10px}
 .agroup{flex:none;max-width:100%}.agroup[data-gname=""],.agroup:has(>.agrid[class*=" c"]){flex:0 0 100%}
-.agrid:not([class*=" c"]){display:flex;flex-wrap:wrap}.agrid:not([class*=" c"])>.app{width:var(--tw)}
+.agrid:not([class*=" c"]){display:flex;flex-wrap:wrap}.agrid:not([class*=" c"])>.app{width:min(var(--tw),100cqw)}
 .agroup h3{width:0;min-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 0 6px;font-size:13px;font-weight:600;color:var(--mut)}
 .agrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;min-height:3rem}
 .agrid.c1{grid-template-columns:minmax(0,1fr)}.agrid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.agrid.c3{grid-template-columns:repeat(3,minmax(0,1fr))}.agrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}.agrid.c5{grid-template-columns:repeat(5,minmax(0,1fr))}.agrid.c6{grid-template-columns:repeat(6,minmax(0,1fr))}.agrid.c7{grid-template-columns:repeat(7,minmax(0,1fr))}
@@ -1104,7 +1110,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .app .hcard{width:230px}.app .hcard .hrow{grid-template-columns:auto 1fr;gap:14px}.app .hcard .hrow span{text-align:right}
 .app.show>.hcard{opacity:1;visibility:visible}
 .app.lifted,.app.dragging{outline:2px solid var(--acc);background:var(--card);cursor:grabbing}
-.app.dragging>.hcard,.app.lifted>.hcard,.agroups:has(.dragging) .hcard{display:none}
+.app.dragging>.hcard,.app.lifted>.hcard,.board:has(.dragging) .hcard{display:none}
 
 .hist-strip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .hist-strip b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

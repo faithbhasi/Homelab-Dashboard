@@ -1,7 +1,9 @@
 package web
 
 import (
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -18,27 +20,13 @@ func (s *Server) registerWidgetRoutes() {
 	s.mux.HandleFunc("POST /board/widget/{id}/remove", s.protected(s.widgetRemove))
 }
 
-var sizeSet = []struct{ Key, Label string }{{"s", "S"}, {"m", "M"}, {"l", "L"}, {"full", "Full width"}}
-
-// sizeFor turns a size preset into a width and height for a widget type.
-func sizeFor(typ, preset string, cols int) (int, int) {
-	w, h := defaultSize(typ)
-	switch preset {
-	case "s":
-		w, h = max(2, w/2), max(1, h*2/3)
-	case "l":
-		w, h = min(cols, w*3/2), h+h/2+1
-	case "full":
-		w = cols
-	}
-	if w > cols {
-		w = cols
-	}
-	return w, max(h, minRows(typ))
-}
-
 func (s *Server) editBack(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, "/?edit=1")
+}
+
+// showNew goes back to edit mode, where board.js scrolls to the widget that was just added.
+func (s *Server) showNew(w http.ResponseWriter, r *http.Request, id int) {
+	redirect(w, r, "/?edit=1&new=w"+strconv.Itoa(id))
 }
 
 func (s *Server) sysSet() map[int64]bool {
@@ -94,7 +82,7 @@ func (s *Server) widgetAdd(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	s.saveWidgets(ws)
 	s.Store.Audit(s.actor(ses), "widget-added", typ)
-	s.editBack(w, r)
+	s.showNew(w, r, ws[len(ws)-1].ID)
 }
 
 func (s *Server) findWidget(r *http.Request) (ws []Widget, i int) {
@@ -124,43 +112,16 @@ func (s *Server) widgetSettings(w http.ResponseWriter, r *http.Request, ses *Ses
 		return
 	}
 	ws[i] = x
-	s.saveWidgets(ws)
-	if sz := r.FormValue("size"); oneOf(sz, []string{"s", "m", "l", "full"}, "") != "" {
-		b := s.board()
-		key := "w" + p
-		places := s.savedPlaces()
-		cur, ok := places[key]
-		if !ok { // never moved: start from where the grid put it
-			for _, it := range s.layoutItems(b) {
-				if it.Key == key {
-					cur = it.P
-				}
+	if mine, ok := groupsOf(x); ok { // a group is in one Apps widget only: the one it was ticked in last
+		for j := range ws {
+			if his, ok := groupsOf(ws[j]); ok && j != i {
+				ws[j].Opt["groups"], _ = jsonMarshal(slices.DeleteFunc(his, func(g string) bool { return slices.Contains(mine, g) }))
 			}
 		}
-		pw, ph := sizeFor(x.Type, sz, b.Cols)
-		places[key] = Place{min(cur.X, b.Cols-pw), cur.Y, pw, ph}
-		s.savePlaces(s.settle(places, key, b))
 	}
+	s.saveWidgets(ws)
 	s.Store.Audit(s.actor(ses), "widget-settings", x.Type)
 	s.editBack(w, r)
-}
-
-// settle keeps places valid after one changed: layoutBoard drops any that now overlap an earlier one, and
-// they fall to the first free spot.
-func (s *Server) settle(places map[string]Place, first string, b Board) map[string]Place {
-	items := s.layoutItems(b)
-	// the one just resized wins its spot, so put it first
-	for i := range items {
-		if items[i].Key == first {
-			items[0], items[i] = items[i], items[0]
-		}
-	}
-	layoutBoard(items, places, b.Cols)
-	out := map[string]Place{}
-	for _, it := range items {
-		out[it.Key] = it.P
-	}
-	return out
 }
 
 func (s *Server) widgetDuplicate(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -186,10 +147,11 @@ func (s *Server) widgetDuplicate(w http.ResponseWriter, r *http.Request, ses *Se
 	for k, v := range ws[i].Opt {
 		cp.Opt[k] = v
 	}
+	delete(cp.Opt, "groups") // the same tiles twice would only confuse
 	ws = append(ws, cp)
 	s.saveWidgets(ws)
 	s.Store.Audit(s.actor(ses), "widget-duplicated", cp.Type)
-	s.editBack(w, r)
+	s.showNew(w, r, cp.ID)
 }
 
 func (s *Server) widgetRemove(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -202,13 +164,37 @@ func (s *Server) widgetRemove(w http.ResponseWriter, r *http.Request, ses *Sess)
 		return
 	}
 	typ := ws[i].Type
-	places := s.savedPlaces()
-	delete(places, "w"+strconv.Itoa(ws[i].ID))
+	places, key := s.savedPlaces(), "w"+strconv.Itoa(ws[i].ID)
+	gone := places[key]
+	delete(places, key)
+	places = closeRows(places, gone)
 	ws = append(ws[:i], ws[i+1:]...)
 	s.saveWidgets(ws)
 	s.savePlaces(places)
 	s.Store.Audit(s.actor(ses), "widget-removed", typ)
 	s.editBack(w, r)
+}
+
+// closeRows moves everything up over the rows that only the removed widget used.
+func closeRows(places map[string]Place, gone Place) map[string]Place {
+	out := maps.Clone(places)
+	for y := gone.Y; y < gone.Y+gone.H; y++ {
+		row, used := Place{0, y, boardCols, 1}, false
+		for _, p := range places {
+			used = used || p.hit(row)
+		}
+		if used {
+			continue
+		}
+		for k, p := range places {
+			if p.Y > y {
+				q := out[k]
+				q.Y--
+				out[k] = q
+			}
+		}
+	}
+	return out
 }
 
 func (s *Server) presetApply(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -217,13 +203,14 @@ func (s *Server) presetApply(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	var ws []Widget
 	var places map[string]Place
 	if p, ok := presetFor(key); ok {
-		ws, places = p.build(s.board().Cols)
+		ws, places = p.build()
 	} else if ws, places, ok = s.boardBefore(); !ok || key != "before" {
 		s.fail(w, r, ses, 400, "Unknown preset.")
 		return
 	}
 	s.saveWidgets(ws)
 	s.savePlaces(places)
+	s.Store.SetSetting("board_exact", "")
 	s.Store.Audit(s.actor(ses), "board-preset", key)
 	s.editBack(w, r)
 }

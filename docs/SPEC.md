@@ -57,7 +57,7 @@ If a skill isn't available, do the job without it and say so in the PR.
 
 1. Four tabs on the left: **Overview, Systems, Automation**, with **Settings** at the bottom. The menu can be collapsed. Tabs swap content without a full reload, and each keeps its own address so Back, refresh and bookmarks work.
 2. **Nothing else is a separate page.**
-   - **Drop-down:** for choosing something (Customise, Add, New, search, user menu, row menu, column header). Opens under the thing clicked, with no dark background.
+   - **Drop-down:** for choosing something (Add, New, search, user menu, row menu, column header). Opens under the thing clicked, with no dark background.
    - **Popup:** for a form, steps, or something running (add, edit, update, log). Its content changes inside the same popup.
    - Esc or a click outside closes either one. Ask first if typed details would be lost.
 3. **Search ("jump to")** is a drop-down under the search box, not a box in the middle of the screen.
@@ -134,7 +134,7 @@ Top to bottom:
 5. **Check history** for each system.
 6. **Systems table** (section 4), always at the bottom. Sorting only, no filters.
 
-Customise is a drop-down with three items: **Edit layout, Apps and bookmarks, Widgets**. "Which systems show" is removed. "Look and CSS" moves to Settings > Appearance. "Export layout" moves to Settings > Backup.
+Customise opens edit mode at once (owner, 2026-12-29). There you drag and resize widgets on small squares, add widgets, open **Apps and bookmarks**, and change each widget with its settings button. "Which systems show" is removed. "Look and CSS" moves to Settings > Appearance. "Export layout" moves to Settings > Backup.
 
 Logos: one box that accepts paste, drag and drop, or a click to choose. Fallback is the first and last letter of the name.
 

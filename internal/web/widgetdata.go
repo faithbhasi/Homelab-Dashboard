@@ -205,7 +205,7 @@ func (s *Server) dotRows(cs []card, sys int64) []dotRow {
 	return out
 }
 
-func (s *Server) guestRows(cs []card, sys int64) (rows []ctrRow, total int) {
+func (s *Server) guestRows(cs []card, sys int64) (rows []ctrRow) {
 	for _, c := range cs {
 		if c.R == nil || (sys != 0 && c.T.ID != sys) {
 			continue
@@ -214,10 +214,7 @@ func (s *Server) guestRows(cs []card, sys int64) (rows []ctrRow, total int) {
 			if k, _ := kindFor(r.Type); k != "vm" && k != "lxc" {
 				continue
 			}
-			total++
-			if len(rows) < 14 {
-				rows = append(rows, ctrRow{Name: r.Name, Status: statusWord(r), Host: c.T.Name, CPU: r.CPUPct, Mem: r.MemUsed})
-			}
+			rows = append(rows, ctrRow{Name: r.Name, Status: statusWord(r), Host: c.T.Name, CPU: r.CPUPct, Mem: r.MemUsed})
 		}
 	}
 	return

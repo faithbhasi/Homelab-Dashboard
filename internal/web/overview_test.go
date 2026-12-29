@@ -36,13 +36,12 @@ func TestOverviewOrderAndTableLast(t *testing.T) {
 		t.Error("Check for updates sits in the top bar, not in a widget")
 	}
 	// whatever is saved, the table of all systems stays at the bottom
-	b := h.srv.board()
-	places := map[string]Place{}
-	for i, it := range h.srv.layoutItems(b) {
-		places[it.Key] = Place{0, 100 - i*12, 12, 4}
+		places := map[string]Place{}
+	for i, it := range h.srv.layoutItems() {
+		places[it.Key] = Place{0, 100 - i*12, 48, 4}
 	}
 	h.srv.savePlaces(places)
-	its := h.srv.layoutItems(b)
+	its := h.srv.layoutItems()
 	if last := its[len(its)-1]; last.Widget.Type != "syslist" {
 		t.Errorf("last is %s", last.Widget.Type)
 	}
@@ -136,7 +135,7 @@ func TestOldBoardMovesToTheNewOrderAndCanBePutBack(t *testing.T) {
 	if got := types(h.srv.loadWidgets()); got != "note health apps syslist attention history" {
 		t.Errorf("put back: %s", got)
 	}
-	if p := h.srv.savedPlaces()["w1"]; p != (Place{2, 0, 4, 2}) {
+	if p := h.srv.savedPlaces()["w1"]; p != (Place{8, 0, 16, 8}) {
 		t.Errorf("place of the note: %+v", p)
 	}
 	fresh := newHarness(t)
@@ -146,14 +145,10 @@ func TestOldBoardMovesToTheNewOrderAndCanBePutBack(t *testing.T) {
 	}
 }
 
-func TestCustomiseHasThreeItemsAndTheRestMoved(t *testing.T) {
+func TestTheRestOfCustomiseMoved(t *testing.T) {
 	h := newHarness(t)
 	h.signedIn()
-	_, body, _ := h.get("/")
-	menu := between(body, `id="editmenu"`, "</div>")
-	if got := plain(menu[strings.Index(menu, ">")+1:]); got != "Edit layout Apps and bookmarks Widgets" {
-		t.Errorf("Customise: %s", got)
-	}
+	var body string
 	for from, to := range map[string]string{"/board": "/settings/appearance", "/arrange": "/systems"} {
 		if c, _, loc := h.get(from); c != 303 || loc != to {
 			t.Errorf("%s: %d %s", from, c, loc)

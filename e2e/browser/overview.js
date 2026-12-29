@@ -111,10 +111,7 @@ const check = (ok, msg) => { if (!ok) { fail.push(msg); console.error('FAIL ' + 
   await page.waitForFunction(() => document.querySelector('.wg-syslist th').getAttribute('aria-sort') !== 'none');
   check(true, 'All systems sorts by name');
   if (!phone) {
-    await page.getByRole('button', { name: 'Customise' }).click();
-    check((await page.locator('#editmenu').innerText()).trim().split(/\n+/).join('|') === 'Edit layout|Apps and bookmarks|Widgets', 'Customise has three items');
-    await shot('customise');
-    await page.getByRole('menuitem', { name: 'Edit layout' }).click();
+    await page.getByRole('link', { name: 'Customise' }).click();
     await page.waitForSelector('.board.editing');
     const ys = () => page.evaluate(() => { const r = s => document.querySelector(s).getBoundingClientRect(); return [r('.wg-syslist').top, Math.max(...[...document.querySelectorAll('.board > .wg:not(.wg-syslist)')].map(e => e.getBoundingClientRect().bottom))]; });
     await page.locator('.board > .wg-health').focus();

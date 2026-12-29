@@ -39,7 +39,7 @@ func TestSettingsTabsAndSubTabs(t *testing.T) {
 		"/settings/appearance?s=layout":     {`name="density"`, `name="size"`, `name="font"`, `name="corners"`, `name="card"`, `name="tile"`, `name="nav"`},
 		"/settings/appearance?s=background": {`value="gradient"`, `name="bg"`, `name="blur"`, `name="dim"`, `name="opacity"`},
 		"/settings/appearance?s=name":       {`name="title"`, `name="logo"`, `name="favicon"`},
-		"/settings/appearance?s=advanced":   {`name="cols"`, `name="css"`},
+		"/settings/appearance?s=advanced":   {`name="mcols"`, `name="css"`},
 		"/settings/backup":                  {`value="download"`, `action="/settings/restore"`, `href="/board/export"`, `action="/board/import"`},
 	} {
 		c, body, _ := h.get(path)
@@ -87,7 +87,7 @@ func TestAppearanceSavesOneSubTabAndResets(t *testing.T) {
 		"theme":      {"theme": "look:nothing"},
 		"background": {"bg_mode": "picture", "blur": "99", "dim": "0", "opacity": "100", "bg_attach": "fixed", "bg_size": "cover", "bg_repeat": "no-repeat"},
 		"name":       {"title": "<script>"},
-		"advanced":   {"cols": "99", "mcols": "3"},
+		"advanced":   {"mcols": "99"},
 	} {
 		if c := h.look(tok, sub, bad, nil); c != 400 {
 			t.Errorf("%s with a bad value: %d", sub, c)

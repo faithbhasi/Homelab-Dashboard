@@ -253,7 +253,7 @@ func TestThemeToggleKeepsUnsavedMoves(t *testing.T) {
 	tok := h.signedIn()
 	key := "w" + strconv.Itoa(h.srv.loadWidgets()[0].ID)
 	was := h.st.Setting("board_layout", "")
-	h.post("/theme", url.Values{"csrf": {tok}, "next": {"/?edit=1"}, "layout": {`{"` + key + `":{"X":3,"Y":40,"W":4,"H":6}}`}})
+	h.post("/theme", url.Values{"csrf": {tok}, "next": {"/?edit=1"}, "layout": {`{"` + key + `":{"X":3,"Y":90,"W":14,"H":16}}`}})
 	if l := h.st.Setting("board_layout", ""); l == was || !strings.Contains(l, `"X":3`) {
 		t.Errorf("the move is gone: %q", l)
 	}

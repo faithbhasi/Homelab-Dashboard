@@ -20,7 +20,7 @@ var (
 		"layout":     {"ui_density", "ui_size", "ui_font", "ui_corners", "board_radius", "ui_card", "ui_tile", "ui_nav"},
 		"background": {"board_bg_mode", "board_bg_blur", "board_bg_dim", "board_opacity", "board_bg_attach", "board_bg_size", "board_bg_repeat"},
 		"name":       {"ui_title", "board_tab"},
-		"advanced":   {"board_cols", "board_mcols", "board_css", "board_groups", "board_status_off"},
+		"advanced":   {"board_mcols", "board_css", "board_groups", "board_status_off"},
 	}
 	lookImages = map[string][]string{"background": {"bg"}, "name": {"logo", "favicon"}}
 
@@ -253,8 +253,8 @@ func (s *Server) lookValues(r *http.Request, sub string) (map[string]string, str
 			return nil, "The name can be up to 30 letters, numbers, spaces or . _ ( ) & ' -"
 		}
 	case "advanced":
-		if !num("board_cols", "cols", boardMinCols, boardMaxCols) || !num("board_mcols", "mcols", 1, boardMobileMax) {
-			return nil, fmt.Sprintf("Columns must be %d to %d on a computer and 1 to %d on a phone.", boardMinCols, boardMaxCols, boardMobileMax)
+		if !num("board_mcols", "mcols", 1, boardMobileMax) {
+			return nil, fmt.Sprintf("A phone has 1 to %d columns.", boardMobileMax)
 		}
 		if set["board_css"] = strings.ReplaceAll(r.FormValue("css"), "\r\n", "\n"); len(set["board_css"]) > maxCSS {
 			return nil, fmt.Sprintf("The custom CSS is limited to %d KB.", maxCSS>>10)

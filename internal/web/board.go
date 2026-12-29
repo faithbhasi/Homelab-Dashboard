@@ -26,7 +26,8 @@ import (
 
 type Board struct {
 	TabTitle          string
-	Cols, MobileCols  int
+	MobileCols        int
+	Exact             bool   // the places were saved by hand: show them as they are, instead of filling each row
 	Secondary         string // #rrggbb or "" for the theme default
 	Radius            int    // -1 for the theme default
 	Opacity           int    // card opacity, 30..100
@@ -41,13 +42,15 @@ type Board struct {
 }
 
 const (
-	boardMaxCols    = 24
-	boardMaxRows    = 200
+	boardCols       = 48 // small squares: a square is boardCols wide and one --row (style.css) high
+	boardScale      = 4  // squares in one cell of the 12 column grid Lighthouse had before
+	boardMaxRows    = 800
+	boardMaxH       = 160
+	boardMinW       = 4
+	boardMinH       = 3
 	boardMaxItems   = 400
-	boardDefCols    = 12
 	boardDefMobile  = 3
 	boardMobileMax  = 6
-	boardMinCols    = 4
 	boardMinOpacity = 30
 )
 
@@ -72,7 +75,7 @@ func (s *Server) board() Board {
 	st := s.Store
 	b := Board{
 		TabTitle:   st.Setting("board_tab", ""),
-		Cols:       atoiIn(st.Setting("board_cols", ""), boardMinCols, boardMaxCols, boardDefCols),
+		Exact:      st.Setting("board_exact", "") == "1",
 		MobileCols: atoiIn(st.Setting("board_mcols", ""), 1, boardMobileMax, boardDefMobile),
 		Secondary:  st.Setting("board_secondary", ""),
 		Radius:     atoiIn(st.Setting("board_radius", ""), 0, 32, -1),
@@ -256,7 +259,12 @@ func defaultSize(typ string) (int, int) {
 	if d, ok := widgetDef(typ); ok {
 		return d.W, d.H
 	}
-	return 3, 2
+	return 12, 8
+}
+
+// fits says whether a place is inside the grid. A saved place smaller than a widget can be is made larger first.
+func (p Place) fits() bool {
+	return p.W >= 1 && p.H >= 1 && p.X >= 0 && p.Y >= 0 && p.X+p.W <= boardCols && p.H <= boardMaxH && p.Y+p.H <= boardMaxRows
 }
 
 func (p Place) hit(o Place) bool {
@@ -264,8 +272,9 @@ func (p Place) hit(o Place) bool {
 }
 
 // layoutBoard gives every item a place. Saved places are kept when they fit the grid and do not
-// overlap an earlier item; everything else goes in the first free spot, reading left to right.
-func layoutBoard(items []boardItem, saved map[string]Place, cols int) {
+// overlap an earlier item; everything else goes in the first free spot, reading left to right. The table of all systems
+// is always last, wherever it was put.
+func layoutBoard(items []boardItem, saved map[string]Place) {
 	var taken []Place
 	free := func(p Place) bool {
 		for _, t := range taken {
@@ -278,10 +287,15 @@ func layoutBoard(items []boardItem, saved map[string]Place, cols int) {
 	done := make([]bool, len(items))
 	for i := range items {
 		p, ok := saved[items[i].Key]
-		if mh := minRows(items[i].Widget.Type); ok && p.H < mh && p.H >= 1 {
-			p.H = mh // a widget saved shorter than its content needs is made tall enough
+		if done[i] = items[i].Widget.Type == "syslist"; done[i] {
+			_, items[i].P.H = defaultSize("syslist")
+			continue
 		}
-		if !ok || p.W < 1 || p.H < 1 || p.X < 0 || p.Y < 0 || p.W > cols || p.X+p.W > cols || p.H > 24 || p.Y+p.H > boardMaxRows || !free(p) {
+		if !ok || !p.fits() {
+			continue
+		}
+		p.W, p.H = max(p.W, boardMinW), max(p.H, boardMinH)
+		if p.X = min(p.X, boardCols-p.W); !free(p) {
 			continue
 		}
 		items[i].P, done[i] = p, true
@@ -292,12 +306,9 @@ func layoutBoard(items []boardItem, saved map[string]Place, cols int) {
 			continue
 		}
 		w, h := defaultSize(items[i].Widget.Type)
-		if w > cols {
-			w = cols
-		}
 		placed := false
 		for y := 0; y < boardMaxRows && !placed; y++ {
-			for x := 0; x+w <= cols; x++ {
+			for x := 0; x+w <= boardCols; x++ {
 				if p := (Place{x, y, w, h}); free(p) {
 					items[i].P = p
 					taken = append(taken, p)
@@ -310,6 +321,15 @@ func layoutBoard(items []boardItem, saved map[string]Place, cols int) {
 			items[i].P = Place{0, boardMaxRows, w, h}
 		}
 	}
+	bottom := 0
+	for _, t := range taken {
+		bottom = max(bottom, t.Y+t.H)
+	}
+	for i := range items {
+		if items[i].Widget.Type == "syslist" {
+			items[i].P = Place{0, bottom, boardCols, items[i].P.H}
+		}
+	}
 }
 
 func (s *Server) savedPlaces() map[string]Place {
@@ -319,7 +339,7 @@ func (s *Server) savedPlaces() map[string]Place {
 }
 
 // layoutItems lists every widget with its place, without fetching anything for them.
-func (s *Server) layoutItems(b Board) []boardItem {
+func (s *Server) layoutItems() []boardItem {
 	var items []boardItem
 	for _, w := range s.loadWidgets() {
 		name := w.Title
@@ -335,18 +355,7 @@ func (s *Server) layoutItems(b Board) []boardItem {
 	if len(items) > boardMaxItems {
 		items = items[:boardMaxItems]
 	}
-	layoutBoard(items, s.savedPlaces(), b.Cols)
-	bottom := 0
-	for _, it := range items {
-		if it.Widget.Type != "syslist" {
-			bottom = max(bottom, it.P.Y+it.P.H)
-		}
-	}
-	for i := range items { // the table of all systems is always last, wherever it was put
-		if items[i].Widget.Type == "syslist" {
-			items[i].P.X, items[i].P.Y, items[i].P.W = 0, bottom, b.Cols
-		}
-	}
+	layoutBoard(items, s.savedPlaces())
 	sort.SliceStable(items, func(i, j int) bool {
 		if items[i].P.Y != items[j].P.Y {
 			return items[i].P.Y < items[j].P.Y
@@ -358,8 +367,8 @@ func (s *Server) layoutItems(b Board) []boardItem {
 
 // boardItems is layoutItems with the live widget contents filled in. A search shows only
 // the matching apps.
-func (s *Server) boardItems(cs []card, q string, b Board) []boardItem {
-	items := s.layoutItems(b)
+func (s *Server) boardItems(cs []card, q string) []boardItem {
+	items := s.layoutItems()
 	views := map[int]widgetView{}
 	wv, _ := s.widgetViews(cs, strings.TrimSpace(q))
 	for _, v := range wv {
@@ -380,7 +389,7 @@ func (s *Server) boardItems(cs []card, q string, b Board) []boardItem {
 
 // parseLayoutForm reads the new places from the editor (JSON in "layout") or from the plain form
 // (x_/y_/w_/h_ fields per item, counted from 1 for a person).
-func parseLayoutForm(r *http.Request, items []boardItem, cols int) (map[string]Place, string) {
+func parseLayoutForm(r *http.Request, items []boardItem) (map[string]Place, string) {
 	out := map[string]Place{}
 	if raw := r.FormValue("layout"); raw != "" {
 		var in map[string]Place
@@ -406,8 +415,8 @@ func parseLayoutForm(r *http.Request, items []boardItem, cols int) (map[string]P
 		}
 	}
 	for _, p := range out {
-		if p.W < 1 || p.H < 1 || p.X < 0 || p.Y < 0 || p.W > cols || p.X+p.W > cols || p.H > 24 || p.Y+p.H > boardMaxRows {
-			return nil, "Every size and position must stay inside the grid (" + strconv.Itoa(cols) + " columns)."
+		if !p.fits() {
+			return nil, "Every size and position must stay inside the grid (" + strconv.Itoa(boardCols) + " columns)."
 		}
 	}
 	return out, ""
@@ -418,7 +427,7 @@ func parseLayoutForm(r *http.Request, items []boardItem, cols int) (map[string]P
 func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	b := s.board()
 	var o strings.Builder
-	fmt.Fprintf(&o, ".board{--cols:%d}\n", b.Cols)
+	fmt.Fprintf(&o, ".board{--cols:%d}\n", boardCols)
 	ap := s.appearance()
 	l, d := accentOf(ap.AccL, 0), accentOf(ap.AccD, 1)
 	fmt.Fprintf(&o, "html:not([data-theme=dev]){--acc-l:%s;--acc-d:%s}\n", l, d) // Dev has its own two accents
@@ -449,26 +458,28 @@ func (s *Server) boardCSS(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		fmt.Fprintf(&o, "body::before{content:\"\";%s;z-index:-1;pointer-events:none;filter:blur(%dpx);background:linear-gradient(color-mix(in srgb,var(--bg) %[3]d%%,transparent),color-mix(in srgb,var(--bg) %[3]d%%,transparent)),url(/board/img/bg?v=%s) center top/%s %s}\n",
 			pos, b.BgBlur, b.BgDim, b.Bg, b.BgSize, b.BgRepeat)
 	}
-	items := s.layoutItems(b)
+	items := s.layoutItems()
 	for _, it := range items {
-		fmt.Fprintf(&o, ".board>[data-i=%q]{--rh:%d;grid-column:%d/span %d;grid-row:%d/span %d}\n", it.Key, it.P.H, it.P.X+1, it.P.W, it.P.Y+1, it.P.H)
+		span := it.P.H
+		if it.Widget.Type == "syslist" { // nothing is under it, so it is as high as its rows
+			span = 1
+		}
+		fmt.Fprintf(&o, ".board>[data-i=%q]{--rh:%d;grid-column:%d/span %d;grid-row:%d/span %d}\n", it.Key, it.P.H, it.P.X+1, it.P.W, it.P.Y+1, span)
 	}
-	// outside edit mode every row reaches both edges and its widgets share one height
-	o.WriteString("@media(min-width:641px){\n")
-	fits := fitPlaces(items, b.Cols)
+	// a board that arranges itself: every row reaches both edges and its widgets share one height. Below 1000 pixels
+	// (style.css says the same) a board placed by hand does this too, because its widgets would be too narrow.
+	o.WriteString("@media(min-width:641px)" + map[bool]string{true: " and (max-width:999px)"}[b.Exact] + "{\n")
+	fits := fitPlaces(items, boardCols)
 	for _, it := range items {
 		if f, ok := fits[it.Key]; ok {
-			fmt.Fprintf(&o, ".board.fit>[data-i=%q]{--rh:%d;grid-column:%d/span %d}\n", it.Key, f.RH, f.X+1, f.W)
+			fmt.Fprintf(&o, ".board.fit>[data-i=%q]{--rh:%d;grid-column:%d/span %d;grid-row:auto}\n", it.Key, f.RH, f.X+1, f.W)
 		}
 	}
 	o.WriteString("}\n")
 	o.WriteString("@media(max-width:640px){.board{--cols:" + strconv.Itoa(b.MobileCols) + "}\n")
 	for _, it := range items {
-		w := it.P.W
-		if w > b.MobileCols {
-			w = b.MobileCols
-		}
-		fmt.Fprintf(&o, ".board>[data-i=%q]{--rh:%d;grid-column:auto/span %d;grid-row:auto/span %d}\n", it.Key, it.P.H, w, it.P.H)
+		w := min(b.MobileCols, (it.P.W+boardScale-1)/boardScale)
+		fmt.Fprintf(&o, ".board>[data-i=%q]{--rh:%d;grid-column:auto/span %d;grid-row:auto}\n", it.Key, it.P.H, w)
 	}
 	o.WriteString("}\n")
 	if b.CSS != "" {

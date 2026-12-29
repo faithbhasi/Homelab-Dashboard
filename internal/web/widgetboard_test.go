@@ -11,21 +11,18 @@ import (
 func TestRegistryHasEveryBlockAndSaneSizes(t *testing.T) {
 	for _, key := range []string{"health", "attention", "systile", "strip", "history", "historyfull", "containers", "guests", "gauges", "apps", "clock", "weather", "note", "search", "text"} {
 		d, ok := widgetDef(key)
-		if !ok || d.Label == "" || d.Desc == "" || d.W < 1 || d.W > boardDefCols || d.H < 1 || d.Prev == "" {
+		if !ok || d.Label == "" || d.Desc == "" || d.W < 1 || d.W > boardCols || d.H < 1 || d.Prev == "" {
 			t.Errorf("registry entry %q is missing or incomplete: %+v", key, d)
 		}
 	}
 	for _, p := range presets {
-		ws, places := p.build(12)
+		ws, places := p.build()
 		for _, w := range ws {
 			pl := places["w"+wid(w.ID)]
-			if _, ok := widgetDef(w.Type); !ok || pl.X+pl.W > boardDefCols {
+			if _, ok := widgetDef(w.Type); !ok || pl.X+pl.W > boardCols {
 				t.Errorf("preset %s has a bad item %+v %+v", p.Key, w, pl)
 			}
 		}
-	}
-	if w, h := sizeFor("health", "full", 12); w != 12 || h < 1 {
-		t.Errorf("full width: %d x %d", w, h)
 	}
 }
 
@@ -50,11 +47,11 @@ func TestSavedLayoutMigratesAndKeepsItsPlaces(t *testing.T) {
 			t.Errorf("migration lacks a %s widget: %v", want, types)
 		}
 	}
-	if h.st.Setting("board_v", "") != "3" {
+	if h.st.Setting("board_v", "") != boardVersion {
 		t.Error("migration must mark itself done")
 	}
 	p := h.srv.savedPlaces()["w6"] // the first five are the new blocks
-	if p.X != 2 || p.W != 3 || p.H != 2 || p.Y <= 1 {
+	if p.X != 8 || p.W != 12 || p.H != 8 || p.Y <= 4 {
 		t.Errorf("the saved widget kept its column and size and moved below the new blocks: %+v", p)
 	}
 	n := len(ws)
@@ -105,16 +102,13 @@ func TestAddSettingsDuplicateRemoveAndPresets(t *testing.T) {
 	}
 	id := h.srv.loadWidgets()[0].ID
 	ids := wid(id)
-	c := post("/board/widget/"+ids, url.Values{"common_" + ids: {"1"}, "title_" + ids: {"Gauges <b>"}, "refresh_" + ids: {"60"}, "figs_" + ids: {"cpu", "bogus"}, "size": {"full"}})
+	c := post("/board/widget/"+ids, url.Values{"common_" + ids: {"1"}, "title_" + ids: {"Gauges <b>"}, "refresh_" + ids: {"60"}, "figs_" + ids: {"cpu", "bogus"}})
 	if c != 303 {
 		t.Fatalf("settings: %d", c)
 	}
 	w := h.srv.loadWidgets()[0]
 	if w.Title != "Gauges <b>" || w.Opt["refresh"] != "60" || w.Opt["figs"] != "cpu" || w.Opt["hdr"] != "0" {
 		t.Errorf("settings not saved or not validated: %+v", w)
-	}
-	if p := h.srv.savedPlaces()["w"+ids]; p.W != 12 {
-		t.Errorf("Full width preset: %+v", p)
 	}
 	if c := post("/board/widget/"+ids, url.Values{"common_" + ids: {"1"}, "refresh_" + ids: {"1"}}); c != 303 {
 		t.Fatal(c)
@@ -187,7 +181,7 @@ func TestExportImportCarriesNewWidgetsAndSettings(t *testing.T) {
 	if err := json.Unmarshal([]byte(exported), &f); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Widgets) != len(presets[2].Items) || f.Settings["board_v"] != "3" || f.Settings["board_lock"] != "1" {
+	if len(f.Widgets) != len(presets[2].Items) || f.Settings["board_v"] != boardVersion || f.Settings["board_lock"] != "1" {
 		t.Fatalf("export: %d widgets, settings %v", len(f.Widgets), f.Settings)
 	}
 	h.post("/board/preset", url.Values{"csrf": {tok}, "preset": {"apps"}})
@@ -236,7 +230,7 @@ func TestMarkdownIsEscapedAndLinksAreHTTPOnly(t *testing.T) {
 }
 
 func TestOneOfAKindWidgetsAreNotRepeated(t *testing.T) {
-	in := []Widget{{ID: 1, Type: "apps"}, {ID: 2, Type: "search"}, {ID: 3, Type: "apps"}, {ID: 4, Type: "clock"}, {ID: 5, Type: "clock"},
+	in := []Widget{{ID: 1, Type: "history"}, {ID: 2, Type: "search"}, {ID: 3, Type: "history"}, {ID: 4, Type: "clock"}, {ID: 5, Type: "clock"},
 		{ID: 6, Type: "attention", Opt: map[string]string{"sys": "1"}}, {ID: 7, Type: "attention", Opt: map[string]string{"sys": "2"}}, {ID: 8, Type: "attention", Opt: map[string]string{"sys": "2"}}}
 	out := dropRepeats(in)
 	var ids []int
@@ -253,8 +247,8 @@ func TestOneOfAKindWidgetsAreNotRepeated(t *testing.T) {
 				t.Errorf("preset %s has %s twice", p.Key, it.Type)
 			}
 			seen[it.Type] = true
-			if it.Type == "search" && it.H != 1 {
-				t.Errorf("preset %s: the search box should be one row high, is %d", p.Key, it.H)
+			if it.Type == "search" && it.H != 4 {
+				t.Errorf("preset %s: the search box should be one line high, is %d", p.Key, it.H)
 			}
 		}
 	}
@@ -263,7 +257,7 @@ func TestOneOfAKindWidgetsAreNotRepeated(t *testing.T) {
 func TestPendingUpdatesWidgetMergesIntoNotifications(t *testing.T) {
 	h := newHarness(t)
 	h.login()
-	h.st.SetSetting("board_v", "3")
+	h.st.SetSetting("board_v", boardVersion)
 	h.st.SetSetting("widgets", `[{"id":1,"type":"attention"},{"id":2,"type":"pending"},{"id":3,"type":"pending","opt":{"sys":"7"}},{"id":4,"type":"check"}]`)
 	h.st.SetSetting("board_layout", `{"w1":{"x":0,"y":0,"w":7,"h":4},"w2":{"x":7,"y":0,"w":5,"h":2},"w3":{"x":0,"y":4,"w":5,"h":2},"w4":{"x":7,"y":2,"w":5,"h":2}}`)
 	ws := h.srv.loadWidgets()
@@ -295,7 +289,7 @@ func TestBoardCSSKeepsEachWidgetWithinItsSetSize(t *testing.T) {
 		t.Fatal("board.css does not say how tall each widget may be")
 	}
 	_, style, _ := h.get("/static/style.css")
-	if !strings.Contains(style, ".board.fit>.wg,.board.fit>.wg-health{min-height:0;max-height:calc(var(--rh") {
+	if !strings.Contains(style, "max-height:calc(var(--rh") {
 		t.Fatal("a widget may grow past its set size")
 	}
 }

@@ -45,9 +45,8 @@ func readUpload(r *http.Request, field string, max int64) ([]byte, error) {
 // ---- layout
 
 func (s *Server) layoutForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	b := s.board()
-	s.render(w, r, ses, "board_layout", 200, map[string]any{"Title": "Layout grid", "B": b,
-		"Items": s.layoutItems(b), "Flash": flashFrom(r), "Err": r.URL.Query().Get("e")})
+	s.render(w, r, ses, "board_layout", 200, map[string]any{"Title": "Layout grid", "Cols": boardCols, "MaxRows": boardMaxRows, "MaxH": boardMaxH,
+		"Items": s.layoutItems(), "Flash": flashFrom(r), "Err": r.URL.Query().Get("e")})
 }
 
 func (s *Server) layoutPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -56,7 +55,8 @@ func (s *Server) layoutPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	if r.FormValue("reset") == "1" {
-		s.Store.SetSetting("board_layout", "{}")
+		s.savePlaces(map[string]Place{})
+		s.Store.SetSetting("board_exact", "")
 		s.Store.Audit(s.actor(ses), "board-layout-reset", "")
 		redirect(w, r, "/"+flashParam("saved"))
 		return
@@ -85,9 +85,8 @@ func (s *Server) savePending(w http.ResponseWriter, r *http.Request, ses *Sess) 
 // commitLayout saves the places in the "layout" JSON (or the plain form fields) of a request. It returns an
 // HTTP status and message when the request cannot be saved.
 func (s *Server) commitLayout(r *http.Request, actor string) (int, string) {
-	b := s.board()
-	items := s.layoutItems(b)
-	places, msg := parseLayoutForm(r, items, b.Cols)
+	items := s.layoutItems()
+	places, msg := parseLayoutForm(r, items)
 	if msg != "" {
 		return 400, msg
 	}
@@ -102,7 +101,7 @@ func (s *Server) commitLayout(r *http.Request, actor string) (int, string) {
 	}
 	probe := make([]boardItem, len(items))
 	copy(probe, items)
-	layoutBoard(probe, merged, b.Cols)
+	layoutBoard(probe, merged)
 	final := map[string]Place{}
 	for _, it := range probe {
 		final[it.Key] = it.P
@@ -111,6 +110,7 @@ func (s *Server) commitLayout(r *http.Request, actor string) (int, string) {
 	if err := s.Store.SetSetting("board_layout", buf); err != nil {
 		return 500, err.Error()
 	}
+	s.Store.SetSetting("board_exact", "1")
 	s.Store.Audit(actor, "board-layout", "")
 	return 0, ""
 }

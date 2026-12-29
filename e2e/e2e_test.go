@@ -490,8 +490,8 @@ func TestEndToEnd(t *testing.T) {
 		for k, v := range before {
 			want[k] = v
 		}
-		want[keys[0]] = [4]int{0, 50, 4, 2}
-		want[keys[1]] = [4]int{6, 40, 3, 3}
+		want[keys[0]] = [4]int{0, 150, 14, 7}
+		want[keys[1]] = [4]int{25, 120, 11, 9}
 		lay := map[string]map[string]int{}
 		for k, v := range want {
 			lay[k] = map[string]int{"X": v[0], "Y": v[1], "W": v[2], "H": v[3]}
@@ -511,11 +511,11 @@ func TestEndToEnd(t *testing.T) {
 		for k, v := range lay {
 			pending[k] = v
 		}
-		pending[keys[0]] = map[string]int{"X": 1, "Y": 60, "W": 4, "H": 2}
+		pending[keys[0]] = map[string]int{"X": 1, "Y": 160, "W": 14, "H": 7}
 		raw, _ = json.Marshal(pending)
 		a.post("/board/add", url.Values{"csrf": {tok}, "type": {"note"}, "layout": {string(raw)}})
 		got = places()
-		if got[keys[0]] != [4]int{1, 60, 4, 2} {
+		if got[keys[0]] != [4]int{1, 160, 14, 7} {
 			t.Errorf("the unsaved move was lost when a widget was added: %v", got[keys[0]])
 		}
 		if len(got) != len(before)+1 {
