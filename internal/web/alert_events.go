@@ -30,7 +30,7 @@ func alertFor(a store.AuditRow) string {
 		return "signout"
 	case "login-failed", "lockout", "second-check-failed", "sso-failed", "push-denied", "push-failed", "reauth-failed":
 		return "signfail"
-	case "password-changed", "totp-changed", "totp-enrolled", "backup-codes-regenerated", "second-check-changed", "security-switches", "session-limits",
+	case "password-changed", "totp-changed", "totp-enrolled", "backup-codes-regenerated", "second-check-changed", "security-switches", "session-limits", "audit-keep",
 		"alerts-changed", "alert-channel-added", "alert-channel-removed", "backup-downloaded", "summary-token-made":
 		return "security"
 	case "scan":

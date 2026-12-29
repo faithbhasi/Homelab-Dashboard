@@ -34,6 +34,9 @@ const fs = require('fs');
   await page.waitForSelector('.alist li', { timeout: 5000 }).catch(() => bad('the day did not load'));
   await page.screenshot({ path: `${outDir}/audit-open-${W}.png`, fullPage: true });
   if (page.url() !== at) bad('opening a day changed the address');
+  await page.fill('[name=keep_n]', '2'); await page.selectOption('[name=keep_unit]', 'years');
+  await Promise.all([page.waitForNavigation(), page.click('.keepform button:text("Save")')]);
+  if (await page.inputValue('[name=keep_n]') !== '2' || await page.inputValue('[name=keep_unit]') !== 'years') bad('how long the log is kept was not saved');
   // ticking an alert is kept
   await page.goto(base + '/settings/alerts');
   await page.setChecked('[name=on_signin]', true);

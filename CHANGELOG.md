@@ -2,6 +2,11 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2026-12-29
+
+- **Audit log** You choose how long it is kept, in hours, days or years, under Settings, Audit. The default is still a year. A shorter time asks for password and code.
+- **Checks in the log** A system's recent activity shows its last check, and scheduled checks that found nothing new list the time of each.
+
 ## 2026-12-27
 
 - **Off is grey, not red** An app, VM or LXC that is switched off has a grey dot, is counted as off and not as a problem, and has no updates: none are shown, alerted or installed by themselves until it runs again. Red is for what failed or cannot be reached.

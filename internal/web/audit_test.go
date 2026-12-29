@@ -25,7 +25,7 @@ func TestAuditGroupsHoldEveryDateOnce(t *testing.T) {
 		today, _ := time.ParseInLocation("2006-01-02", start, zone)
 		for _, clock := range []time.Duration{time.Minute, 23*time.Hour + 58*time.Minute} {
 			now := today.Add(clock)
-			gs := auditGroups(now)
+			gs := auditGroups(now, store.AuditDays)
 			seen := map[string]bool{}
 			for _, g := range gs {
 				if seen[g.Label] {
@@ -53,7 +53,7 @@ func TestAuditGroupNames(t *testing.T) {
 	label := func(now, day string) string {
 		n, _ := time.ParseInLocation("2006-01-02", now, time.Local)
 		d, _ := time.ParseInLocation("2006-01-02", day, time.Local)
-		for _, g := range auditGroups(n.Add(9 * time.Hour)) {
+		for _, g := range auditGroups(n.Add(9*time.Hour), store.AuditDays) {
 			if !d.Before(g.From) && d.Before(g.To) {
 				return g.Label
 			}
@@ -112,7 +112,7 @@ func TestAuditFoldsQuietScheduledChecks(t *testing.T) {
 	}
 	today := time.Now().Format("2006-01-02")
 	_, page, _ := h.get("/settings/audit?from=" + today + "&to=" + today)
-	has(t, page, "Checked 24 times, nothing new")
+	has(t, page, "Checked 24 times, nothing new", "Each time")
 	if strings.Contains(page, "Checked 1 system") {
 		t.Error("the quiet checks must be one line")
 	}

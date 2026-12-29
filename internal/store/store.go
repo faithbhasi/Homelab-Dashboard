@@ -707,9 +707,37 @@ func (s *Store) audit(at time.Time, actor, action, detail, info string) {
 // Retention: how long old rows are kept. History is shown for 30 days on its page.
 const (
 	HistoryDays = 30
-	AuditDays   = 365
+	AuditDays   = 365 // sign-ins, and the audit log unless the owner chose another time
 	RunDays     = 365
 )
+
+// Keep is how long the audit log is kept, as the owner wrote it: "6 hours", "30 days", "2 years".
+type Keep struct {
+	N    int
+	Unit string
+}
+
+var KeepUnits = []string{"hours", "days", "years"}
+
+func (k Keep) Time() time.Duration {
+	return time.Duration(k.N) * map[string]time.Duration{"hours": time.Hour, "days": 24 * time.Hour, "years": 365 * 24 * time.Hour}[k.Unit]
+}
+
+func (k Keep) String() string { return strconv.Itoa(k.N) + " " + k.Unit }
+
+// Valid is an hour to ten years.
+func (k Keep) Valid() bool {
+	return k.N > 0 && k.N <= 10*365*24 && k.Time() > 0 && k.Time() <= 10*365*24*time.Hour
+}
+
+func (s *Store) AuditKeep() Keep {
+	n, unit, _ := strings.Cut(s.Setting("audit_keep", ""), " ")
+	k := Keep{Unit: unit}
+	if k.N, _ = strconv.Atoi(n); !k.Valid() {
+		return Keep{AuditDays, "days"}
+	}
+	return k
+}
 
 // Prune deletes rows past their retention so the database cannot grow without bound. Runs that
 // have not finished are never touched. It returns how many rows went.
@@ -722,7 +750,7 @@ func (s *Store) Prune(now time.Time) int64 {
 		{`DELETE FROM samples WHERE ts < ?`, ts(now.AddDate(0, 0, -s.SampleKeepDays()))},
 		{`DELETE FROM samples WHERE rowid IN (SELECT rowid FROM samples ORDER BY ts ASC LIMIT (SELECT MAX(COUNT(*)-?1,0) FROM samples))`, SampleRowCap},
 		{`DELETE FROM history WHERE day < ?`, now.AddDate(0, 0, -HistoryDays).Format("2006-01-02")},
-		{`DELETE FROM audit WHERE ts < ?`, ts(now.AddDate(0, 0, -AuditDays))},
+		{`DELETE FROM audit WHERE ts < ?`, ts(now.Add(-s.AuditKeep().Time()))},
 		{`DELETE FROM signins WHERE ts < ?`, ts(now.AddDate(0, 0, -AuditDays))},
 		{`DELETE FROM runs WHERE finished > 0 AND finished < ?`, ts(now.AddDate(0, 0, -RunDays))},
 	} {

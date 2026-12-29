@@ -462,10 +462,26 @@ func (s *Server) systemDetails(w http.ResponseWriter, r *http.Request, ses *Sess
 	s.fail(w, r, ses, 404, "That is no longer on the list.")
 }
 
-// systemLog is the recent activity that names a system.
+// systemLog is the recent activity that names a system. Of its checks only the last one is there: they can run every
+// few minutes and would push out the rest.
 func (s *Server) systemLog(name string) (out []AuditLine) {
 	rows, _ := s.Store.AuditList(300)
+	checked := false
 	for _, a := range rows {
+		if a.Check != nil && !checked {
+			i := slices.IndexFunc(a.Check.Systems, func(x store.CheckSys) bool { return x.Name == name && x.State == "" })
+			if i >= 0 {
+				checked = true
+				what := "Up to date"
+				if x := a.Check.Systems[i]; x.Err != "" {
+					what = "Failed: " + x.Err
+				} else if x.Found > 0 {
+					what = plural(x.Found, "update", "updates")
+				}
+				out = append(out, AuditLine{a.TS, "Checked for updates", what})
+			}
+			continue
+		}
 		if len(out) < 6 && strings.Contains(a.Detail, name) {
 			what, _, _ := auditWords(a.Action)
 			out = append(out, AuditLine{a.TS, what, a.Detail})
