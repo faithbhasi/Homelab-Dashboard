@@ -515,6 +515,8 @@ func (s *Store) Results() (map[int64]*ResultRow, error) {
 		json.Unmarshal([]byte(nj), &r.Notes)
 		r.Notes = checks.NormalizeNotes(r.Notes)
 		json.Unmarshal([]byte(rj), &r.Resources)
+		// the table keeps every line, so they count again as soon as the container runs
+		r.Pending, r.Notes = checks.Applying(r.Pending, r.Resources), checks.Applying(r.Notes, r.Resources)
 		out[r.TargetID] = &r
 	}
 	return out, rows.Err()

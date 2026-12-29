@@ -50,7 +50,7 @@ type sysRow struct {
 	Ctl       *ctrlInfo
 	Patchable bool
 
-	UpdKind   string // pending, current, failed, local or ""
+	UpdKind   string // pending, current, failed, local, off or ""
 	Pending   int
 	Sec       bool     // one of its pending updates is a security update
 	Items     []string // this container's own pending image updates

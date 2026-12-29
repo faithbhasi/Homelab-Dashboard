@@ -94,7 +94,7 @@ func (v sysView) heads(u *url.URL, base string, filters bool, hosts map[string]b
 		if filters {
 			words := [2]string{"A to Z", "Z to A"}
 			switch c.Key {
-			case "cpu", "ram", "updates":
+			case "cpu", "ram", "disk", "updates":
 				words = [2]string{"Lowest first", "Highest first"}
 			case "checked", "patched":
 				words = [2]string{"Oldest first", "Newest first"}
@@ -106,7 +106,7 @@ func (v sysView) heads(u *url.URL, base string, filters bool, hosts map[string]b
 			case "name":
 				h.Filters, h.Clear = opts("type", v.Type, "host", "Hosts", "vm", "VMs", "lxc", "LXCs", "container", "Containers")
 			case "status":
-				h.Filters, h.Clear = opts("state", v.State, "running", "Running", "waiting", "Update or restart waiting", "stopped", "Off or unreachable")
+				h.Filters, h.Clear = opts("state", v.State, "running", "Running", "waiting", "Update or restart waiting", "stopped", "Off, failed or unreachable")
 			case "updates":
 				h.Filters, h.Clear = opts("updates", v.Updates, "pending", "Available", "current", "Up to date", "failed", "Could not check")
 			case "host":

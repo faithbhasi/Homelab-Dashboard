@@ -9,7 +9,7 @@
 {{if $h}}{{with .C.R}}{{if .Installed}}<dt>Installed</dt><dd>{{.Installed}}</dd>{{end}}{{if .Available}}<dt>Available</dt><dd><b>{{.Available}}</b></dd>{{end}}{{end}}{{end}}
 {{if .R.CPUPct}}<dt>CPU</dt><dd>{{pct .R.CPUPct}}{{if $.Trend}} <svg class="spark" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="CPU of {{.Name}}, last day"><polyline points="{{$.Trend}}"/></svg>{{end}}</dd>{{end}}
 {{if .R.MemMax}}<dt>Memory</dt><dd>{{bytes .R.MemUsed}} of {{bytes .R.MemMax}}</dd>{{end}}
-{{if .R.DiskMax}}<dt>Storage</dt><dd>{{bytes .R.DiskUsed}} of {{bytes .R.DiskMax}}</dd>{{end}}
+{{if or .R.DiskUsed (and .R.DiskMax (ne .Kind "container"))}}<dt>Disk</dt><dd>{{bytes .R.DiskUsed}}{{if .R.DiskMax}} of {{bytes .R.DiskMax}}{{end}}{{if eq .Kind "container"}}<br><span class="help">The image and what the container wrote itself. Volumes and mounted folders are not counted.</span>{{end}}</dd>{{end}}
 {{if .R.Uptime}}<dt>Up for</dt><dd>{{uptime .R.Uptime}}</dd>{{end}}
 <dt>Last checked</dt><dd>{{if .Checked.IsZero}}Never{{else}}{{ago .Checked}}{{end}}{{if $h}}. Refreshes: {{.C.Every}}{{end}}</dd>
 <dt>Last patched</dt><dd>{{if .Patched.IsZero}}Unknown. {{.PatchedBy}}{{else}}{{day .Patched}}, {{.PatchedBy}}{{end}}</dd>

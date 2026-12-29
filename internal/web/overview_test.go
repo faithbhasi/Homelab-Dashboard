@@ -53,8 +53,8 @@ func TestHealthCountsEverything(t *testing.T) {
 	h, _, _ := homelab(t)
 	_, body, _ := h.get("/")
 	got := plain(between(body, "wg-health", "</article>"))
-	// pve and docker (101): not checked for updates or fine; immich waits; db could not be checked and is off; dns is off
-	for _, want := range []string{"7 watched", "2 hosts, 1 VM, 1 LXC, 3 containers", "1 update waiting", "2 problems", "1 check failing", "Next scheduled job"} {
+	// pve and docker (101): not checked for updates or fine; immich waits; db could not be checked and failed; dns is off, which is no problem
+	for _, want := range []string{"7 watched", "2 hosts, 1 VM, 1 LXC, 3 containers", "1 update waiting", "1 problem ", "1 off", "1 check failing", "Next scheduled job"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("health lacks %q: %s", want, got)
 		}

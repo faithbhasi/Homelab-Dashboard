@@ -29,6 +29,7 @@ var sysCols = []struct {
 	Key, Label string
 	Num, Desc  bool // Desc: the first click puts the highest or newest on top
 }{{"name", "Name", false, false}, {"status", "Status", false, false}, {"host", "Host", false, false}, {"cpu", "CPU", true, true}, {"ram", "RAM", true, true},
+	{"disk", "Disk", true, true},
 	{"updates", "Updates", false, true}, {"checked", "Last checked", false, true}, {"patched", "Last patched", false, true}}
 
 var (
@@ -86,8 +87,10 @@ func (v sysView) compare(a, b sysRow) int {
 			return r.R.CPUPct, r.R.CPUPct > 0
 		case "ram":
 			return float64(r.R.MemUsed), r.R.MemMax > 0
+		case "disk":
+			return float64(r.R.DiskUsed), r.R.DiskUsed > 0
 		case "updates":
-			return float64(r.Pending) + map[string]float64{"failed": .5}[r.UpdKind], r.UpdKind != ""
+			return float64(r.Pending) + map[string]float64{"failed": .5}[r.UpdKind], r.UpdKind != "" && r.UpdKind != "off"
 		case "checked":
 			return float64(r.Checked.Unix()), !r.Checked.IsZero()
 		case "patched":
@@ -197,8 +200,8 @@ func stateKind(status string) string {
 
 var stateWords = map[string]string{"online": "Running", "exited": "Stopped", "offline": "Stopped", "dead": "Stopped", "created": "Not started"}
 
-// setState gives a row its colour and word: green runs, orange runs with an update or a restart waiting, red is
-// off or cannot be reached.
+// setState gives a row its colour and word: green runs, orange runs with an update or a restart waiting, grey is off,
+// red failed or cannot be reached.
 func (r *sysRow) setState(status string, waiting, restart bool) {
 	r.StateKind = stateKind(status)
 	r.StateText = stateWords[status]
@@ -207,9 +210,15 @@ func (r *sysRow) setState(status string, waiting, restart bool) {
 	}
 	switch {
 	case r.StateKind == "":
-		r.State, r.StateText, r.Attn = "", "Not checked", 3
+		r.State, r.StateText, r.Attn = "", "Not checked", 4
+	case r.R.Off():
+		r.State, r.UpdKind, r.Attn = "off", "off", 3
+		r.Items, r.Issues, r.Pending, r.Sec = nil, nil, 0, false
 	case r.StateKind != "running":
 		r.State, r.Attn = "bad", 1
+		if r.R.Failed != "" && status != "restarting" {
+			r.StateText = "Failed"
+		}
 	case restart || waiting:
 		r.State, r.StateKind, r.Attn = "warn", "waiting", 0
 		if restart {
@@ -243,8 +252,12 @@ func usageOf(res []checks.Resource) (u checks.Resource) {
 		case "container":
 			u.CPUPct += x.CPUPct
 			u.MemUsed += x.MemUsed
-			u.MemMax = max(u.MemMax, x.MemMax)
+			u.MemMax = max(u.MemMax, x.MemMax, x.HostMem)
+			u.DiskUsed, u.DiskMax = max(u.DiskUsed, x.HostDisk), max(u.DiskMax, x.DiskMax) // not a sum: containers share image files
 		}
+	}
+	if u.MemUsed > u.MemMax { // the proxy did not tell the memory of the machine
+		u.MemMax = 0
 	}
 	return u
 }

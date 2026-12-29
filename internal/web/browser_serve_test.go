@@ -105,7 +105,7 @@ func TestServeSystemsForBrowser(t *testing.T) {
 		}
 		res := checks.Result{Checked: time.Now().Add(-time.Hour), System: kind, Installed: "Docker 29", FoundAll: true, Pending: []string{"web: newer image behind ghcr.io/x/web:latest"}}
 		for n, name := range []string{"web", "db", "plex", "immich", "adguard-home"} {
-			c := checks.Resource{Name: name, Type: "container", Status: "running", CPUPct: float64(1 + n*n), MemUsed: int64(100+150*n) << 20, MemMax: 9600 << 20, Uptime: 3 * 86400}
+			c := checks.Resource{Name: name, Type: "container", Status: "running", CPUPct: float64(1 + n*n), MemUsed: int64(100+150*n) << 20, MemMax: 9600 << 20, DiskUsed: int64(180+400*n) << 20, DiskMax: 98 << 30, HostDisk: 41 << 30, Uptime: 3 * 86400}
 			if name == "db" {
 				c = checks.Resource{Name: name, Type: "container", Status: "exited"}
 			}
@@ -212,7 +212,7 @@ func TestServeOverviewForBrowser(t *testing.T) {
 			r.Pending = []string{"Immich: newer image behind immich:release", "Plex: newer image behind plex:latest"}
 			r.Notes = []string{"Homer: could not check ghcr.io/x/homer:latest: digest: GET https://ghcr.io/token?scope=repository%3Ax%2Fhomer%3Apull: DENIED: requested access to the resource is denied"}
 			for i, name := range names {
-				c := checks.Resource{Name: name, Type: "container", Status: "running", CPUPct: float64(1 + i), MemUsed: int64(90+40*i) << 20, MemMax: 10 << 30}
+				c := checks.Resource{Name: name, Type: "container", Status: "running", CPUPct: float64(1 + i), MemUsed: int64(90+40*i) << 20, MemMax: 10 << 30, DiskUsed: int64(180+400*i) << 20, DiskMax: 98 << 30, HostDisk: 41 << 30}
 				if name == "Uptime Kuma" {
 					c = checks.Resource{Name: name, Type: "container", Status: "exited"}
 				}

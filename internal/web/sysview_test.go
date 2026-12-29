@@ -30,7 +30,7 @@ func TestContainerUpdatesLandOnTheirOwnRow(t *testing.T) {
 		R: &store.ResultRow{
 			Pending:   []string{"homedash: newer image behind ghcr.io/x/homarr:latest"},
 			Notes:     []string{"meettunes: could not check meettunes:latest: UNAUTHORIZED", "docker live-restore: disabled"},
-			Resources: []checks.Resource{{Name: "homedash", Type: "container", Status: "running"}, {Name: "meettunes", Type: "container", Status: "exited"}, {Name: "firefox", Type: "container", Status: "running"}},
+			Resources: []checks.Resource{{Name: "homedash", Type: "container", Status: "running"}, {Name: "meettunes", Type: "container", Status: "exited", Failed: "exited with code 1"}, {Name: "firefox", Type: "container", Status: "running"}},
 		}}
 	g := h.srv.buildSystems([]card{c}, nil)[0]
 	got := map[string]sysRow{}

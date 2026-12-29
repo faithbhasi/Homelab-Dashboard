@@ -10,11 +10,12 @@
 <td class="c-state"><span class="st hc" tabindex="0" aria-describedby="{{.HState.ID}}"><span class="dot {{.State}}"></span>{{.StateText}}{{template "hcard" .HState}}</span></td>
 <td class="c-host mut">{{orStr .Host "Host"}}</td>
 <td class="c-cpu n">{{if .R.CPUPct}}{{pct .R.CPUPct}}{{end}}</td>
-<td class="c-ram n">{{if .R.MemMax}}{{bytes .R.MemUsed}} ({{share .R.MemUsed .R.MemMax}}%){{end}}</td>
+<td class="c-ram n">{{if .R.MemMax}}{{bytes .R.MemUsed}} ({{share .R.MemUsed .R.MemMax}}%){{if eq .Kind "host"}} <small class="of">of {{bytes .R.MemMax}}</small>{{end}}{{end}}</td>
+<td class="c-disk n">{{if .R.DiskUsed}}{{bytes .R.DiskUsed}}{{if .R.DiskMax}} ({{share .R.DiskUsed .R.DiskMax}}%){{if eq .Kind "host"}} <small class="of">of {{bytes .R.DiskMax}}</small>{{end}}{{end}}{{end}}</td>
 <td class="c-upd">{{if .Checking}}<span class="mut"><i class="spin" aria-hidden="true"></i> Checking…</span>
 {{- else if .Pending}}<a class="hc upl{{if .Sec}} sec{{end}}" href="/updates/start?sel={{.Sel}}" aria-label="{{plural .Pending "update" "updates"}}{{if .Sec}}, including security{{end}} for {{.Name}}: open the update dialog">{{.Pending}} available{{template "hcard" .HUpd}}</a>
 {{- else if eq .UpdKind "failed"}}<a class="hc upl bad" href="/systems/{{.HostID}}/details?sel={{.Sel}}">Could not check{{if .HUpd.ID}}{{template "hcard" .HUpd}}{{end}}</a>
-{{- else if eq .UpdKind "current"}}<span class="mut">Up to date</span>{{else if eq .UpdKind "local"}}<span class="mut">Built locally</span>{{else}}<span class="mut">Not checked</span>{{end}}</td>
+{{- else if eq .UpdKind "current"}}<span class="mut">Up to date</span>{{else if eq .UpdKind "local"}}<span class="mut">Built locally</span>{{else if eq .UpdKind "off"}}<span class="mut">-</span>{{else}}<span class="mut">Not checked</span>{{end}}</td>
 <td class="c-chk mut">{{if .Checked.IsZero}}Never{{else}}{{ago .Checked}}{{end}}</td>
 <td class="c-pat"><span class="hc{{if .Patched.IsZero}} mut{{end}}" tabindex="0" aria-describedby="{{.HPatch.ID}}">{{if .Patched.IsZero}}Unknown{{else}}{{day .Patched}}{{end}}{{template "hcard" .HPatch}}</span></td>
 {{if $L.Page}}<td class="acts">{{template "powerbtn" .}}<a class="btn secondary sm" href="{{template "credhref" .}}">Credentials</a>

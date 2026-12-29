@@ -61,14 +61,14 @@ type ringPart struct {
 	Off         float64
 }
 
-// healthView is the Health widget. Every row of the systems table counts once: a problem (off, unreachable or a check
+// healthView is the Health widget. Every row of the systems table counts once: a problem (unreachable, failed or a check
 // that failed) before an update, an update before up to date.
 type healthView struct {
-	Total, OK, Waiting, Bad, Unknown, Failing int
-	What                                      string // "4 hosts, 10 containers"
-	Ring                                      []ringPart
-	Job                                       string
-	At                                        time.Time
+	Total, OK, Waiting, Bad, Off, Unknown, Failing int
+	What                                           string // "4 hosts, 10 containers"
+	Ring                                           []ringPart
+	Job                                            string
+	At                                             time.Time
 }
 
 func (s *Server) healthView(groups []sysGroup) *healthView {
@@ -83,6 +83,8 @@ func (s *Server) healthView(groups []sysGroup) *healthView {
 		switch {
 		case r.State == "bad" || r.UpdKind == "failed":
 			h.Bad++
+		case r.State == "off":
+			h.Off++
 		case r.UpdKind == "pending" && r.C.T.Kind == "docker" && r.Kind == "host": // its containers' rows say so
 			h.OK++
 		case r.UpdKind == "pending":
@@ -104,7 +106,7 @@ func (s *Server) healthView(groups []sysGroup) *healthView {
 	for _, p := range []struct {
 		n     int
 		class string
-	}{{h.OK, "ok"}, {h.Waiting, "warn"}, {h.Bad, "bad"}, {h.Unknown, "none"}} {
+	}{{h.OK, "ok"}, {h.Waiting, "warn"}, {h.Bad, "bad"}, {h.Off, "off"}, {h.Unknown, "none"}} {
 		if p.n == 0 {
 			continue
 		}
@@ -204,7 +206,7 @@ func (s *Server) guestRows(cs []card, sys int64) (rows []ctrRow, total int) {
 			}
 			total++
 			if len(rows) < 14 {
-				rows = append(rows, ctrRow{Name: r.Name, Status: r.Status, Host: c.T.Name, CPU: r.CPUPct, Mem: r.MemUsed})
+				rows = append(rows, ctrRow{Name: r.Name, Status: statusWord(r), Host: c.T.Name, CPU: r.CPUPct, Mem: r.MemUsed})
 			}
 		}
 	}

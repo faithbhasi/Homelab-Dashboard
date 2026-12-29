@@ -15,7 +15,7 @@
 {{- else if .Failed}}<a class="upl bad" href="/automation?view=jobs&amp;f=failed">Last update failed</a>
 {{- else if .Pending}}<span class="hc upl{{if .Sec}} sec{{end}}" tabindex="0" aria-describedby="{{.HUpd.ID}}">{{.Pending}} waiting{{template "hcard" .HUpd}}</span>
 {{- else if eq .UpdKind "failed"}}<a class="upl bad" href="/systems/{{.HostID}}/details?sel={{.Sel}}">Could not check</a>
-{{- else if eq .UpdKind "current"}}<span class="mut">Up to date</span>{{else if eq .UpdKind "local"}}<span class="mut">Built locally</span>{{else}}<span class="mut">Not checked</span>{{end}}</td>
+{{- else if eq .UpdKind "current"}}<span class="mut">Up to date</span>{{else if eq .UpdKind "local"}}<span class="mut">Built locally</span>{{else if eq .UpdKind "off"}}<span class="mut">-</span>{{else}}<span class="mut">Not checked</span>{{end}}</td>
 <td class="c-pat mut">{{if .Patched.IsZero}}Unknown{{else}}{{day .Patched}}{{end}}</td>
 <td class="acts"><a class="btn secondary sm" href="{{template "credhref" .}}">Credentials</a> {{if .Failed}}<a class="btn sm" href="{{.Href}}">Retry</a>{{else if .Pending}}<a class="btn sm" href="{{.Href}}">Update</a>{{else}}<button type="button" class="sm" disabled>Update</button>{{end}}</td></tr>{{end}}
 </tbody></table></div>

@@ -44,7 +44,7 @@ func (s *Server) updatePicks(picked []string) (out []flowPick) {
 			continue
 		}
 		for _, r := range append([]sysRow{g.Host}, g.Children...) {
-			if r.Gone || (r.Kind != "host" && (r.Kind != "container" || r.UpdKind == "local")) {
+			if r.Gone || (r.Kind != "host" && (r.Kind != "container" || r.UpdKind == "local" || r.UpdKind == "off")) {
 				continue
 			}
 			p := flowPick{Value: r.Sel, Name: orStr(r.Show, r.Name), Host: r.Host, On: slices.Contains(picked, r.Sel)}
