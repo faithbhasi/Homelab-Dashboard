@@ -43,7 +43,7 @@ const fs = require('fs');
   await page.goto(base + '/systems');
   await page.locator('.systbl tr', { has: page.locator('.nmt', { hasText: /^Home$/ }) }).first().locator('button.more').click();
   await page.locator('.rowmenu:popover-open a', { hasText: 'Details' }).click();
-  await page.waitForSelector('.popbody', { timeout: 5000 });
+  await page.waitForSelector('.popbody details.edit', { timeout: 5000 }); // .popbody itself is there while it loads
   for (const s of await page.locator('.popbody details.edit > summary').all()) await s.click();
   t = await page.innerText('.popbody');
   if (!/Updates itself/.test(t) || !/Update token/.test(t) || /SSH/.test(t)) bad('details popup: ' + t.slice(0, 300));
