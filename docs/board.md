@@ -1,11 +1,11 @@
 # The Overview and its look
 
-The Overview shows, from top to bottom: **Health** (one ring) next to **Notifications**, **Apps and bookmarks**, **Check history**, and **All systems**, which always stays last and only sorts. **Customise** has three items: **Edit layout**, **Apps and bookmarks** and **Widgets**. When an older Overview is updated to this one, the old layout is kept: **Edit layout > Layout presets > Before the update** brings it back.
+The Overview shows, from top to bottom: **Health** (one ring) next to **Notifications**, **Apps and bookmarks**, **Check history**, and **All systems**, which always stays last and only sorts. **Customise** opens edit mode, where you arrange everything. When an older Overview is updated to this one, the old layout is kept: **Customise > More > Layout presets > Before the update** brings it back.
 
 The look is under **Settings > Appearance > Look and CSS**; moving a layout to another Lighthouse is under **Settings > Backup**.
 
 - **General:** page title (header), tab title, an uploaded logo and favicon.
-- **Layout:** columns on a computer (4 to 24, default 12) and on a phone (1 to 6, default 3).
+- **Layout:** columns on a phone (1 to 6, default 3).
 - **Background:** an uploaded image with attachment, size and repeat options.
 - **Colours and shape:** primary and secondary colour, item radius, item opacity.
 - **Behaviour:** a switch that turns off the status probes for all apps.
@@ -19,11 +19,18 @@ because it can carry script. Files are checked by their first bytes, saved in `<
 signed-in browsers only. The content security policy still blocks every outside image. They are not part of the database
 snapshot, so keep the data volume in your backups.
 
-## Placing tiles and widgets
+## Placing widgets
 
-In **Edit layout**, drag a block to move it, pull its bottom-right corner to resize,
-or focus it and use the arrow keys (Shift with the arrows resizes). A tile dropped on another pushes it down. Nothing is saved
-until you press **Save layout**; **Reset to automatic** forgets all places.
+The board is a grid of small squares, 48 across. In **Customise**, drag a widget to move it and pull any edge or corner to
+resize it, from a small box to the whole width. The arrow keys do the same for the widget that has the focus (Shift with the
+arrows resizes), and Escape puts back what you are dragging. A widget you drop another on changes places with it when it fits
+there, or else moves down. Nothing is saved until you press **Save layout**. From then on the Overview shows exactly what you
+set; in a window narrower than 1000 pixels the widgets share the width instead. Until you save, and after
+**More > Reset to automatic**, the board arranges itself. The table of all systems always stays last, at full width.
+
+The settings button of a widget has its title, whether it shows a header, which system it covers, and for lists the order and a
+filter. **Apps and bookmarks** can be on the board several times, each with its own groups: tick them in the settings of the
+widget, or type a new one there, and drag tiles into it on the Overview.
 
 Two first-party script files exist, both allowed by `script-src 'self'`, neither makes a request, and the pages work without them:
 `/static/board.js` (edit mode only; it fills the Save form) and `/static/filter.js` (every page: it filters apps and bookmarks as you type, `/` focuses the filter box and Ctrl or Cmd with K opens the jump menu). There is no inline script. Without JavaScript use the form at

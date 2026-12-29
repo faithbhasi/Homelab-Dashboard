@@ -28,7 +28,7 @@ type layoutFile struct {
 var portableSettings = map[string]func(v string) (string, bool){
 	"board_tab":        func(v string) (string, bool) { return v, v == "" || brandRe.MatchString(v) },
 	"ui_title":         func(v string) (string, bool) { return v, brandRe.MatchString(v) },
-	"board_cols":       func(v string) (string, bool) { return v, atoiIn(v, boardMinCols, boardMaxCols, 0) != 0 },
+	"board_cols":       func(v string) (string, bool) { return v, v == "" || atoiIn(v, 4, 24, 0) != 0 }, // only in files from before the small squares; migrateBoard uses it once
 	"board_mcols":      func(v string) (string, bool) { return v, atoiIn(v, 1, boardMobileMax, 0) != 0 },
 	"board_radius":     func(v string) (string, bool) { return v, v == "" || atoiIn(v, 0, 32, -1) >= 0 },
 	"board_opacity":    func(v string) (string, bool) { return v, atoiIn(v, boardMinOpacity, 100, 0) != 0 },
@@ -38,7 +38,8 @@ var portableSettings = map[string]func(v string) (string, bool){
 	"board_bg_size":    func(v string) (string, bool) { return v, oneOf(v, bgSizes, "") != "" },
 	"board_bg_repeat":  func(v string) (string, bool) { return v, oneOf(v, bgRepeats, "") != "" },
 	"board_status_off": func(v string) (string, bool) { return v, v == "" || v == "1" },
-	"board_v":          func(v string) (string, bool) { return v, v == "" || v == "2" || v == boardVersion },
+	"board_v":          func(v string) (string, bool) { return v, v == "" || v == "2" || v == "3" || v == boardVersion },
+	"board_exact":      func(v string) (string, bool) { return v, v == "" || v == "1" },
 	"sample_days":      func(v string) (string, bool) { return v, v == "" || v == "1" || v == "7" },
 	"board_lock":       func(v string) (string, bool) { return v, v == "" || v == "1" },
 	"board_view":       func(v string) (string, bool) { return v, v == "groups" || v == "grid" },
@@ -208,6 +209,12 @@ func (s *Server) layoutImport(w http.ResponseWriter, r *http.Request, ses *Sess)
 				if len(keep) > 0 {
 					o["figs"] = strings.Join(keep, ",")
 				}
+			}
+		}
+		listOpts(x.Type, func(k string) string { return x.Opt[k] }, o)
+		if x.Type == "apps" {
+			if gs, ok := groupsOf(*x); ok {
+				o["groups"], _ = jsonMarshal(cleanGroups(gs))
 			}
 		}
 		if h := x.Opt["hdr"]; h == "0" || h == "1" {

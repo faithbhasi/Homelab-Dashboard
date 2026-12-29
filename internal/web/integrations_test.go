@@ -129,7 +129,7 @@ func TestGuideStepsAndConnectionTest(t *testing.T) {
 
 func TestHealthWidget(t *testing.T) {
 	h, tok := listHarness(t)
-	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"lhealth"}})
+	h.addWidget(tok, "lhealth", nil)
 	_, body, _ := h.get("/")
 	for _, want := range []string{"Version", "Last check", "Next check", "Alert channels", "none", "Alert links"} {
 		if !strings.Contains(body, want) {

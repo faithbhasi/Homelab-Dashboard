@@ -52,36 +52,22 @@ func TestWidgets(t *testing.T) {
 	defer func() { weatherBase = old }()
 	h := newHarness(t)
 	tok := h.signedIn()
-	post := func(v url.Values) int {
-		v.Set("csrf", tok)
-		v.Set("act", "save")
-		c, _, _ := h.post("/widgets", v)
-		return c
+	for typ, o := range map[string]url.Values{"clock": {"tz": {"Not/AZone"}}, "weather": {"lat": {"999"}, "lon": {"0"}}} {
+		if h.addWidget(tok, typ, o) == "" {
+			t.Fatalf("a bad %s was accepted", typ)
+		}
 	}
-	if post(url.Values{"type_new": {"clock"}, "tz_new": {"Not/AZone"}}) != 400 {
-		t.Fatal("bad time zone accepted")
-	}
-	if post(url.Values{"type_new": {"weather"}, "lat_new": {"999"}, "lon_new": {"0"}}) != 400 {
-		t.Fatal("bad latitude accepted")
-	}
-	post(url.Values{"type_new": {"clock"}, "tz_new": {"Europe/London"}})
-	post(url.Values{"type_new": {"weather"}, "lat_new": {"51.5"}, "lon_new": {"-0.12"}, "place_new": {"Home"}})
-	post(url.Values{"type_new": {"note"}, "text_new": {"<b>hi</b>"}})
-	post(url.Values{"type_new": {"history"}, "title_new": {"Check history"}})
+	h.addWidget(tok, "clock", url.Values{"tz": {"Europe/London"}})
+	h.addWidget(tok, "weather", url.Values{"lat": {"51.5"}, "lon": {"-0.12"}, "place": {"Home"}})
+	h.addWidget(tok, "note", url.Values{"text": {"<b>hi</b>"}})
+	h.addWidget(tok, "lhealth", url.Values{"title": {"Check history"}})
 	_, body, _ := h.get("/")
 	for _, want := range []string{"Check history", "Europe/London", "9°C", "Rain", "&lt;b&gt;hi&lt;/b&gt;", `http-equiv="refresh" content="60;url=`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("overview lacks %q", want)
 		}
 	}
-	if strings.Contains(body, `<a href="/apps"><svg`) || strings.Contains(body, `<a href="/widgets"><svg`) {
-		t.Errorf("apps, widgets and board should not be in the sidebar")
-	}
-	_, wpage, _ := h.get("/widgets")
-	if !strings.Contains(wpage, `href="/" aria-current="page"`) {
-		t.Errorf("overview should stay lit on the widgets page")
-	}
-	if code, _, _ := h.get("/widgets"); code != 200 {
-		t.Fatalf("widgets page %d", code)
+	if strings.Contains(body, `<a href="/apps"><svg`) {
+		t.Errorf("apps should not be in the sidebar")
 	}
 }

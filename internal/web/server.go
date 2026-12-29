@@ -205,8 +205,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /apps", s.protected(s.appsForm))
 	s.mux.HandleFunc("POST /apps", s.protectedMax(4<<20, s.appsPost))
 	s.mux.HandleFunc("POST /apps/order", s.protected(s.appsOrder))
-	s.mux.HandleFunc("GET /widgets", s.protected(s.widgetsForm))
-	s.mux.HandleFunc("POST /widgets", s.protected(s.widgetsPost))
+	s.mux.HandleFunc("GET /widgets", s.protected(func(w http.ResponseWriter, r *http.Request, ses *Sess) { redirect(w, r, "/?edit=1") })) // the page is part of Customise now
 	s.registerBoardRoutes()
 	s.mux.HandleFunc("GET /systems", s.protected(s.systemsPage))
 	s.mux.HandleFunc("GET /systems/new", s.protected(s.systemForm))
@@ -416,7 +415,7 @@ var navSettings = navItem{"/settings", "Settings"}
 
 // navHome maps pages that live inside another section to the section's own path, so its tab stays lit.
 var navHome = map[string]string{
-	"/apps": "/", "/widgets": "/", "/start": "/", "/board": "/",
+	"/apps": "/", "/start": "/", "/board": "/",
 	"/guests": "/systems", "/containers": "/systems", "/schedules": "/automation", "/scripts": "/automation", "/jobs": "/automation",
 	"/credentials": "/systems", "/alerts": "/settings", "/audit": "/settings",
 	"/patch": "/automation",

@@ -96,7 +96,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	b := s.board()
 	edit := r.URL.Query().Get("edit") == "1" && q == ""
 	locked := s.boardLocked()
-	items := s.boardItems(cs, q, b)
+	items := s.boardItems(cs, q)
 	refresh, clock, guided := 0, false, false
 	for i := range items {
 		items[i].Edit, items[i].Locked = edit, locked
@@ -115,7 +115,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.kickLive(time.Duration(refresh) * time.Second) // a widget's Refresh option reads live status, not only the page
 	}
 	w.Header().Set("Cache-Control", "no-store") // a back button must not show the counts from before a check
-	data := map[string]any{"B": b, "Items": items, "BoardCols": b.Cols, "Edit": edit, "Locked": locked, "Q": q,
+	data := map[string]any{"B": b, "Items": items, "BoardCols": boardCols, "Edit": edit, "Locked": locked, "Q": q,
 		"Title": "Overview", "Flash": flashFrom(r), "Refresh": running && !edit,
 		"Check": s.checkState(cs), "RefreshSlow": clock && !running && refresh == 0 && !edit, "RefreshN": map[bool]int{true: 0, false: refresh}[edit],
 	}
@@ -123,7 +123,13 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		data["Guide"], data["GuideDone"], data["GuideTotal"] = true, gd, gt
 	}
 	if edit {
-		data["Defs"], data["Presets"], data["SysOpts"], data["SizeSet"] = widgetDefs, presets, s.sysOptions(), sizeSet
+		data["Defs"], data["Presets"], data["SysOpts"] = widgetDefs, presets, s.sysOptions()
+		ws := s.loadWidgets()
+		for i := range items {
+			if items[i].Widget.Type == "apps" {
+				items[i].Widget.Picks = s.groupPicks(ws, items[i].Widget.ID)
+			}
+		}
 		data["Before"] = s.Store.Setting(settingBoardBefore, "") != ""
 	}
 	s.render(w, r, ses, "dashboard", 200, data)

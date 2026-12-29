@@ -9,16 +9,6 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
 
-// Customise is a drop-down under its button: no title, no close button, every action is a link.
-func TestCustomiseIsADropDown(t *testing.T) {
-	h := newHarness(t)
-	h.login()
-	_, body, _ := h.get("/")
-	if !strings.Contains(body, `id="editmenu" popover class="dropmenu"`) || strings.Contains(body, "<h3>Customise the overview") {
-		t.Fatalf("Customise must be an untitled drop-down")
-	}
-}
-
 // Updates that are merely waiting never count on the Automation badge.
 func TestAutomationBadgeIgnoresPendingUpdates(t *testing.T) {
 	h := newHarness(t)
@@ -78,7 +68,7 @@ func TestEnablingPowerControlAsksForPasswordAndCode(t *testing.T) {
 	}
 }
 
-// Outside edit mode the board is content-sized (no tall blank widgets); edit mode keeps the fixed grid.
+// Until it is placed by hand the board is content-sized (no tall blank widgets), in edit mode too: board.js reads the sizes from the page.
 func TestBoardFitsItsContentOutsideEditMode(t *testing.T) {
 	h := newHarness(t)
 	h.login()
@@ -87,8 +77,8 @@ func TestBoardFitsItsContentOutsideEditMode(t *testing.T) {
 		t.Error("the Overview board must be content-sized")
 	}
 	_, body, _ = h.get("/?edit=1")
-	if strings.Contains(body, `class="board fit"`) || !strings.Contains(body, `board editing`) {
-		t.Error("edit mode keeps the fixed grid")
+	if !strings.Contains(body, `class="board fit editing"`) {
+		t.Error("edit mode starts with what the Overview shows")
 	}
 }
 

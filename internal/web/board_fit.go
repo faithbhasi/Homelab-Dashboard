@@ -31,7 +31,7 @@ func fitPlaces(items []boardItem, cols int) map[string]fitPlace {
 		j, bottom := i, 0
 		for j < len(idx) {
 			p := items[idx[j]].P
-			if j > i && p.Y >= bottom && !stackedUnder(items, idx[i:j], p) {
+			if j > i && p.Y >= bottom && !stackedUnder(items, idx[i:j], p, cols) {
 				break
 			}
 			if p.Y+p.H > bottom {
@@ -96,13 +96,13 @@ func fitPlaces(items []boardItem, cols int) map[string]fitPlace {
 // stackedUnder says whether p sits directly under an item of the band, inside that item's columns, in a
 // band that has several columns: a widget stacked below another (a button under a list), which belongs
 // to the same row of the board and not to a new one.
-func stackedUnder(items []boardItem, band []int, p Place) bool {
+func stackedUnder(items []boardItem, band []int, p Place, cols int) bool {
 	if len(band) < 2 {
 		return false
 	}
 	for _, k := range band {
 		q := items[k].P
-		if q.Y+q.H == p.Y && p.X >= q.X && p.X+p.W <= q.X+q.W && q.W < 12 && !(p.X == 0 && p.W >= 12) {
+		if q.Y+q.H == p.Y && p.X >= q.X && p.X+p.W <= q.X+q.W && q.W < cols && !(p.X == 0 && p.W >= cols) {
 			return true
 		}
 	}

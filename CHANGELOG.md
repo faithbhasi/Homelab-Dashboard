@@ -4,6 +4,9 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-29
 
+- **Customise** opens edit mode at once. Widgets sit on a grid of small squares: drag them anywhere, pull any edge or corner, very small or very big, and see the result while you drag. Add widgets and apps from the same bar. S, M, L and Full width, the Widgets page and the number of columns are gone. Your board keeps its look until you save a new one.
+- **Several Apps widgets** Add Apps and bookmarks again and choose which groups each one shows. Tiles can be dragged from one to the other.
+- **Order and filter** Containers, VMs and LXCs, Resources and Apps can be sorted in their settings; the first two can show only what runs, or only what does not.
 - **Setup guide** "Finish setting up Lighthouse" is one of the notifications now, not a bar above the Overview.
 - **Add and New** are in the row of tabs, next to the last one, not at the far end of the top bar.
 - **Alignment** More room between Uptime and Updates, one inset for the tables of Automation, numbers on the right in the Containers and VMs widgets, whose text is no longer red, and tick boxes in line with their text.

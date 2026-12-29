@@ -59,8 +59,8 @@ func TestCustomiseMoveResizeAddRemoveSurviveReload(t *testing.T) {
 	for k, p := range before {
 		want[k] = p
 	}
-	want[moved] = Place{X: 0, Y: 40, W: 4, H: 2}
-	want[resized] = Place{X: 6, Y: 30, W: 3, H: 3}
+	want[moved] = Place{X: 1, Y: 100, W: 15, H: 5}
+	want[resized] = Place{X: 25, Y: 80, W: 13, H: 7}
 	lay, _ := json.Marshal(want)
 	if code, _, _ := h.post("/board/layout", url.Values{"csrf": {tok}, "layout": {string(lay)}}); code != 303 {
 		t.Fatalf("save layout: %d", code)
@@ -124,7 +124,7 @@ func TestUnsavedMovesRideAlongWithOtherEdits(t *testing.T) {
 	for k, p := range before {
 		moved[k] = p
 	}
-	moved[key] = Place{X: 0, Y: 60, W: 5, H: 2}
+	moved[key] = Place{X: 0, Y: 100, W: 5, H: 9}
 	lay, _ := json.Marshal(moved)
 	post := func(path string, v url.Values) {
 		t.Helper()
@@ -150,32 +150,20 @@ func TestUnsavedMovesRideAlongWithOtherEdits(t *testing.T) {
 	check("remove")
 }
 
-// A widget saved (or resized) shorter than its content needs is made tall enough, so figures never spill
-// out of the box onto the row below.
-func TestWidgetsKeepTheirMinimumHeight(t *testing.T) {
+// A widget can be very small, but not so small that it cannot be grabbed any more.
+func TestWidgetsKeepTheirMinimumSize(t *testing.T) {
 	h := newHarness(t)
 	tok := h.signedIn()
-	_, body, _ := h.get("/?edit=1")
-	before := placesOnPage(t, body)
-	if !strings.Contains(body, `data-minh="2"`) {
-		t.Fatalf("widgets should tell board.js their minimum height")
-	}
-	short := map[string]Place{}
-	for k, p := range before {
-		p.H = 1
-		short[k] = p
-	}
-	lay, _ := json.Marshal(short)
+	lay, _ := json.Marshal(map[string]Place{"w1": {X: 47, Y: 0, W: 1, H: 1}, "w2": {X: 0, Y: 0, W: 48, H: 1}})
 	if code, _, _ := h.post("/board/layout", url.Values{"csrf": {tok}, "layout": {string(lay)}}); code != 303 {
 		t.Fatalf("save: %d", code)
 	}
-	_, body, _ = h.get("/?edit=1")
-	for _, m := range regexp.MustCompile(`class="card wg wg-(\w+)" data-i="(w\d+)" data-x="\d+" data-y="\d+" data-w="\d+" data-h="(\d+)" data-minh="(\d+)"`).FindAllStringSubmatch(body, -1) {
-		if m[3] < m[4] {
-			t.Errorf("%s is %s rows tall, needs %s", m[1], m[3], m[4])
-		}
+	_, body, _ := h.get("/?edit=1")
+	ps := placesOnPage(t, body)
+	if p := ps["w1"]; p != (Place{44, 0, 4, 3}) {
+		t.Errorf("w1 is %+v", p)
 	}
-	if a, b, bad := overlaps(placesOnPage(t, body)); bad {
-		t.Errorf("%s and %s overlap after the heights were raised", a, b)
+	if a, b, bad := overlaps(ps); bad {
+		t.Errorf("%s and %s overlap after they were made larger", a, b)
 	}
 }

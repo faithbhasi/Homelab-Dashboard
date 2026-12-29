@@ -85,16 +85,8 @@ func TestShellLandmarksAndOverviewCustomise(t *testing.T) {
 	if strings.Contains(body, "style-hue") {
 		t.Error("stray attribute")
 	}
-	if strings.Count(body, `popovertarget="editmenu">`) != 1 || strings.Contains(body, ">Edit layout</a><button") {
+	if strings.Count(body, `>Customise</a>`) != 1 {
 		t.Error("the overview has one Customise button")
-	}
-	if strings.Contains(body, "Customise the overview</h3>") || !strings.Contains(body, `class="dropmenu"`) {
-		t.Error("Customise is a drop-down with no title")
-	}
-	for _, want := range []string{">Edit layout<", ">Apps and bookmarks<", ">Widgets<"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("Customise lacks %s", want)
-		}
 	}
 }
 

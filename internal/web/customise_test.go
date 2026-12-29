@@ -40,7 +40,7 @@ func TestLayoutExportImport(t *testing.T) {
 	tok := h.signedIn()
 	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Plex"}, "url_new": {"http://10.0.0.2:32400"}, "group_new": {"Media"}})
 	h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {"Docs"}, "url_new": {"https://example.org"}})
-	h.post("/widgets", url.Values{"csrf": {tok}, "act": {"save"}, "type_new": {"note"}, "title_new": {"Hi"}, "text_new": {"hello"}})
+	h.addWidget(tok, "note", url.Values{"title": {"Hi"}, "text": {"hello"}})
 	h.st.SetSetting("ui_accent", "teal")
 	nWidgets := len(h.srv.loadWidgets())
 	c, exported, _ := h.get("/board/export")

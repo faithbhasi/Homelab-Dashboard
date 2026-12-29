@@ -1,5 +1,5 @@
 // The tiles of Apps and bookmarks on the Overview. Drag one with the mouse, or hold it with a finger: holding shows
-// its card, moving on drags it, also into another group. From the keyboard: focus a tile, Space picks it up, the arrow
+// its card, moving on drags it, also into another group or another widget with apps. From the keyboard: focus a tile, Space picks it up, the arrow
 // keys move it, Space or Enter drops it, Escape puts it back. The order is saved as soon as a tile is dropped.
 // Everything listens on the document, because a live refresh replaces the tiles.
 (function () {
@@ -10,12 +10,12 @@
   document.body.appendChild(live);
   function say(t, bad) { live.textContent = t; if (bad && LH.toast) LH.toast(t, true); }
   function tileAt(e) { return e.target.closest && e.target.closest('[data-rearrange] .app[data-id]'); }
-  function tiles(root) { return Array.prototype.slice.call(root.querySelectorAll('.app[data-id]')); }
+  function tiles() { return Array.prototype.slice.call(document.querySelectorAll('[data-rearrange] .app[data-id]')); }
   function gname(el) { return el.closest('[data-gname]').getAttribute('data-gname'); }
   function nameOf(t) { return t.querySelector('b').textContent; }
 
   function save(root) {
-    var order = tiles(root).map(function (t) { return { id: +t.getAttribute('data-id'), group: gname(t) }; });
+    var order = tiles().map(function (t) { return { id: +t.getAttribute('data-id'), group: gname(t) }; });
     var fd = new URLSearchParams(); fd.set('csrf', root.getAttribute('data-csrf')); fd.set('order', JSON.stringify(order));
     return fetch('/apps/order', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'lh' } })
       .then(function (r) { return r.json(); })
@@ -34,7 +34,7 @@
     else { back(t, from); say('Move cancelled.'); }
   }
   function step(dir) {
-    var all = tiles(held.closest('[data-rearrange]')), other = all[all.indexOf(held) + dir];
+    var all = tiles(), other = all[all.indexOf(held) + dir];
     if (!other) return;
     moving = true;
     other.parentNode.insertBefore(held, dir > 0 ? other.nextSibling : other);
@@ -64,8 +64,13 @@
   // ---- mouse at once, a finger after a short hold so the page can still scroll
   var drag = null, suppress = false;
   function place(x, y) {
-    var el = document.elementFromPoint(x, y), over = el && el.closest('.app[data-id]');
-    if (!over || over === drag.el || !drag.root.contains(over)) return;
+    var el = document.elementFromPoint(x, y), over = el && el.closest('[data-rearrange] .app[data-id]');
+    if (!over) { // the free part of a group, or a group that has no tiles yet: it becomes the last one
+      var group = el && el.closest('[data-rearrange] .agroup');
+      if (group && !group.contains(drag.el)) group.querySelector('.agrid').appendChild(drag.el);
+      return;
+    }
+    if (over === drag.el) return;
     var r = over.getBoundingClientRect();
     over.parentNode.insertBefore(drag.el, x > r.left + r.width / 2 ? over.nextSibling : over);
   }
@@ -75,7 +80,7 @@
     var t = tileAt(e);
     hideCard();
     if (!t || e.button > 0 || drag) return;
-    drag = { el: t, root: t.closest('[data-rearrange]'), x: e.clientX, y: e.clientY, id: e.pointerId, touch: e.pointerType === 'touch' };
+    drag = { el: t, x: e.clientX, y: e.clientY, id: e.pointerId, touch: e.pointerType === 'touch' };
     if (drag.touch) drag.timer = setTimeout(function () { drag.ready = true; t.classList.add('show'); }, 350);
   });
   document.addEventListener('pointermove', function (e) {
@@ -95,7 +100,7 @@
     d.el.classList.remove('dragging');
     if (d.on || d.ready) { suppress = true; setTimeout(function () { suppress = false; }, 50); }
     if (!d.on) return;
-    if (commit) save(d.root); else back(d.el, d.from);
+    if (commit) save(d.el.closest('[data-rearrange]')); else back(d.el, d.from);
   }
   document.addEventListener('pointerup', function (e) { end(e, true); });
   document.addEventListener('pointercancel', function (e) { end(e, false); });
