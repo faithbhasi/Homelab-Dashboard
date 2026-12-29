@@ -142,8 +142,27 @@ const fs = require('fs');
     await dlg.waitFor({ timeout: 5000 }).catch(() => bad(name + ': no popup'));
     if (new URL(page.url()).pathname !== '/') bad(name + ': the page changed to ' + page.url());
     await page.screenshot({ path: `${outDir}/${path.slice(1)}-${W}.png` });
+    // moving one keeps the popup open, with the same button ready for the next step
+    const down = dlg.locator('button[value^="down:"]:not(:disabled)').first();
+    if (await down.count()) {
+      const v = await down.getAttribute('value'), at = () => dlg.locator('button[value^="down:"]').evaluateAll((l, v) => l.findIndex(b => b.value === v), v);
+      const n = await dlg.locator('button[value^="down:"]').count();
+      for (let i = 1; i < Math.min(n, 3); i++) {
+        await dlg.locator(`button[value="${v}"]`).click();
+        await page.waitForFunction(([v, i]) => [...document.querySelectorAll('dialog[open] button[value^="down:"]')].findIndex(b => b.value === v) === i, [v, i], { timeout: 4000 }).catch(() => bad(`${name}: the popup closed or nothing moved at step ${i}`));
+        if (!(await dlg.isVisible())) break;
+        const f = await page.evaluate(() => document.activeElement.value || document.activeElement.tagName);
+        if (!f.endsWith(v.slice(4))) bad(name + ': the focus left the moved row: ' + f);
+      }
+    } else if (path === '/widgets') bad('no widget to move');
     await page.keyboard.press('Escape');
   }
+  // the theme button returns to the page you are on, also after a tab change without a page load
+  await page.goto(base + '/');
+  await page.locator('a[href="/systems"]:visible').first().click(); await page.waitForURL(/\/systems$/);
+  await page.waitForFunction(() => document.querySelector('.systbl'));
+  await Promise.all([page.waitForNavigation(), page.locator('.themeform button').first().evaluate(b => b.click())]);
+  if (new URL(page.url()).pathname !== '/systems') bad('changing the theme went to ' + page.url());
   for (const th of ['light', 'dark', 'dev']) {
     await page.goto(base + '/automation');
     await page.evaluate(t => { document.documentElement.dataset.theme = t; }, th);

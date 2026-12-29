@@ -20,6 +20,9 @@
       var o = document.querySelector(s), n = doc.querySelector(s);
       if (o && n) o.replaceWith(document.importNode(n, true));
     });
+    // the theme buttons are outside what was replaced: they come back to this page, not to the one opened first
+    var here = doc.querySelector('.themeform [name=next]');
+    if (here) document.querySelectorAll('.themeform [name=next]').forEach(function (i) { i.value = here.value; });
     document.title = doc.title;
     document.body.className = doc.body.className;
     doc.querySelectorAll('script[src]').forEach(function (s) {
