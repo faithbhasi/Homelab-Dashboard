@@ -13,7 +13,7 @@
   <label>Group <span class="help">Optional. Systems in the same group are shown together on the overview.</span><input name="group" value="{{index $vals "group"}}" maxlength="24" placeholder="e.g. Rack, Cloud, Garage"></label>
   {{range .Spec.Fields}}
     {{if .Checkbox}}
-    <label class="check"><input type="checkbox" name="{{.Key}}" value="1" {{if eq (index $vals .Key) "1"}}checked{{end}}> {{.Label}}{{if .Help}} <span class="help">{{.Help}}</span>{{end}}</label>
+    <label class="check"><input type="checkbox" name="{{.Key}}" value="1" {{if eq (index $vals .Key) "1"}}checked{{end}}> <span>{{.Label}}{{if .Help}} <span class="help">{{.Help}}</span>{{end}}</span></label>
     {{else}}
     <label>{{.Label}}{{if .Help}} <span class="help">{{.Help}}</span>{{end}}
       <input name="{{.Key}}" value="{{index $vals .Key}}" placeholder="{{.Placeholder}}" {{if .Required}}required{{end}}></label>
@@ -36,7 +36,7 @@
 </form>
 {{end}}{{end}}
 {{define "loginform"}}{{with .V}}{{if .CanUpdate}}
-<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">{{if not .Token}}Administrator. {{end}}{{if .Token}}Used to install updates.{{else}}Used to install updates, run scripts, and start and stop containers when the Docker proxy is read-only, never for checks.{{end}} Not saved unless you save it here.</span></h3>
+<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">{{if not .Token}}Administrator. {{end}}{{if .Token}}Used to install updates.{{else}}Used to install updates, run scripts, and start and stop containers when the Docker proxy is read-only. A check uses it only to see whether the machine needs a restart.{{end}} Not saved unless you save it here.</span></h3>
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}
 {{if .Locked}}<p class="help">Locked to Notify only, so no login is saved or used. Unlock it in its <a href="/systems/{{.T.ID}}/updates">update settings</a>.</p>
 {{else}}

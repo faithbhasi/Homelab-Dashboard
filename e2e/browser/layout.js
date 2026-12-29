@@ -15,13 +15,17 @@ const fs = require('fs');
     const ctx = await browser.newContext({ viewport: { width: W, height: W < 600 ? 844 : 900 } });
     await ctx.addCookies(cookies.filter(Boolean).map(c => { const [name, ...v] = c.split('='); return { name, value: v.join('='), url: base }; }));
     const page = await ctx.newPage();
+    if (W === 1440) { // tables that are not on the board of a new install
+      await page.goto(base + '/');
+      await page.evaluate(async () => { for (const type of ['containers', 'guests']) await fetch('/board/add', { method: 'POST', body: new URLSearchParams({ csrf: document.querySelector('input[name=csrf]').value, type }) }); });
+    }
     for (const [name, url] of Object.entries(pages)) {
       await page.goto(base + url);
       const o = await page.evaluate(() => {
         const out = { page: document.documentElement.scrollWidth - innerWidth, wide: [], scrolls: [] };
         document.querySelectorAll('main *').forEach(e => {
           const r = e.getBoundingClientRect();
-          if (r.width > 0 && r.right > innerWidth + 1 && !e.closest('[popover],.sr,.skip,details:not([open]) > :not(summary)')) out.wide.push(e.tagName + '.' + String(e.className).slice(0, 24));
+          if (r.width > 0 && r.right > innerWidth + 1 && !e.closest('.res,[popover],.sr,.skip,details:not([open]) > :not(summary)')) out.wide.push(e.tagName + '.' + String(e.className).slice(0, 24));
         });
         document.querySelectorAll('main .scroll, main table').forEach(e => { if (e.closest('details:not([open]) > :not(summary)')) return; if (e.scrollWidth > e.clientWidth + 1) out.scrolls.push(e.className || e.tagName); });
         // a column that is hidden at this width hides its heading too
@@ -29,7 +33,20 @@ const fs = require('fs');
         document.querySelectorAll('main .systbl').forEach(t => { const h = t.tHead.rows[0], b = t.tBodies[0].rows[0]; if (innerWidth > 640 && b && b.cells.length === h.cells.length && shown(h) !== shown(b)) out.wide.push('headings ' + shown(h) + ', cells ' + shown(b)); });
         return out;
       });
-      if (o.page > 0 || o.wide.length || o.scrolls.length) { console.error(`${W} ${url}: ${JSON.stringify(o)}`); failed = true; }
+      // neighbouring columns do not run into each other: numbers end where the text beside them starts, so that pair needs more room
+      o.close = await page.evaluate(() => { const out = [];
+        const box = c => { let l = 1e9, r = -1e9; const add = q => { if (q.width > 1 && q.height > 1) { l = Math.min(l, q.left); r = Math.max(r, q.right); } }, skip = '[popover],.hcard,.vh,.sr,option';
+          for (const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); w.nextNode();) { const n = w.currentNode; if (!n.data.trim() || n.parentElement.closest('.nmt,' + skip)) continue; const g = document.createRange(); g.selectNodeContents(n); [...g.getClientRects()].forEach(add); }
+          c.querySelectorAll('button,.btn,input,select,.dot,.lt,.pill,.nmt').forEach(e => e.closest(skip) || add(e.getBoundingClientRect())); return l > r ? null : { l, r }; };
+        document.querySelectorAll('main table').forEach(t => { if (!t.tHead || getComputedStyle(t).display !== 'table' || !t.getBoundingClientRect().width) return;
+          const rows = [t.tHead.rows[0], ...[...t.tBodies].flatMap(b => [...b.rows]).filter(r => r.cells.length === t.tHead.rows[0].cells.length)], cols = [...rows[0].cells].map((_, i) => i).filter(i => rows[0].cells[i].getBoundingClientRect().width);
+          if (!cols.length) return;
+          const edge = getComputedStyle(rows[rows.length - 1].cells[cols[0]]).paddingLeft; if (parseFloat(edge) < 5) out.push(t.className + ': the first column touches the edge');
+          for (let k = 1; k < cols.length; k++) { const a = rows.map(r => box(r.cells[cols[k - 1]])).filter(Boolean), b = rows.map(r => box(r.cells[cols[k]])).filter(Boolean); if (!a.length || !b.length) continue;
+            const gap = Math.min(...b.map(x => x.l)) - Math.max(...a.map(x => x.r)), al = i => getComputedStyle(rows[rows.length - 1].cells[i]).textAlign, need = al(cols[k - 1]) === 'right' && al(cols[k]) !== 'right' ? 18 : 9;
+            if (gap < need) out.push(`${t.className}: ${rows[0].cells[cols[k - 1]].innerText.trim()} and ${rows[0].cells[cols[k]].innerText.trim()} are ${Math.round(gap)}px apart`); } });
+        return out; });
+      if (o.close.length || o.page > 0 || o.wide.length || o.scrolls.length) { console.error(`${W} ${url}: ${JSON.stringify(o)}`); failed = true; }
       if (['overview', 'systems', 'automation'].includes(name) && (W === 1440 || W === 390)) {
         for (const th of ['light', 'dark', 'dev']) {
           await page.evaluate(x => { document.documentElement.dataset.theme = x; }, th);

@@ -46,10 +46,10 @@
 {{define "systabs"}}<nav class="setnav" aria-label="Systems views">
 <a href="/systems"{{if eq . "systems"}} aria-current="page"{{end}}>Systems</a>
 <a href="/systems/credentials"{{if eq . "credentials"}} aria-current="page"{{end}}>Credentials</a>
-</nav>{{end}}
+{{template "addmenu"}}</nav>{{end}}
 
 {{define "addmenu"}}<button type="button" class="sm" popovertarget="addsys">Add</button>
-<div id="addsys" popover class="dropmenu" role="menu" aria-label="Add a system">
+<div id="addsys" popover class="dropmenu" role="menu" data-align="left" aria-label="Add a system">
 <button type="button" role="menuitem" class="subm" popovertarget="add-host">Host</button><button type="button" role="menuitem" class="subm" popovertarget="add-vm">VM</button><button type="button" role="menuitem" class="subm" popovertarget="add-lxc">LXC</button><button type="button" role="menuitem" class="subm" popovertarget="add-containers">Containers</button>
 <div id="add-host" popover class="dropmenu sub" role="menu" aria-label="Host"><a role="menuitem" href="/systems/new?kind=proxmox">Proxmox VE</a><a role="menuitem" href="/systems/new?kind=truenas">TrueNAS</a><a role="menuitem" href="/systems/new?kind=homeassistant">Home Assistant</a><a role="menuitem" href="/systems/new?kind=linux">Linux</a></div>
 <div id="add-vm" popover class="dropmenu sub" role="menu" aria-label="VM"><a role="menuitem" href="/systems/new?kind=homeassistant">Home Assistant</a><a role="menuitem" href="/systems/new?kind=linux">Linux</a></div>

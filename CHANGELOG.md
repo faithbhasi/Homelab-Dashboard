@@ -4,6 +4,9 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-29
 
+- **Setup guide** "Finish setting up Lighthouse" is one of the notifications now, not a bar above the Overview.
+- **Add and New** are in the row of tabs, next to the last one, not at the far end of the top bar.
+- **Alignment** More room between Uptime and Updates, one inset for the tables of Automation, numbers on the right in the Containers and VMs widgets, whose text is no longer red, and tick boxes in line with their text.
 - **Uptime** The systems table has a column with how long each system and container is up. Click it to sort.
 - **Restart needed** A Docker host with a saved update login shows it when the machine waits for a restart, as Debian and Ubuntu systems did already. Under the status of every system it says "No restart needed" or "Restart not known", and its details say whether a restart is needed, or why that is not known.
 - **Fixed** Changing the theme keeps you on the page you are on. Moving, adding or removing a widget or app under Customise keeps the popup open. Changing the theme while editing the layout no longer drops moves that were not saved.

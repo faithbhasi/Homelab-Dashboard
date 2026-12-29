@@ -17,7 +17,7 @@ const fs = require('fs');
   const shot = n => page.screenshot({ path: `${outDir}/${n}-${W}.png` });
   const step = () => page.textContent('.nfsteps [aria-current]');
   const next = async want => { await page.click('.nfnav button:not([type=button])'); await page.waitForFunction(w => (document.querySelector('.nfsteps [aria-current]') || {}).textContent === w, want); };
-  const open = async what => { await page.click('#pageact [popovertarget=newauto]'); await page.click('#newauto a[href$="what=' + what + '"]'); await page.waitForSelector('dialog[open] form.nf[data-ready]'); };
+  const open = async what => { await page.click('.setnav [popovertarget=newauto]'); await page.click('#newauto a[href$="what=' + what + '"]'); await page.waitForSelector('dialog[open] form.nf[data-ready]'); };
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
   await page.goto(`${base}/automation`);

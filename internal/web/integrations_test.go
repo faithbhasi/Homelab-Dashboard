@@ -91,6 +91,14 @@ func TestGuideStepsAndConnectionTest(t *testing.T) {
 	if !strings.Contains(body, "Finish setting up Lighthouse") || !strings.Contains(body, `href="/start"`) {
 		t.Error("an empty install must offer the guide on the Overview")
 	}
+	if strings.Contains(body, "guidebar") || !strings.Contains(body[strings.Index(body, `aria-label="Notifications"`):], "0 of 4 steps done") {
+		t.Error("the guide is one of the notifications, not a bar above the board")
+	}
+	h.st.SetSetting("widgets", `[{"id":1,"type":"health"}]`)
+	if _, bare, _ := h.get("/"); !strings.Contains(bare, "guidebar") {
+		t.Error("a board without notifications still offers the guide")
+	}
+	h.st.SetSetting("widgets", "")
 	_, body, _ = h.get("/start")
 	if !strings.Contains(body, "Add a system") || !strings.Contains(body, "Set your address") || !strings.Contains(body, "Add an alert channel") {
 		t.Fatalf("the guide lacks its steps: %.400s", body)

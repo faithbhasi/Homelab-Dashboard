@@ -131,10 +131,17 @@ func (s *Server) healthView(groups []sysGroup) *healthView {
 type ovData struct {
 	Attn     []attnItem
 	TaskAttn []string
-	Pending  bool // something can be updated from here
+	Pending  bool   // something can be updated from here
+	Guide    string // how far the setup guide is, while it is not finished
 }
 
-func (o *ovData) Count() int { return len(o.Attn) + len(o.TaskAttn) }
+func (o *ovData) Count() int {
+	n := len(o.Attn) + len(o.TaskAttn)
+	if o.Guide != "" {
+		n++
+	}
+	return n
+}
 
 func (s *Server) overviewData(cs []card, sys int64) *ovData {
 	o := &ovData{}
@@ -159,6 +166,9 @@ func (s *Server) overviewData(cs []card, sys int64) *ovData {
 	}
 	if sys == 0 {
 		o.TaskAttn = s.taskAttention()
+		if pending, done, total := s.guidePending(); pending {
+			o.Guide = fmt.Sprintf("%d of %d steps done", done, total)
+		}
 	}
 	return o
 }

@@ -11,5 +11,5 @@
 <td class="acts"><form method="post" action="/start/test/{{.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Test connection</button></form></td></tr>{{end}}
 </tbody></table></div>
 {{else}}<p class="help">No systems yet. <a href="/systems/new">Add one</a>, then test it here.</p>{{end}}
-<form method="post" action="/start/dismiss" class="inl"><input type="hidden" name="csrf" value="{{.CSRF}}">{{if .Dismissed}}<input type="hidden" name="undo" value="1"><button class="secondary sm">Show the guide on the Overview again</button>{{else}}<button class="secondary sm">Hide the guide from the Overview</button>{{end}}</form>
+<form method="post" action="/start/dismiss" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}">{{if .Dismissed}}<input type="hidden" name="undo" value="1"><button class="secondary sm">Show the guide on the Overview again</button>{{else}}<button class="secondary sm">Hide the guide from the Overview</button>{{end}}</form>
 {{end}}

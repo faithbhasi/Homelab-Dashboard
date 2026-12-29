@@ -8,7 +8,7 @@
 
 <h2>Notify only</h2>
 <form method="post" action="/systems/{{.T.ID}}/lock" class="card"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="/systems/{{.T.ID}}/updates">
-<label class="choice"><input type="checkbox" name="on" value="1"{{if .Info.Locked}} checked{{end}}> <b>Lock this system to Notify only</b> <span class="help">Lighthouse watches it and tells you about updates, and refuses to update it, whatever else is set. Locking also erases a stored login and pauses its schedules.</span></label>
+<label class="check"><input type="checkbox" name="on" value="1"{{if .Info.Locked}} checked{{end}}> <span>Lock this system to Notify only <span class="help">Lighthouse watches it and tells you about updates, and refuses to update it, whatever else is set. Locking also erases a stored login and pauses its schedules.</span></span></label>
 <div class="actions"><button>Save</button></div></form>
 
 {{if not .Token}}<h2>SSH access</h2>
@@ -19,7 +19,7 @@
 {{if .Acc.host_key}}<label>Host key <textarea name="host_key" rows="2" spellcheck="false" readonly>{{.Acc.host_key}}</textarea></label>
 {{if .Fpr}}<p class="help">Fingerprint <code>{{.Fpr}}</code>. Compare it with <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on the machine before you save.</p>{{end}}{{end}}
 <label>Linked Proxmox guest <span class="help">Optional, for a VM or LXC: <code>proxmoxId:node:qemu|lxc:vmid</code>, for example <code>3:pve1:qemu:100</code>. It lets the guest's Update now button on the Systems page update this machine.</span> <input name="pve_guest" value="{{.Acc.pve_guest}}"></label>
-<label class="choice"><input type="checkbox" name="helper" value="1"{{if .Acc.helper}} checked{{end}}> I installed the helper on this machine (step 3 below). OS updates then need no root shell.</label>
+<label class="check"><input type="checkbox" name="helper" value="1"{{if .Acc.helper}} checked{{end}}> <span>I installed the helper on this machine (step 3 below) <span class="help">OS updates then need no root shell.</span></span></label>
 <div class="actions"><button name="action" value="scan" class="secondary">Scan host key</button>{{if .Acc.host_key}} <button name="action" value="save">Pin this key and save</button>{{end}}</div></form>
 {{end}}
 <h2>Stored login</h2>

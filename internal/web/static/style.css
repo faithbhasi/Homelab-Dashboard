@@ -393,7 +393,6 @@ td{padding:.95rem 1.1rem;border-bottom:1px solid var(--line)}
 tbody tr:last-child td{border-bottom:0}
 tbody tr:hover{background:none}
 .res td,.res th{padding-left:.6rem;padding-right:.6rem}
-.res th:first-child,.res td:first-child{padding-left:0}
 
 /* controls: filled, soft, rounded */
 input:not([type=checkbox]):not([type=radio]),textarea,select{background:var(--soft);border:1px solid transparent;border-radius:10px;padding:.65rem .85rem}
@@ -989,7 +988,7 @@ tbody tr:hover{background:var(--soft)}
 .tblcard{padding:6px 8px;container-type:inline-size;min-width:0}
 .tblcard .pad{padding:16px 10px;margin:0}
 .systbl td,.credtbl td{white-space:nowrap}
-.systbl .of{display:block;color:var(--mut);line-height:1.2}.systbl .rst{padding-left:17px;white-space:normal}.systbl .n{text-align:right;font-variant-numeric:tabular-nums}
+.systbl .of{display:block;color:var(--mut);line-height:1.2}.systbl .rst{padding-left:19px;white-space:normal}.systbl .n,.res .n{text-align:right;font-variant-numeric:tabular-nums}
 .systbl th .hd{display:inline-flex;align-items:center;gap:1px}
 .systbl .hs{color:inherit;text-decoration:none;padding:2px 0}.systbl .hs:hover{color:var(--fg)}
 .systbl th[aria-sort=ascending] .hs::after{content:" ↑"}.systbl th[aria-sort=descending] .hs::after{content:" ↓"}
@@ -1011,7 +1010,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .upl{color:var(--warn);font-weight:600;text-decoration:none}.upl:hover{text-decoration:underline}.upl.sec,.upl.bad{color:var(--bad)}
 .systbl .acts{text-align:right}.systbl .pow{min-width:66px;text-align:center}.systbl .pow svg{margin-right:5px;vertical-align:0}.systbl .pstart{color:var(--ok);background:var(--okbg);border-color:transparent}.systbl .pstop{color:var(--bad);background:var(--badbg);border-color:transparent}.systbl .pow:hover{border-color:currentColor}.systbl td.acts .more{margin-left:4px;padding:4px 8px}
 .systbl td.acts .dropmenu{text-align:left}
-.res{color:var(--bad);white-space:normal}
+.res:not(table){color:var(--bad);white-space:normal}
 @container (max-width:1300px){.tree th,.tree td{padding-left:5px;padding-right:5px}}
 /* Credentials is in the ⋯ menu too */
 @container (max-width:1300px){.systbl:not(.uptbl) td.acts>.btn:not(.pow){display:none}}
@@ -1172,7 +1171,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 
 /* Settings, Audit: groups open to days, days to entries */
 .auditlog{padding:6px 18px}
-.keepform{margin-top:var(--gap)}.keepform h2{margin-top:0}.keeprow{display:flex;align-items:end;gap:8px}.keeprow label{width:auto;flex:none}.keeprow .num{display:block}.keepform details{margin:10px 0}.keepform summary{font-weight:400;color:var(--mut);cursor:pointer}
+.keepform{margin-top:var(--gap)}.keepform h2{margin-top:0}.keeprow{display:flex;align-items:end;gap:8px}.keeprow label{width:auto;flex:none}.keeprow .num{width:100%}.keepform details{margin:10px 0}.keepform summary{font-weight:400;color:var(--mut);cursor:pointer}
 .auditlog details>summary{display:flex;align-items:baseline;gap:12px;padding:10px 2px;cursor:pointer;list-style:none}
 .auditlog details>summary::before{content:"";flex:none;width:6px;height:6px;border:solid var(--mut);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg) translateY(-2px)}
 .auditlog details[open]>summary::before{transform:rotate(45deg) translateY(-2px)}
@@ -1253,3 +1252,17 @@ ol.arrange li:only-child{grid-column:1/-1}
 form.card + section.card[aria-labelledby=cr-login]{margin-top:16px}
 .alertgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:0 1.2rem}.alertgrid fieldset{margin-bottom:.8rem;min-width:0}
 .alertsave{display:flex;gap:12px;align-items:center}.alertsave .help{margin:0}
+/* alignment: numbers end where the next column's text starts, so that pair gets more room */
+@media(min-width:641px){.systbl:not(.uptbl) .c-upd,.systbl:not(.uptbl) th:nth-child(8){padding-left:24px}.tree .c-upd,.tree th:nth-child(8){padding-left:20px}
+ .scroll>table.plain :is(th,td):first-child{padding-left:18px}.scroll>table.plain :is(th,td):last-child{padding-right:18px}}
+.scripttbl th{vertical-align:middle}.jobtbl td{vertical-align:baseline}
+.secnotice{padding-left:28px;padding-right:28px}@media(max-width:640px){.secnotice{padding-left:14px;padding-right:14px}}
+.scroll+form.actions{margin-top:var(--gap)}
+label.check>span{min-width:0}label.check>span>.help{display:block}
+ol.arrange li.newwg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,13rem),1fr));align-items:end}.newwg :is(input:not([type=checkbox]),select,textarea){width:100%}.newwg label.check{padding-bottom:9px}
+.tpick{margin-left:6px}
+.wg .scroll:has(>.res){container-type:inline-size}.res td.name{min-width:5rem}
+@container (max-width:560px){.res :is(th,td):nth-child(3){display:none}}
+@container (max-width:420px){.res :is(th,td):nth-child(4){display:none}.res :is(th,td){padding-left:.4rem;padding-right:.4rem}.res td.name{min-width:3.5rem}}
+.setnav>button{align-self:center;margin-left:10px}@media(max-width:640px){.setnav>button{margin-left:4px;position:sticky;right:0;flex:none}}
+.setnav .dropmenu a{border-bottom:0;margin:0;color:inherit;font-weight:500}
