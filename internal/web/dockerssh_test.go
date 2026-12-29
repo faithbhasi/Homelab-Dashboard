@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,6 +31,7 @@ func TestStartAndStopOverSSHWhenTheProxyIsReadOnly(t *testing.T) {
 	ran := func() string {
 		e.mu.Lock()
 		defer e.mu.Unlock()
+		e.cmds = slices.DeleteFunc(e.cmds, func(c string) bool { return strings.Contains(c, "reboot-required") }) // the re-check after an action
 		out := strings.Join(e.cmds, "\n")
 		e.cmds = nil
 		return out

@@ -245,8 +245,16 @@ func JobCredAAD(id int64) string { return "task-cred:" + itoa(id) }
 // CredAAD binds a sealed credential to its key.
 func CredAAD(key string) string { return "cred:" + key }
 
-// SetCred keeps a sealed credential under key. An empty value removes it.
+// RestartPrefix and the id of a system: what its saved login last read about a waiting restart.
+const RestartPrefix = "restart:"
+
+// SetCred keeps a sealed credential under key. An empty value removes it. What was read with the login before goes too.
 func (s *Store) SetCred(key, sealed string) error {
+	if id, ok := strings.CutPrefix(key, "ssh:"); ok {
+		if _, err := s.db.Exec(`DELETE FROM settings WHERE k=?`, RestartPrefix+id); err != nil {
+			return err
+		}
+	}
 	if sealed == "" {
 		_, err := s.db.Exec(`DELETE FROM creds WHERE key=?`, key)
 		return err

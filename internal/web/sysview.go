@@ -29,7 +29,7 @@ var sysCols = []struct {
 	Key, Label string
 	Num, Desc  bool // Desc: the first click puts the highest or newest on top
 }{{"name", "Name", false, false}, {"status", "Status", false, false}, {"host", "Host", false, false}, {"cpu", "CPU", true, true}, {"ram", "RAM", true, true},
-	{"disk", "Disk", true, true},
+	{"disk", "Disk", true, true}, {"uptime", "Uptime", true, true},
 	{"updates", "Updates", false, true}, {"checked", "Last checked", false, true}, {"patched", "Last patched", false, true}}
 
 var (
@@ -89,6 +89,8 @@ func (v sysView) compare(a, b sysRow) int {
 			return float64(r.R.MemUsed), r.R.MemMax > 0
 		case "disk":
 			return float64(r.R.DiskUsed), r.R.DiskUsed > 0
+		case "uptime":
+			return float64(r.R.Uptime), r.R.Uptime > 0
 		case "updates":
 			return float64(r.Pending) + map[string]float64{"failed": .5}[r.UpdKind], r.UpdKind != "" && r.UpdKind != "off"
 		case "checked":
@@ -288,10 +290,11 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 					status = "unreachable"
 				}
 			}
-			restart = slices.Contains(c.R.Notes, "reboot required")
+			restart = slices.Contains(c.R.Notes, restartNote)
 		}
 		// what waits on a Docker host is its containers' images, and their own rows say so
 		host.setState(status, host.UpdKind == "pending" && c.T.Kind != "docker", restart)
+		host.Restart = s.restartText(c)
 		g := sysGroup{Host: host}
 		add := func(r sysRow) {
 			r.HostID, r.C, r.Checked, r.Checking = c.T.ID, c, host.Checked, c.Checking

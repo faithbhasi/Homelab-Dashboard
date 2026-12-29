@@ -78,6 +78,9 @@ func (s *Server) hostPowerRun(w http.ResponseWriter, r *http.Request, ses *Sess)
 	// the connection ends when the machine goes down, so an error after the command was sent is expected
 	_, cerr := ex.Root(ctx, hp.cmd)
 	s.Store.Audit(s.actor(ses), "host-"+r.PathValue("action"), t.Name)
+	if s.Store.Setting(restartKey(t.ID), "") == "yes" {
+		s.Store.SetSetting(restartKey(t.ID), "") // read again at the next check
+	}
 	if cerr != nil && !strings.Contains(strings.ToLower(cerr.Error()), "eof") && !strings.Contains(strings.ToLower(cerr.Error()), "closed") && !strings.Contains(strings.ToLower(cerr.Error()), "reset") {
 		s.hostPowerRender(w, r, ses, "The command failed: "+sched.Plain(cerr), 502)
 		return

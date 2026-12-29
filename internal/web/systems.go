@@ -25,6 +25,7 @@ type ctrlInfo struct {
 }
 
 type sysRow struct {
+	Restart   string // a system only: whether it waits for a restart, or why that is not known
 	Kind      string // host, container, vm, lxc
 	KindLabel string
 	Name      string // the name Docker or Proxmox uses, which actions need

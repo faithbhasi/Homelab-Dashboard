@@ -11,7 +11,8 @@
 {{if .R.MemMax}}<dt>Memory</dt><dd>{{bytes .R.MemUsed}} of {{bytes .R.MemMax}}</dd>{{end}}
 {{if or .R.DiskUsed (and .R.DiskMax (ne .Kind "container"))}}<dt>Disk</dt><dd>{{bytes .R.DiskUsed}}{{if .R.DiskMax}} of {{bytes .R.DiskMax}}{{end}}{{if eq .Kind "container"}}<br><span class="help">The image and what the container wrote itself. Volumes and mounted folders are not counted.</span>{{end}}</dd>{{end}}
 {{if .R.Uptime}}<dt>Up for</dt><dd>{{uptime .R.Uptime}}</dd>{{end}}
-<dt>Last checked</dt><dd>{{if .Checked.IsZero}}Never{{else}}{{ago .Checked}}{{end}}{{if $h}}. Refreshes: {{.C.Every}}{{end}}</dd>
+{{with .Restart}}<dt>Restart</dt><dd>{{.}}</dd>
+{{end}}<dt>Last checked</dt><dd>{{if .Checked.IsZero}}Never{{else}}{{ago .Checked}}{{end}}{{if $h}}. Refreshes: {{.C.Every}}{{end}}</dd>
 <dt>Last patched</dt><dd>{{if .Patched.IsZero}}Unknown. {{.PatchedBy}}{{else}}{{day .Patched}}, {{.PatchedBy}}{{end}}</dd>
 {{if and $h .Patchable}}<dt>Updates itself</dt><dd>{{if $.Auto}}Yes, {{$.Auto}}{{else}}No{{end}}. <a href="/systems/{{.HostID}}/updates#auto">{{if $.Auto}}Change{{else}}Turn on{{end}}</a></dd>{{end}}
 </dl>

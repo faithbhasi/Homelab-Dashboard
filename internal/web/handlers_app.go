@@ -62,6 +62,9 @@ func (s *Server) cards() ([]card, error) {
 					c.Down++
 				}
 			}
+			if t.Kind == "docker" && s.Store.Setting(restartKey(t.ID), "") == "yes" && s.Store.Cred(sched.SSHCredKey(t.ID)) != "" {
+				c.R.Notes = append(c.R.Notes, restartNote)
+			}
 			c.Pending = len(c.R.Pending)
 			if c.R.Available != "" {
 				c.Pending++

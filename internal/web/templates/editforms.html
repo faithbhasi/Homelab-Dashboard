@@ -27,7 +27,7 @@
     {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>
   {{end}}
   {{if and (not .ID) $.Updates}}{{if eq .Kind "homeassistant"}}<p class="help">To install updates too, Home Assistant needs an update token. The next step asks for it, and it can be this same token.</p>
-  {{else}}<label>SSH user for installing updates <span class="help">Optional. Not used for checks. The next step confirms the machine and asks for the password or key.</span><input name="ssh_user" value="{{.SSHUser}}" placeholder="lighthouse" autocomplete="off"></label>{{end}}{{end}}
+  {{else}}<label>SSH user for installing updates <span class="help">Optional. Checks use it only to see whether the machine needs a restart. The next step confirms the machine and asks for the password or key.</span><input name="ssh_user" value="{{.SSHUser}}" placeholder="lighthouse" autocomplete="off"></label>{{end}}{{end}}
   <div class="actions">
     {{if or .Spec.Pin .Spec.HostKey}}<button name="action" value="fetch" class="secondary" formnovalidate>{{if .Spec.Pin}}Fetch certificate{{else}}Scan host key{{end}}</button>{{end}}
     <button name="action" value="save">{{if and (not .ID) (eq .Kind "docker") (not .Found)}}Look for containers{{else}}Save and test connection{{end}}</button>

@@ -268,18 +268,81 @@ func TestALoginTypedOnceDoesNotReplaceTheSavedOne(t *testing.T) {
 	}
 }
 
-// Rule 1 of the credentials: the update login is never used for checks.
-func TestChecksNeverUseTheUpdateLogin(t *testing.T) {
+// The one thing a check may do with the update login: ask a Docker host whether it waits for a restart.
+func TestACheckReadsOnlyTheRestartFlagWithTheUpdateLogin(t *testing.T) {
 	e := newWhenEnv(t, "manual", pinnedCfg())
-	e.saveLogin(t, "faith")
-	dialled := false
+	const head, row = "Filesystem 1024-blocks Used Available Capacity Mounted on\n", "/dev/sda1 100 50 50 50% /\n"
+	var out string
+	var rerr, derr error
+	dials := 0
+	var ran []string
 	e.h.srv.Sched.Dial = func(context.Context, string, ssh.PublicKey, patch.Cred) (patch.Executor, error) {
-		dialled = true
-		return whenExec{e}, nil
+		dials++
+		return flagExec{&out, &rerr, &ran}, derr
 	}
 	tg, _ := e.h.st.Target(e.id)
-	e.h.srv.afterCheck(context.Background(), tg, checks.Result{})
-	if dialled {
-		t.Fatal("a check signed in with the update login")
+	e.h.st.SaveResult(e.id, checks.Result{Checked: time.Now(), Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}}})
+	check := func(want ...string) {
+		t.Helper()
+		e.h.srv.afterCheck(context.Background(), tg, checks.Result{})
+		_, list, _ := e.h.get("/systems")
+		if word := map[string]string{"Needed": "Restart needed", "Not needed": "No restart needed", "Not known": "Restart not known"}[want[0]]; !strings.Contains(list, word) {
+			t.Errorf("%v: the table lacks %q", want, word)
+		}
+		_, det, _ := e.h.get("/systems/" + itoa(e.id) + "/details")
+		if got := strings.Contains(list, "Restart needed"); got != (want[0] == "Needed") {
+			t.Errorf("%v: the table says restart needed: %v", want, got)
+		}
+		has(t, det, "<dt>Restart</dt>")
+		has(t, det, want...)
 	}
+
+	check("Not known", "save an update login")
+	if dials != 0 {
+		t.Fatal("signed in without a saved login")
+	}
+	e.saveLogin(t, "faith")
+	dials, ran = 0, nil // saving tries the login
+	exit := errors.New("exit 1")
+	out, rerr = head+row+row+row, nil
+	check("Needed")
+	out, rerr = head+row+row, exit
+	check("Not needed")
+	out, rerr = head+row, exit // not Debian or Ubuntu
+	check("Not known")
+	out, rerr = "refused\n", exit
+	check("Not known")
+	for _, c := range ran {
+		if c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" {
+			t.Errorf("a check ran %q", c)
+		}
+	}
+
+	// a wrong password every few minutes would get Lighthouse locked out of the machine
+	derr = errors.New("ssh: handshake failed: ssh: unable to authenticate")
+	check("Not known", "refused")
+	n := dials
+	check("Not known", "refused")
+	if dials != n {
+		t.Error("tried a refused login again")
+	}
+	derr, out, rerr = nil, head+row+row+row, nil
+	e.saveLogin(t, "faith")
+	check("Needed")
+
+	// forgetting the login forgets what was read with it
+	e.h.post(e.creds(), url.Values{"csrf": {e.tok}, "action": {"login-forget"}})
+	check("Not known", "save an update login")
 }
+
+type flagExec struct {
+	out *string
+	err *error
+	ran *[]string
+}
+
+func (f flagExec) Root(_ context.Context, cmd string) (string, error) {
+	*f.ran = append(*f.ran, cmd)
+	return *f.out, *f.err
+}
+func (flagExec) Close() error { return nil }
