@@ -1,13 +1,21 @@
 {{define "content"}}
 {{if not .Part}}{{template "setnav" .}}
+{{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}{{if .Bad}}<p class="msg bad" role="alert">{{.Bad}}</p>{{end}}
 <nav class="seg subseg" aria-label="Show">{{range .Filters}}<a data-swap href="/settings/audit{{if ne .Key "all"}}?f={{.Key}}{{end}}"{{if eq .Key $.F}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 <div class="card auditlog">
 <details open class="ag"><summary>Last 7 days</summary><div class="ain">{{template "auditdays" (pair .Week .F)}}</div></details>
 {{range .Older}}<details class="ag" data-part="/settings/audit?f={{$.F}}&amp;from={{.From.Format "2006-01-02"}}&amp;to={{.To.Format "2006-01-02"}}"><summary>{{.Label}}</summary><div class="ain"><a href="/settings/audit?f={{$.F}}&amp;from={{.From.Format "2006-01-02"}}&amp;to={{.To.Format "2006-01-02"}}">Show</a></div></details>{{end}}
 </div>
+<form method="post" action="/settings/audit" class="card keepform" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<h2>Remove old entries</h2>
+<div class="keeprow"><label>Remove entries older than <input type="number" name="keep_n" min="1" max="87600" value="{{.Keep.N}}" class="num" required></label>
+<label><span class="vh">Unit</span><select name="keep_unit">{{range .Units}}<option value="{{.}}"{{if eq . $.Keep.Unit}} selected{{end}}>{{.}}</option>{{end}}</select></label></div>
+<p class="help">Older entries go when you save, and after that once an hour. They cannot be brought back. The logs of updates and the sign-in activity stay for a year.</p>
+<details><summary>A shorter time needs your password and a code</summary>{{template "code" (codeOpt (alwaysCode $))}}</details>
+<div class="actions"><button>Save</button></div></form>
 {{else}}<p class="backlink"><a href="/settings/audit">Audit</a></p>
 <div id="auditpart" class="card auditlog">{{if .Label}}{{if .Entries}}<ul class="alist">{{range .Entries}}<li{{if .Failed}} class="af"{{end}}><time datetime="{{.TS.Format "2006-01-02T15:04:05Z07:00"}}">{{.TS.Format "15:04"}}</time><div><b>{{.What}}</b>{{if .Detail}} <span>{{.Detail}}</span>{{end}} <small>{{.Who}}</small>
-{{if .Systems}}<details{{if .Failed}} open{{end}}><summary>Each system</summary><ul>{{range .Systems}}<li{{if .Err}} class="af"{{end}}><b>{{.Name}}</b> {{if .Err}}Failed: {{.Err}}{{else if eq .State "skipped"}}Not checked{{else if .Found}}{{plural .Found "update" "updates"}}{{else}}Up to date{{end}}</li>{{end}}</ul></details>{{end}}</div></li>{{end}}</ul>{{else}}<p class="help">Nothing here.</p>{{end}}
+{{if .Systems}}<details{{if .Failed}} open{{end}}><summary>Each system</summary><ul>{{range .Systems}}<li{{if .Err}} class="af"{{end}}><b>{{.Name}}</b> {{if .Err}}Failed: {{.Err}}{{else if eq .State "skipped"}}Not checked{{else if .Found}}{{plural .Found "update" "updates"}}{{else}}Up to date{{end}}</li>{{end}}</ul></details>{{end}}{{if .Times}}<details><summary>Each time</summary><p>{{range $i, $t := .Times}}{{if $i}}, {{end}}{{$t}}{{end}}</p></details>{{end}}</div></li>{{end}}</ul>{{else}}<p class="help">Nothing here.</p>{{end}}
 {{else}}{{template "auditdays" (pair .Days .F)}}{{end}}</div>{{end}}
 {{end}}
 {{define "auditdays"}}{{$f := .P}}{{range .R}}<details class="ad" data-part="/settings/audit?f={{$f}}&amp;from={{.Date}}&amp;to={{.Date}}"><summary><b>{{.Label}}</b> <span>{{.Sum}}</span></summary><div class="ain"><a href="/settings/audit?f={{$f}}&amp;from={{.Date}}&amp;to={{.Date}}">Show</a></div></details>{{else}}<p class="help">Nothing here.</p>{{end}}{{end}}

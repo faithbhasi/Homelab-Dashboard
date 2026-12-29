@@ -33,7 +33,8 @@ const fs = require('fs');
   await page.click('.nfnav button:text-is("Next")');
   ok(/Tick what/.test(await page.textContent('.nferr')), 'nothing picked is said in the step');
   await page.click('.nfpick:has-text("web")'); await next('When');
-  await page.click('label:has-text("Monthly")'); await page.click('.tpday:text-is("28")');
+  await page.click('label:has-text("Monthly")'); await page.click('button[aria-label="Next month"]'); // there the 28th is never in the past
+  await page.click('.tpday:text-is("28")');
   await page.waitForFunction(() => /day 28 of every month/.test(document.querySelector('.nfsum').textContent) && /Next runs/.test(document.querySelector('.nfsum').textContent));
   await page.click('button[aria-label="Hour up"]');
   await page.waitForFunction(() => /04:00/.test(document.querySelector('.nfsum').textContent));

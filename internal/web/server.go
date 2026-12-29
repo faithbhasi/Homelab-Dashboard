@@ -227,6 +227,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /systems/{id}/delete", s.protected(s.systemDelete))
 	s.mux.HandleFunc("POST /systems/{id}/runs-on", s.protected(s.runsOnPost))
 	s.mux.HandleFunc("GET /settings/audit", s.protected(s.auditPage))
+	s.mux.HandleFunc("POST /settings/audit", s.protected(s.auditKeepPost))
 	s.mux.HandleFunc("POST /settings/restore", s.protectedMax(maxBackup+1<<20, s.restorePost))
 	s.moved("/settings/appearance/look", "/settings/appearance")
 	s.mux.HandleFunc("GET /settings/backup", s.protected(s.settings))

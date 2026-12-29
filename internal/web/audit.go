@@ -20,13 +20,13 @@ type auditGroup struct {
 
 // auditGroups divides the days that are kept, so that every date is in exactly one group: the last 7 days, then the
 // weeks (Monday first) up to three back, then calendar months.
-func auditGroups(now time.Time) []auditGroup {
+func auditGroups(now time.Time, days int) []auditGroup {
 	day := func(back int) time.Time { // midnight, on days of 23 and 25 hours too
 		return time.Date(now.Year(), now.Month(), now.Day()-back, 0, 0, 0, 0, now.Location())
 	}
 	gs := []auditGroup{{"Last 7 days", day(6), day(-1)}}
 	mon := (int(now.Weekday()) + 6) % 7 // days since Monday
-	for i := 7; i <= store.AuditDays+1; i++ {
+	for i := 7; i <= days+1; i++ {
 		d := day(i)
 		weeks := (i - mon + 6) / 7
 		months := (now.Year()-d.Year())*12 + int(now.Month()) - int(d.Month())
@@ -64,21 +64,48 @@ type auditEntry struct {
 	Detail    string
 	Failed    bool
 	Systems   []store.CheckSys
+	Times     []string // when each of the checks folded into this line ran
 }
 
 func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	s.renderAudit(w, r, ses, 200, "")
+}
+
+// auditKeepPost sets how long the log is kept and removes what is older at once. A shorter time erases what
+// happened, so it needs a code.
+func (s *Server) auditKeepPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	was, k := s.Store.AuditKeep(), store.Keep{N: formInt(r, "keep_n", 0), Unit: r.FormValue("keep_unit")}
+	if !k.Valid() {
+		s.renderAudit(w, r, ses, 400, "Keep the log for at least 1 hour and at most 10 years.")
+		return
+	}
+	guard := func() (int, string) { return s.guard(r, ses, "audit-keep") }
+	if k.Time() < was.Time() {
+		guard = func() (int, string) { return s.guardStrict(r, ses, "audit-keep") }
+	}
+	if code, msg := guard(); code != 0 {
+		s.renderAudit(w, r, ses, code, msg)
+		return
+	}
+	s.Store.SetSetting("audit_keep", k.String())
+	s.Store.Prune(time.Now())
+	s.Store.Audit(s.actor(ses), "audit-keep", k.String()+", was "+was.String())
+	redirect(w, r, "/settings/audit"+flashParam("settings"))
+}
+
+func (s *Server) renderAudit(w http.ResponseWriter, r *http.Request, ses *Sess, status int, bad string) {
 	now := time.Now()
 	q := r.URL.Query()
 	f := q.Get("f")
 	if !slices.ContainsFunc(auditFilters, func(x struct{ Key, Label string }) bool { return x.Key == f }) {
 		f = "all"
 	}
-	d := map[string]any{"Title": "Settings", "Tab": "audit", "F": f, "Filters": auditFilters}
+	d := map[string]any{"Title": "Settings", "Tab": "audit", "F": f, "Filters": auditFilters, "Bad": bad, "Flash": flashFrom(r), "Keep": s.Store.AuditKeep(), "Units": store.KeepUnits}
 	from, err1 := time.ParseInLocation("2006-01-02", q.Get("from"), time.Local)
 	to, err2 := time.ParseInLocation("2006-01-02", q.Get("to"), time.Local)
 	switch {
 	case err1 != nil || err2 != nil: // the page itself
-		gs := auditGroups(now)
+		gs := auditGroups(now, max(7, int(s.Store.AuditKeep().Time().Hours()/24)))
 		d["Week"] = s.auditDays(gs[0].From, gs[0].To, f, now)
 		var older []auditGroup
 		for _, g := range gs[1:] {
@@ -96,7 +123,7 @@ func (s *Server) auditPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		d["Part"], d["Days"] = true, s.auditDays(from, to.AddDate(0, 0, 1), f, now)
 	}
-	s.render(w, r, ses, "audit", 200, d)
+	s.render(w, r, ses, "audit", status, d)
 }
 
 func (s *Server) auditOf(from, to time.Time, f string) (out []store.AuditRow) {
@@ -189,10 +216,10 @@ func auditEntries(rows []store.AuditRow) (out []auditEntry) {
 	quiet := func(a store.AuditRow) bool {
 		return a.Action == "scan" && a.Actor == "schedule" && !checkFailed(a) && strings.HasSuffix(a.Detail, " 0 new")
 	}
-	n, first := 0, time.Time{}
+	n, first, times := 0, time.Time{}, []string{}
 	for _, a := range rows {
 		if quiet(a) {
-			n, first = n+1, a.TS
+			n, first, times = n+1, a.TS, append(times, a.TS.Format("15:04"))
 		}
 	}
 	folded := false
@@ -206,6 +233,7 @@ func auditEntries(rows []store.AuditRow) (out []auditEntry) {
 			}
 			folded = true
 			e.What, e.Detail = fmt.Sprintf("Checked %d times, nothing new", n), "since "+first.Format("15:04")
+			e.Times = times
 		case a.Check != nil:
 			e.What, e.Detail = checkWords(a.Check, a.Detail)
 			e.Systems = a.Check.Systems
@@ -268,7 +296,7 @@ var auditText = map[string]string{
 	"push-prompt": "Sent a sign-in approval to the phone", "push-denied": "Sign-in approval refused", "push-failed": "Sign-in approval failed", "push-test-ok": "Tested phone approval", "device-signout": "Signed a device out",
 	"reauth": "Confirmed with the identity provider", "reauth-failed": "Identity provider did not confirm",
 	"password-changed": "Changed the password", "totp-changed": "Set up a new authenticator", "totp-enrolled": "Set up the authenticator", "backup-codes-regenerated": "Made new backup codes", "second-check-changed": "Changed the second sign-in step",
-	"security-switches": "Changed when a code is asked", "session-limits": "Changed the sign-out times", "setup": "Set up Lighthouse",
+	"security-switches": "Changed when a code is asked", "session-limits": "Changed the sign-out times", "audit-keep": "Changed how long this log is kept", "setup": "Set up Lighthouse",
 	"system-added": "Added a system", "system-edited": "Changed a system", "system-removed": "Removed a system", "access-saved": "Saved access", "control-enabled": "Allowed power actions", "notify-only": "Changed Notify only",
 	"credential-tested": "Tested a check login", "credential-rotated": "Replaced a check login", "credential-forgotten": "Forgot a check login",
 	"ssh-login-stored": "Saved an update login", "ssh-login-removed": "Forgot an update login", "ssh-login-tested": "Tested an update login", "login-forgotten": "Forgot saved logins", "helper-installed": "Installed the update helper",
