@@ -4,6 +4,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-29
 
+- **Start and Stop** The buttons on the Systems page have a colour and a symbol: green to start, red to stop.
 - **Audit log** You choose how long it is kept, in hours, days or years, under Settings, Audit. The default is still a year. A shorter time asks for password and code.
 - **Checks in the log** A system's recent activity shows its last check, and scheduled checks that found nothing new list the time of each.
 
