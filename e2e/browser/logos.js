@@ -43,6 +43,18 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwA
     return [(await fetch(i.src)).headers.get('content-type'), c.width, c.height, ...x.getImageData(5, 5, 1, 1).data, ...x.getImageData(c.width - 2, c.height - 2, 1, 1).data, window.hit].join();
   });
   check(drawn === 'image/png,256,128,255,0,0,255,255,0,0,255,', 'the SVG became a sharp PNG and ran nothing: ' + drawn);
+  // a GIF is sent as it is, so it keeps moving; one over the limit becomes a still picture and says so
+  const GIF = Buffer.from('R0lGODlhCAAIAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAACAAIAAAIDwABCBxIsKDBgwgTKkwYEAAh+QQBCgABACwAAAAACAAIAIEAAP8AAAAAAAAAAAAIDwABCBxIsKDBgwgTKkwYEAA7', 'base64');
+  const sent = async (buffer) => {
+    const old = await val(5).inputValue();
+    await ctl(5).locator('input[type=file]').setInputFiles({ name: 'a.gif', mimeType: 'image/gif', buffer });
+    await page.waitForFunction(o => { const v = document.querySelectorAll('[data-logoctl] input[name^=logo_]')[5].value; return v && v !== o; }, old, { timeout: 5000 }).catch(() => {});
+    return [await ctl(5).locator('img.ltimg').evaluate(async i => { const r = await fetch(i.src); return r.headers.get('content-type') + (await r.arrayBuffer()).byteLength; }).catch(String), await ctl(5).locator('[data-lnote]').innerText()].join();
+  };
+  const small = await sent(GIF), big = await sent(Buffer.concat([GIF, Buffer.alloc(600 * 1024)]));
+  check(small === 'image/gif' + GIF.length + ',Save to keep it.', 'a GIF keeps moving: ' + small);
+  check(/^image\/png.*still picture/.test(big), 'a GIF over 512 KB becomes a still picture: ' + big);
+  await ctl(5).getByRole('button', { name: 'Remove logo' }).click();
   await ctl(3).locator('input[type=file]').setInputFiles({ name: 'b.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg') });
   await page.waitForTimeout(300);
   check((await val(3).inputValue()) === '' && /could not be read/.test(await ctl(3).locator('[data-lnote]').innerText()), 'a broken SVG is refused');

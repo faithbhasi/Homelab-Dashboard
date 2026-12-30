@@ -1,5 +1,6 @@
 // The Logo box of an app or a system: click it to choose a picture, drop one on it, or focus it and paste. The picture is shrunk to
-// at most 256 px here, uploaded and chosen; Save keeps it. An SVG is drawn into a PNG, so the server never stores one. Without JavaScript the box is a plain file
+// at most 256 px here, uploaded and chosen; Save keeps it. An SVG is drawn into a PNG, so the server never stores one.
+// A GIF is sent as it is, so it keeps moving. Without JavaScript the box is a plain file
 // field that is stored when you save.
 (function () {
   'use strict';
@@ -67,7 +68,8 @@
     var no = function (msg) { part(ctl, 'input[type=file]').value = ''; say(ctl, msg, true); };
     if (!f) { no('That is not a PNG, JPEG, GIF, WebP or SVG picture.'); return; }
     say(ctl, 'Uploading…');
-    shrink(f).then(function (blob) {
+    var gif = f.type === 'image/gif', moves = gif && f.size <= LIMIT; // drawing a GIF keeps only its first frame
+    (moves ? Promise.resolve(f) : shrink(f)).then(function (blob) {
       if (blob.size > LIMIT) { no('That picture is still bigger than 512 KB after shrinking. Use a simpler one.'); return; }
       var fd = new FormData();
       fd.append('csrf', ctl.closest('form').querySelector('input[name=csrf]').value);
@@ -76,7 +78,7 @@
         return r.json().then(function (j) {
           if (!r.ok) { no(j.error || 'Could not add the picture.'); return; }
           set(ctl, 'l:' + j.id, picture(j.id));
-          say(ctl, 'Save to keep it.');
+          say(ctl, (gif && !moves ? 'A GIF over 512 KB becomes a still picture. ' : '') + 'Save to keep it.');
         });
       });
     }).catch(function () { no('That picture could not be read or sent.'); });

@@ -136,7 +136,7 @@ Top to bottom:
 
 Customise opens edit mode at once (owner, 2026-12-29). There you drag and resize widgets on small squares, add widgets, open **Apps and bookmarks**, and change each widget with its settings button. "Which systems show" is removed. "Look and CSS" moves to Settings > Appearance. "Export layout" moves to Settings > Backup.
 
-Logos: one box that accepts paste, drag and drop, or a click to choose. It takes PNG, JPEG, GIF, WebP and SVG; the browser turns each into a small PNG, so the server never stores an SVG. Every system, container, VM and LXC has one in its details. An app or bookmark shows the logo of the system it is linked to until it has its own. Fallback is the first and last letter of the name.
+Logos: one box that accepts paste, drag and drop, or a click to choose. It takes PNG, JPEG, GIF, WebP and SVG; the browser turns each into a small PNG, so the server never stores an SVG. Only a GIF of at most 512 KB is kept as it is, so it moves. Every system, container, VM and LXC has one in its details. An app or bookmark shows the logo of the system it is linked to until it has its own. Fallback is the first and last letter of the name.
 
 ---
 
