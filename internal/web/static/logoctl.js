@@ -13,20 +13,23 @@
     });
     return f;
   }
-  // an SVG as an image, MAX px on the long side. Drawn as an image, its scripts and links do nothing.
+  // an SVG as an image, MAX px on the long side. Drawn as an image, its scripts and links do nothing. Only the text of
+  // its first tag is read and changed: parsed in this page, its styles would be refused by the page's own policy.
   function vector(file) {
     return file.text().then(function (t) {
-      var d = new DOMParser().parseFromString(t, 'image/svg+xml'), s = d.documentElement;
-      if (s.localName !== 'svg') throw new Error('not an SVG');
-      var b = (s.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
-      var w = b[2] || parseFloat(s.getAttribute('width')) || MAX, h = b[3] || parseFloat(s.getAttribute('height')) || w, k = MAX / Math.max(w, h);
-      if (!b[2]) s.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-      s.style.width = s.style.height = ''; // these would win over the size set here
-      s.setAttribute('width', w * k); s.setAttribute('height', h * k);
+      var tag = (/<svg\b[^>]*>/.exec(t) || [])[0], own = /\s(?:viewBox|width|height|style)\s*=\s*("[^"]*"|'[^']*')/g;
+      if (!tag) throw new Error('not an SVG');
+      var attr = function (n) { return (new RegExp('\\s' + n + '\\s*=\\s*("[^"]*"|\'[^\']*\')').exec(tag) || [0, '""'])[1]; };
+      var num = function (n) { return parseFloat(attr(n).slice(1)); };
+      var b = attr('viewBox').slice(1, -1).trim().split(/[\s,]+/).map(Number);
+      var w = b[2] || num('width') || MAX, h = b[3] || num('height') || w, k = MAX / Math.max(w, h);
+      var box = b[2] ? b.join(' ') : '0 0 ' + w + ' ' + h, style = attr('style'), size = ';width:' + w * k + 'px;height:' + h * k + 'px';
+      var first = '<svg viewBox="' + box + '" width="' + w * k + '" height="' + h * k + '" style=' + style.slice(0, -1) + size + style.slice(-1);
+      t = t.replace(tag, function () { return first + tag.slice(4).replace(own, ''); });
       return new Promise(function (ok, no) {
         var i = new Image(w * k, h * k);
         i.onload = function () { ok(i); }; i.onerror = no;
-        i.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(d));
+        i.src = 'data:image/svg+xml,' + encodeURIComponent(t);
       });
     });
   }
