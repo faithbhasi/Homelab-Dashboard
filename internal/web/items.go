@@ -184,7 +184,13 @@ func (s *Server) syncItems(ctx context.Context, t *store.Target, res checks.Resu
 	if l := ownLink(t); l != "" {
 		host.Links = []string{l}
 	}
-	if err := s.Store.SyncItems(t.ID, append([]checks.Found{host}, res.Found...), res.FoundAll); err != nil {
+	found := append([]checks.Found{host}, res.Found...)
+	if t.Kind == "docker" { // until the owner types another group
+		for i := range found[1:] {
+			found[i+1].Group = t.Name
+		}
+	}
+	if err := s.Store.SyncItems(t.ID, found, res.FoundAll); err != nil {
 		return
 	}
 	its, _ := s.Store.Items(t.ID)

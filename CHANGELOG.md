@@ -28,6 +28,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 - **Fixed** A restart no longer drops a scheduled update that is due at that moment, ends a schedule for good, or leaves a job running for ever.
 - **Fixed** A machine that goes silent during its update is given up after a minute, so the other jobs carry on.
 - **Fixed** An update armed for later can be cancelled under Automation without a login.
+- **Containers** start in a group named after their Docker host, not after their Compose project. A group you typed stays.
 - **Next check** shows the real time of each system, also when it has its own interval.
 - **Fixed** A mistyped address is shown as an error. It could stop Lighthouse.
 - **Fixed** A browser tab that was left open can no longer change or remove a newer app, widget, system, script or alert channel.
