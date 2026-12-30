@@ -88,7 +88,7 @@ func (s *Server) healthView(groups []sysGroup) *healthView {
 			h.OK++
 		case r.UpdKind == "pending":
 			h.Waiting++
-		case r.UpdKind == "", r.UpdKind == "unread":
+		case r.UpdKind == "":
 			h.Unknown++
 		default:
 			h.OK++
@@ -195,11 +195,7 @@ func (s *Server) dotRows(cs []card, sys int64) []dotRow {
 		case "updates":
 			d.HC = hcd(id, c.T.Name+": "+plural(c.Pending, "update", "updates")+" waiting").withItems(c.R.Pending).withFoot("Checked " + fmtAgo(c.R.Checked))
 		case "ok":
-			what := ": up to date"
-			if s.hostUnread(&c) {
-				what = ": containers up to date, system not checked"
-			}
-			d.HC = hcd(id, c.T.Name+what, "Last checked", clock(c.R.Checked), "Next check", s.Runner.NextCheck(c.T, c.R.Checked, now).Format("Mon 15:04"))
+			d.HC = hcd(id, c.T.Name+": up to date", "Last checked", clock(c.R.Checked), "Next check", s.Runner.NextCheck(c.T, c.R.Checked, now).Format("Mon 15:04"))
 		default:
 			d.HC = hcd(id, c.T.Name+": not checked yet")
 		}

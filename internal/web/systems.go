@@ -52,7 +52,7 @@ type sysRow struct {
 	Patchable bool
 
 	OSWait    int    // of a host: updates of the machine itself, without those of its containers
-	UpdKind   string // pending, current, failed, local, off, unread (a Docker host whose machine was not looked at) or ""
+	UpdKind   string // pending, current, failed, local, off or ""
 	Pending   int
 	Sec       bool     // one of its pending updates is a security update
 	Items     []string // this container's own pending image updates

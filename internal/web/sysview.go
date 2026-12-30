@@ -297,9 +297,6 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 				host.OSWait = len(checks.Packages(c.R.Pending))
 			}
 		}
-		if host.UpdKind == "current" && s.hostUnread(c) {
-			host.UpdKind = "unread"
-		}
 		host.setState(status, host.UpdKind == "pending" && host.OSWait > 0, restart)
 		host.Restart = s.restartText(c)
 		g := sysGroup{Host: host}

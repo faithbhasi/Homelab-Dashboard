@@ -31,5 +31,3 @@ Home Assistant has no read-only role. A non-administrator token can still call s
 
 ## Docker
 Run a read-only socket proxy beside Docker, for example `tecnativa/docker-socket-proxy` with `CONTAINERS=1 IMAGES=1 INFO=1 POST=0`, and publish its port only to the dashboard.
-
-The proxy shows containers only. For the system updates of the machine itself, whether it needs a restart, and installing updates, Lighthouse signs in to the machine: when you add the Docker host, type that login next to the list of containers. For a host you added before, use **Credentials > Update login**.
