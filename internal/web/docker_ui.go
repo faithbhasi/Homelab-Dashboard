@@ -13,7 +13,7 @@ import (
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
-// Docker start and stop is opt-in per Docker system ("Allow start and stop" on its form). Every
+// Docker start and stop is opt-in per Docker system ("Allow starting and stopping containers" on its form). Every
 // action needs the signed-in person's own password and a fresh authenticator code, typed for that
 // action only. Nothing is remembered between actions.
 

@@ -1009,7 +1009,7 @@ button.tw::before{content:"";display:block;width:6px;height:6px;margin:4px;borde
 button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .nm:has(button.tw[hidden])::before{content:"";width:16px;flex:none}
 .st{display:inline-flex;align-items:center;gap:7px}.dot{width:8px;height:8px;margin:0;flex:none}
-.upl{color:var(--warn);font-weight:600;text-decoration:none}.upl:hover{text-decoration:underline}.upl.sec,.upl.bad{color:var(--bad)}.upl.mut{color:var(--mut);font-weight:inherit;text-decoration:underline}
+.upl{color:var(--warn);font-weight:600;text-decoration:none}.upl:hover{text-decoration:underline}.upl.sec,.upl.bad{color:var(--bad)}
 .systbl .acts{text-align:right}.systbl .pow{min-width:66px;text-align:center}.systbl .pow svg{margin-right:5px;vertical-align:0}.systbl .pstart{color:var(--ok);background:var(--okbg);border-color:transparent}.systbl .pstop{color:var(--bad);background:var(--badbg);border-color:transparent}.systbl .pow:hover{border-color:currentColor}.systbl td.acts .more{margin-left:4px;padding:4px 8px}
 .systbl td.acts .dropmenu{text-align:left}
 .res:not(table){color:var(--bad);white-space:normal}
