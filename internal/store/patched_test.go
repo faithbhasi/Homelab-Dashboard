@@ -40,3 +40,27 @@ func TestLastPatchedIsDetectedBetweenChecks(t *testing.T) {
 		t.Errorf("history: %+v", h.Detected)
 	}
 }
+
+// A container that was never seen changing has at least the day it was created. A real update replaces that, and
+// creating it again with the same image does not.
+func TestAContainerStartsWithTheDayItWasCreated(t *testing.T) {
+	s := open(t)
+	tid, _ := s.CreateTarget("VM", "docker", map[string]string{"url": "http://p"})
+	sync := func(image string, created time.Time) ItemInfo {
+		t.Helper()
+		if err := s.SyncItems(tid, []checks.Found{{Kind: "container", Key: "web", Name: "web", Version: image, Created: created}}, true); err != nil {
+			t.Fatal(err)
+		}
+		return item(t, s, tid, "web").Detected
+	}
+	day := time.Now().Add(-10 * 24 * time.Hour)
+	if d := sync("a", day); d.Patched != day.Unix() || d.PatchedBy == "" {
+		t.Fatalf("%+v", d)
+	}
+	if d := sync("a", time.Now()); d.Patched != day.Unix() {
+		t.Errorf("created again with the same image: %+v", d)
+	}
+	if d := sync("b", time.Now()); d.Patched < time.Now().Add(-time.Minute).Unix() {
+		t.Errorf("a new image: %+v", d)
+	}
+}

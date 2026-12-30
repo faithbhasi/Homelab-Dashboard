@@ -159,4 +159,11 @@ func TestLastUpdatesNamesTheNewestSuccess(t *testing.T) {
 	if _, ok := got[itoa(tid)]; ok {
 		t.Fatal("updating a container does not patch its host")
 	}
+	// the job of a machine carries the machine's name, which can change later
+	if err := st.SaveJob(&jobs.Job{Name: "OS", Kind: jobs.KindOS, TargetID: tid, Action: "update", Subject: "host", Trust: jobs.TrustManual, State: jobs.Preview, LastRun: now, LastOK: true, Finished: now}); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.LastUpdates(); !got[itoa(tid)].Equal(now) {
+		t.Fatalf("the update of the machine itself: %v", got)
+	}
 }

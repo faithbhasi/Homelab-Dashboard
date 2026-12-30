@@ -28,9 +28,13 @@ func TestADockerHostTellsWhichSystemUpdatesWait(t *testing.T) {
 	apt := "Listing...\ndocker-ce/noble 5:28.1.0 amd64 [upgradable from: 5:27.0.0]\nopenssl/noble 3.0.14 amd64 [upgradable from: 3.0.13]\n"
 	var aerr, derr error
 	var ran []string
+	history := "1765594800\n"
 	e.h.srv.Sched.Dial = func(context.Context, string, ssh.PublicKey, patch.Cred) (patch.Executor, error) {
 		return cmdExec(func(c string) (string, error) {
 			ran = append(ran, c)
+			if strings.Contains(c, "/var/log/apt/history.log") {
+				return history, nil
+			}
 			if strings.Contains(c, "'apt'") {
 				return apt, aerr
 			}
@@ -67,13 +71,16 @@ func TestADockerHostTellsWhichSystemUpdatesWait(t *testing.T) {
 		t.Fatalf("waiting: %q", got)
 	}
 	for _, c := range ran {
-		if c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" && c != "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'" {
+		if c != "'sh' '-c' "+shq(checks.AptHistory) && c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" && c != "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'" {
 			t.Errorf("a check ran %q", c)
 		}
 	}
 
 	cs, _ := e.h.srv.cards()
 	host := e.h.srv.buildSystems(cs, nil)[0].Host
+	if host.Patched.Unix() != 1765594800 {
+		t.Errorf("last patched, from the machine itself: %v %s", host.Patched, host.PatchedBy)
+	}
 	if host.State != "warn" || host.OSWait != 2 {
 		t.Errorf("the row of the machine: %s, %d", host.State, host.OSWait)
 	}
@@ -109,3 +116,5 @@ func TestADockerHostTellsWhichSystemUpdatesWait(t *testing.T) {
 		t.Errorf("up to date: %q", got)
 	}
 }
+
+func shq(s string) string { return patch.ShellLine([]string{s}) }

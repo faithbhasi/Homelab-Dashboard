@@ -4,6 +4,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-30
 
+- **Last patched** shows the updates of a machine that Lighthouse installed. They were recorded but never shown. For a Docker host with a saved login it also shows updates you installed by hand, and a container starts with the day it was created. Hover over the date to see how it is known.
 - **Docker hosts** show the system updates that wait on the machine itself, Docker included, when an update login is saved. They count, alert and join Update all like the others. If its SSH key is restricted, copy `lighthouse-ssh-gate` to the machine again.
 - **Security** Wrong passwords and codes sent at the same moment are counted one by one, so the limit on guesses holds.
 - **Security** The Proxmox token of a scheduled power action is forgotten when the address or certificate of its server changes, as saved logins were already. Arm the schedule again after such a change.

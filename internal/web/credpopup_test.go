@@ -313,7 +313,7 @@ func TestACheckReadsOnlyTheRestartFlagWithTheUpdateLogin(t *testing.T) {
 	out, rerr = "refused\n", exit
 	check("Not known")
 	for _, c := range ran {
-		if c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" && c != "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'" {
+		if c != "'sh' '-c' "+shq(checks.AptHistory) && c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" && c != "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'" {
 			t.Errorf("a check ran %q", c)
 		}
 	}

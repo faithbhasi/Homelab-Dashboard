@@ -31,6 +31,7 @@ type dockerContainer struct {
 	Names      []string
 	Image      string
 	ImageID    string
+	Created    int64
 	State      string
 	Status     string
 	Labels     map[string]string

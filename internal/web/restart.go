@@ -20,8 +20,8 @@ func restartKey(tid int64) string { return store.RestartPrefix + strconv.FormatI
 
 var dfRow = regexp.MustCompile(`(?m)\s(\d+%|-)\s+/\S*\s*$`)
 
-// readHost asks a Docker host whether it waits for a restart and which system updates wait, with its saved update login.
-// The owner allowed these two reads on 2026-12-29 and 2026-12-30; a check does nothing else with that login. df is used
+// readHost asks a Docker host whether it waits for a restart, which system updates wait and when the last ones were installed, with
+// its saved update login. The owner allowed these reads on 2026-12-29 and 2026-12-30; a check does nothing else with that login. df is used
 // because the restricted SSH key already allows it: it prints a row for each path that is there.
 func (s *Server) readHost(ctx context.Context, t *store.Target, res *checks.Result) {
 	if t.Kind != "docker" || s.Store.Cred(sched.SSHCredKey(t.ID)) == "" || s.Store.Setting(restartKey(t.ID), "") == "refused" {
@@ -62,6 +62,10 @@ func (s *Server) readHost(ctx context.Context, t *store.Target, res *checks.Resu
 			s.keepPackages(t, res)
 		}
 		return
+	}
+	// a restricted SSH key refuses this one, and then only updates made by Lighthouse have a date
+	if out, err := patch.Run(ctx, ex, false, "sh", "-c", checks.AptHistory); err == nil {
+		res.Patched = checks.HistoryTime(out)
 	}
 	// shortcut: apt answers from the lists the machine fetched last, run apt-get update first if they turn out too old
 	out, err = patch.Run(ctx, ex, false, "env", "LC_ALL=C", "apt", "list", "--upgradable")
