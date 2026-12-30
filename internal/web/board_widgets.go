@@ -77,7 +77,7 @@ func (s *Server) widgetAdd(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		return
 	}
 	for _, x := range add {
-		x.ID = nextWidgetID(ws)
+		x.ID = s.nextWidgetID(ws)
 		ws = append(ws, x)
 	}
 	s.saveWidgets(ws)
@@ -142,7 +142,7 @@ func (s *Server) widgetDuplicate(w http.ResponseWriter, r *http.Request, ses *Se
 		return
 	}
 	cp := ws[i]
-	cp.ID = nextWidgetID(ws)
+	cp.ID = s.nextWidgetID(ws)
 	cp.Opt = map[string]string{}
 	for k, v := range ws[i].Opt {
 		cp.Opt[k] = v
@@ -203,7 +203,7 @@ func (s *Server) presetApply(w http.ResponseWriter, r *http.Request, ses *Sess) 
 	var ws []Widget
 	var places map[string]Place
 	if p, ok := presetFor(key); ok {
-		ws, places = p.build()
+		ws, places = p.build(s.nextWidgetID(s.loadWidgets()))
 	} else if ws, places, ok = s.boardBefore(); !ok || key != "before" {
 		s.fail(w, r, ses, 400, "Unknown preset.")
 		return

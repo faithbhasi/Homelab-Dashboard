@@ -61,7 +61,7 @@ func (s *Store) SaveScript(id int64, name, body string) (int64, error) {
 		if n >= MaxScripts {
 			return 0, errors.New("that is the most scripts Lighthouse keeps (30). Remove one first")
 		}
-		r, err := s.db.Exec(`INSERT INTO scripts(name,body,created) VALUES(?,?,?)`, name, body, ts(time.Now()))
+		r, err := s.db.Exec(`INSERT INTO scripts(id,name,body,created) VALUES(`+newID("scripts")+`,?,?,?)`, name, body, ts(time.Now()))
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE") {
 				return 0, errors.New("a script with that name already exists")

@@ -1273,3 +1273,13 @@ ol.arrange li.newwg{display:grid;grid-template-columns:repeat(auto-fill,minmax(m
 @container (max-width:420px){.res :is(th,td):nth-child(4){display:none}.res :is(th,td){padding-left:.4rem;padding-right:.4rem}.res td.name{min-width:3.5rem}}
 .setnav>button{align-self:center;margin-left:10px}@media(max-width:640px){.setnav>button{margin-left:4px;position:sticky;right:0;flex:none}}
 .setnav .dropmenu a{border-bottom:0;margin:0;color:inherit;font-weight:500}
+
+/* long names give way before a button does */
+/* one line, cut only when the table has no room left */
+@media(min-width:641px){.systbl .nmt,.c-host span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;white-space:normal;word-break:break-all;min-width:6rem;max-width:15rem}.c-host span{min-width:4rem;max-width:11rem}}
+h1,h2,h3{overflow-wrap:break-word}
+button,.btn{max-width:100%}.actions button,.actions .btn{white-space:normal;overflow-wrap:anywhere}
+.wghead h2,.allowrow>*{min-width:0;overflow-wrap:anywhere}.wghead form{flex:none}
+@media(max-width:640px){
+ table.plain td.name{overflow-wrap:anywhere;min-width:6rem}
+}

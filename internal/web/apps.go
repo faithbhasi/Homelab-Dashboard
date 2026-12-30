@@ -379,13 +379,7 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	act := r.FormValue("act")
 	if r.FormValue("name_new") != "" || r.FormValue("url_new") != "" {
-		next := 1
-		for _, a := range apps {
-			if a.ID >= next {
-				next = a.ID + 1
-			}
-		}
-		a, msg := read("new", App{ID: next})
+		a, msg := read("new", App{ID: s.Store.NewTileID()})
 		if msg != "" {
 			s.fail(w, r, ses, 400, msg)
 			return

@@ -19,7 +19,11 @@ type pveApt struct {
 // Needs Sys.Audit (pve-manager >= 9.2.31) or Sys.Modify on older versions.
 func Proxmox(ctx context.Context, c *http.Client, baseURL, node, tokenID, secret string) Result {
 	r := Result{System: "proxmox:" + node, Checked: time.Now()}
-	req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("%s/api2/json/nodes/%s/apt/update", baseURL, url.PathEscape(node)), nil)
+	req, err := newRequest(ctx, "GET", fmt.Sprintf("%s/api2/json/nodes/%s/apt/update", baseURL, url.PathEscape(node)), nil)
+	if err != nil {
+		r.Err = err
+		return r
+	}
 	req.Header.Set("Authorization", fmt.Sprintf("PVEAPIToken=%s=%s", tokenID, secret))
 	resp, err := c.Do(req)
 	if err != nil {
@@ -77,7 +81,10 @@ func ProxmoxCheck(ctx context.Context, c *http.Client, baseURL, node, tokenID, s
 }
 
 func ProxmoxResources(ctx context.Context, c *http.Client, baseURL, tokenID, secret string) ([]Resource, error) {
-	req, _ := http.NewRequestWithContext(ctx, "GET", baseURL+"/api2/json/cluster/resources", nil)
+	req, err := newRequest(ctx, "GET", baseURL+"/api2/json/cluster/resources", nil)
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Set("Authorization", fmt.Sprintf("PVEAPIToken=%s=%s", tokenID, secret))
 	resp, err := c.Do(req)
 	if err != nil {

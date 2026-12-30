@@ -155,6 +155,22 @@ const fs = require('fs');
     await page.waitForTimeout(400); // colours fade
     await shot('systems-' + th, true);
   }
+  // a long name gives way before a button leaves the screen
+  const sys = await page.locator('.systbl tr.host a[href$="/power/reboot"]').first().getAttribute('href');
+  for (const p of ['/', '/systems', '/automation?view=schedules', sys, sys.replace('power/reboot', 'updates'), sys.replace('power/reboot', 'delete')]) {
+    await page.goto(base + p);
+    const out = await page.evaluate(() => {
+      const long = 'immich_machine_learning_production_backup_server_number_two', w = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT), all = [];
+      while (w.nextNode()) all.push(w.currentNode);
+      for (const n of all) if (/\S/.test(n.textContent) && !n.parentElement.closest('.hcard,[popover]')) {
+        if (n.parentElement.closest('.nmt, h2, td b')) n.textContent = long;
+        else n.textContent = n.textContent.replace(/Docker-VM|pve1/g, long);
+      }
+      return [...document.querySelectorAll('main button, main a.btn, main h2')].filter(e => e.checkVisibility() && !e.closest('.setnav,[popover]') && (e.getBoundingClientRect().right > (e.closest('.card') ? e.closest('.card').getBoundingClientRect().right : innerWidth) + 1 || e.scrollWidth > e.clientWidth + 2)).map(e => e.textContent.trim().slice(0, 30));
+    });
+    is(!out.length, 'a long name does not fit on ' + p + ': ' + out);
+    await shot('long-' + p.replace(/\W+/g, '-'));
+  }
   if (errors.length) bad('console errors ' + errors.join('|'));
   console.log(`${W}: systems ${failed ? 'FAILED' : 'ok'}`);
   await browser.close(); process.exit(failed ? 1 : 0);

@@ -10,8 +10,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 )
 
 // A read-only JSON summary for Home Assistant (a REST sensor) and the like. It has its own token, separate from
@@ -89,7 +87,7 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	case out.Pending > 0:
 		out.Status = "updates"
 	}
-	out.NextScan = runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))
+	out.NextScan = s.Runner.NextScan(time.Now())
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	json.NewEncoder(w).Encode(out)
 }

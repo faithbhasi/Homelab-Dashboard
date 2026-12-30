@@ -248,7 +248,7 @@ func (s *Server) layoutImport(w http.ResponseWriter, r *http.Request, ses *Sess)
 	}
 	s.appsMu.Lock()
 	defer s.appsMu.Unlock()
-	s.saveApps(append(f.Apps, noIDs(f.Bookmarks)...)) // saveApps gives each a free id
+	s.saveApps(noIDs(append(f.Apps, f.Bookmarks...))) // saveApps gives each a free id
 	s.saveWidgets(f.Widgets)
 	s.Store.Audit(s.actor(ses), "layout-import", fmt.Sprintf("%d apps, %d widgets", len(f.Apps)+len(f.Bookmarks), len(f.Widgets)))
 	redirect(w, r, "/settings/backup"+flashParam("imported"))

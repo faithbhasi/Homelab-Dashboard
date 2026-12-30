@@ -18,6 +18,9 @@ var hostPowerCmds = map[string]struct{ cmd, class, label, done string }{
 	"shutdown": {"systemctl poweroff", "power_shutdown", "Shut down", "is shutting down"},
 }
 
+// canReboot: Home Assistant and TrueNAS are watched through their own API, so there is no SSH login to restart them with.
+func canReboot(kind string) bool { return patchable[kind] && kind != "homeassistant" }
+
 func (s *Server) registerHostPowerRoutes() {
 	s.mux.HandleFunc("GET /systems/{id}/power/{action}", s.protected(s.hostPowerPage))
 	s.mux.HandleFunc("POST /systems/{id}/power/{action}", s.protected(s.hostPowerRun))
@@ -27,7 +30,7 @@ func (s *Server) hostPowerRender(w http.ResponseWriter, r *http.Request, ses *Se
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	t, err := s.Store.Target(id)
 	hp, ok := hostPowerCmds[r.PathValue("action")]
-	if err != nil || !ok {
+	if err != nil || !ok || !canReboot(t.Kind) {
 		s.fail(w, r, ses, 404, "No such system or action.")
 		return
 	}
@@ -43,7 +46,7 @@ func (s *Server) hostPowerRun(w http.ResponseWriter, r *http.Request, ses *Sess)
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	hp, ok := hostPowerCmds[r.PathValue("action")]
 	t, err := s.Store.Target(id)
-	if err != nil || !ok {
+	if err != nil || !ok || !canReboot(t.Kind) {
 		s.fail(w, r, ses, 404, "No such system or action.")
 		return
 	}
@@ -70,20 +73,24 @@ func (s *Server) hostPowerRun(w http.ResponseWriter, r *http.Request, ses *Sess)
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	ex, err := s.Sched.Dial(ctx, addr, hk, cred)
+	failed := func(msg string) {
+		s.Store.Audit(s.actor(ses), "host-"+r.PathValue("action")+"-failed", t.Name+": "+msg)
+		s.hostPowerRender(w, r, ses, msg, 502)
+	}
 	if err != nil {
-		s.hostPowerRender(w, r, ses, "Could not sign in to "+addr+": "+sched.Plain(err), 502)
+		failed("Could not sign in to " + addr + ": " + sched.Plain(err))
 		return
 	}
 	defer ex.Close()
 	// the connection ends when the machine goes down, so an error after the command was sent is expected
 	_, cerr := ex.Root(ctx, hp.cmd)
+	if cerr != nil && !strings.Contains(strings.ToLower(cerr.Error()), "eof") && !strings.Contains(strings.ToLower(cerr.Error()), "closed") && !strings.Contains(strings.ToLower(cerr.Error()), "reset") {
+		failed("The command failed: " + sched.Plain(cerr))
+		return
+	}
 	s.Store.Audit(s.actor(ses), "host-"+r.PathValue("action"), t.Name)
 	if s.Store.Setting(restartKey(t.ID), "") == "yes" {
 		s.Store.SetSetting(restartKey(t.ID), "") // read again at the next check
-	}
-	if cerr != nil && !strings.Contains(strings.ToLower(cerr.Error()), "eof") && !strings.Contains(strings.ToLower(cerr.Error()), "closed") && !strings.Contains(strings.ToLower(cerr.Error()), "reset") {
-		s.hostPowerRender(w, r, ses, "The command failed: "+sched.Plain(cerr), 502)
-		return
 	}
 	redirect(w, r, "/systems"+flashParam("host-"+r.PathValue("action")))
 }

@@ -48,7 +48,7 @@
   <noscript><button class="secondary">Apply</button></noscript>
 </form>
 {{if .Items}}
-<div class="scroll"><table class="plain autolist"><thead><tr><th>Name</th><th>State</th><th>Next run</th><th>Last run</th><th></th></tr></thead><tbody>
+<div class="scroll"><table class="plain autolist jobtbl"><thead><tr><th>Name</th><th>State</th><th>Next run</th><th>Last run</th><th></th></tr></thead><tbody>
 {{range .Items}}{{if eq .Kind "found"}}<tr class="sysrow"><td class="name"><b>{{.Name}}</b><br><span class="help">{{.Target}}</span></td>
 <td><span class="pill ok">on</span><br><span class="help">As soon as one is found</span></td><td><span class="help">-</span></td><td><span class="help">-</span></td>
 <td class="acts"><a class="btn secondary sm" href="/systems/{{.ID}}/updates#auto">Change</a></td></tr>

@@ -3,8 +3,6 @@ package web
 import (
 	"fmt"
 	"time"
-
-	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 )
 
 // startedAt is when this process started, for the health widget.
@@ -28,7 +26,7 @@ func (s *Server) healthRows() []healthRow {
 		}
 		add("Last check", fmtAgo(last), tone, "")
 	}
-	add("Next check", runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00")).Format("Mon 15:04"), "ok", "")
+	add("Next check", s.Runner.NextScan(time.Now()).Format("Mon 15:04"), "ok", "")
 	n := 0
 	if chans, err := s.Store.Channels(); err == nil {
 		n = len(chans)

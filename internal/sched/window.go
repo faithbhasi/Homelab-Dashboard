@@ -118,7 +118,7 @@ func (s *Scheduler) SyncWindow(ctx context.Context, tg *store.Target, actor stri
 				mode = "proxmox" // it runs after its guests
 			}
 			want["os"] = &jobs.Job{Name: "Scheduled OS update on " + tg.Name, Kind: jobs.KindOS, Action: "update", Subject: tg.Name,
-				Label: "Scheduled OS update of " + tg.Name, Params: map[string]string{"reboot": "never", "mode": mode, "target_name": tg.Name, "self": s.Own(ctx, tg)}}
+				Label: "Scheduled OS update of " + tg.Name, Params: map[string]string{"by": "schedule", "reboot": "never", "mode": mode, "target_name": tg.Name, "self": s.Own(ctx, tg)}}
 		}
 		if w.Containers && tg.Kind == "docker" {
 			items, err := checks.DockerContainers(ctx, s.DockerClient(), tg.Config["url"])

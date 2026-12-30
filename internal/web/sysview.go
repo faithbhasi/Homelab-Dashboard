@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
@@ -273,7 +272,6 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 			items[i.TargetID] = append(items[i.TargetID], i)
 		}
 	}
-	next := runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))
 	var out []sysGroup
 	for i := range cs {
 		c := &cs[i]
@@ -396,6 +394,11 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 				}
 			}
 		}
+		var checked time.Time
+		if c.R != nil {
+			checked = c.R.Checked
+		}
+		next := s.Runner.NextCheck(c.T, checked, time.Now())
 		s.hoverFor(&g.Host, next)
 		for i := range g.Children {
 			s.hoverFor(&g.Children[i], next)

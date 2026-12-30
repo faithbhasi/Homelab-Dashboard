@@ -42,7 +42,7 @@
 <h2>Containers</h2>
 {{if .CtrErr}}<p class="msg bad">{{.CtrErr}}</p>{{end}}
 {{if .Ctrs}}
-<table class="plain"><thead><tr><th>Container</th><th>Image</th><th>Lighthouse may update it</th><th></th></tr></thead><tbody>
+<table class="plain jobtbl"><thead><tr><th>Container</th><th>Image</th><th>Lighthouse may update it</th><th></th></tr></thead><tbody>
 {{range .Ctrs}}<tr><td><b>{{.Name}}</b>{{if .Pending}} <span class="pill updates">update pending</span>{{end}}</td><td>{{.Image}}</td>
 <td colspan="2"><form method="post" action="/systems/{{$.T.ID}}/policy" class="allowrow"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/systems/{{$.T.ID}}/updates"><input type="hidden" name="item" value="c:{{.Name}}"><input type="hidden" name="allow_set" value="1">
 <label class="check"><input type="checkbox" name="allow" value="1"{{if ne .Policy "never"}} checked{{end}}> Allow Lighthouse to update this container</label>

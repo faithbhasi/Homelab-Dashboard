@@ -481,6 +481,9 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 		if force {
 			q += "&force=1"
 		}
+		if n := localPath(r.FormValue("next"), ""); n != "" {
+			q += "&next=" + urlQuery(n)
+		}
 		return "/updates/start?" + q
 	}
 	type alsoOS struct{ Name, URL string }

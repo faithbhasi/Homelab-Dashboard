@@ -99,7 +99,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 			}
 			return
 		},
-		"hcd": hcd, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "day": func(t time.Time) string { return t.Format("2 Jan 2006") }, "share": func(a, b int64) int64 { return a * 100 / b }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun, "tileOf": tileOf, "logoCtl": logoCtl, "needCode": s.needCode, "maybeCode": s.maybeCode, "alwaysCode": s.alwaysCode, "taskCode": s.taskCode, "asks": s.asksAny, "codeOpt": func(c codeAsk) codeAsk { c.Req = false; return c },
+		"hcd": hcd, "canReboot": canReboot, "orStr": orStr, "uid": uid, "sq": sq, "pair": func(r, p any) map[string]any { return map[string]any{"R": r, "P": p} }, "day": func(t time.Time) string { return t.Format("2 Jan 2006") }, "share": func(a, b int64) int64 { return a * 100 / b }, "lp": func(l, p any) map[string]any { return map[string]any{"L": l, "P": p} }, "plural": plural, "add1": func(i int) int { return i + 1 }, "sub": func(a, b int) int { return a - b }, "noteTone": noteTone, "noun": noun, "tileOf": tileOf, "logoCtl": logoCtl, "needCode": s.needCode, "maybeCode": s.maybeCode, "alwaysCode": s.alwaysCode, "taskCode": s.taskCode, "asks": s.asksAny, "codeOpt": func(c codeAsk) codeAsk { c.Req = false; return c },
 	}
 	entries, err := fs.Glob(assets, "templates/*.html")
 	if err != nil {
@@ -532,6 +532,7 @@ var flashes = map[string]string{
 	"task-storage-on":  "Tokens you arm from now on are kept encrypted, so those tasks survive a restart. Re-arm each task once to store its token.",
 	"task-storage-off": "Back to memory only. Every stored token was erased.",
 	"script-saved":     "Script saved.",
+	"script-in-use":    "Script saved. Its schedules run the new commands from their next run.",
 	"script-deleted":   "Script removed.",
 	"script-started":   "Started. This page refreshes while it runs.",
 	"task-paused":      "Paused.",

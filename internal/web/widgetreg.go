@@ -51,14 +51,15 @@ func widgetDef(key string) (wdef, bool) {
 
 const maxWidgets = 80
 
-func nextWidgetID(ws []Widget) int {
-	n := 1
+const settingLastWidget = "last_id:widgets"
+
+// nextWidgetID is a number that no widget had before, so a tab that still shows a removed one cannot change another.
+func (s *Server) nextWidgetID(ws []Widget) int {
+	n, _ := strconv.Atoi(s.Store.Setting(settingLastWidget, "0"))
 	for _, x := range ws {
-		if x.ID >= n {
-			n = x.ID + 1
-		}
+		n = max(n, x.ID)
 	}
-	return n
+	return n + 1
 }
 
 // ---- presets: a list of widgets with places
@@ -93,13 +94,13 @@ func presetFor(key string) (preset, bool) {
 	return preset{}, false
 }
 
-// build turns a preset into widgets (ids from 1) and their places.
-func (p preset) build() ([]Widget, map[string]Place) {
+// build turns a preset into widgets, numbered from first, and their places.
+func (p preset) build(first int) ([]Widget, map[string]Place) {
 	var ws []Widget
 	pl := map[string]Place{}
 	for i, it := range p.Items {
-		ws = append(ws, Widget{ID: i + 1, Type: it.Type})
-		pl["w"+strconv.Itoa(i+1)] = Place{it.X, it.Y, it.W, it.H}
+		ws = append(ws, Widget{ID: first + i, Type: it.Type})
+		pl["w"+strconv.Itoa(first+i)] = Place{it.X, it.Y, it.W, it.H}
 	}
 	return ws, pl
 }
@@ -160,7 +161,7 @@ func (s *Server) migrateBoard() {
 		s.Store.SetSetting(settingBoardBefore, string(j))
 	}
 	def, _ := presetFor("default")
-	ws, places := def.build()
+	ws, places := def.build(1)
 	table, last := ws[len(ws)-1], places["w"+strconv.Itoa(len(ws))]
 	ws = ws[:len(ws)-1]
 	have := map[string]*Widget{}

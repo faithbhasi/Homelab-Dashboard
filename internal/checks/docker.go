@@ -41,7 +41,10 @@ type dockerContainer struct {
 }
 
 func getJSON(ctx context.Context, c *http.Client, url string, out any) error {
-	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+	req, err := newRequest(ctx, "GET", url, nil)
+	if err != nil {
+		return err
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return err

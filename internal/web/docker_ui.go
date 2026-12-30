@@ -2,7 +2,9 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -43,6 +45,16 @@ func (s *Server) renderContainers(w http.ResponseWriter, r *http.Request, ses *S
 	s.renderSystems(w, r, ses, errMsg, status)
 }
 
+// noAnswer says why nothing was done when a machine could not be asked. A machine that is off is not one that lost its
+// containers or guests.
+func noAnswer(name string, err error) string {
+	var down *url.Error
+	if errors.As(err, &down) {
+		return name + " does not answer, so nothing was changed. Is the machine on? (" + down.Err.Error() + ")"
+	}
+	return "Lighthouse could not read " + name + ", so nothing was changed: " + err.Error()
+}
+
 func isSelf(c checks.Container) bool  { return checks.IsSelf(c) }
 func isProxy(c checks.Container) bool { return checks.IsProxy(c) }
 
@@ -77,7 +89,13 @@ func (s *Server) containerAct(w http.ResponseWriter, r *http.Request, ses *Sess)
 			ct = &items[i]
 		}
 	}
-	if err != nil || ct == nil {
+	if err != nil {
+		msg := noAnswer(t.Name, err)
+		s.Store.Audit(s.actor(ses), "container-"+action+"-failed", msg)
+		s.renderContainers(w, r, ses, msg, 502)
+		return
+	}
+	if ct == nil {
 		s.renderContainers(w, r, ses, "That container was not found on "+t.Name+".", 404)
 		return
 	}

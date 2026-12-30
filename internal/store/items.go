@@ -181,6 +181,12 @@ func (s *Store) SaveTiles(kind string, ts []Tile) error {
 	return tx.Commit()
 }
 
+// NewTileID is the number for the next tile.
+func (s *Store) NewTileID() (n int) {
+	s.db.QueryRow(`SELECT ` + newID("apps")).Scan(&n)
+	return
+}
+
 func writeTiles(tx *sql.Tx, kind string, ts []Tile) error {
 	if _, err := tx.Exec(`DELETE FROM apps WHERE kind=?`, kind); err != nil {
 		return err
