@@ -18,17 +18,19 @@ const restartNote = "reboot required" // what the check of a Debian or Ubuntu sy
 
 func restartKey(tid int64) string { return store.RestartPrefix + strconv.FormatInt(tid, 10) }
 
+func bootKey(tid int64) string { return store.BootPrefix + strconv.FormatInt(tid, 10) }
+
 var dfRow = regexp.MustCompile(`(?m)\s(\d+%|-)\s+/\S*\s*$`)
 
-// readHost asks a Docker host whether it waits for a restart, which system updates wait and when the last ones were installed, with
+// readHost asks a Docker host whether it waits for a restart, how long it is up, which system updates wait and when the last ones were installed, with
 // its saved update login. The owner allowed these reads on 2026-12-29 and 2026-12-30; a check does nothing else with that login. df is used
 // because the restricted SSH key already allows it: it prints a row for each path that is there.
 func (s *Server) readHost(ctx context.Context, t *store.Target, res *checks.Result) {
 	if t.Kind != "docker" || s.Store.Cred(sched.SSHCredKey(t.ID)) == "" || s.Store.Setting(restartKey(t.ID), "") == "refused" {
 		return // a refused login is not tried again until it is saved again, or the machine may lock Lighthouse out
 	}
-	found := "unknown"
-	defer func() { s.Store.SetSetting(restartKey(t.ID), found) }()
+	found, boot := "unknown", ""
+	defer func() { s.Store.SetSetting(restartKey(t.ID), found); s.Store.SetSetting(bootKey(t.ID), boot) }()
 	addr, hk, err := sched.SSHEndpoint(t)
 	if err != nil {
 		return
@@ -56,6 +58,13 @@ func (s *Server) readHost(ctx context.Context, t *store.Target, res *checks.Resu
 		found = "yes"
 	case err != nil && rows == 2:
 		found = "no"
+	}
+	// tail is allowed by the restricted SSH key too. The start is kept, not the uptime: that grows until the next check
+	if out, err := patch.Run(ctx, ex, false, "tail", "-n", "1", "/proc/uptime"); err == nil {
+		up, _, _ := strings.Cut(out, ".")
+		if n, err := strconv.ParseInt(up, 10, 64); err == nil && n > 0 {
+			boot = strconv.FormatInt(time.Now().Unix()-n, 10)
+		}
 	}
 	if found == "unknown" { // not Debian or Ubuntu, or it stopped answering
 		if ctx.Err() != nil {

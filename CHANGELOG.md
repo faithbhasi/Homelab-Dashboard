@@ -4,6 +4,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-30
 
+- **Uptime** A Docker host with a saved update login shows how long the machine itself is up.
 - **Logos** Every system, container, VM and LXC can have a logo: click its name and use the Logo box. It shows in the systems table on both pages, and apps and bookmarks linked to it use it until they have their own.
 - **Logos** can be SVG files too. Your browser turns them into a PNG before they are sent.
 - **Last patched** shows the updates of a machine that Lighthouse installed. They were recorded but never shown. For a Docker host with a saved login it also shows updates you installed by hand, and a container starts with the day it was created. Hover over the date to see how it is known.

@@ -293,6 +293,9 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 		host.OSWait = host.Pending
 		if c.T.Kind == "docker" { // the rows of its containers say what waits for them
 			host.OSWait = 0
+			if boot, _ := strconv.ParseInt(s.Store.Setting(bootKey(c.T.ID), ""), 10, 64); boot > 0 && c.R != nil && c.R.OK {
+				host.R.Uptime = max(0, time.Now().Unix()-boot)
+			}
 			if c.R != nil {
 				host.OSWait = len(checks.Packages(c.R.Pending))
 			}

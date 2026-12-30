@@ -31,7 +31,7 @@ func TestStartAndStopOverSSHWhenTheProxyIsReadOnly(t *testing.T) {
 	ran := func() string {
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		e.cmds = slices.DeleteFunc(e.cmds, func(c string) bool { return strings.Contains(c, "reboot-required") }) // the re-check after an action
+		e.cmds = slices.DeleteFunc(e.cmds, func(c string) bool { return strings.Contains(c, "reboot-required") || strings.Contains(c, "/proc/uptime") }) // the re-check after an action
 		out := strings.Join(e.cmds, "\n")
 		e.cmds = nil
 		return out

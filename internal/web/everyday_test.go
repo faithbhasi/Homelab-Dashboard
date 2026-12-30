@@ -142,6 +142,7 @@ func TestAFailedRestartIsRecordedAsFailed(t *testing.T) {
 	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey})
 	e.h.askFor()
 	e.h.st.SetSetting(restartKey(e.id), "yes")
+	e.h.st.SetSetting(bootKey(e.id), "1765594800")
 	form := url.Values{"csrf": {e.tok}, "ssh_user": {"root"}, "ssh_password": {"pw"}}
 	last := func() string { rows, _ := e.h.st.AuditList(1); return rows[0].Action }
 	for name, dial := range map[string]func() (patch.Executor, error){
@@ -167,6 +168,9 @@ func TestAFailedRestartIsRecordedAsFailed(t *testing.T) {
 	}
 	if c, _, _ := e.h.post("/systems/"+itoa(e.id)+"/power/reboot", form); c != 303 || last() != "host-reboot" {
 		t.Errorf("%d %s", c, last())
+	}
+	if v := e.h.st.Setting(bootKey(e.id), ""); v != "" {
+		t.Errorf("still up since before the restart: %q", v)
 	}
 }
 

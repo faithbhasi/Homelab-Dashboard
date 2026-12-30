@@ -35,6 +35,9 @@ func TestADockerHostTellsWhichSystemUpdatesWait(t *testing.T) {
 			if strings.Contains(c, "/var/log/apt/history.log") {
 				return history, nil
 			}
+			if strings.Contains(c, "/proc/uptime") {
+				return "864000.52 3400000.10\n", nil
+			}
 			if strings.Contains(c, "'apt'") {
 				return apt, aerr
 			}
@@ -71,7 +74,7 @@ func TestADockerHostTellsWhichSystemUpdatesWait(t *testing.T) {
 		t.Fatalf("waiting: %q", got)
 	}
 	for _, c := range ran {
-		if c != "'sh' '-c' "+shq(checks.AptHistory) && c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" && c != "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'" {
+		if c != "'tail' '-n' '1' '/proc/uptime'" && c != "'sh' '-c' "+shq(checks.AptHistory) && c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" && c != "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'" {
 			t.Errorf("a check ran %q", c)
 		}
 	}
@@ -80,6 +83,19 @@ func TestADockerHostTellsWhichSystemUpdatesWait(t *testing.T) {
 	host := e.h.srv.buildSystems(cs, nil)[0].Host
 	if host.Patched.Unix() != 1765594800 {
 		t.Errorf("last patched, from the machine itself: %v %s", host.Patched, host.PatchedBy)
+	}
+	if d := host.R.Uptime - 864000; d < 0 || d > 60 {
+		t.Errorf("up for %d seconds", host.R.Uptime)
+	}
+	// the usage refresh between checks does not sign in, and must not lose it; without an answer it is not known
+	e.h.st.SaveLive(e.id, []checks.Resource{{Name: "web", Type: "container", Status: "running"}}, time.Now())
+	cs, _ = e.h.srv.cards()
+	if up := e.h.srv.buildSystems(cs, nil)[0].Host.R.Uptime; up < 864000 {
+		t.Errorf("after a usage refresh: up for %d seconds", up)
+	}
+	cs[0].R.OK = false
+	if up := e.h.srv.buildSystems(cs, nil)[0].Host.R.Uptime; up != 0 {
+		t.Errorf("a host that does not answer is up for %d seconds", up)
 	}
 	if host.State != "warn" || host.OSWait != 2 {
 		t.Errorf("the row of the machine: %s, %d", host.State, host.OSWait)
