@@ -3,11 +3,14 @@
 package checks
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -87,4 +90,13 @@ func HTTPClient(tlsCfg *tls.Config, timeout time.Duration) *http.Client {
 	// One connection per request: each call builds its own transport, and idle keep-alive
 	// connections of a transport nobody uses again would stay open until the server closes them.
 	return &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: tlsCfg, DisableKeepAlives: true}}
+}
+
+// newRequest is a request to an address that a person typed. One that cannot be read is an error to show, never a crash.
+func newRequest(ctx context.Context, method, u string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
+	if err != nil {
+		return nil, fmt.Errorf("the address of this system is not valid, look for a typing mistake in it: %w", err)
+	}
+	return req, nil
 }

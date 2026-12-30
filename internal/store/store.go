@@ -128,11 +128,23 @@ func Open(path string) (*Store, error) {
 	if err := migrateSessions(db); err != nil {
 		return nil, fmt.Errorf("migrate sessions: %w", err)
 	}
+	for _, table := range []string{"targets", "scripts", "channels", "apps"} {
+		if _, err := db.Exec(`CREATE TRIGGER IF NOT EXISTS last_id_` + table + ` AFTER DELETE ON ` + table + ` BEGIN
+INSERT INTO settings(k,v) VALUES('last_id:` + table + `', OLD.id) ON CONFLICT(k) DO UPDATE SET v=OLD.id WHERE CAST(v AS INTEGER) < OLD.id; END`); err != nil {
+			return nil, fmt.Errorf("migrate: %w", err)
+		}
+	}
 	st := &Store{db: db}
 	if err := st.migrateLegacy(); err != nil {
 		return nil, fmt.Errorf("migrate jobs: %w", err)
 	}
 	return st, nil
+}
+
+// newID is the SQL for a number that no row of the table ever had. A browser tab that is still open names things by their
+// number, so one that was removed must not become something else.
+func newID(table string) string {
+	return `(SELECT max(ifnull(max(id),0), ifnull((SELECT CAST(v AS INTEGER) FROM settings WHERE k='last_id:` + table + `'),0))+1 FROM ` + table + `)`
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -317,7 +329,7 @@ func (s *Store) Target(id int64) (*Target, error) {
 // afterwards with SetTargetSecret, because the sealing is bound to the id.
 func (s *Store) CreateTarget(name, kind string, cfg map[string]string) (int64, error) {
 	cj, _ := json.Marshal(cfg)
-	r, err := s.db.Exec(`INSERT INTO targets(name,kind,config,created) VALUES(?,?,?,?)`, name, kind, string(cj), ts(time.Now()))
+	r, err := s.db.Exec(`INSERT INTO targets(id,name,kind,config,created) VALUES(`+newID("targets")+`,?,?,?,?)`, name, kind, string(cj), ts(time.Now()))
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return 0, errors.New("a system with that name already exists")
@@ -647,7 +659,7 @@ func (s *Store) Channels() ([]Channel, error) {
 }
 
 func (s *Store) CreateChannel(name string) (int64, error) {
-	r, err := s.db.Exec(`INSERT INTO channels(name,url_sealed) VALUES(?, '')`, name)
+	r, err := s.db.Exec(`INSERT INTO channels(id,name,url_sealed) VALUES(`+newID("channels")+`,?,'')`, name)
 	if err != nil {
 		return 0, err
 	}

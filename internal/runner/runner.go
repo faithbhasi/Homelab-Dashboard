@@ -396,6 +396,39 @@ func NextRun(now time.Time, hhmm string) time.Time {
 	return n
 }
 
+// NextCheck is when a system that was last checked at that time is checked next: after its own interval, or at the
+// nightly time. One that is due is checked within a minute.
+func (r *Runner) NextCheck(t *store.Target, checked, now time.Time) time.Time {
+	every := r.Every(t)
+	if every == 0 {
+		return NextRun(now, r.Store.Setting("scan_time", "00:00"))
+	}
+	if at := checked.Add(every); at.After(now) {
+		return at
+	}
+	return now
+}
+
+// NextScan is when any system is checked next.
+func (r *Runner) NextScan(now time.Time) time.Time {
+	ts, _ := r.Store.Targets()
+	res, _ := r.Store.Results()
+	var first time.Time
+	for _, t := range ts {
+		var checked time.Time
+		if rr := res[t.ID]; rr != nil {
+			checked = rr.Checked
+		}
+		if at := r.NextCheck(t, checked, now); first.IsZero() || at.Before(first) {
+			first = at
+		}
+	}
+	if first.IsZero() {
+		return NextRun(now, r.Store.Setting("scan_time", "00:00"))
+	}
+	return first
+}
+
 // Schedule runs the nightly scan until ctx ends. The time is read every minute, so a change in
 // settings applies at once instead of after the next scan.
 func (r *Runner) Schedule(ctx context.Context) {

@@ -25,6 +25,16 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 - **Fixed** A restart no longer drops a scheduled update that is due at that moment, ends a schedule for good, or leaves a job running for ever.
 - **Fixed** A machine that goes silent during its update is given up after a minute, so the other jobs carry on.
 - **Fixed** An update armed for later can be cancelled under Automation without a login.
+- **Next check** shows the real time of each system, also when it has its own interval.
+- **Fixed** A mistyped address is shown as an error. It could stop Lighthouse.
+- **Fixed** A browser tab that was left open can no longer change or remove a newer app, widget, system, script or alert channel.
+- **Scripts** Editing one says which schedules will run the new commands.
+- **Fixed** A restart that fails is recorded as failed. For a VM or LXC, Lighthouse asks Proxmox for up to eight seconds how it went.
+- **Fixed** A machine that is off says that it does not answer, not that the container or VM was not found.
+- **Fixed** Restart and Stop are no longer offered for Home Assistant and TrueNAS systems, where they cannot work.
+- **Fixed** Long names no longer push buttons off the screen.
+- **Fixed** "Allow Lighthouse to update it" in the update dialog works with one press. It showed an error.
+- **Alerts** An update that a restart of Lighthouse interrupted is told as failed. The scheduled update of a machine counts as an automatic one, and your own update that is skipped as yours.
 
 ## 2026-12-29
 

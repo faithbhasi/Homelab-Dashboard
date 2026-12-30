@@ -63,7 +63,7 @@ func (s *Server) saveApps(list []App) error {
 	}
 	kept := map[int64]bool{}
 	seen := map[int]bool{}
-	top := 0
+	top := s.Store.NewTileID() - 1
 	for _, a := range list {
 		top = max(top, a.ID)
 	}
@@ -237,10 +237,9 @@ func (s *Server) makeTiles(tid int64, chosen bool) {
 		return
 	}
 	ask := !chosen && s.Store.Setting(askTilesKey(tid), "") == "1"
-	top := 0
+	top := s.Store.NewTileID() - 1
 	hasTile := map[int64]bool{}
 	for _, t := range tiles {
-		top = max(top, t.ID)
 		hasTile[t.Item] = true
 	}
 	changed := false
@@ -524,12 +523,8 @@ func (s *Server) setTile(id int64, on bool) {
 	has := slices.ContainsFunc(tiles, func(t store.Tile) bool { return t.Item == id })
 	switch {
 	case on && !has && it.URL() != "" && len(tiles) < maxApps:
-		top := 0
-		for _, t := range tiles {
-			top = max(top, t.ID)
-		}
 		s.Store.SetItemTile(id, 1)
-		s.Store.SaveTiles("app", append(tiles, tileFor(it, top+1)))
+		s.Store.SaveTiles("app", append(tiles, tileFor(it, s.Store.NewTileID())))
 	case !on:
 		s.Store.SetItemTile(id, -1)
 		if has {

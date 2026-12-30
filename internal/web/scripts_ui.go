@@ -68,11 +68,15 @@ func (s *Server) scriptPage(w http.ResponseWriter, r *http.Request, ses *Sess) {
 func (s *Server) renderScript(w http.ResponseWriter, r *http.Request, ses *Sess, sc *store.Script, errMsg string, status int) {
 	runs, _ := s.Store.ScriptRuns(sc.ID, 5)
 	asks := []string{askScript}
-	if len(s.scriptTasks(sc.ID)) > 0 {
+	var runBy []string
+	for _, t := range s.scriptTasks(sc.ID) {
+		runBy = append(runBy, t.Name)
+	}
+	if len(runBy) > 0 {
 		asks = append(asks, askSchedule)
 	}
 	s.render(w, r, ses, "script", status, map[string]any{"Title": orStr(sc.Name, "New script"), "S": sc, "Runs": runs, "Flow": r.FormValue("flow") == "1", "Error": errMsg,
-		"MaxKB": store.MaxScriptBytes >> 10, "Schedules": len(s.scriptTasks(sc.ID)), "Code": s.needCode(map[string]any{"User": ses.User.Name}, asks...)})
+		"MaxKB": store.MaxScriptBytes >> 10, "Schedules": len(runBy), "RunBy": runBy, "Code": s.needCode(map[string]any{"User": ses.User.Name}, asks...)})
 }
 
 func sshCredFromForm(r *http.Request) (patch.Cred, error) { return sshCredFrom(r, "") }
@@ -141,7 +145,11 @@ func (s *Server) scriptSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		redirect(w, r, "/automation/new?what=script&script="+strconv.FormatInt(newID, 10))
 		return
 	}
-	redirect(w, r, "/automation?view=scripts&m="+flashCode("script-saved"))
+	m := "script-saved"
+	if len(asks) > 1 {
+		m = "script-in-use"
+	}
+	redirect(w, r, "/automation?view=scripts&m="+flashCode(m))
 }
 
 // scriptTasks are the schedules that run a saved script.

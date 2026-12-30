@@ -46,6 +46,18 @@ const fs = require('fs');
   if (navs !== before) bad(`the page navigated ${navs - before} times`);
   await page.keyboard.press('Escape');
   if (await page.locator('#updlayer').count()) bad('Escape did not close the popup');
+  // a container that Lighthouse may not update: one press in the popup allows it and puts it in the update
+  await page.goto(`${base}/systems`);
+  await page.evaluate(async i => {
+    const csrf = document.querySelector('input[name=csrf]').value;
+    await fetch('/systems/' + i + '/policy', { method: 'POST', body: new URLSearchParams({ csrf, item: 'c:web', policy: 'never', confirm: '1' }) });
+    const a = document.createElement('a'); a.id = 'go'; a.href = '/updates/start?sel=' + i + ':c:web'; a.textContent = 'update'; document.querySelector('main').prepend(a);
+  }, id);
+  await page.click('#go');
+  await page.click('#updlayer button:text-is("Allow Lighthouse to update it")');
+  await page.waitForSelector('#updlayer .updrow', { timeout: 5000 }).catch(() => bad('Allow Lighthouse to update it did not put the container in the update'));
+  await page.screenshot({ path: `${outDir}/allowed-${W}.png` });
+  await page.keyboard.press('Escape');
   // Update all: eight logs on one page, all followed live, and the server still answers meanwhile
   await page.goto(`${base}/updates/eight?page=1`);
   if (await page.locator('.jobcard .pill', { hasText: 'waiting' }).count() !== 8) bad('the updates do not say that they wait');

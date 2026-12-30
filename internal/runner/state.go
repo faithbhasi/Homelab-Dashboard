@@ -34,7 +34,7 @@ var AlertEvents = []AlertEvent{
 	{"Your update or job", "scheduled", "Is scheduled", false},
 	{"Your update or job", "run", "Starts", false},
 	{"Your update or job", "runok", "Succeeds", false},
-	{"Your update or job", "runfail", "Fails", true},
+	{"Your update or job", "runfail", "Fails or is skipped", true},
 }
 
 func AlertKey(event string) string { return "alert_on:" + event }

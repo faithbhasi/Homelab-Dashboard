@@ -432,6 +432,7 @@ func (e *Engine) Recover() {
 			}
 		}
 		e.Store.SaveJob(j)
+		e.Store.Audit(who(j), "job-failed", j.Label+": "+j.LastMsg)
 	}
 	if len(away) == 0 || !e.acquire() { // held until the results are known: nothing else may start on a busy machine
 		return
@@ -535,7 +536,11 @@ func (e *Engine) skip(j *Job, why string) {
 		return
 	}
 	e.logOf(j.ID).Printf("Skipped: %s", why)
-	e.Store.Audit("schedule:"+j.Name, "task-skipped", j.Label+": "+why)
+	by := who(j)
+	if by == "schedule" {
+		by += ":" + j.Name
+	}
+	e.Store.Audit(by, "task-skipped", j.Label+": "+why)
 }
 
 // Reconcile moves the hand-off jobs of older versions along, which a timer on the machine starts and not the

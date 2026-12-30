@@ -15,7 +15,10 @@ import (
 // the node's task list with the read-only token. It writes nothing.
 func ProxmoxLastBackup(ctx context.Context, c *http.Client, baseURL, node string, vmid int, tokenID, secret string) (time.Time, error) {
 	u := fmt.Sprintf("%s/api2/json/nodes/%s/tasks?typefilter=vzdump&vmid=%d&limit=50", strings.TrimRight(baseURL, "/"), url.PathEscape(node), vmid)
-	req, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
+	req, err := newRequest(ctx, "GET", u, nil)
+	if err != nil {
+		return time.Time{}, err
+	}
 	req.Header.Set("Authorization", fmt.Sprintf("PVEAPIToken=%s=%s", tokenID, secret))
 	resp, err := c.Do(req)
 	if err != nil {
@@ -54,7 +57,10 @@ func ProxmoxSnapshot(ctx context.Context, c *http.Client, baseURL, node, ctype s
 	}
 	form := url.Values{"snapname": {snap}, "description": {"Taken by Lighthouse before an update"}}
 	u := fmt.Sprintf("%s/api2/json/nodes/%s/%s/%d/snapshot", strings.TrimRight(baseURL, "/"), url.PathEscape(node), ctype, vmid)
-	req, _ := http.NewRequestWithContext(ctx, "POST", u, strings.NewReader(form.Encode()))
+	req, err := newRequest(ctx, "POST", u, strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Authorization", fmt.Sprintf("PVEAPIToken=%s=%s", tokenID, secret))
 	resp, err := c.Do(req)

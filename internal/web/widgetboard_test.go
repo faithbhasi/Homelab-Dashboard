@@ -16,7 +16,7 @@ func TestRegistryHasEveryBlockAndSaneSizes(t *testing.T) {
 		}
 	}
 	for _, p := range presets {
-		ws, places := p.build()
+		ws, places := p.build(1)
 		for _, w := range ws {
 			pl := places["w"+wid(w.ID)]
 			if _, ok := widgetDef(w.Type); !ok || pl.X+pl.W > boardCols {

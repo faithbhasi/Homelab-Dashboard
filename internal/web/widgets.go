@@ -73,6 +73,9 @@ func dropRepeats(ws []Widget) []Widget {
 }
 
 func (s *Server) saveWidgets(w []Widget) error {
+	var was []Widget
+	_ = json.Unmarshal([]byte(s.Store.Setting("widgets", "[]")), &was)
+	s.Store.SetSetting(settingLastWidget, strconv.Itoa(s.nextWidgetID(append(was, w...))-1))
 	b, _ := json.Marshal(w)
 	return s.Store.SetSetting("widgets", string(b))
 }

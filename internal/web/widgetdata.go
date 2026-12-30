@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/runner"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
 )
 
@@ -116,7 +115,7 @@ func (s *Server) healthView(groups []sysGroup) *healthView {
 		h.Ring = append(h.Ring, ringPart{p.class, fmt.Sprintf("%.3f %d", max(float64(p.n)-gap, float64(p.n)/2), h.Total), -float64(at)})
 		at += p.n
 	}
-	h.Job, h.At = "Nightly check", runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))
+	h.Job, h.At = "Check for updates", s.Runner.NextScan(time.Now())
 	first := time.Time{}
 	js, _ := s.Store.ActiveJobs()
 	for _, j := range js {
@@ -175,7 +174,7 @@ func (s *Server) overviewData(cs []card, sys int64) *ovData {
 
 func (s *Server) dotRows(cs []card, sys int64) []dotRow {
 	var out []dotRow
-	next := runner.NextRun(time.Now(), s.Store.Setting("scan_time", "00:00"))
+	now := time.Now()
 	for _, c := range cs {
 		if sys != 0 && c.T.ID != sys {
 			continue
@@ -188,7 +187,7 @@ func (s *Server) dotRows(cs []card, sys int64) []dotRow {
 		switch c.Status {
 		case "failed":
 			n, ok := s.failRun(c.T.ID)
-			h := hcd(id, c.T.Name+": last check failed", "When", clock(c.R.Checked), "Why", c.R.Err, "Last success", firstNonEmpty(ok, "not in the last 30 days"), "Next attempt", next.Format("Mon 15:04"))
+			h := hcd(id, c.T.Name+": last check failed", "When", clock(c.R.Checked), "Why", c.R.Err, "Last success", firstNonEmpty(ok, "not in the last 30 days"), "Next attempt", s.Runner.NextCheck(c.T, c.R.Checked, now).Format("Mon 15:04"))
 			if n > 0 {
 				h.Rows = append(h.Rows, HCRow{"In a row", plural(n, "failure", "failures")})
 			}
@@ -196,7 +195,7 @@ func (s *Server) dotRows(cs []card, sys int64) []dotRow {
 		case "updates":
 			d.HC = hcd(id, c.T.Name+": "+plural(c.Pending, "update", "updates")+" waiting").withItems(c.R.Pending).withFoot("Checked " + fmtAgo(c.R.Checked))
 		case "ok":
-			d.HC = hcd(id, c.T.Name+": up to date", "Last checked", clock(c.R.Checked), "Next check", next.Format("Mon 15:04"))
+			d.HC = hcd(id, c.T.Name+": up to date", "Last checked", clock(c.R.Checked), "Next check", s.Runner.NextCheck(c.T, c.R.Checked, now).Format("Mon 15:04"))
 		default:
 			d.HC = hcd(id, c.T.Name+": not checked yet")
 		}

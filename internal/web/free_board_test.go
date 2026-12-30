@@ -102,6 +102,7 @@ func TestAppsWidgetsShowTheirOwnGroups(t *testing.T) {
 	add("Loose", "")
 	h.st.SetSetting("widgets", `[{"id":1,"type":"apps"}]`)
 	h.st.SetSetting("board_layout", "{}")
+	h.st.SetSetting(settingLastWidget, "1")
 	post := func(path string, v url.Values) string {
 		v.Set("csrf", tok)
 		c, _, loc := h.post(path, v)

@@ -10,7 +10,7 @@ Under **Settings > Alerts** you add a channel (where messages go) and tick what 
 | Looking for updates | check ran (with the result of each system), check fails, updates available |
 | An app or system | stops, starts, fails, not answering |
 | An automatic update | starts, succeeds, fails or is skipped |
-| Your update or job | is scheduled, starts, succeeds, fails |
+| Your update or job | is scheduled, starts, succeeds, fails or is skipped |
 
 On from the start: updates available, check fails, and both kinds of failed update. Everything else is off until you tick it.
 

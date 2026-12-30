@@ -73,7 +73,10 @@ func DockerControl(ctx context.Context, c *http.Client, base, id, action string)
 		return fmt.Errorf("unknown action %q", action)
 	}
 	url := strings.TrimRight(base, "/") + "/containers/" + id + "/" + action
-	req, _ := http.NewRequestWithContext(ctx, "POST", url, nil)
+	req, err := newRequest(ctx, "POST", url, nil)
+	if err != nil {
+		return err
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return err

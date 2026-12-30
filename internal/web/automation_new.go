@@ -358,7 +358,10 @@ func (s *Server) taskFromForm(r *http.Request) (t *store.Task, tg *store.Target,
 		i := slices.IndexFunc(gs, func(g checks.Guest) bool {
 			return strconv.Itoa(g.VMID) == t.Subject && g.Type == t.CType && (t.Node == "" || g.Node == t.Node)
 		})
-		if err != nil || i < 0 {
+		if err != nil {
+			return nil, nil, noAnswer(tg.Name, err), 502
+		}
+		if i < 0 {
 			return nil, nil, "That VM or LXC was not found on " + tg.Name + ". Nothing was changed.", 404
 		}
 		t.Node, t.Label = gs[i].Node, verb+clean(gs[i].Name, 80)+" on "+tg.Name

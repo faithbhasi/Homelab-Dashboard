@@ -57,7 +57,7 @@ func alertFor(a store.AuditRow) string {
 	switch head, _, _ := strings.Cut(a.Action, "-"); {
 	case strings.HasSuffix(a.Action, "-denied"): // a wrong password or code for an action
 		return "signfail"
-	case strings.HasSuffix(a.Action, "-failed") && (head == "container" || head == "guest"):
+	case strings.HasSuffix(a.Action, "-failed") && (head == "container" || head == "guest" || head == "host"):
 		return "crashed"
 	}
 	return ""

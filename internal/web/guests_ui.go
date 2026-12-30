@@ -89,7 +89,13 @@ func (s *Server) guestAct(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			g = &items[i]
 		}
 	}
-	if err != nil || g == nil {
+	if err != nil {
+		msg := noAnswer(t.Name, err)
+		s.Store.Audit(s.actor(ses), "guest-"+action+"-failed", msg)
+		s.renderGuests(w, r, ses, msg, 502)
+		return
+	}
+	if g == nil {
 		s.renderGuests(w, r, ses, "That guest was not found on "+t.Name+".", 404)
 		return
 	}
