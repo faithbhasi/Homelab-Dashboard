@@ -369,12 +369,9 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	switch when {
 	case "now":
-		var ids []int64
-		for _, j := range js {
-			ids = append(ids, j.ID)
+		if n := s.startNow(js, actor); n > 0 {
+			s.Store.Audit(actor, "update-now", fmt.Sprintf("%d job(s) confirmed", n))
 		}
-		s.Store.Audit(actor, "update-now", fmt.Sprintf("%d job(s) confirmed", len(ids)))
-		go s.runBatch(ids, actor)
 		redirect(w, r, "/updates/"+batch)
 	default:
 		var names []string
@@ -396,7 +393,9 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			if when == "window" || remember {
 				s.Vault.Wipe(sched.JobKey(j.ID)) // the login is stored, sealed: nothing typed stays in memory
 			}
-			if err := s.Sched.Engine.Arm(j, actor); err != nil {
+			if err := s.Sched.Engine.Arm(j, actor); errors.Is(err, jobs.ErrChanged) {
+				continue // a second press: the first one did it
+			} else if err != nil {
 				show(400, j.Name+": "+err.Error(), nil)
 				return
 			}

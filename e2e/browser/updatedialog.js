@@ -19,7 +19,7 @@ const fs = require('fs');
   const bad = m => { console.error(W + ': ' + m); failed = true; };
   await page.goto(`${base}/systems`);
   // a link into the dialog, as the badges render it
-  await page.evaluate(i => { const a = document.createElement('a'); a.id = 'go'; a.href = '/updates/start?sel=' + i + ':c:web'; a.textContent = 'update'; document.querySelector('main').prepend(a); }, id);
+  await page.evaluate(i => { const a = document.createElement('a'); a.id = 'go'; a.href = '/updates/start?sel=' + i + ':c:web&sel=' + i; a.textContent = 'update'; document.querySelector('main').prepend(a); }, id);
   const before = navs;
   await page.click('#go');
   await page.waitForSelector('#updlayer .updlg');
@@ -38,13 +38,24 @@ const fs = require('fs');
   await page.fill('input[name^=ssh_password_]', 'pw');
   await page.click('button.donow');
   await page.waitForSelector('#updlayer pre.joblog, #updlayer .jobcard', { timeout: 10000 });
-  await page.waitForSelector('#updlayer .pill.ok', { timeout: 20000 });
+  // the container and its machine, one after the other, each followed to its end
+  await page.waitForFunction(() => document.querySelectorAll('#updlayer .jobcard .pill.ok').length === 2, null, { timeout: 40000 });
   await page.screenshot({ path: `${outDir}/popup-done-dark-${W}.png`, fullPage: true });
   if (!(await page.locator('#updlayer h4', { hasText: 'Commands' }).count())) bad('no Commands section');
   if (!(await page.locator('#updlayer summary', { hasText: 'Log' }).count())) bad('no Log section');
   if (navs !== before) bad(`the page navigated ${navs - before} times`);
   await page.keyboard.press('Escape');
   if (await page.locator('#updlayer').count()) bad('Escape did not close the popup');
+  // Update all: eight logs on one page, all followed live, and the server still answers meanwhile
+  await page.goto(`${base}/updates/eight?page=1`);
+  if (await page.locator('.jobcard .pill', { hasText: 'waiting' }).count() !== 8) bad('the updates do not say that they wait');
+  await page.screenshot({ path: `${outDir}/all-waiting-${W}.png`, fullPage: true });
+  const quick = await page.evaluate(() => Promise.race([fetch('/systems').then(r => r.ok), new Promise(r => setTimeout(() => r(false), 3000))]));
+  if (!quick) bad('the logs use up every connection');
+  fs.writeFileSync(infoFile + '.go', '1');
+  await page.waitForFunction(() => /Pulling/.test(document.querySelectorAll('.jobcard')[2].textContent), null, { timeout: 8000 }).catch(() => bad('no live lines of the third update'));
+  await page.screenshot({ path: `${outDir}/all-running-${W}.png`, fullPage: true });
+  await page.waitForFunction(() => document.querySelectorAll('.jobcard .pill.ok').length === 8, null, { timeout: 15000 }).catch(() => bad('not every update shows its end'));
   if (errors.length) bad('console errors ' + errors.join('|'));
   console.log(`${W}: popup ok, navigations ${navs - before}`);
   await browser.close();

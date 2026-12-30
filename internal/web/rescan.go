@@ -129,14 +129,6 @@ func (s *Server) afterChange(tid int64, why string) {
 	}()
 }
 
-// ReconcileHandoffs moves hand-off jobs along (see jobs.Reconcile) and re-checks the systems whose
-// job the machine has just finished by itself.
-func (s *Server) ReconcileHandoffs() {
-	for _, j := range jobs.Reconcile(s.Store, time.Now()) {
-		s.afterJob(*j)
-	}
-}
-
 // scanFresh checks one system, waiting a little while another scan is running. With fresh set it
 // ignores cached registry answers. It returns why the system could not be re-checked, or nil.
 func (s *Server) scanFresh(tid int64, why string, fresh bool) error {

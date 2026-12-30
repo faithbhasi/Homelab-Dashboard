@@ -173,7 +173,7 @@ func main() {
 			case <-t.C:
 				vault.Reap()
 				st.PurgeSessions()
-				srv.ReconcileHandoffs()
+				srv.Sched.Engine.Reconcile()
 				if tick%60 == 0 {
 					st.Prune(time.Now())
 				}

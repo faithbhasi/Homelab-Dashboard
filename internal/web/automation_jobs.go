@@ -20,12 +20,14 @@ func (s *Server) armedItems() []autoItem {
 			continue
 		}
 		sp := planOf(x)
-		machine := x.Kind == jobspkg.KindOS && x.P("job_id") != "" && x.When.Mode != jobspkg.ModeWindow
+		machine := x.Kind == jobspkg.KindOS && x.P("handoff") == "1" // from an older version: its timer is on the machine
 		jr := &jobRow{ID: x.ID, Target: names[x.TargetID], State: string(x.State), Mode: x.Label, Starts: x.Next, Next: x.Next, Addr: sp.Addr, JobID: sp.JobID,
 			Machine: machine, Result: x.LastMsg, When: whenSummary(x, time.Now())}
 		it := autoItem{Kind: "update", ID: x.ID, Name: x.Label, Target: names[x.TargetID], Next: x.Next, Last: x.LastRun, State: "armed", When: jr.When, Job: jr}
 		if x.State == jobspkg.Running || x.State == jobspkg.Verifying {
 			it.State = "running"
+		} else if x.Waiting() {
+			it.State, it.When = stateWord(x), "Starts when its turn comes"
 		}
 		out = append(out, it)
 	}
@@ -66,7 +68,7 @@ func (s *Server) jobTable(f string) ([]jobTableRow, bool) {
 			continue
 		}
 		live = live || j.State.Live()
-		row := jobTableRow{ID: j.ID, Started: j.LastRun, Target: names[j.TargetID], What: j.Label, State: string(j.State), Pill: pillFor(j.State)}
+		row := jobTableRow{ID: j.ID, Started: j.LastRun, Target: names[j.TargetID], What: j.Label, State: stateWord(j), Pill: pillFor(j.State)}
 		if !j.Finished.IsZero() && !j.LastRun.IsZero() {
 			row.Duration = j.Finished.Sub(j.LastRun).Round(time.Second)
 		}

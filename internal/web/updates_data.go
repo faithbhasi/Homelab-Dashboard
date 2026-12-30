@@ -102,7 +102,7 @@ func (s *Server) updatesView() (rows []updateRow, recent []jobListRow, armed []j
 		if j.Kind != jobs.KindOS && j.Kind != jobs.KindContainer {
 			continue
 		}
-		r := jobListRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)}
+		r := jobListRow{J: j, System: names[j.TargetID], State: stateWord(j), Pill: pillFor(j.State), When: whenText(j.When)}
 		if j.State == jobs.Armed && !j.Paused {
 			armed = append(armed, r)
 		}

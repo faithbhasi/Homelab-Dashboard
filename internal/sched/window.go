@@ -2,7 +2,9 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"time"
@@ -109,10 +111,14 @@ func windowJob(j *jobs.Job) bool { return j.P("window") == "1" }
 func (s *Scheduler) SyncWindow(ctx context.Context, tg *store.Target, actor string) error {
 	w := WindowOf(tg)
 	want := map[string]*jobs.Job{}
-	if tg.Mode() == jobs.TrustScheduled && w.On && !w.Found && (!w.Once || w.At.After(s.now())) {
+	if tg.Mode() == jobs.TrustScheduled && w.On && !w.Found {
 		if w.OS && (tg.Kind == "linux" || tg.Kind == "proxmox" || tg.Kind == "docker" || tg.Kind == "homeassistant") {
+			mode := "update"
+			if tg.Kind == "proxmox" {
+				mode = "proxmox" // it runs after its guests
+			}
 			want["os"] = &jobs.Job{Name: "Scheduled OS update on " + tg.Name, Kind: jobs.KindOS, Action: "update", Subject: tg.Name,
-				Label: "Scheduled OS update of " + tg.Name, Params: map[string]string{"reboot": "never", "mode": "update", "target_name": tg.Name}}
+				Label: "Scheduled OS update of " + tg.Name, Params: map[string]string{"reboot": "never", "mode": mode, "target_name": tg.Name, "self": s.Own(ctx, tg)}}
 		}
 		if w.Containers && tg.Kind == "docker" {
 			items, err := checks.DockerContainers(ctx, s.DockerClient(), tg.Config["url"])
@@ -153,12 +159,25 @@ func (s *Scheduler) SyncWindow(ctx context.Context, tg *store.Target, actor stri
 			continue
 		}
 		seen[key] = true
-		j.When, j.Guard, j.Trust = w.when(), w.guard(), jobs.TrustScheduled
-		j.Next = j.When.Next(s.now())
-		_ = d
-		if err := s.Store.SaveJob(j); err != nil {
+		if _, err := s.Engine.Change(j.ID, func(j *jobs.Job) error {
+			if j.State != jobs.Armed {
+				return jobs.ErrChanged
+			}
+			was, at := j.When, w.when()
+			due := !j.Next.IsZero() && !j.Next.After(s.now()) && was.At.Equal(at.At)
+			was.At = at.At
+			if !due || was != at { // a run that is due now is the engine's to start or to skip
+				j.Next = at.Next(s.now())
+			}
+			j.When, j.Guard, j.Trust = at, w.guard(), jobs.TrustScheduled
+			maps.Copy(j.Params, d.Params)
+			return nil
+		}); err != nil && !errors.Is(err, jobs.ErrChanged) {
 			return err
 		}
+	}
+	if w.Once && !w.At.After(s.now()) {
+		return nil // its one time has passed
 	}
 	keys := make([]string, 0, len(want))
 	for k := range want {

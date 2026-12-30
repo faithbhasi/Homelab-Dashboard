@@ -137,6 +137,7 @@ func (s *Scheduler) foundJob(ctx context.Context, tg *store.Target, w Window, na
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", tg.Name, err)
 	}
+	p["self"] = s.Own(ctx, tg)
 	return &jobs.Job{Name: "Automatic update of " + tg.Name, Kind: jobs.KindOS, Subject: tg.Name, Label: "Automatic update of " + tg.Name, Params: p}, nil
 }
 
