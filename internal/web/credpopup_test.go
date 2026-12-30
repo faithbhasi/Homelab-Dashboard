@@ -284,7 +284,7 @@ func TestACheckReadsOnlyTheRestartFlagWithTheUpdateLogin(t *testing.T) {
 	e.h.st.SaveResult(e.id, checks.Result{Checked: time.Now(), Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}}})
 	check := func(want ...string) {
 		t.Helper()
-		e.h.srv.afterCheck(context.Background(), tg, checks.Result{})
+		e.h.srv.readHost(context.Background(), tg, &checks.Result{})
 		_, list, _ := e.h.get("/systems")
 		if word := map[string]string{"Needed": "Restart needed", "Not needed": "No restart needed", "Not known": "Restart not known"}[want[0]]; !strings.Contains(list, word) {
 			t.Errorf("%v: the table lacks %q", want, word)
@@ -313,7 +313,7 @@ func TestACheckReadsOnlyTheRestartFlagWithTheUpdateLogin(t *testing.T) {
 	out, rerr = "refused\n", exit
 	check("Not known")
 	for _, c := range ran {
-		if c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" {
+		if c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" && c != "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'" {
 			t.Errorf("a check ran %q", c)
 		}
 	}

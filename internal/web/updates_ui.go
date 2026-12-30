@@ -248,6 +248,9 @@ func (s *Server) pendingSelection() []selItem {
 			for _, n := range names {
 				out = append(out, selItem{TID: t.ID, Kind: "container", Name: n, Raw: fmt.Sprintf("%d:c:%s", t.ID, n)})
 			}
+			if len(checks.Packages(r.Pending)) > 0 {
+				out = append(out, selItem{TID: t.ID, Kind: "host", Raw: strconv.FormatInt(t.ID, 10)})
+			}
 			continue
 		}
 		if t.Kind == "linux" || t.Kind == "proxmox" || t.Kind == "homeassistant" {
@@ -409,7 +412,11 @@ func (s *Server) renderPreview(w http.ResponseWriter, r *http.Request, ses *Sess
 	for _, j := range js {
 		pj := previewJob{IsOS: j.Kind == jobs.KindOS, ID: j.ID, J: j, System: names[j.TargetID], Commands: j.P("commands"), Policy: s.policyNote(j)}
 		if r := results[j.TargetID]; r != nil {
-			for _, p := range r.Pending {
+			lines := r.Pending
+			if tg, err := s.Store.Target(j.TargetID); err == nil && tg.Kind == "docker" && j.Kind == jobs.KindOS {
+				lines = checks.Packages(lines)
+			}
+			for _, p := range lines {
 				if j.Kind == jobs.KindContainer && !strings.HasPrefix(p, j.Subject+":") {
 					continue
 				}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/patch"
 	"github.com/faithbhasi/homelab-dashboard/internal/sched"
 	"github.com/faithbhasi/homelab-dashboard/internal/store"
@@ -19,10 +20,10 @@ func restartKey(tid int64) string { return store.RestartPrefix + strconv.FormatI
 
 var dfRow = regexp.MustCompile(`(?m)\s(\d+%|-)\s+/\S*\s*$`)
 
-// readRestart asks a Docker host whether it waits for a restart, with its saved update login. The owner allowed
-// this one read on 2026-12-29; a check does nothing else with that login. df is used because the restricted SSH key
-// already allows it: it prints a row for each path that is there.
-func (s *Server) readRestart(ctx context.Context, t *store.Target) {
+// readHost asks a Docker host whether it waits for a restart and which system updates wait, with its saved update login.
+// The owner allowed these two reads on 2026-12-29 and 2026-12-30; a check does nothing else with that login. df is used
+// because the restricted SSH key already allows it: it prints a row for each path that is there.
+func (s *Server) readHost(ctx context.Context, t *store.Target, res *checks.Result) {
 	if t.Kind != "docker" || s.Store.Cred(sched.SSHCredKey(t.ID)) == "" || s.Store.Setting(restartKey(t.ID), "") == "refused" {
 		return // a refused login is not tried again until it is saved again, or the machine may lock Lighthouse out
 	}
@@ -37,13 +38,15 @@ func (s *Server) readRestart(ctx context.Context, t *store.Target) {
 		return
 	}
 	defer zeroCred(&cred)
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	ex, err := s.Sched.Dial(ctx, addr, hk, cred)
 	if err != nil {
 		if strings.HasPrefix(sched.Plain(err), "login refused") {
 			found = "refused"
+			return
 		}
+		s.keepPackages(t, res)
 		return
 	}
 	defer ex.Close()
@@ -53,6 +56,33 @@ func (s *Server) readRestart(ctx context.Context, t *store.Target) {
 		found = "yes"
 	case err != nil && rows == 2:
 		found = "no"
+	}
+	if found == "unknown" { // not Debian or Ubuntu, or it stopped answering
+		if ctx.Err() != nil {
+			s.keepPackages(t, res)
+		}
+		return
+	}
+	// shortcut: apt answers from the lists the machine fetched last, run apt-get update first if they turn out too old
+	out, err = patch.Run(ctx, ex, false, "env", "LC_ALL=C", "apt", "list", "--upgradable")
+	switch {
+	case err == nil:
+		res.Pending = append(res.Pending, checks.ParseAptList(out)...)
+	case ctx.Err() != nil:
+		s.keepPackages(t, res)
+	case strings.Contains(out, "refused"):
+		res.Notes = append(res.Notes, "Could not read which system updates wait: the restricted SSH key does not allow it yet. Copy lighthouse-ssh-gate to the machine again, from its update settings.")
+	default:
+		res.Notes = append(res.Notes, "Could not read which system updates wait: "+sched.Plain(err))
+	}
+}
+
+// keepPackages repeats the system updates of the last check when the machine did not answer this time, so they are
+// neither gone nor new again at the next one.
+func (s *Server) keepPackages(t *store.Target, res *checks.Result) {
+	rs, _ := s.Store.Results()
+	if r := rs[t.ID]; r != nil {
+		res.Pending = append(res.Pending, checks.Packages(r.Pending)...)
 	}
 }
 
@@ -72,7 +102,7 @@ func (s *Server) restartText(c *card) string {
 		return "Not known. The last check failed."
 	case "docker":
 		if s.Store.Cred(sched.SSHCredKey(c.T.ID)) == "" {
-			return "Not known. To see it, save an update login under Credentials."
+			return "Not known. To see it and the system updates that wait, save an update login under Credentials."
 		}
 		switch s.Store.Setting(restartKey(c.T.ID), "") {
 		case "no":

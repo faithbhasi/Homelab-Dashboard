@@ -142,6 +142,9 @@ func (s *Server) updateRows(f string) (out []updRow, counts map[string]int) {
 				all += "&sel=" + urlQuery(c.Sel)
 			}
 		}
+		if all != "" && g.Host.OSWait > 0 {
+			all += "&sel=" + urlQuery(g.Host.Sel)
+		}
 		for _, r := range append([]sysRow{g.Host}, g.Children...) {
 			u := updRow{sysRow: r, Failed: last[r.Sel], Href: "/updates/start?sel=" + urlQuery(r.Sel)}
 			if r.Kind == "host" && r.C.T.Kind == "docker" && all != "" {

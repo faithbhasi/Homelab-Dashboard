@@ -1,12 +1,16 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
 
 func TestAppLauncher(t *testing.T) {
@@ -14,6 +18,9 @@ func TestAppLauncher(t *testing.T) {
 	defer up.Close()
 	h := newHarness(t)
 	tok := h.signedIn()
+	h.srv.Runner.Check = func(context.Context, string, map[string]string, []byte) checks.Result { // a container waits, not the machine
+		return checks.Result{Checked: time.Now(), Pending: []string{"web: 1 -> 2"}}
+	}
 	h.post("/systems/new", url.Values{"csrf": {tok}, "kind": {"docker"}, "name": {"Alpha"}, "url": {"http://x:2375"}, "action": {"save"}})
 	add := func(name, addr string) int {
 		code, _, _ := h.post("/apps", url.Values{"csrf": {tok}, "act": {"save"}, "name_new": {name}, "url_new": {addr}, "icon_new": {"🎬"}, "sys_new": {"1"}, "check_new": {"1"}})

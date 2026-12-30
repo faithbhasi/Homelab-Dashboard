@@ -84,7 +84,7 @@ func (s *Server) healthView(groups []sysGroup) *healthView {
 			h.Bad++
 		case r.State == "off":
 			h.Off++
-		case r.UpdKind == "pending" && r.C.T.Kind == "docker" && r.Kind == "host": // its containers' rows say so
+		case r.UpdKind == "pending" && r.Kind == "host" && r.OSWait == 0: // its containers' rows say so
 			h.OK++
 		case r.UpdKind == "pending":
 			h.Waiting++

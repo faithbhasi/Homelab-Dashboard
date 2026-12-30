@@ -290,8 +290,14 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 			}
 			restart = slices.Contains(c.R.Notes, restartNote)
 		}
-		// what waits on a Docker host is its containers' images, and their own rows say so
-		host.setState(status, host.UpdKind == "pending" && c.T.Kind != "docker", restart)
+		host.OSWait = host.Pending
+		if c.T.Kind == "docker" { // the rows of its containers say what waits for them
+			host.OSWait = 0
+			if c.R != nil {
+				host.OSWait = len(checks.Packages(c.R.Pending))
+			}
+		}
+		host.setState(status, host.UpdKind == "pending" && host.OSWait > 0, restart)
 		host.Restart = s.restartText(c)
 		g := sysGroup{Host: host}
 		add := func(r sysRow) {

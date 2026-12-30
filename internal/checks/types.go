@@ -48,6 +48,11 @@ func Applying(lines []string, res []Resource) []string {
 	})
 }
 
+// Packages are the lines of a Docker host about the machine itself. Those about a container start with "name: ".
+func Packages(lines []string) []string {
+	return slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return strings.Contains(l, ": ") })
+}
+
 type Result struct {
 	System    string
 	Installed string

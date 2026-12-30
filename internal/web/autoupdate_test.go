@@ -72,8 +72,8 @@ func TestFoundRefusesWhatCannotWork(t *testing.T) {
 	}
 	e.saveLogin(t, "lh")
 	form["os"] = []string{"1"}
-	if c, b, _ := e.h.post("/systems/"+itoa(e.id)+"/window", form); c != 400 || !strings.Contains(b, "does not read") {
-		t.Fatalf("the packages of a Docker host are never found: %d", c)
+	if c, b, _ := e.h.post("/systems/"+itoa(e.id)+"/window", form); c != 400 || !strings.Contains(b, "does not install them") {
+		t.Fatalf("the packages of a Docker host are never installed by themselves: %d", c)
 	}
 	id, _ := e.h.st.CreateTarget("box", "linux", pinnedCfg("addr", "10.0.0.7"))
 	e.h.srv.Store.SetCred(sched.SSHCredKey(id), e.h.srv.Box.Seal(sched.EncodeCred(patch.Cred{User: "lh", Password: []byte("pw")}), store.CredAAD(sched.SSHCredKey(id))))

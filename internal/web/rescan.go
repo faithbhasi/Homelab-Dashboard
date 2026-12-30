@@ -74,7 +74,7 @@ var (
 
 func (s *Server) installRescan() {
 	s.Sched.Engine.After = s.afterJob
-	s.Runner.After = s.afterCheck
+	s.Runner.After, s.Runner.More = s.afterCheck, s.readHost
 	s.Sched.Engine.Explain = sched.Plain // a failure is stored on the job in plain words and shown everywhere
 	// the typed login is wiped as the outcome is decided, before the job can be read as finished
 	s.Sched.Engine.Before = func(j *jobs.Job) {
@@ -263,10 +263,7 @@ func stillPendingReason(j *jobs.Job, tg *store.Target, r *store.ResultRow) strin
 		}
 		return ""
 	}
-	if tg != nil && tg.Kind == "docker" {
-		return "" // a Docker system's pending items are containers, not operating system packages
-	}
-	if len(r.Pending) == 0 {
+	if len(r.Pending) == 0 || tg != nil && tg.Kind == "docker" && len(checks.Packages(r.Pending)) == 0 {
 		return ""
 	}
 	if tg != nil && tg.Kind == "homeassistant" {

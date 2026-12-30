@@ -165,3 +165,19 @@ func TestGateRefusesASecondCommand(t *testing.T) {
 		}
 	}
 }
+
+// The check of a Docker host lists waiting packages with the same restricted key, and that is all apt may do.
+func TestGateLetsAptOnlyList(t *testing.T) {
+	p := t.TempDir() + "/gate"
+	if err := os.WriteFile(p, []byte(GateScript()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for c, ok := range map[string]bool{"'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'": true, "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable' '-o' 'x'": false,
+		"'env' 'LC_ALL=C' 'apt' 'install' 'x'": false, "'env' 'sh'": false} {
+		cmd := exec.Command("sh", p)
+		cmd.Env = append(os.Environ(), "SSH_ORIGINAL_COMMAND="+c)
+		if out, _ := cmd.CombinedOutput(); strings.Contains(string(out), "refused") == ok {
+			t.Errorf("%s: %s", c, out)
+		}
+	}
+}

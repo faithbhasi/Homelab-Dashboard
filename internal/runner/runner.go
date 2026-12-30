@@ -29,6 +29,8 @@ type Runner struct {
 	Check func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result
 	// After, when set, is called once for each system after a good check, with what it found. It must never
 	// fail the scan.
+	// More runs after a good check, before its result is saved, and may add to it.
+	More  func(ctx context.Context, t *store.Target, res *checks.Result)
 	After func(ctx context.Context, t *store.Target, res checks.Result)
 
 	mu      sync.Mutex
@@ -213,6 +215,9 @@ func (r *Runner) scanClaimed(ctx context.Context, actor string, targets []*store
 		}
 		res := r.safeCheck(ctx, t)(secret)
 		secrets.Zero(secret)
+		if r.More != nil && res.Err == nil {
+			r.More(ctx, t, &res)
+		}
 		before := sum.Pending
 		r.record(t, res, prev, &items, &sum, today, weekly, fresh, retryFail)
 		cs := store.CheckSys{Name: t.Name, Found: sum.Pending - before}
@@ -375,6 +380,9 @@ func (r *Runner) Link(id int64, kind string, lines []string, failed bool) string
 				seen[l[:i]] = true
 				q.Add("sel", sid+":c:"+l[:i])
 			}
+		}
+		if len(seen) > 0 && len(checks.Packages(lines)) > 0 {
+			q.Add("sel", sid)
 		}
 	}
 	if len(q["sel"]) == 0 {

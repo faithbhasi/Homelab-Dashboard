@@ -51,6 +51,7 @@ type sysRow struct {
 	Ctl       *ctrlInfo
 	Patchable bool
 
+	OSWait    int    // of a host: updates of the machine itself, without those of its containers
 	UpdKind   string // pending, current, failed, local, off or ""
 	Pending   int
 	Sec       bool     // one of its pending updates is a security update

@@ -52,7 +52,7 @@ func (s *Server) updatePicks(picked []string) (out []flowPick) {
 			if r.Kind == "host" {
 				p.Host = "Operating system"
 				if r.C.T.Kind == "docker" {
-					n = 0 // what waits there is its containers
+					n = r.OSWait // the rest waits for its containers
 					if at, ok := s.osUpdatedAt(r.HostID); ok {
 						p.Note = "Updated " + at.Format("2 Jan")
 					}
