@@ -130,7 +130,7 @@ func (s *Server) windowSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		why := ""
 		switch {
 		case t.Kind == "docker":
-			why = "Lighthouse does not read the operating system packages of a Docker host, so it cannot find updates for them. Untick them here, or pick a weekly time."
+			why = "Lighthouse shows the system updates of a Docker host but does not install them as soon as it finds them, because an update of Docker can restart every container. Untick them here, or pick a weekly time."
 		case !helperOK(t):
 			why = "A saved login may update the operating system only through the helper on the machine. Press Credentials on the system, then Set up saved updates, and come back."
 		}

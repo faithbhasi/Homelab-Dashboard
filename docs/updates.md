@@ -62,7 +62,7 @@ Systems > a system > Update settings > **Automatic updates** (the details popup 
   - **Containers** you allowed to update by themselves, or all of them with **Allow every container here**, which also covers containers added later but never databases, DNS servers or a container you set yourself. A newer fixed version (`1.27.1 -> 1.28.0`) needs an edited compose file, so it stays yours to do.
   - **Linux and Proxmox** packages, when the helper is installed (**Credentials > Set up saved updates**). The machine is never restarted by itself.
   - **Home Assistant**, see below.
-  - Not the operating system packages of a Docker host: Lighthouse does not read those. Give them a weekly time instead.
+  - Not the operating system packages of a Docker host: an update of Docker can restart every container. Lighthouse shows them; install them yourself or give them a weekly time.
 - **Every week** on chosen days at a start time, or **once** at a date and time.
 
 An update that failed is not tried again by itself: you get an alert, and **Retry** is on the job. The next new update is installed as usual. Two versions of a container behind the same tag look the same to Lighthouse, so after a failure update that container once by hand. Turning automatic updates off cancels what is still waiting.
@@ -93,7 +93,7 @@ The user name you type is remembered for that system each time, also when the up
 Every system also has a **Credentials** button (Systems, in the ⋯ menu, and Automation > Updates). It opens one popup with two separate credentials:
 
 - The **check credential** is read-only. It looks for updates and usage and never installs anything.
-- The **update login** installs updates, runs scripts, and starts and stops containers when the Docker proxy is read-only. It is saved only if you save it. A check uses it for one thing: after checking a Docker host it signs in, without sudo, to see whether the machine needs a restart (`/run/reboot-required`, on Debian and Ubuntu).
+- The **update login** installs updates, runs scripts, and starts and stops containers when the Docker proxy is read-only. It is saved only if you save it. A check uses it for two things: after checking a Docker host it signs in, without sudo, to see whether the machine needs a restart (`/run/reboot-required`) and which system updates wait (`apt list --upgradable`, Docker itself included when it came from apt). Both work on Debian and Ubuntu. The list is as fresh as the last `apt-get update` on the machine.
 
 Each can be saved, changed, tested and forgotten. A saved value is never shown again. A container has none of its own: it uses its host's.
 
@@ -106,7 +106,7 @@ If the address or the host key of a system changes, its saved login is erased an
 The update settings page prints these for the exact user you choose.
 
 1. Create a dedicated user, for example `lighthouse`, that is not root. Give it a sudoers allowlist limited to the docker compose and package commands Lighthouse shows you in the preview. Do not give it a general root shell.
-2. Optional: restrict its SSH key with `command="/usr/local/sbin/lighthouse-ssh-gate"`, `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding`, `no-pty`, so that key can only run what the allowlist permits.
+2. Optional: restrict its SSH key with `command="/usr/local/sbin/lighthouse-ssh-gate"`, `no-port-forwarding`, `no-agent-forwarding`, `no-X11-forwarding`, `no-pty`, so that key can only run what the allowlist permits. If you copied the script before 2026-12-30, copy it again: the list of waiting system updates is new in it.
 3. Optional: install the helper `/usr/local/sbin/lighthouse-arm`. It accepts a job id, a delay, a mode and a reboot policy and nothing else, so OS updates need no root shell at all. Without it, a stored login for OS updates is effectively a root shell, so type the login each time, or install the helper before storing one.
 
 ## Authentication rule

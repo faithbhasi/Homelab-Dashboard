@@ -56,7 +56,7 @@ func updateText(c card) string {
 	}
 	var names []string
 	for _, p := range c.R.Pending {
-		names = append(names, strings.SplitN(p, ":", 2)[0])
+		names = append(names, strings.SplitN(p, ": ", 2)[0])
 	}
 	if len(names) > 4 {
 		names = append(names[:4], fmt.Sprintf("and %d more", len(names)-4))

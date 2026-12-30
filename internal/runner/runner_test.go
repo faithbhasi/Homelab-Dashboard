@@ -345,6 +345,9 @@ func TestAlertLinksOpenTheExactUpdateDialog(t *testing.T) {
 		t.Errorf("without an external URL there is no link: %q", got)
 	}
 	r.Store.SetSetting("external_url", "https://lh.example")
+	if got, sid := r.Link(id, "docker", []string{"web: x", "docker-ce 5:1 -> 5:2"}, false), strconv.FormatInt(id, 10); got != "https://lh.example/updates/start?sel="+sid+"%3Ac%3Aweb&sel="+sid {
+		t.Errorf("a container and its machine: %q", got)
+	}
 	if got := r.Link(id, "linux", []string{"libc6 1 -> 2"}, false); got != "https://lh.example/updates/start?sel="+strconv.FormatInt(id, 10) {
 		t.Errorf("a host links to its own update: %q", got)
 	}

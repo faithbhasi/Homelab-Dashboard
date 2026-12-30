@@ -12,7 +12,7 @@ const HelperPath = "/usr/local/sbin/lighthouse-arm"
 const GatePath = "/usr/local/sbin/lighthouse-ssh-gate"
 
 // Sudoers is the sudoers allowlist for a dedicated update user. It names the exact programs and
-// argument shapes Lighthouse runs, and nothing else: no shell, no apt, no editor.
+// argument shapes Lighthouse runs, and nothing else: no shell, no apt but its list of waiting updates, no editor.
 func Sudoers(user string) string {
 	dc := "/usr/bin/docker compose -p * --project-directory *"
 	return strings.Join([]string{
@@ -52,7 +52,7 @@ case "$SSH_ORIGINAL_COMMAND" in
   *"$nl"*) echo "refused" >&2; exit 1 ;;
   *'` + "`" + `'*|*'$('*|*';'*|*'&'*|*'|'*|*'>'*|*'<'*) echo "refused" >&2; exit 1 ;;
   "sudo -n -- 'docker' 'compose' "*|"sudo -n -- 'docker' 'tag' "*|"sudo -n -- 'docker' 'start' "*|"sudo -n -- 'docker' 'stop' "*|"sudo -n -- 'docker' 'restart' "*|"sudo -n -- '` + HelperPath + `' "*) ;;
-  "'df' '-Pk' "*|"'tail' '-n' "*|"'systemctl' 'is-active' "*|"'systemctl' 'list-timers' "*|"'test' '-x' "*) ;;
+  "'df' '-Pk' "*|"'tail' '-n' "*|"'systemctl' 'is-active' "*|"'systemctl' 'list-timers' "*|"'test' '-x' "*|"'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'") ;;
   *) echo "refused" >&2; exit 1 ;;
 esac
 exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"
