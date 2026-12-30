@@ -4,7 +4,7 @@
 
 | Acts on | Actions | Needs |
 |---|---|---|
-| Docker container | restart, start, stop | the Docker system's *Allow start and stop* ticked ([docker-control.md](docker-control.md)) |
+| Docker container | restart, start, stop | the Docker system's *Allow starting and stopping containers* ticked ([docker-control.md](docker-control.md)) |
 | Proxmox VM or LXC | start, shut down, reboot | the Proxmox system's *Allow power actions* ticked ([proxmox-control.md](proxmox-control.md)), and an armed token |
 
 Force stop cannot be scheduled. Lighthouse never restarts or stops itself or its Docker socket proxy.

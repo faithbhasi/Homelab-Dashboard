@@ -1,6 +1,6 @@
 # Docker start, restart and stop
 
-Off by default. This optional feature adds a button to every container row under **Systems**: **Stop** while it runs, **Start** while it is stopped. **Restart** is in the ⋯ menu. To switch it on, open the Docker system under **Systems**, tick **Allow start and stop**, and save.
+Off by default. This optional feature adds a button to every container row under **Systems**: **Stop** while it runs, **Start** while it is stopped. **Restart** is in the ⋯ menu. To switch it on, open the Docker system under **Systems**, tick **Allow starting and stopping containers**, and save.
 
 There are two ways to do it. Lighthouse tries the proxy first and uses SSH when the proxy refuses.
 

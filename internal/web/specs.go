@@ -96,7 +96,7 @@ var specList = []Spec{
 			{Key: "host_addr", Label: "Address of the Docker host", Placeholder: "192.168.1.20", Help: "The machine itself, as your browser reaches it. Links to published ports use it, and so does SSH for updates."},
 			{Key: "manual_only", Label: "Manual-only containers", Placeholder: "immich_server, immich_postgres", Help: "Comma-separated. Their updates are flagged: read the release notes first."},
 			{Key: "stats", Label: "Read CPU and memory use", Checkbox: true, Default: "1"},
-			{Key: "control", Label: "Allow start and stop", Checkbox: true, Default: "0", Help: "Uses the update login of this host. Once saved, that login also checks the host for updates."},
+			{Key: "control", Label: "Allow starting and stopping containers", Checkbox: true, Default: "0", Help: "Uses the update login of this host. Once saved, that login also checks the host for updates."},
 		},
 		Steps: []string{
 			"Run a read-only proxy next to Docker: tecnativa/docker-socket-proxy with CONTAINERS=1, IMAGES=1, INFO=1 (everything else stays off, so it cannot change anything), the socket mounted read-only, and no published port.",
