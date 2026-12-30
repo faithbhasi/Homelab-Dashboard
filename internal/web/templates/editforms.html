@@ -9,7 +9,7 @@
   {{if .Rest}}<details><summary>{{len .Rest}} without a web page</summary><ul class="list">{{range .Rest}}<li>{{.Name}} <span class="help">{{.Image}}</span></li>{{end}}</ul></details>{{end}}
   </fieldset>{{end}}
   <label>Name <input name="name" value="{{.Name}}" required maxlength="40"></label>
-  {{$vals := .Values}}
+  {{$vals := .Values}}{{$login := and .Found .Scan $.Updates}}{{$both := and $login (asks "savelogin")}}
   <label>Group <span class="help">Optional. Systems in the same group are shown together on the overview.</span><input name="group" value="{{index $vals "group"}}" maxlength="24" placeholder="e.g. Rack, Cloud, Garage"></label>
   {{range .Spec.Fields}}
     {{if .Checkbox}}
@@ -20,14 +20,25 @@
     {{end}}
   {{end}}
   {{$on := splitEvery (index $vals "poll_every")}}<label>Check every <span class="help">Empty uses the interval in Settings, General. From 5 minutes to 7 days.</span><span class="everyrow"><input name="every_n" inputmode="numeric" size="4" value="{{$on.N}}"><select name="every_unit" aria-label="Unit"><option value="minutes">minutes</option><option value="hours"{{if eq $on.Unit "hours"}} selected{{end}}>hours</option></select></span></label>
-  {{if index $vals "control"}}<div class="mfa ctlmfa card"><p class="help">Turning on power actions lets Lighthouse restart and stop things, so it asks for your password and a fresh authenticator code when you save. Leaving it as it is needs neither.</p>
+  {{if $login}}<fieldset class="found"><legend>Login of the machine</legend>
+  <p class="help">Optional. One login for the machine itself: to see its system updates and whether it needs a restart, and to install updates. It is saved encrypted, and only goes to this machine.</p>
+  <label>SSH user <input name="ssh_user" value="{{.SSHUser}}" placeholder="lighthouse" autocomplete="off"></label>
+  <label>SSH password <input type="password" name="ssh_password" autocomplete="new-password"></label>
+  <details><summary>Use a private key instead</summary><label>SSH private key <textarea name="ssh_key" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+  <label>Key passphrase <input type="password" name="ssh_passphrase" autocomplete="new-password"></label></details>
+  <p class="help">Compare this fingerprint with <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on the machine.</p><p><code>{{.Scan}}</code></p>
+  <label class="check"><input type="checkbox" name="trust" value="{{.Scan}}"> <span>{{.ScanAddr}} is the right machine</span></label>
+  </fieldset>{{end}}
+  {{if $both}}<div class="mfa card"><p class="help">Saving a login, or turning on start and stop, asks for your password and a fresh authenticator code. Without either, leave these empty.</p>
+    {{template "code" (codeOpt (alwaysCode $))}}</div>
+  {{else if index $vals "control"}}<div class="mfa ctlmfa card"><p class="help">Turning on power actions lets Lighthouse restart and stop things, so it asks for your password and a fresh authenticator code when you save. Leaving it as it is needs neither.</p>
     {{template "code" (codeOpt (alwaysCode $))}}</div>{{end}}
   {{if .Spec.SecretLabel}}
   <label>{{.Spec.SecretLabel}} <span class="help">{{.Spec.SecretHelp}} {{if .HasSecret}}A secret is stored. Leave blank to keep it.{{end}}</span>
     {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>
   {{end}}
   {{if and (not .ID) $.Updates}}{{if eq .Kind "homeassistant"}}<p class="help">To install updates too, Home Assistant needs an update token. The next step asks for it, and it can be this same token.</p>
-  {{else}}<label>SSH user for installing updates <span class="help">Optional. Checks use it only to see whether the machine needs a restart. The next step confirms the machine and asks for the password or key.</span><input name="ssh_user" value="{{.SSHUser}}" placeholder="lighthouse" autocomplete="off"></label>{{end}}{{end}}
+  {{else if not $login}}<label>SSH user {{if eq .Kind "docker"}}of the machine <span class="help">Optional. For its system updates and for installing updates. The next step confirms the machine and asks for the password or key.</span>{{else}}for installing updates <span class="help">Optional. The next step confirms the machine and asks for the password or key.</span>{{end}}<input name="ssh_user" value="{{.SSHUser}}" placeholder="lighthouse" autocomplete="off"></label>{{end}}{{end}}
   <div class="actions">
     {{if or .Spec.Pin .Spec.HostKey}}<button name="action" value="fetch" class="secondary" formnovalidate>{{if .Spec.Pin}}Fetch certificate{{else}}Scan host key{{end}}</button>{{end}}
     <button name="action" value="save">{{if and (not .ID) (eq .Kind "docker") (not .Found)}}Look for containers{{else}}Save and test connection{{end}}</button>
@@ -36,7 +47,7 @@
 </form>
 {{end}}{{end}}
 {{define "loginform"}}{{with .V}}{{if .CanUpdate}}
-<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">{{if not .Token}}Administrator. {{end}}{{if .Token}}Used to install updates.{{else}}Used to install updates, run scripts, and start and stop containers when the Docker proxy is read-only. A check uses it only to see whether the machine needs a restart.{{end}} Not saved unless you save it here.</span></h3>
+<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">{{if not .Token}}Administrator. {{end}}{{if .Token}}Used to install updates.{{else}}Used to install updates, run scripts, and start and stop containers when the Docker proxy is read-only.{{if eq .T.Kind "docker"}} A check uses it only to see which system updates wait and whether the machine needs a restart.{{end}}{{end}} Not saved unless you save it here.</span></h3>
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}
 {{if .Locked}}<p class="help">Locked to Notify only, so no login is saved or used. Unlock it in its <a href="/systems/{{.T.ID}}/updates">update settings</a>.</p>
 {{else}}

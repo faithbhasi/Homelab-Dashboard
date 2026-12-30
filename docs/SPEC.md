@@ -107,7 +107,7 @@ If a skill isn't available, do the job without it and say so in the PR.
 |---|---|---|
 | Used for | Checking for updates and usage | Installing updates and running scripts |
 | Rights | Read-only | Administrator |
-| Given | When the system is added | When first needed |
+| Given | When the system is added | When first needed. For a Docker host also when it is added, optional |
 | Saved | Always, encrypted | **Not saved by default.** Saved only if the owner chooses |
 
 1. The check credential is never used to install anything, and the update login is never used for checks. Exception, decided by the owner on 2026-12-24: Home Assistant may use one token for both. Exception, decided by the owner on 2026-12-29: after a check of a Docker host, its saved update login may be used to read whether the machine needs a restart and, since 2026-12-30, which system updates wait, and nothing else.

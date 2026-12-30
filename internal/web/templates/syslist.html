@@ -16,6 +16,7 @@
 <td class="c-upd">{{if .Checking}}<span class="mut"><i class="spin" aria-hidden="true"></i> Checking…</span>
 {{- else if .Pending}}<a class="hc upl{{if .Sec}} sec{{end}}" href="/updates/start?sel={{.Sel}}" aria-label="{{plural .Pending "update" "updates"}}{{if .Sec}}, including security{{end}} for {{.Name}}: open the update dialog">{{.Pending}} available{{template "hcard" .HUpd}}</a>
 {{- else if eq .UpdKind "failed"}}<a class="hc upl bad" href="/systems/{{.HostID}}/details?sel={{.Sel}}">Could not check{{if .HUpd.ID}}{{template "hcard" .HUpd}}{{end}}</a>
+{{- else if eq .UpdKind "unread"}}<a class="upl mut" href="/systems/{{.HostID}}/details?sel={{.Sel}}" title="Its containers are up to date. Open to see why the machine itself was not checked.">System not checked</a>
 {{- else if eq .UpdKind "current"}}<span class="mut">Up to date</span>{{else if eq .UpdKind "local"}}<span class="mut">Built locally</span>{{else if eq .UpdKind "off"}}<span class="mut">-</span>{{else}}<span class="mut">Not checked</span>{{end}}</td>
 <td class="c-chk mut">{{if .Checked.IsZero}}Never{{else}}{{ago .Checked}}{{end}}</td>
 <td class="c-pat"><span class="hc{{if .Patched.IsZero}} mut{{end}}" tabindex="0" aria-describedby="{{.HPatch.ID}}">{{if .Patched.IsZero}}Unknown{{else}}{{day .Patched}}{{end}}{{template "hcard" .HPatch}}</span></td>

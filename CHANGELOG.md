@@ -4,6 +4,8 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-30
 
+- **Adding a Docker host** asks for the login of its machine in the same form, next to the containers it found. Lighthouse tries it, saves it encrypted and uses it for the system updates of the machine. It stays optional.
+- **Docker hosts** say "System not checked" instead of "Up to date" when Lighthouse could look at the containers only, because no update login is saved or the machine did not accept it.
 - **Docker hosts** show the system updates that wait on the machine itself, Docker included, when an update login is saved. They count, alert and join Update all like the others. If its SSH key is restricted, copy `lighthouse-ssh-gate` to the machine again.
 - **Security** Wrong passwords and codes sent at the same moment are counted one by one, so the limit on guesses holds.
 - **Security** The Proxmox token of a scheduled power action is forgotten when the address or certificate of its server changes, as saved logins were already. Arm the schedule again after such a change.

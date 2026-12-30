@@ -175,6 +175,8 @@ type formState struct {
 	Patch     bool
 	SSHUser   string     // typed when adding: the name to offer for the update login
 	Found     *foundList // a Docker host being added: what runs on it, before it is saved
+	Scan      string     // the same step: fingerprint of its machine, or "" when that has no SSH to sign in to
+	ScanAddr  string
 }
 
 func hostOnly(a string) string {
@@ -363,6 +365,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 	}
+	confirmed := false // one password and code cover the whole form
 	// turning on power control lets Lighthouse restart and stop things: it needs the password and a fresh code
 	if f.Values["control"] == "1" && (existing == nil || existing.Config["control"] != "1") {
 		if code, msg := s.guardStrict(r, ses, "control-enable"); code != 0 {
@@ -371,6 +374,7 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			return
 		}
 		s.Store.Audit(s.actor(ses), "control-enabled", f.Name)
+		confirmed = true
 	}
 	if spec.Kind == "linux" && f.Values["host_key"] == "" {
 		bad("Scan the host key first, so Lighthouse only ever talks to this exact host.")
@@ -416,9 +420,23 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	if existing == nil && kind == "docker" && r.FormValue("preview") == "1" && !picked {
 		if l, err := s.previewFound(r.Context(), f.Values); err == nil {
 			f.Found = l
+			s.scanMachine(r.Context(), &f)
 			s.renderSystemForm(w, r, ses, f, 200)
 			return
 		} // not reachable: save it and say so, as for every other kind
+	}
+
+	var login patch.Cred
+	defer zeroCred(&login)
+	if existing == nil && kind == "docker" && picked && r.FormValue("ssh_password")+r.FormValue("ssh_key") != "" {
+		var code int
+		var msg string
+		if login, code, msg = s.loginWhenAdding(r, ses, &f, confirmed); code != 0 {
+			f.Found, _ = s.previewFound(r.Context(), f.Values)
+			f.Error = msg
+			s.renderSystemForm(w, r, ses, f, code)
+			return
+		}
 	}
 
 	var id int64
@@ -454,6 +472,14 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 	}
 	t, _ := s.Store.Target(id)
+	if login.User != "" {
+		s.Store.Audit(s.actor(ses), "access-saved", f.Name+": "+f.Values["patch_addr"]+" host key pinned "+f.Scan)
+		if err := s.saveLogin(s.actor(ses), t, login); err != nil {
+			f.ID = id
+			bad("The system was added, but its login was not saved: " + err.Error())
+			return
+		}
+	}
 	if secret != "" {
 		if err := s.Store.SetTargetSecret(id, s.Box.Seal([]byte(secret), t.AAD())); err != nil {
 			bad(err.Error())
@@ -492,6 +518,56 @@ func (s *Server) systemSave(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	s.Runner.QueueScanOne(s.actor(ses), id) // records the baseline quietly, even if another scan is running
 	f.Name = t.Name
 	s.renderSystemForm(w, r, ses, f, 200)
+}
+
+// scanMachine reads the host key of the machine a Docker host runs on, for the person to compare. It is nil when
+// there is no address or no SSH.
+func (s *Server) scanMachine(ctx context.Context, f *formState) ssh.PublicKey {
+	f.Scan, f.ScanAddr = "", guessAddr(&store.Target{Kind: f.Kind, Config: f.Values})
+	if f.ScanAddr == "" || strings.ContainsAny(f.ScanAddr, " \t/'\"") {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	pk, err := checks.ScanHostKey(ctx, hostPort(f.ScanAddr))
+	if err != nil {
+		return nil
+	}
+	_, f.Scan = checks.HostKeyLine(pk)
+	return pk
+}
+
+// loginWhenAdding takes the login typed while adding a Docker host. It is sent only to the machine whose
+// fingerprint was confirmed, and kept only when that machine accepts it.
+func (s *Server) loginWhenAdding(r *http.Request, ses *Sess, f *formState, confirmed bool) (c patch.Cred, code int, msg string) {
+	pk := s.scanMachine(r.Context(), f)
+	switch {
+	case pk == nil:
+		return c, 400, "The machine did not answer over SSH, so nothing was saved. Check the address of the Docker host, or save without a login."
+	case r.FormValue("trust") != f.Scan:
+		return c, 400, "Compare the fingerprint of the machine and tick the box, so the login can only ever go there. Then type the login again."
+	}
+	if !confirmed {
+		if code, msg = s.guard(r, ses, "ssh-login-store", askSaveLogin); code != 0 {
+			return c, code, msg
+		}
+	}
+	typed, err := sshCredFrom(r, "")
+	if err != nil {
+		return c, 400, err.Error()
+	}
+	// with the connection test that follows, this stays under the 60 s a page may take
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	ex, err := s.Sched.Dial(ctx, hostPort(f.ScanAddr), pk, copyCred(typed))
+	if err != nil {
+		zeroCred(&typed)
+		return c, 400, "Nothing was saved, because the login did not work: " + sched.Plain(err) + ". Type it again, or leave it empty to save without a login."
+	}
+	ex.Close()
+	f.Values["patch_addr"] = f.ScanAddr
+	f.Values["patch_host_key"], _ = checks.HostKeyLine(pk)
+	return typed, 0, ""
 }
 
 func (s *Server) fetchHelper(w http.ResponseWriter, r *http.Request, ses *Sess, f *formState) {

@@ -16,6 +16,8 @@ import (
 
 const restartNote = "reboot required" // what the check of a Debian or Ubuntu system writes too
 
+const hostUnreadNote = "Could not read which system updates wait"
+
 func restartKey(tid int64) string { return store.RestartPrefix + strconv.FormatInt(tid, 10) }
 
 var dfRow = regexp.MustCompile(`(?m)\s(\d+%|-)\s+/\S*\s*$`)
@@ -71,10 +73,22 @@ func (s *Server) readHost(ctx context.Context, t *store.Target, res *checks.Resu
 	case ctx.Err() != nil:
 		s.keepPackages(t, res)
 	case strings.Contains(out, "refused"):
-		res.Notes = append(res.Notes, "Could not read which system updates wait: the restricted SSH key does not allow it yet. Copy lighthouse-ssh-gate to the machine again, from its update settings.")
+		res.Notes = append(res.Notes, hostUnreadNote+": the restricted SSH key does not allow it yet. Copy lighthouse-ssh-gate to the machine again, from its update settings.")
 	default:
-		res.Notes = append(res.Notes, "Could not read which system updates wait: "+sched.Plain(err))
+		res.Notes = append(res.Notes, hostUnreadNote+": "+sched.Plain(err))
 	}
+}
+
+// hostUnread says that the last check of a Docker host saw its containers only: "up to date" would be a guess about
+// the machine. Without a saved login, or when the machine did not let Lighthouse in, readHost learned nothing.
+func (s *Server) hostUnread(c *card) bool {
+	if c.T.Kind != "docker" || c.R == nil || !c.R.OK {
+		return false
+	}
+	if r := s.Store.Setting(restartKey(c.T.ID), ""); s.Store.Cred(sched.SSHCredKey(c.T.ID)) == "" || (r != "yes" && r != "no") {
+		return true
+	}
+	return slices.ContainsFunc(c.R.Notes, func(n string) bool { return strings.HasPrefix(n, hostUnreadNote) })
 }
 
 // keepPackages repeats the system updates of the last check when the machine did not answer this time, so they are
