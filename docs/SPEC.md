@@ -77,7 +77,7 @@ If a skill isn't available, do the job without it and say so in the PR.
 | Detail | Source | Today |
 |---|---|---|
 | Name | Docker, Proxmox or typed | Saved |
-| Group | Docker Compose project, or typed | Typed only |
+| Group | Name of the Docker host, or typed | Typed only |
 | Address | The one used when it was added | Saved, but not reused by the update popup |
 | Port and link | The container's published port | Not read |
 | Host | Docker or Proxmox | Saved |

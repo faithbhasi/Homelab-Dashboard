@@ -108,7 +108,7 @@ func TestAddingADockerHost(t *testing.T) {
 	for _, i := range its {
 		if i.Kind == "container" {
 			n++
-			if i.Group() != "media" || i.TargetID != tid || i.Name() != i.Key {
+			if i.Group() != "VM" || i.TargetID != tid || i.Name() != i.Key {
 				t.Errorf("item %+v", i)
 			}
 		}
@@ -120,7 +120,7 @@ func TestAddingADockerHost(t *testing.T) {
 		t.Fatalf("tiles: %s", got)
 	}
 	a := h.srv.loadApps()[0]
-	if !strings.HasPrefix(a.URL, "http://127.0.0.1:") || a.Group != "media" || a.System != tid || a.Container != "web1" {
+	if !strings.HasPrefix(a.URL, "http://127.0.0.1:") || a.Group != "VM" || a.System != tid || a.Container != "web1" {
 		t.Errorf("tile %+v", a)
 	}
 
@@ -210,7 +210,7 @@ func TestItemPopup(t *testing.T) {
 		}
 	}
 	p := "/items/" + strconv.FormatInt(it.ID, 10)
-	if _, body, _ := h.get(p); !strings.Contains(body, `value="hass"`) || !strings.Contains(body, `value="home"`) {
+	if _, body, _ := h.get(p); !strings.Contains(body, `value="hass"`) || !strings.Contains(body, `value="VM"`) {
 		t.Fatal("the form must open filled in")
 	}
 	c := h.csrf(p)
@@ -267,5 +267,49 @@ func TestEditingASystemKeepsWhatOtherPagesStored(t *testing.T) {
 	tg, _ := h.st.Target(id)
 	if tg.Name != "VM2" || tg.Config["group"] != "Rack" || tg.Config["patch_addr"] != "192.0.2.20" || tg.Config["patch_host_key"] != "k" || tg.Config["mode"] != "manual" {
 		t.Errorf("lost on edit: %+v", tg)
+	}
+}
+
+// Containers start in a group named after their Docker host, and a group the owner typed stays.
+func TestContainersAreGroupedByTheirDockerHost(t *testing.T) {
+	h := newHarness(t)
+	h.setupAdmin()
+	proxy, _ := tenContainers(t)
+	tid, _ := h.st.CreateTarget("Docker-VM", "docker", map[string]string{"url": proxy.URL, "host_addr": "127.0.0.1", "stats": "0"})
+	groups := func() (n int, typed string) {
+		h.sync(tid)
+		its, _ := h.st.Items(tid)
+		for _, i := range its {
+			if i.Kind != "container" {
+				continue
+			}
+			if i.Group() == "Docker-VM" {
+				n++
+			}
+			if i.Key == "web1" {
+				typed = i.Group()
+			}
+			if i.Project != "media" {
+				t.Errorf("%s lost its compose project: %q", i.Key, i.Project)
+			}
+		}
+		return
+	}
+	if n, _ := groups(); n != 10 {
+		t.Fatalf("%d of 10 containers are in the group of their host", n)
+	}
+	for _, a := range h.srv.loadApps() {
+		if a.Group != "Docker-VM" {
+			t.Errorf("tile %s is in %q", a.Name, a.Group)
+		}
+	}
+	its, _ := h.st.Items(tid)
+	for _, i := range its {
+		if i.Key == "web1" {
+			h.st.EditItem(i.ID, map[string]string{"group": "Fun"})
+		}
+	}
+	if n, typed := groups(); n != 9 || typed != "Fun" {
+		t.Errorf("after typing a group: %d with the host, web1 in %q", n, typed)
 	}
 }
