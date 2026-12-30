@@ -6,8 +6,8 @@ import "time"
 // update job of every target, by target id for its operating system and "<target id>/<name>" for a container.
 func (s *Store) LastUpdates() map[string]time.Time {
 	out := map[string]time.Time{}
-	rows, err := s.db.Query(`SELECT target_id, subject, MAX(CASE WHEN finished>0 THEN finished ELSE last_run END)
-		FROM jobs WHERE kind IN ('os','container') AND last_ok=1 GROUP BY target_id, subject`)
+	rows, err := s.db.Query(`SELECT target_id, CASE WHEN kind='os' THEN '' ELSE subject END AS subj, MAX(CASE WHEN finished>0 THEN finished ELSE last_run END)
+		FROM jobs WHERE kind IN ('os','container') AND last_ok=1 GROUP BY target_id, subj`)
 	if err != nil {
 		return out
 	}

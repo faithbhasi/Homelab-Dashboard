@@ -316,6 +316,9 @@ func (s *Store) SyncItems(target int64, found []checks.Found, all bool) error {
 		if !f.Patched.IsZero() {
 			info.Patched, info.PatchedBy = f.Patched.Unix(), "from the machine's package history"
 		}
+		if info.Patched == 0 && !f.Created.IsZero() { // an update always creates a container again
+			info.Patched, info.PatchedBy = f.Created.Unix(), "the container was created then, and no newer image was seen on it since"
+		}
 		b, _ := json.Marshal(info)
 		if _, err := tx.Exec(`INSERT INTO items(target_id,kind,project,key,detected) VALUES(?,?,?,?,?)
 			ON CONFLICT(target_id,kind,project,key) DO UPDATE SET detected=excluded.detected, missing=0`, target, f.Kind, f.Project, f.Key, string(b)); err != nil {
