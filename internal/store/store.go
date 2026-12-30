@@ -449,7 +449,7 @@ func (s *Store) DeleteTarget(id int64) error {
 	if _, err := s.db.Exec(`DELETE FROM creds WHERE key IN (?,?)`, "ssh:"+strconv.FormatInt(id, 10), "pve-snap:"+strconv.FormatInt(id, 10)); err != nil {
 		return err
 	}
-	for _, k := range []string{"ssh_user:", "token_id:", "auto_tried:", "os_updated:", RestartPrefix} {
+	for _, k := range []string{"ssh_user:", "token_id:", "auto_tried:", "os_updated:", RestartPrefix, BootPrefix} {
 		if _, err := s.db.Exec(`DELETE FROM settings WHERE k=?`, k+strconv.FormatInt(id, 10)); err != nil {
 			return err
 		}

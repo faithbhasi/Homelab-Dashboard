@@ -92,5 +92,6 @@ func (s *Server) hostPowerRun(w http.ResponseWriter, r *http.Request, ses *Sess)
 	if s.Store.Setting(restartKey(t.ID), "") == "yes" {
 		s.Store.SetSetting(restartKey(t.ID), "") // read again at the next check
 	}
+	s.Store.SetSetting(bootKey(t.ID), "")
 	redirect(w, r, "/systems"+flashParam("host-"+r.PathValue("action")))
 }

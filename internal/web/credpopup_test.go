@@ -313,7 +313,7 @@ func TestACheckReadsOnlyTheRestartFlagWithTheUpdateLogin(t *testing.T) {
 	out, rerr = "refused\n", exit
 	check("Not known")
 	for _, c := range ran {
-		if c != "'sh' '-c' "+shq(checks.AptHistory) && c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" && c != "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'" {
+		if c != "'tail' '-n' '1' '/proc/uptime'" && c != "'sh' '-c' "+shq(checks.AptHistory) && c != "'df' '-Pk' '/' '/etc/debian_version' '/run/reboot-required'" && c != "'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'" {
 			t.Errorf("a check ran %q", c)
 		}
 	}
@@ -330,9 +330,13 @@ func TestACheckReadsOnlyTheRestartFlagWithTheUpdateLogin(t *testing.T) {
 	e.saveLogin(t, "faith")
 	check("Needed")
 
+	e.h.st.SetSetting(bootKey(e.id), "1765594800")
 	// forgetting the login forgets what was read with it
 	e.h.post(e.creds(), url.Values{"csrf": {e.tok}, "action": {"login-forget"}})
 	check("Not known", "save an update login")
+	if v := e.h.st.Setting(bootKey(e.id), ""); v != "" {
+		t.Errorf("still knows when the machine started: %q", v)
+	}
 }
 
 type flagExec struct {

@@ -248,10 +248,13 @@ func CredAAD(key string) string { return "cred:" + key }
 // RestartPrefix and the id of a system: what its saved login last read about a waiting restart.
 const RestartPrefix = "restart:"
 
+// BootPrefix and the id of a system: when that login last read that the machine had started, in unix seconds.
+const BootPrefix = "boot:"
+
 // SetCred keeps a sealed credential under key. An empty value removes it. What was read with the login before goes too.
 func (s *Store) SetCred(key, sealed string) error {
 	if id, ok := strings.CutPrefix(key, "ssh:"); ok {
-		if _, err := s.db.Exec(`DELETE FROM settings WHERE k=?`, RestartPrefix+id); err != nil {
+		if _, err := s.db.Exec(`DELETE FROM settings WHERE k IN (?,?)`, RestartPrefix+id, BootPrefix+id); err != nil {
 			return err
 		}
 	}
