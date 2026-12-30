@@ -27,7 +27,7 @@
     {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off"></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password">{{end}}</label>
   {{end}}
   {{if and (not .ID) $.Updates}}{{if eq .Kind "homeassistant"}}<p class="help">To install updates too, Home Assistant needs an update token. The next step asks for it, and it can be this same token.</p>
-  {{else}}<label>SSH user for installing updates <span class="help">Optional. Checks use it only to see whether the machine needs a restart. The next step confirms the machine and asks for the password or key.</span><input name="ssh_user" value="{{.SSHUser}}" placeholder="lighthouse" autocomplete="off"></label>{{end}}{{end}}
+  {{else}}<label>SSH user for installing updates <span class="help">Optional.{{if eq .Kind "docker"}} Also checks the host for updates.{{end}} The next step asks for the password or key.</span><input name="ssh_user" value="{{.SSHUser}}" placeholder="lighthouse" autocomplete="off"></label>{{end}}{{end}}
   <div class="actions">
     {{if or .Spec.Pin .Spec.HostKey}}<button name="action" value="fetch" class="secondary" formnovalidate>{{if .Spec.Pin}}Fetch certificate{{else}}Scan host key{{end}}</button>{{end}}
     <button name="action" value="save">{{if and (not .ID) (eq .Kind "docker") (not .Found)}}Look for containers{{else}}Save and test connection{{end}}</button>
@@ -36,7 +36,7 @@
 </form>
 {{end}}{{end}}
 {{define "loginform"}}{{with .V}}{{if .CanUpdate}}
-<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">{{if not .Token}}Administrator. {{end}}{{if .Token}}Used to install updates.{{else}}Used to install updates, run scripts, and start and stop containers when the Docker proxy is read-only. A check uses it only to see whether the machine needs a restart.{{end}} Not saved unless you save it here.</span></h3>
+<section class="card" aria-labelledby="cr-login"><h3 id="cr-login">Update login <span class="help">{{if .Token}}Installs updates.{{else if eq .T.Kind "docker"}}Checks the host for updates, installs them, and starts and stops containers. Needs administrator rights.{{else}}Installs updates and runs scripts. Needs administrator rights.{{end}}</span></h3>
 {{if .Error}}<p class="msg bad" role="alert">{{.Error}}</p>{{end}}{{if .OK}}<p class="msg ok" role="status">{{.OK}}</p>{{end}}
 {{if .Locked}}<p class="help">Locked to Notify only, so no login is saved or used. Unlock it in its <a href="/systems/{{.T.ID}}/updates">update settings</a>.</p>
 {{else}}
