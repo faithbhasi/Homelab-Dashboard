@@ -30,12 +30,12 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
 	r.ParseForm()
 	ip := s.clientIP(r)
+	s.setupMu.Lock() // before the limit is read, so guesses sent at once are counted one by one
+	defer s.setupMu.Unlock()
 	if err := s.byIP.Allow("setup:" + ip); err != nil {
 		s.render(w, r, nil, "setup", 429, map[string]any{"Title": "Welcome", "Error": err.Error()})
 		return
 	}
-	s.setupMu.Lock()
-	defer s.setupMu.Unlock()
 	fail := func(msg string) {
 		s.render(w, r, nil, "setup", 400, map[string]any{"Title": "Welcome", "Error": msg, "Username": r.FormValue("username")})
 	}
@@ -135,22 +135,24 @@ func (s *Server) enrolPost(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, ses, 403, "The page expired. Reload it and try again.")
 		return
 	}
-	if err := s.byUser.Allow("2fa:" + ses.User.Name); err != nil {
-		s.renderEnrol(w, r, ses, err.Error(), 429)
-		return
-	}
 	b32, err := s.Box.Open(ses.User.TOTPSealed, totpAAD(ses.User.ID))
 	if err != nil {
 		s.fail(w, r, ses, 500, err.Error())
 		return
 	}
 	key, err := auth.DecodeTOTPSecret(string(b32))
-	step, ok := int64(0), false
-	if err == nil {
-		step, ok = auth.VerifyTOTP(key, time.Now().Unix(), strings.ReplaceAll(strings.TrimSpace(r.FormValue("code")), " ", ""))
+	var step int64
+	ok, _, lerr := s.guess("2fa:"+ses.User.Name, "", func() (ok bool) {
+		if err == nil {
+			step, ok = auth.VerifyTOTP(key, time.Now().Unix(), strings.ReplaceAll(strings.TrimSpace(r.FormValue("code")), " ", ""))
+		}
+		return ok
+	})
+	if lerr != nil {
+		s.renderEnrol(w, r, ses, lerr.Error(), 429)
+		return
 	}
 	if !ok {
-		s.byUser.Fail("2fa:" + ses.User.Name)
 		s.renderEnrol(w, r, ses, "That code is not right. Check the time on your phone and try the next code.", 400)
 		return
 	}
@@ -186,28 +188,25 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	show := func(status int, msg string) {
 		s.render(w, r, nil, "login", status, map[string]any{"Title": "Sign in", "Error": msg, "Username": name, "OIDC": s.OIDC != nil && s.OIDC.Enabled()})
 	}
-	if err := s.byIP.Allow(ip); err != nil {
-		show(429, err.Error())
-		return
-	}
 	shown := name // a name nobody has may be a password typed in the wrong box, so it is not kept
 	if _, err := s.Store.UserByName(name); err != nil {
 		shown = "unknown name"
 	}
-	if err := s.byUser.Allow(name); err != nil {
+	var u *store.User
+	ok, locked, err := s.guess(name, ip, func() bool {
+		var err error
+		if u, err = s.Store.UserByName(name); err == nil && !strings.HasPrefix(u.Name, "oidc:") {
+			return auth.Verify(pw, u.Salt, u.Hash, auth.Params{MemKiB: u.MemKiB, Time: u.Iters})
+		}
+		auth.BurnHash(pw, auth.Default) // same timing for unknown users
+		return false
+	})
+	if err != nil {
 		show(429, err.Error())
 		return
 	}
-	u, err := s.Store.UserByName(name)
-	ok := false
-	if err == nil && !strings.HasPrefix(u.Name, "oidc:") {
-		ok = auth.Verify(pw, u.Salt, u.Hash, auth.Params{MemKiB: u.MemKiB, Time: u.Iters})
-	} else {
-		auth.BurnHash(pw, auth.Default) // same timing for unknown users
-	}
 	if !ok {
-		ipLocked := s.byIP.Fail(ip)
-		if s.byUser.Fail(name) || ipLocked {
+		if locked {
 			s.Store.Audit("system", "lockout", "user "+clip(shown)+" locked after repeated failures from "+ip)
 			s.signin(r, clip(shown), false, "Locked out")
 		} else {
@@ -277,21 +276,18 @@ func (s *Server) secondPost(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, ses, 403, "The page expired. Sign in again.")
 		return
 	}
-	ip, key := s.clientIP(r), "2fa:"+ses.User.Name
-	if err := s.byUser.Allow(key); err != nil {
+	ip, used := s.clientIP(r), ""
+	ok, locked, err := s.guess("2fa:"+ses.User.Name, ip, func() (ok bool) {
+		used, ok = s.checkSecond(ses.User.ID, strings.TrimSpace(r.FormValue("code")))
+		return ok
+	})
+	if err != nil {
 		s.renderSecond(w, r, ses, err.Error(), 429)
 		return
 	}
-	if err := s.byIP.Allow(ip); err != nil {
-		s.renderSecond(w, r, ses, err.Error(), 429)
-		return
-	}
-	code := strings.TrimSpace(r.FormValue("code"))
-	used, ok := s.checkSecond(ses.User.ID, code)
 	if !ok {
 		result := "Wrong code"
-		ipLocked := s.byIP.Fail(ip)
-		if s.byUser.Fail(key) || ipLocked {
+		if locked {
 			result = "Locked out"
 			s.Store.Audit("system", "lockout", "second check of user "+ses.User.Name+" locked after repeated failures from "+ip)
 		}

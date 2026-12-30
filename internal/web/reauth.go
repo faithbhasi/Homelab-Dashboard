@@ -27,7 +27,8 @@ func (s *Server) reauthStart(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		s.fail(w, r, ses, 502, "Single sign-on is not available: "+err.Error())
 		return
 	}
-	http.Redirect(w, r, to, http.StatusFound)
+	// Not a redirect: form-action 'self' also covers where a posted form is redirected to, and Chromium blocks that.
+	s.render(w, r, ses, "reauth", 200, map[string]any{"Title": "Confirm with your identity provider", "To": to, "RefreshTo": to, "RefreshSecs": 1})
 }
 
 // reauthDone finishes a re-authentication started on /reauth. It only counts for the person already signed in.

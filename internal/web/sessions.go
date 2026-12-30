@@ -256,24 +256,24 @@ func (s *Server) renderNewTOTP(w http.ResponseWriter, r *http.Request, ses *Sess
 }
 
 func (s *Server) confirmTOTP(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	key := "2fa:" + ses.User.Name
-	if err := s.byUser.Allow(key); err != nil {
+	var b32 string
+	var step int64
+	ok, _, err := s.guess("2fa:"+ses.User.Name, "", func() (ok bool) {
+		s.Vault.With(totpPendingKey(ses), func(b []byte) error {
+			sec, err := auth.DecodeTOTPSecret(string(b))
+			if err == nil {
+				step, ok = auth.VerifyTOTP(sec, time.Now().Unix(), strings.ReplaceAll(strings.TrimSpace(r.FormValue("newcode")), " ", ""))
+				b32 = string(b)
+			}
+			return err
+		})
+		return ok
+	})
+	if err != nil {
 		s.renderNewTOTP(w, r, ses, err.Error(), 429)
 		return
 	}
-	var b32 string
-	var step int64
-	ok := false
-	s.Vault.With(totpPendingKey(ses), func(b []byte) error {
-		sec, err := auth.DecodeTOTPSecret(string(b))
-		if err == nil {
-			step, ok = auth.VerifyTOTP(sec, time.Now().Unix(), strings.ReplaceAll(strings.TrimSpace(r.FormValue("newcode")), " ", ""))
-			b32 = string(b)
-		}
-		return err
-	})
 	if !ok {
-		s.byUser.Fail(key)
 		s.renderNewTOTP(w, r, ses, "That code is not right. Check the time on your phone and try the next code.", 400)
 		return
 	}

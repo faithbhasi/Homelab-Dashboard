@@ -29,6 +29,30 @@ func (s *Server) act(r *http.Request, ses *Sess) (status int, msg string) {
 	return 0, ""
 }
 
+// guess checks one password or code. Looking at the limits, checking and counting happen as one step, so guesses sent
+// at the same moment cannot all pass before the first is counted. An empty ip leaves the address out of it.
+// Never answer a request inside check: a slow reader would hold up every other sign-in.
+func (s *Server) guess(user, ip string, check func() bool) (ok, locked bool, err error) {
+	s.guessMu.Lock()
+	defer s.guessMu.Unlock()
+	if ip != "" {
+		if err := s.byIP.Allow(ip); err != nil {
+			return false, false, err
+		}
+	}
+	if err := s.byUser.Allow(user); err != nil {
+		return false, false, err
+	}
+	if check() {
+		return true, false, nil
+	}
+	locked = s.byUser.Fail(user)
+	if ip != "" && s.byIP.Fail(ip) {
+		locked = true
+	}
+	return false, locked, nil
+}
+
 func field(r *http.Request, names ...string) string {
 	for _, n := range names {
 		if v := r.FormValue(n); v != "" {
@@ -46,21 +70,18 @@ func (s *Server) stepUp(r *http.Request, ses *Sess, what string) (status int, ms
 	if strings.HasPrefix(ses.User.Name, "oidc:") {
 		return s.stepUpSSO(ses, what)
 	}
-	ip, key := s.clientIP(r), "ctl:"+ses.User.Name
-	if err := s.byUser.Allow(key); err != nil {
-		return http.StatusTooManyRequests, err.Error()
-	}
-	if err := s.byIP.Allow(ip); err != nil {
-		return http.StatusTooManyRequests, err.Error()
-	}
 	pw, code := field(r, "lh_password", "password"), strings.TrimSpace(field(r, "lh_code", "code"))
-	ok := auth.Verify(pw, ses.User.Salt, ses.User.Hash, auth.Params{MemKiB: ses.User.MemKiB, Time: ses.User.Iters})
-	if ok {
-		_, ok = s.checkSecond(ses.User.ID, code)
+	ok, _, err := s.guess("ctl:"+ses.User.Name, s.clientIP(r), func() bool {
+		ok := auth.Verify(pw, ses.User.Salt, ses.User.Hash, auth.Params{MemKiB: ses.User.MemKiB, Time: ses.User.Iters})
+		if ok {
+			_, ok = s.checkSecond(ses.User.ID, code)
+		}
+		return ok
+	})
+	if err != nil {
+		return http.StatusTooManyRequests, err.Error()
 	}
 	if !ok {
-		s.byUser.Fail(key)
-		s.byIP.Fail(ip)
 		s.Store.Audit(s.actor(ses), what+"-denied", "wrong password or code")
 		return http.StatusUnauthorized, "The password or the authenticator code is not right (a code works once). Nothing was changed."
 	}

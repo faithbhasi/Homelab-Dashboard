@@ -5,12 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"strings"
 	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
 
 // Executor runs one command on the target as root and returns its output.
@@ -69,20 +70,14 @@ func DialSSH(ctx context.Context, addr string, hostKey ssh.PublicKey, c Cred) (E
 		return nil, errors.New("no credential")
 	}
 	cfg := &ssh.ClientConfig{User: c.User, Auth: am, HostKeyCallback: ssh.FixedHostKey(hostKey), Timeout: 15 * time.Second}
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	cl, err := checks.DialSSH(ctx, addr, cfg)
 	if err != nil {
-		return nil, err
-	}
-	sc, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
-	if err != nil {
-		conn.Close()
 		return nil, explainAuth(err, c)
 	}
 	// The executor keeps its own copy: callers zero the credential they passed in as soon as the
 	// connection is open, and sudo still needs the password for every command that follows.
 	own := Cred{User: c.User, Password: append([]byte(nil), c.Password...)}
-	return &sshExec{cl: ssh.NewClient(sc, chans, reqs), cred: own}, nil
+	return &sshExec{cl: cl, cred: own}, nil
 }
 
 // explainAuth turns the ssh library's login failure into plain words.
@@ -136,7 +131,11 @@ func (e *sshExec) Exec(ctx context.Context, sudo bool, argv ...string) (string, 
 }
 
 func (e *sshExec) run(ctx context.Context, sudo bool, full string) (string, error) {
+	stop := context.AfterFunc(ctx, func() { e.cl.Close() }) // opening a session has no time limit of its own
 	s, err := e.cl.NewSession()
+	if !stop() {
+		return "", ctx.Err()
+	}
 	if err != nil {
 		return "", err
 	}

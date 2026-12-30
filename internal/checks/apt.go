@@ -50,6 +50,31 @@ func AptKey(ctx context.Context, addr, user string, keyPEM []byte, hostKeyLine s
 	return AptWith(ctx, addr, user, signer, hk, refresh)
 }
 
+// DialSSH connects and signs in. Unlike ssh.Dial it gives up when ctx ends or cfg.Timeout is over, also on a
+// machine that takes the connection and then says nothing.
+func DialSSH(ctx context.Context, addr string, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout)
+	defer cancel()
+	conn, err := new(net.Dialer).DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	c, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
+	if !stop() && err == nil { // it ended just now, so the connection is closed
+		c.Close()
+		err = ctx.Err()
+	}
+	if err != nil {
+		conn.Close()
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("%s took the connection but did not answer in time: %w", addr, ctx.Err())
+		}
+		return nil, err
+	}
+	return ssh.NewClient(c, chans, reqs), nil
+}
+
 // HostKeyLine returns the key in authorized_keys format plus its SHA256 fingerprint.
 func HostKeyLine(k ssh.PublicKey) (line, fingerprint string) {
 	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(k))), ssh.FingerprintSHA256(k)
@@ -63,7 +88,7 @@ func ScanHostKey(ctx context.Context, addr string) (ssh.PublicKey, error) {
 		User: "updmon-scan", Timeout: 10 * time.Second,
 		HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error { got = k; return errors.New("scan only") },
 	}
-	_, err := ssh.Dial("tcp", addr, cfg)
+	_, err := DialSSH(ctx, addr, cfg)
 	if got != nil {
 		return got, nil
 	}
@@ -79,18 +104,19 @@ const cpuTwice = `for i in 1 2; do awk '/^cpu /{printf "%.0f %.0f\n", $2+$3+$4+$
 
 // AptWith is the full check. Besides pending packages it reads reboot-required,
 // root disk use, memory and processor use over the same connection.
-func AptWith(ctx context.Context, addr, user string, signer ssh.Signer, hostKey ssh.PublicKey, refresh bool) Result {
-	r := Result{System: "apt:" + addr, Checked: time.Now()}
+func AptWith(ctx context.Context, addr, user string, signer ssh.Signer, hostKey ssh.PublicKey, refresh bool) (r Result) {
+	r = Result{System: "apt:" + addr, Checked: time.Now()}
 	cfg := &ssh.ClientConfig{
 		User: user, Auth: []ssh.AuthMethod{ssh.PublicKeys(signer)},
 		HostKeyCallback: ssh.FixedHostKey(hostKey), Timeout: 15 * time.Second,
 	}
-	cl, err := ssh.Dial("tcp", addr, cfg)
+	cl, err := DialSSH(ctx, addr, cfg)
 	if err != nil {
 		r.Err = err
 		return r
 	}
 	defer cl.Close()
+	defer context.AfterFunc(ctx, func() { cl.Close() })() // a command on a machine that went silent ends with ctx
 	run := func(cmd string) (string, error) {
 		s, err := cl.NewSession()
 		if err != nil {
@@ -102,6 +128,11 @@ func AptWith(ctx context.Context, addr, user string, signer ssh.Signer, hostKey 
 		err = s.Run(cmd)
 		return b.String(), err
 	}
+	defer func() {
+		if ctx.Err() != nil { // cut off half way: what was read is not the whole answer
+			r.Err = fmt.Errorf("%s stopped answering: %w", addr, ctx.Err())
+		}
+	}()
 	if refresh {
 		if _, err := run("sudo -n apt-get update -qq"); err != nil {
 			r.Notes = append(r.Notes, "could not refresh package lists (no sudo rule for apt-get update); showing the cached list")
