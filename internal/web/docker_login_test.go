@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -111,4 +112,57 @@ func TestAddingADockerHostWithoutALogin(t *testing.T) {
 	if ts, _ := h.st.Targets(); c != 200 || len(ts) != 1 || h.srv.storedUser(ts[0].ID) != "" {
 		t.Fatalf("%d %+v", c, ts)
 	}
+}
+
+// "Up to date" may only stand on a Docker host when the machine itself was looked at too.
+func TestADockerHostThatWasNotLookedAtIsNotUpToDate(t *testing.T) {
+	e := newWhenEnv(t, "manual", pinnedCfg())
+	e.h.askFor()
+	e.h.srv.Runner.Check = func(context.Context, string, map[string]string, []byte) checks.Result {
+		return checks.Result{Checked: time.Now(), Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}}}
+	}
+	var derr error
+	apt := "Listing...\n"
+	e.h.srv.Sched.Dial = func(context.Context, string, ssh.PublicKey, patch.Cred) (patch.Executor, error) {
+		return cmdExec(func(c string) (string, error) {
+			if strings.Contains(c, "'apt'") {
+				if apt == "" {
+					return "refused\n", errors.New("exit 1")
+				}
+				return apt, nil
+			}
+			return "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 9 5 4 5% /\n/dev/sda1 9 5 4 5% /\n", errors.New("exit 1")
+		}), derr
+	}
+	look := func(why string, unread bool) {
+		t.Helper()
+		if _, err := e.h.srv.Runner.ScanOne(context.Background(), "admin", e.id); err != nil {
+			t.Fatal(err)
+		}
+		cs, _ := e.h.srv.cards()
+		g := e.h.srv.buildSystems(cs, nil)
+		if got := g[0].Host.UpdKind; (got == "unread") != unread {
+			t.Errorf("%s: %q", why, got)
+		}
+		for _, r := range g[0].Children {
+			if r.UpdKind == "unread" {
+				t.Errorf("%s: a container is looked at through the proxy", why)
+			}
+		}
+		if hv := e.h.srv.healthView(g); (hv.Unknown == 1) != unread {
+			t.Errorf("%s: health %+v", why, hv)
+		}
+		for _, p := range []string{"/systems", "/automation"} {
+			if _, b, _ := e.h.get(p); strings.Contains(b, "System not checked") != unread {
+				t.Errorf("%s: %s", why, p)
+			}
+		}
+	}
+	look("no login", true)
+	e.saveLogin(t, "faith")
+	look("looked at, nothing waits", false)
+	apt = ""
+	look("the list could not be read", true)
+	apt, derr = "Listing...\n", errors.New("ssh: unable to authenticate")
+	look("the login was refused", true)
 }
