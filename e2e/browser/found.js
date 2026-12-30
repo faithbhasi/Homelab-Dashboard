@@ -9,7 +9,7 @@ const list = p => ['jellyfin', 'grafana', 'postgres', 'redis'].map((n, i) => ({ 
   Labels: { 'com.docker.compose.project': i < 2 ? 'media' : 'data' }, Ports: i < 2 ? [{ IP: '0.0.0.0', PrivatePort: 80, PublicPort: p, Type: 'tcp' }] : [] }));
 (async () => {
   const [, , infoFile, outDir, wArg] = process.argv, W = Number(wArg || 1440);
-  const [base, , , ...cookies] = fs.readFileSync(infoFile, 'utf8').trim().split('\n');
+  const [base, sysID, , ...cookies] = fs.readFileSync(infoFile, 'utf8').trim().split('\n');
   fs.mkdirSync(outDir, { recursive: true });
   await new Promise(r => web.listen(0, '127.0.0.1', r));
   const docker = http.createServer((q, r) => { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify(/containers\/json/.test(q.url) ? list(web.address().port) : {})); });
@@ -38,6 +38,22 @@ const list = p => ['jellyfin', 'grafana', 'postgres', 'redis'].map((n, i) => ({ 
   await page.goto(base + href);
   await page.screenshot({ path: `${outDir}/item-${W}.png`, fullPage: true });
   check(await page.locator('input[name=url]').count() === 1, 'the link can be edited');
+  // a machine with SSH is offered its login in the same step
+  await page.goto(`${base}/systems/${sysID}/credentials`);
+  const ssh = await page.locator('input[name=addr]').first().inputValue();
+  await page.goto(base + '/systems/new?kind=docker');
+  await page.locator('input[name=name]').first().fill('Second');
+  await page.locator('input[name=url]').fill('http://127.0.0.1:' + docker.address().port);
+  await page.locator('input[name=host_addr]').fill(ssh);
+  await page.locator('button[value=save]').first().click();
+  await page.getByText('Login of the machine').waitFor();
+  await page.locator('input[name=ssh_user]').fill('guest'); await page.locator('input[name=ssh_password]').fill('made-up');
+  await page.locator('input[name=trust]').check();
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scrolling with the login');
+  await page.screenshot({ path: `${outDir}/login-${W}.png`, fullPage: true });
+  await page.locator('button[value=save]').first().click();
+  await page.getByText('Saved login:').first().waitFor();
+  check(/guest/.test(await page.textContent('main')), 'the login is saved with the system');
   await browser.close(); web.close(); docker.close();
   console.log(fail.length ? fail.length + ' checks failed' : 'all checks passed');
   process.exit(fail.length ? 1 : 0);
