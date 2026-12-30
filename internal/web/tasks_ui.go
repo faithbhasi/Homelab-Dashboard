@@ -206,7 +206,7 @@ func (s *Server) taskCreate(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			s.Vault.Put(sched.VaultKey(j.ID), []byte(cred), 2*time.Hour)
 		}
 		s.Store.Audit(actor, "task-run", t.Label)
-		go s.runBatch([]int64{j.ID}, actor)
+		s.startNow([]*jobs.Job{j}, actor)
 		redirect(w, r, "/updates/"+j.Batch)
 		return
 	}

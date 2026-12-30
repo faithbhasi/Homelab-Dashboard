@@ -8,6 +8,14 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 - **Security** The Proxmox token of a scheduled power action is forgotten when the address or certificate of its server changes, as saved logins were already. Arm the schedule again after such a change.
 - **Fixed** A machine that takes the connection and then goes silent no longer stops all later checks. Its own check fails after three minutes at most.
 - **Fixed** Single sign-on accounts can confirm a protected action in Chrome and Edge.
+- **Update order** Containers first, databases last among them, then the machines under them, then Proxmox. The machine Lighthouse itself runs on goes last.
+- **Update all** shows the live progress of every update, one after another. Those that have not started say "waiting" and can be cancelled one by one.
+- **Fixed** A second press of Update now, or closing the dialog in another tab, no longer cancels the updates that wait. When a schedule comes in between, they wait for it.
+- **Fixed** A job or schedule that you cancel stays cancelled, also while another one is running.
+- **Fixed** When Lighthouse restarts during a system update, it signs in with the saved login afterwards and reads the machine's log for the result. Without a saved login the update is shown as failed with "its result is not known", not as done.
+- **Fixed** A restart no longer drops a scheduled update that is due at that moment, ends a schedule for good, or leaves a job running for ever.
+- **Fixed** A machine that goes silent during its update is given up after a minute, so the other jobs carry on.
+- **Fixed** An update armed for later can be cancelled under Automation without a login.
 
 ## 2026-12-29
 

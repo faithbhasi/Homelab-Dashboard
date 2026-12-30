@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -206,6 +207,7 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, _ bool, actor,
 				skipped = append(skipped, skipNote{What: tg.Name, Why: err.Error()})
 				continue
 			}
+			p["self"] = s.Sched.Own(ctx, tg)
 			j := &jobs.Job{Name: "OS update on " + tg.Name, Kind: jobs.KindOS, TargetID: tg.ID, Action: "update", Subject: tg.Name,
 				Label: "Update the operating system of " + tg.Name, Trust: tg.Mode(), State: jobs.Preview, Actor: actor, Batch: batch,
 				When: jobs.When{Mode: jobs.ModeNow}, Guard: jobs.Guardrails{DiskCheck: true}, Params: p}
@@ -587,6 +589,7 @@ func (s *Server) previewPage(w http.ResponseWriter, r *http.Request, ses *Sess) 
 type statusRow struct {
 	J           *jobs.Job
 	System      string
+	State       string
 	Pill        string
 	Summary     string // "Armed for Sat 21 Dec 03:00 (in 6 h 12 m)" or "Every Mon and Thu at 03:00"
 	Log         []logRow
@@ -633,7 +636,7 @@ func (s *Server) renderBatchStatus(w http.ResponseWriter, r *http.Request, ses *
 	var rows []statusRow
 	live := false
 	for _, j := range all {
-		row := statusRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), Summary: whenSummary(j, time.Now()), Live: j.State.Live() && j.State != jobs.Armed}
+		row := statusRow{J: j, System: names[j.TargetID], State: stateWord(j), Pill: pillFor(j.State), Summary: whenSummary(j, time.Now()), Live: j.State.Live() || j.Waiting()}
 		if row.Live {
 			live = true
 		}
@@ -677,7 +680,26 @@ func (s *Server) previewCancel(w http.ResponseWriter, r *http.Request, ses *Sess
 	redirect(w, r, localPath(r.FormValue("next"), "/systems"))
 }
 
-// runBatch runs confirmed jobs one after another. The first failure stops the rest.
+// startNow confirms jobs and runs them in the background, one after another. A job that was started or closed
+// meanwhile (a second press, another tab) is left alone. It returns how many it starts.
+func (s *Server) startNow(js []*jobs.Job, actor string) int {
+	var ids []int64
+	for _, j := range js {
+		if s.Sched.Engine.Arm(j, actor) == nil {
+			ids = append(ids, j.ID)
+		} else if g, err := s.Store.Job(j.ID); err != nil || g.State.Terminal() {
+			s.Vault.Wipe(sched.JobKey(j.ID)) // this press put its login back
+		}
+	}
+	go s.runBatch(ids, actor)
+	return len(ids)
+}
+
+// busyWait is how long a batch waits before it asks again whether another job has ended.
+var busyWait = 2 * time.Second
+
+// runBatch runs confirmed jobs one after another. The first failure stops the rest; a job that a person cancelled
+// while it waited is passed over.
 func (s *Server) runBatch(ids []int64, actor string) {
 	defer func() {
 		for _, id := range ids {
@@ -686,13 +708,18 @@ func (s *Server) runBatch(ids []int64, actor string) {
 	}()
 	for i, id := range ids {
 		err := s.Sched.Engine.Run(s.Sched.Engine.Base, id, actor)
-		stop := err != nil
-		if err == nil {
-			if j, e := s.Store.Job(id); e == nil && !j.LastOK {
-				stop = true
-			}
+		for errors.Is(err, jobs.ErrBusy) { // a schedule or another update came in between
+			time.Sleep(busyWait)
+			err = s.Sched.Engine.Run(s.Sched.Engine.Base, id, actor)
 		}
-		if stop {
+		j, e := s.Store.Job(id)
+		if e != nil || j.State == jobs.Cancelled {
+			continue
+		}
+		if err != nil {
+			s.Sched.Engine.Cancel(j, actor, "It could not be started: "+err.Error())
+		}
+		if err != nil || !j.LastOK {
 			for _, rest := range ids[i+1:] {
 				if j, e := s.Store.Job(rest); e == nil {
 					s.Sched.Engine.Cancel(j, actor, "An earlier update in this run failed, so this one was not started.")

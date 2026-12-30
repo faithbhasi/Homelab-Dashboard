@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -140,6 +141,18 @@ func (s *Scheduler) PlanContainer(ctx context.Context, tg *store.Target, name st
 		return p, nil
 	}
 	return nil, fmt.Errorf("no container named %s on %s", name, tg.Name)
+}
+
+// Own is "1" when Lighthouse itself runs on this machine: its own container is in the list. The update of that
+// machine may restart Lighthouse, so it goes last.
+func (s *Scheduler) Own(ctx context.Context, tg *store.Target) string {
+	if tg.Kind != "docker" {
+		return ""
+	}
+	if cs, err := checks.DockerContainers(ctx, s.DockerClient(), tg.Config["url"]); err == nil && slices.ContainsFunc(cs, checks.IsSelf) {
+		return "1"
+	}
+	return ""
 }
 
 // Params turns the plan into job parameters, so the job runs exactly what was shown.

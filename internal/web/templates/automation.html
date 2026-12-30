@@ -56,7 +56,7 @@
 <td><span class="pill updates">{{.State}}</span><br><span class="help">{{.When}}</span></td>
 <td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
 <td>{{if .Last.IsZero}}<span class="help">never</span>{{else}}{{ago .Last}}{{end}}</td>
-<td class="acts">{{if .Job.Machine}}<button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel…</button>{{else}}<form method="post" action="/jobs/{{.ID}}/cancel" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=schedules"><button class="secondary sm">Cancel</button></form>{{end}}</td></tr>
+<td class="acts">{{if eq .State "running"}}<a class="btn secondary sm" href="/jobs/{{.ID}}">Log</a>{{else if .Job.Machine}}<button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel…</button>{{else}}<form method="post" action="/jobs/{{.ID}}/cancel" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=schedules"><button class="secondary sm">Cancel</button></form>{{end}}</td></tr>
 {{else}}<tr class="sysrow"><td class="name"><button type="button" class="rowopen" popovertarget="run-{{.ID}}">{{.Name}}</button><br><span class="help">{{.Detail}}{{if .Target}} · {{.Target}}{{end}}</span>{{if eq .Armed "not-armed"}}<br><span class="help"><b>Not armed</b>: the credential is not held</span>{{end}}</td>
 <td><span class="pill {{if eq .State "ok"}}ok{{else if eq .State "failed"}}bad{{else if eq .State "running"}}updates{{end}}">{{.State}}</span></td>
 <td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>

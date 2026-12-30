@@ -92,7 +92,7 @@ func (s *Server) jobStream(w http.ResponseWriter, r *http.Request, ses *Sess) {
 			}
 			after = l.ID
 		}
-		st := streamState{State: string(j.State), Pill: pillFor(j.State), Live: j.State.Live(), Msg: j.LastMsg}
+		st := streamState{State: stateWord(j), Pill: pillFor(j.State), Live: j.State.Live(), Msg: j.LastMsg}
 		if !sent || st != last {
 			b, _ := json.Marshal(st)
 			if !write("event: state\ndata: %s\n\n", b) {

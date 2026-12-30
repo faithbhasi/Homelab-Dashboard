@@ -10,6 +10,7 @@
   function close() {
     if (!layer) return;
     layer.remove(); layer = null; dirty = false;
+    if (LH.livelog) LH.livelog(document); // stops following a log that is gone
     if (shell) { shell.removeAttribute('inert'); shell = null; }
     document.documentElement.classList.remove('updopen');
     if (opener && opener.focus) opener.focus();

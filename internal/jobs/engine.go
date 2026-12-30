@@ -33,6 +33,14 @@ type Executor interface {
 // ErrNoRollback is returned by an executor that cannot undo its job.
 var ErrNoRollback = errors.New("this job cannot be rolled back")
 
+// Resumer is an executor whose work goes on without Lighthouse, so its result can be looked up after a restart.
+type Resumer interface {
+	Resume(ctx context.Context, j *Job, l *Log) error
+}
+
+// ErrChanged means the job is no longer in the state the caller saw: it was started, cancelled or confirmed meanwhile.
+var ErrChanged = errors.New("this job was started, changed or cancelled in the meantime")
+
 // ErrBusy means another job is running: only one runs at a time.
 var ErrBusy = errors.New("another job is running. Lighthouse runs one job at a time")
 
@@ -82,6 +90,7 @@ type Engine struct {
 	Before    func(j *Job)                             // optional: called when a job's outcome is decided, before its state is saved (wipes the typed login)
 	executors map[Kind]Executor
 	sem       chan struct{}
+	changing  sync.Mutex // held while a job is read, decided on and saved, so two decisions cannot overwrite each other
 	mu        sync.Mutex
 	current   int64 // the running job, 0 when idle
 }
@@ -111,26 +120,58 @@ func (e *Engine) acquire() bool {
 }
 
 func (e *Engine) release() {
-	e.mu.Lock()
-	e.current = 0
-	e.mu.Unlock()
+	e.setCurrent(0)
 	<-e.sem
+}
+
+func (e *Engine) setCurrent(id int64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.current = id
+}
+
+// Change reads a job, lets f decide on what it is now, and saves it, with no other decision in between.
+func (e *Engine) Change(id int64, f func(*Job) error) (*Job, error) {
+	e.changing.Lock()
+	defer e.changing.Unlock()
+	j, err := e.Store.Job(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := f(j); err != nil {
+		return nil, err
+	}
+	return j, e.Store.SaveJob(j)
 }
 
 func (e *Engine) logOf(id int64) *Log { return &Log{st: e.Store, id: id, now: e.Now} }
 
-// Arm confirms a previewed job: it will run at its time. The caller has already checked the person.
+// Arm confirms a previewed job: it will run at its time, or for an update now, when its turn comes (Run).
+// The caller has already checked the person. ErrChanged means that it was confirmed or cancelled before.
 func (e *Engine) Arm(j *Job, actor string) error {
 	if err := j.Validate(); err != nil {
 		return err
 	}
-	if err := j.Move(Armed); err != nil {
+	was := j.State
+	if _, err := e.Change(j.ID, func(cur *Job) error {
+		if cur.State != was {
+			return ErrChanged
+		}
+		if err := j.Move(Armed); err != nil {
+			return err
+		}
+		j.Actor, j.Next = actor, time.Time{}
+		if j.When.Mode != ModeNow {
+			j.Next = j.When.Next(e.Now())
+		}
+		*cur = *j
+		return nil
+	}); err != nil {
 		return err
 	}
-	j.Actor = actor
-	j.Next = j.When.Next(e.Now())
-	if err := e.Store.SaveJob(j); err != nil {
-		return err
+	if j.Waiting() {
+		e.Store.AddLog(j.ID, "info", "Confirmed by "+actor+". It starts when its turn comes.")
+		return nil
 	}
 	e.Store.AddLog(j.ID, "info", "Armed by "+actor+".")
 	e.Store.Audit(actor, "job-armed", j.Label)
@@ -139,18 +180,22 @@ func (e *Engine) Arm(j *Job, actor string) error {
 
 // Cancel stops a job that has not started, or a recurring job for good. A running job cannot be cancelled here.
 func (e *Engine) Cancel(j *Job, actor, why string) error {
-	if j.State == Running || j.State == Verifying {
-		return errors.New("that job is running now and cannot be cancelled from here")
-	}
-	if err := j.Move(Cancelled); err != nil {
-		return err
-	}
-	if e.Before != nil {
-		e.Before(j)
-	}
-	j.Finished = e.Now()
-	j.Next = time.Time{}
-	if err := e.Store.SaveJob(j); err != nil {
+	if _, err := e.Change(j.ID, func(j *Job) error {
+		if j.State.Live() {
+			return errors.New("that job is running now and cannot be cancelled")
+		}
+		if err := j.Move(Cancelled); err != nil {
+			return err
+		}
+		if e.Before != nil {
+			e.Before(j)
+		}
+		j.Finished, j.Next = e.Now(), time.Time{}
+		if why != "" {
+			j.LastMsg = why
+		}
+		return nil
+	}); err != nil {
 		return err
 	}
 	e.Store.AddLog(j.ID, "info", "Cancelled by "+actor+". "+why)
@@ -166,35 +211,31 @@ func (e *Engine) Run(ctx context.Context, id int64, actor string) error {
 		return ErrBusy
 	}
 	defer e.release()
-	j, err := e.Store.Job(id)
+	var x Executor
+	j, err := e.Change(id, func(j *Job) error {
+		if x = e.executors[j.Kind]; x == nil {
+			return fmt.Errorf("no executor for %s jobs", j.Kind)
+		}
+		if err := j.Validate(); err != nil {
+			return err
+		}
+		if actor == "" { // started by the clock, not by a person
+			if j.State != Armed || j.Paused {
+				return ErrChanged
+			}
+			if j.NeedsPowerProof() && !j.HasProof() {
+				return ErrNoProof
+			}
+		} else {
+			j.Actor = actor
+		}
+		j.LastRun, j.Finished = e.Now(), time.Time{}
+		return j.Move(Running)
+	})
 	if err != nil {
 		return err
 	}
-	x := e.executors[j.Kind]
-	if x == nil {
-		return fmt.Errorf("no executor for %s jobs", j.Kind)
-	}
-	if err := j.Validate(); err != nil {
-		return err
-	}
-	if actor == "" && j.NeedsPowerProof() && !j.HasProof() { // started by the clock, not by a person
-		return ErrNoProof
-	}
-	if err := j.Move(Running); err != nil {
-		return err
-	}
-	e.mu.Lock()
-	e.current = j.ID
-	e.mu.Unlock()
-	if actor != "" {
-		j.Actor = actor
-	}
-	started := e.Now()
-	j.LastRun = started
-	j.Finished = time.Time{}
-	if err := e.Store.SaveJob(j); err != nil {
-		return err
-	}
+	e.setCurrent(j.ID)
 	l := e.logOf(j.ID)
 	l.Printf("Started: %s", j.Label)
 	e.Store.Audit(who(j), "job-run", j.Label)
@@ -280,6 +321,8 @@ func (e *Engine) finish(j *Job, to State, ok bool, msg string) {
 		j.State = to // the executor decided; the state machine only guards the callers above it
 	}
 	j.LastOK, j.LastMsg, j.Finished = ok, clip(msg, 300), e.Now()
+	delete(j.Params, "handoff") // a schedule that kept it would never be started again
+	delete(j.Params, "ends")
 	l := e.logOf(j.ID)
 	switch to {
 	case Done:
@@ -331,9 +374,7 @@ func (e *Engine) Rollback(ctx context.Context, id int64, actor string) error {
 	if j.State != Failed && j.State != Done {
 		return fmt.Errorf("a job that is %s cannot be rolled back", j.State)
 	}
-	e.mu.Lock()
-	e.current = j.ID
-	e.mu.Unlock()
+	e.setCurrent(j.ID)
 	l := e.logOf(j.ID)
 	l.Printf("Rolling back, asked by %s.", actor)
 	e.Store.Audit(actor, "job-rollback", j.Label)
@@ -357,28 +398,52 @@ func (e *Engine) Rollback(ctx context.Context, id int64, actor string) error {
 }
 
 // Recover is called once at start-up. A job that was running when Lighthouse stopped cannot be
-// resumed: it is marked failed, except an OS hand-off, which the machine finished by itself.
+// resumed: it is marked failed, except an OS hand-off: the machine went on by itself, so its result is
+// looked up in the background (see Resumer). An update that waited for its turn is not started any more.
 func (e *Engine) Recover() {
 	js, err := e.Store.ActiveJobs()
 	if err != nil {
 		return
 	}
+	var away []*Job
 	for _, j := range js {
-		if j.State != Running && j.State != Verifying {
+		if j.Waiting() {
+			e.skip(j, "Lighthouse restarted before its turn came, so it was not started")
+		}
+		if !j.State.Live() {
 			continue
 		}
 		if j.P("handoff") == "1" {
+			if _, ok := e.executors[j.Kind].(Resumer); ok {
+				away = append(away, j)
+			}
 			continue
 		}
 		e.logOf(j.ID).Errorf("Lighthouse restarted while this was running, so the result is unknown. Check the system.")
 		j.State, j.LastOK, j.LastMsg, j.Finished = Failed, false, "Lighthouse restarted while this was running", e.Now()
-		if j.When.Recurring() && !j.Paused {
-			e.Store.SaveJob(j)
-			j.State = Armed
-			j.Next = j.When.Next(e.Now())
+		if j.When.Recurring() {
+			j.State, j.Next = Armed, time.Time{}
+			if !j.Paused {
+				j.Next = j.When.Next(e.Now())
+			}
 		}
 		e.Store.SaveJob(j)
 	}
+	if len(away) == 0 || !e.acquire() { // held until the results are known: nothing else may start on a busy machine
+		return
+	}
+	e.setCurrent(away[0].ID)
+	go func() {
+		defer e.release()
+		for _, j := range away {
+			e.setCurrent(j.ID)
+			if err := e.executors[j.Kind].(Resumer).Resume(e.Base, j, e.logOf(j.ID)); err != nil {
+				e.Complete(j, false, err.Error())
+			} else {
+				e.Complete(j, true, "done")
+			}
+		}
+	}()
 }
 
 // Tick starts every armed job whose time has come, one after another and in a safe order (databases
@@ -399,7 +464,11 @@ func (e *Engine) Tick(ctx context.Context) {
 	}
 	Order(due)
 	stopped := false
-	for _, j := range due {
+	for _, was := range due {
+		j, err := e.Store.Job(was.ID) // the jobs before it took their time: it may be cancelled, paused or moved by now
+		if err != nil || j.State != Armed || j.Paused || !j.Next.Equal(was.Next) {
+			continue
+		}
 		if now.Sub(j.Next) > j.When.Window() {
 			e.skip(j, "Lighthouse was not running at "+j.Next.Format("15:04")+" and it is too late to run now")
 			continue
@@ -443,51 +512,53 @@ func (e *Engine) SkipDue(now time.Time, why string) error {
 }
 
 func (e *Engine) skip(j *Job, why string) {
-	e.logOf(j.ID).Printf("Skipped: %s", why)
-	e.Store.Audit("schedule:"+j.Name, "task-skipped", j.Label+": "+why)
-	now := e.Now()
-	if j.When.Recurring() {
-		j.LastRun, j.LastOK, j.LastMsg = now, false, "skipped: "+why
-		j.Next = j.When.Next(now)
-		e.Store.SaveJob(j)
-		return
-	}
-	if err := j.Move(Skipped); err == nil {
+	if _, err := e.Change(j.ID, func(j *Job) error {
+		if j.State != Armed || j.Paused {
+			return ErrChanged // cancelled or switched off meanwhile: that stands
+		}
+		now := e.Now()
+		j.LastRun, j.LastOK, j.LastMsg = now, false, clip("skipped: "+why, 300)
+		if j.When.Recurring() {
+			j.Next = j.When.Next(now)
+			return nil
+		}
 		if e.Before != nil {
 			e.Before(j)
 		}
-		j.LastRun, j.LastOK, j.LastMsg, j.Finished = now, false, "skipped: "+why, now
-		j.Next = time.Time{}
-		e.Store.SaveJob(j)
+		j.State, j.Finished, j.Next = Skipped, now, time.Time{}
+		return nil
+	}); err != nil {
+		return
 	}
+	e.logOf(j.ID).Printf("Skipped: %s", why)
+	e.Store.Audit("schedule:"+j.Name, "task-skipped", j.Label+": "+why)
 }
 
-// Reconcile moves hand-off jobs along. A hand-off job is run by a timer on the machine itself, not by
-// the engine: once its start time has passed it is running, and once its end time has passed it is done.
-func Reconcile(st Store, now time.Time) (finished []*Job) {
-	js, err := st.ActiveJobs()
+// Reconcile moves the hand-off jobs of older versions along, which a timer on the machine starts and not the
+// engine: once its start time has passed a job is running. Nobody looks at its result, so once its end time
+// has passed it ends as not known. An update that the engine is following is left alone.
+func (e *Engine) Reconcile() {
+	js, err := e.Store.ActiveJobs()
 	if err != nil {
-		return nil
+		return
 	}
+	now := e.Now()
 	for _, j := range js {
-		if j.P("handoff") != "1" {
+		if j.P("handoff") != "1" || j.ID == e.Current() {
 			continue
 		}
 		if j.State == Armed && !j.When.At.IsZero() && !now.Before(j.When.At) {
-			if j.Move(Running) == nil {
-				j.LastRun = j.When.At
-				st.SaveJob(j)
-				st.AddLog(j.ID, "info", "The timer on the machine started the job.")
+			if g, err := e.Change(j.ID, func(j *Job) error { j.LastRun = j.When.At; return j.Move(Running) }); err == nil {
+				j = g
+				e.Store.AddLog(j.ID, "info", "The timer on the machine started the job.")
 			}
 		}
 		ends, err := time.Parse(time.RFC3339, j.P("ends"))
-		if j.State == Running && err == nil && !now.Before(ends) {
-			j.State, j.LastOK, j.LastMsg, j.Finished = Done, true, "done", now
-			st.SaveJob(j)
-			st.AddLog(j.ID, "info", "The job's time has passed. The machine ran it on its own. Check the Overview for the result.")
-			st.Audit(who(j), "job-done", j.Label)
-			finished = append(finished, j)
+		if err != nil {
+			ends = j.LastRun.Add(2 * time.Hour)
+		}
+		if j.State == Running && !now.Before(ends) {
+			e.Complete(j, false, "the machine ran this by itself and Lighthouse did not see the result. Look at the system")
 		}
 	}
-	return finished
 }

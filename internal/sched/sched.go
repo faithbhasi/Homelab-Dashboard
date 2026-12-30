@@ -99,7 +99,7 @@ func (s *Scheduler) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			s.Tick(ctx)
+			s.Tick(context.WithoutCancel(ctx))     // stopping Lighthouse is not the end of a job: Recover sees it still running
 			if time.Since(last) > 30*time.Minute { // container policies and the containers themselves change
 				s.SyncAll(ctx)
 				last = time.Now()

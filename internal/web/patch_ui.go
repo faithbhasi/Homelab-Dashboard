@@ -181,8 +181,16 @@ func (s *Server) timerCancel(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		rid, _ = strconv.ParseInt(r.PathValue("id"), 10, 64)
 	}
 	run, err := s.Store.Job(rid)
-	if err != nil || run.Kind != jobs.KindOS || (run.State != jobs.Armed && run.State != jobs.Running) {
+	if err != nil || run.Kind != jobs.KindOS || run.State.Terminal() {
 		s.fail(w, r, ses, 404, "That job is not armed.")
+		return
+	}
+	if run.P("handoff") != "1" { // Lighthouse starts it itself, so there is no timer on the machine
+		s.jobCancel(w, r, ses)
+		return
+	}
+	if run.State != jobs.Armed || !time.Now().Before(run.When.At) {
+		s.fail(w, r, ses, 409, "The machine has already started this update, so it cannot be cancelled.")
 		return
 	}
 	if code, msg := s.act(r, ses); code != 0 {
@@ -220,9 +228,10 @@ func (s *Server) timerCancel(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		s.fail(w, r, ses, 502, "Could not cancel: "+err.Error())
 		return
 	}
-	run.State, run.Finished, run.Next, run.LastMsg = jobs.Cancelled, time.Now(), time.Time{}, "cancelled"
-	s.Store.SaveJob(run)
-	s.Store.AddLog(run.ID, "info", "Cancelled by "+s.actor(ses)+". The timer was removed from the machine.")
+	if err := s.Sched.Engine.Cancel(run, s.actor(ses), "The timer was removed from the machine."); err != nil {
+		s.fail(w, r, ses, 409, err.Error())
+		return
+	}
 	s.Store.Audit(s.actor(ses), "patch-cancelled", sp.Target+" job "+sp.JobID)
 	redirect(w, r, "/automation?view=updates&"+strings.TrimPrefix(flashParam("cancelled"), "?"))
 }

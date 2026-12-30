@@ -69,7 +69,7 @@ func TestServeUpdateDialogForBrowser(t *testing.T) {
 	}
 	n, _ := strconv.Atoi(secs)
 	e := newWhenEnv(t, "manual", map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "control": "1"})
-	e.reply = func(string) string { time.Sleep(700 * time.Millisecond); return "done\n" }
+	e.reply = func(cmd string) string { time.Sleep(700 * time.Millisecond); return cmd + "\n== done\n" }
 	e.h.st.SaveResult(e.id, checks.Result{Checked: time.Now(), Pending: []string{"web: newer image"}, FoundAll: true,
 		Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}, {Name: "db", Type: "container", Status: "running"}}})
 	e.h.st.SaveScript(0, "Clean logs", "journalctl --vacuum-time=14d")
@@ -79,6 +79,30 @@ func TestServeUpdateDialogForBrowser(t *testing.T) {
 	for _, c := range e.h.c.Jar.Cookies(mustURL(e.h.ts.URL)) {
 		cookie += c.Name + "=" + c.Value + "\n"
 	}
+	// eight updates confirmed together, more than a browser has connections for; they run once the browser has the page
+	var many []*jobs.Job
+	for i := 1; i <= 8; i++ {
+		j := &jobs.Job{Name: "Update app-" + strconv.Itoa(i), Kind: jobs.KindContainer, TargetID: e.id, Action: "update", Subject: "app", Label: "Update app", Trust: jobs.TrustManual,
+			State: jobs.Armed, Batch: "eight", When: jobs.When{Mode: jobs.ModeNow}, Params: map[string]string{}}
+		e.h.st.SaveJob(j)
+		many = append(many, j)
+	}
+	go func() {
+		for {
+			if _, err := os.Stat(info + ".go"); err == nil {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		for _, j := range many {
+			j.State = jobs.Running
+			e.h.st.SaveJob(j)
+			e.h.st.AddLog(j.ID, "out", "Pulling "+j.Name)
+			time.Sleep(400 * time.Millisecond)
+			j.State, j.LastOK = jobs.Done, true
+			e.h.st.SaveJob(j)
+		}
+	}()
 	os.WriteFile(info, []byte(e.h.ts.URL+"\n"+itoa(e.id)+"\n"+cookie), 0o600)
 	time.Sleep(time.Duration(n) * time.Second)
 }

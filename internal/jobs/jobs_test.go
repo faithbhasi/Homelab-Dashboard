@@ -392,18 +392,21 @@ func TestRecoverFailsInterruptedButNotHandoff(t *testing.T) {
 
 func TestReconcileHandoff(t *testing.T) {
 	m := newMem()
+	e := NewEngine(m)
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	e.Now = func() time.Time { return now }
 	j := newJob(m, KindOS, "pve", Armed)
 	j.When = When{Mode: ModeAt, At: now.Add(-time.Minute)}
 	j.Params["handoff"] = "1"
 	j.Params["ends"] = now.Add(time.Hour).Format(time.RFC3339)
 	m.SaveJob(j)
-	Reconcile(m, now)
+	e.Reconcile()
 	if g, _ := m.Job(j.ID); g.State != Running {
 		t.Fatalf("started timer: %s", g.State)
 	}
-	Reconcile(m, now.Add(2*time.Hour))
-	if g, _ := m.Job(j.ID); g.State != Done {
+	now = now.Add(2 * time.Hour)
+	e.Reconcile()
+	if g, _ := m.Job(j.ID); g.State != Failed || !strings.Contains(g.LastMsg, "did not see") { // nobody looked, so it is not reported as done
 		t.Fatalf("finished timer: %s", g.State)
 	}
 }

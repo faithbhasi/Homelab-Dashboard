@@ -327,6 +327,9 @@ type Job struct {
 	Finished time.Time
 }
 
+// Waiting is true for an update confirmed for now whose turn has not come yet.
+func (j *Job) Waiting() bool { return j.State == Armed && j.When.Mode == ModeNow }
+
 // P returns a parameter, or "" when it is not set.
 func (j *Job) P(k string) string {
 	if j.Params == nil {
@@ -445,15 +448,24 @@ func DefaultPolicy(c Class) Policy {
 	return PolicyManual
 }
 
-// Order sorts jobs in place into the order they should run: everything else first, databases last,
-// then by name so the order is stable. It also sets Rank.
+// Order sorts jobs in place into the order they should run: containers with databases last, then the machines
+// under them, Proxmox after its guests, and the machine Lighthouse itself runs on at the very end, because its
+// update can restart Lighthouse. Then by name, so the order is stable. It also sets Rank.
 func Order(js []*Job) {
 	for _, j := range js {
-		j.Rank = 0
-		if j.P("class") == string(ClassDB) {
+		switch {
+		case j.P("self") == "1":
+			j.Rank = 5
+		case j.Kind == KindOS && j.P("mode") == "proxmox":
+			j.Rank = 4
+		case j.Kind == KindOS:
+			j.Rank = 3
+		case j.P("class") == string(ClassDB):
 			j.Rank = 2
-		} else if j.P("class") == string(ClassDNS) {
+		case j.P("class") == string(ClassDNS):
 			j.Rank = 1
+		default:
+			j.Rank = 0
 		}
 	}
 	sort.SliceStable(js, func(a, b int) bool {

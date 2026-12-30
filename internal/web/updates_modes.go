@@ -98,8 +98,7 @@ func (s *Server) stepDown(t *store.Target, from, to jobs.Trust) {
 		js, _ := s.Store.JobsByKind(jobs.KindOS, jobs.KindContainer)
 		for _, j := range js {
 			if j.TargetID == t.ID && j.When.Recurring() && !j.Paused {
-				j.Paused, j.Next = true, time.Time{}
-				s.Store.SaveJob(j)
+				s.Sched.Engine.Change(j.ID, func(j *jobs.Job) error { j.Paused, j.Next = true, time.Time{}; return nil })
 				s.Store.AddLog(j.ID, "info", "Paused because the system left Scheduled mode.")
 			}
 		}

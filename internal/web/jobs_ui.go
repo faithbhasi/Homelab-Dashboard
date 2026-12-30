@@ -26,6 +26,7 @@ func (s *Server) registerJobRoutes() {
 type jobListRow struct {
 	J      *jobs.Job
 	System string
+	State  string
 	Pill   string
 	When   string
 }
@@ -34,6 +35,14 @@ type logRow struct {
 	Time  string
 	Level string
 	Line  string
+}
+
+// stateWord is the state as the pages name it: an update confirmed for now is not armed, it waits for its turn.
+func stateWord(j *jobs.Job) string {
+	if j.Waiting() {
+		return "waiting"
+	}
+	return string(j.State)
 }
 
 func pillFor(st jobs.State) string {
@@ -88,7 +97,7 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 	var rows []jobListRow
 	live := false
 	for _, j := range list {
-		rows = append(rows, jobListRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)})
+		rows = append(rows, jobListRow{J: j, System: names[j.TargetID], State: stateWord(j), Pill: pillFor(j.State), When: whenText(j.When)})
 		live = live || j.State.Live()
 	}
 	data := map[string]any{"Title": "Jobs", "View": "jobs", "Rows": rows, "Flash": flashFrom(r), "Error": errMsg, "Busy": s.Sched.Engine.Current(),
@@ -104,7 +113,7 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 		for _, l := range ls {
 			lines = append(lines, logRow{l.TS.Format("15:04:05"), l.Level, l.Line})
 		}
-		data["Job"] = jobListRow{J: j, System: names[j.TargetID], Pill: pillFor(j.State), When: whenText(j.When)}
+		data["Job"] = jobListRow{J: j, System: names[j.TargetID], State: stateWord(j), Pill: pillFor(j.State), When: whenText(j.When)}
 		data["Log"] = lines
 		if n := len(ls); n > 0 {
 			data["LogAfter"] = ls[n-1].ID
@@ -133,8 +142,8 @@ func (s *Server) jobCancel(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		s.fail(w, r, ses, 404, "No such job.")
 		return
 	}
-	if j.P("handoff") == "1" {
-		s.fail(w, r, ses, 400, "This job runs from a timer on the machine itself. Cancel it from the Patching card on the Overview, which removes the timer.")
+	if j.P("handoff") == "1" && j.State == jobs.Armed {
+		s.fail(w, r, ses, 400, "This job runs from a timer on the machine itself. Cancel it under Automation, Schedules, which removes the timer.")
 		return
 	}
 	if code, msg := s.act(r, ses); code != 0 {

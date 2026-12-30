@@ -4,7 +4,7 @@
 <header class="updhead"><h2 id="updt">{{if .Status}}{{.Title}}{{else}}Update now{{end}}</h2><a class="icon" href="{{.Back}}" aria-label="Close">×</a></header>
 <div class="updbody"{{if .Status}} data-batch="{{.Batch}}"{{end}}>
 {{if .Status}}
-{{range .Status}}<article class="card jobcard"><header class="bar-row">{{template "logotile" (tileOf .System 0 "" "")}} <b>{{.J.Name}}</b> <span class="help">{{.System}}</span> <span class="pill {{.Pill}}" id="jp{{.J.ID}}">{{.J.State}}</span> <span class="help logstatus" id="ls{{.J.ID}}" aria-live="polite">{{if .Stream}}(live){{end}}</span></header>
+{{range .Status}}<article class="card jobcard"><header class="bar-row">{{template "logotile" (tileOf .System 0 "" "")}} <b>{{.J.Name}}</b> <span class="help">{{.System}}</span> <span class="pill {{.Pill}}" id="jp{{.J.ID}}">{{.State}}</span> <span class="help logstatus" id="ls{{.J.ID}}" aria-live="polite">{{if and .Stream (not .J.Waiting)}}(live){{end}}</span></header>
 {{if .Summary}}<p><b>{{.Summary}}</b></p>{{end}}
 {{if .J.LastMsg}}<p class="help">{{.J.LastMsg}}</p>{{end}}
 {{if .Commands}}<h4>Commands</h4><pre class="script">{{.Commands}}</pre>{{end}}
