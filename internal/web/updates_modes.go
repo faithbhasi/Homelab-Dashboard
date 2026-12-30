@@ -281,7 +281,9 @@ func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, se
 		"Sudoers": updater.Sudoers(user), "AuthKey": updater.AuthorizedKeyExample(user), "Gate": updater.GateScript(), "Helper": updater.HelperScript(), "IsDocker": t.Kind == "docker", "Token": t.Kind == "homeassistant"}
 	win := sched.WindowOf(t)
 	data["SnapToken"] = false
-	if g := s.Sched.GuestOf(t); g != nil {
+	if g := s.Sched.GuestOf(t); t.Kind == "proxmox" {
+		data["SnapToken"] = s.Store.Cred(sched.SnapshotCredKey(t.ID)) != ""
+	} else if g != nil {
 		data["SnapToken"] = s.Store.Cred(sched.SnapshotCredKey(g.Proxmox.ID)) != ""
 	}
 	data["Win"], data["Days"] = win, dayBoxes(win.Days)

@@ -59,9 +59,11 @@ The snapshots sit on the same volume, so they protect against mistakes, not agai
 
 ## Restore
 
-**Settings → Backup → Restore a backup** takes the downloaded file, your password and a code. Lighthouse checks the file, keeps a copy of what is there now as `/data/backups/before-restore-<time>.db`, starts again and asks everyone to sign in. Those copies are never cleaned up, so delete them when you no longer need them. Logins that were only held in memory are lost.
+**Settings → Backup → Restore a backup** takes the downloaded file, your password and a code. Lighthouse checks the file, keeps a copy of what is there now as `/data/backups/before-restore-<time>.db`, starts again and asks everyone to sign in. You sign in with the password, authenticator and backup codes you use now, not those of the backup. Those copies are never cleaned up, so delete them when you no longer need them. Logins that were only held in memory are lost.
 
-If Lighthouse does not start, or you cannot sign in, do it by hand:
+Backups are signed with `master.key`. If a file was changed after it was made, or comes from a Lighthouse that did not sign them yet, you get a warning and have to tick a box to restore it. The copies named `before-restore` are not signed either.
+
+If Lighthouse does not start, or you cannot sign in, do it by hand (this does not check the signature, and brings the old password back too):
 
 ```sh
 docker stop lighthouse

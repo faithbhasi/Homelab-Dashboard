@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -28,7 +27,7 @@ func selectionHarness(t *testing.T) (h *harness, id int64, tok string) {
 		composeCtr("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "api", "example/api:1.0"),
 		composeCtr("cccccccccccccccccccccccccccccccc", "db", "postgres:16"),
 	}
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(list) }))
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { dockerAnswer(w, r, list) }))
 	t.Cleanup(proxy.Close)
 	id, _ = h.st.CreateTarget("Docker VM", "docker", map[string]string{"url": proxy.URL, "patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "mode": "manual"})
 	h.st.SetContainerPolicy(id, "api", jobs.PolicyAuto)

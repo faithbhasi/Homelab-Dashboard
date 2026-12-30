@@ -161,6 +161,7 @@ func (s *Server) enrolPost(w http.ResponseWriter, r *http.Request) {
 	s.Store.SetUserTOTPStep(ses.User.ID, step)
 	s.Store.Audit(ses.User.Name, "totp-enrolled", "")
 	s.signin(r, ses.User.Name, true, "Signed in with a new authenticator")
+	s.knowBrowser(w, ses.User.Name)
 	if err := s.promote(w, ses); err != nil {
 		s.fail(w, r, ses, 500, err.Error())
 		return
@@ -193,7 +194,8 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		shown = "unknown name"
 	}
 	var u *store.User
-	ok, locked, err := s.guess(name, ip, func() bool {
+	key, from := s.guessKeys(r, name)
+	ok, locked, err := s.guess(key, from, func() bool {
 		var err error
 		if u, err = s.Store.UserByName(name); err == nil && !strings.HasPrefix(u.Name, "oidc:") {
 			return auth.Verify(pw, u.Salt, u.Hash, auth.Params{MemKiB: u.MemKiB, Time: u.Iters})
@@ -221,7 +223,8 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		stage, to = "enrol", "/totp/setup"
 	} else if !s.asks(askSignIn) {
 		stage, to, ttl = "full", "/", s.sessionTTL()
-		s.byUser.Reset(name)
+		s.byUser.Reset(key)
+		s.knowBrowser(w, u.Name)
 		s.Store.Audit(u.Name, "login", "from "+ip+", password only: the sign-in code is off")
 		s.byIP.Reset(ip)
 		s.signin(r, u.Name, true, "Signed in with the password only")
@@ -231,6 +234,32 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, to)
+}
+
+// guessKeys says under which name and address a guess of the password is counted. A browser that signed in before has a
+// limit of its own, so a stranger who types this user name again and again cannot lock its owner out. All others share
+// one for the name and one for the address.
+func (s *Server) guessKeys(r *http.Request, name string) (key, ip string) {
+	if c, err := r.Cookie(s.browserCookie()); err == nil {
+		if id, err := s.Box.Open(c.Value, "browser:"+name); err == nil {
+			return "browser:" + string(id), ""
+		}
+	}
+	return "login:" + clip(name), s.clientIP(r)
+}
+
+func (s *Server) browserCookie() string {
+	if s.Secure {
+		return "__Host-updmon_browser"
+	}
+	return "updmon_browser"
+}
+
+// knowBrowser marks this browser as one that signed in as name. The mark signs nobody in.
+func (s *Server) knowBrowser(w http.ResponseWriter, name string) {
+	_, id := auth.NewToken()
+	http.SetCookie(w, &http.Cookie{Name: s.browserCookie(), Value: s.Box.Seal([]byte(id), "browser:"+name), Path: "/", HttpOnly: true, Secure: s.Secure,
+		SameSite: http.SameSiteStrictMode, MaxAge: 365 * 24 * 3600})
 }
 
 func clip(s string) string {
@@ -277,7 +306,8 @@ func (s *Server) secondPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip, used := s.clientIP(r), ""
-	ok, locked, err := s.guess("2fa:"+ses.User.Name, ip, func() (ok bool) {
+	_, from := s.guessKeys(r, ses.User.Name)
+	ok, locked, err := s.guess("2fa:"+ses.User.Name, from, func() (ok bool) {
 		used, ok = s.checkSecond(ses.User.ID, strings.TrimSpace(r.FormValue("code")))
 		return ok
 	})
@@ -337,8 +367,10 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, ses *Sess, 
 		s.fail(w, r, ses, 500, err.Error())
 		return
 	}
-	s.byUser.Reset(ses.User.Name)
+	key, _ := s.guessKeys(r, ses.User.Name)
+	s.byUser.Reset(key)
 	s.byUser.Reset("2fa:" + ses.User.Name)
+	s.knowBrowser(w, ses.User.Name)
 	s.byIP.Reset(s.clientIP(r))
 	s.Store.Audit(ses.User.Name, "login", "from "+s.clientIP(r)+" with "+how)
 	s.signin(r, ses.User.Name, true, "Signed in with "+how)
@@ -357,11 +389,10 @@ func (s *Server) pushStart(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/login/second")
 		return
 	}
-	if err := s.byUser.Allow("push:" + ses.User.Name); err != nil {
+	if err := s.byUser.Count("push:" + ses.User.Name); err != nil { // counts every prompt: only a few a minute
 		s.renderSecond(w, r, ses, err.Error(), 429)
 		return
 	}
-	s.byUser.Fail("push:" + ses.User.Name) // counts every prompt: only a few a minute
 	ch, err := s.Push.Start(r.Context(), ses.User.Name)
 	if err != nil {
 		s.renderSecond(w, r, ses, "Could not send the prompt: "+err.Error()+". Use the code from your authenticator app.", 502)

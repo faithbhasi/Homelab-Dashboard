@@ -45,6 +45,7 @@ type uenv struct {
 	mu     sync.Mutex
 	cmds   []string
 	ctrs   []map[string]any
+	image  map[string]string // labels of the image itself
 	dialed []string
 	reply  func(cmd string) (string, error)
 	tid    int64
@@ -72,6 +73,10 @@ func usetup(t *testing.T, mode jobs.Trust) *uenv {
 		}
 		u.mu.Lock()
 		defer u.mu.Unlock()
+		if strings.HasPrefix(r.URL.Path, "/images/") {
+			json.NewEncoder(w).Encode(map[string]any{"Config": map[string]any{"Labels": u.image}})
+			return
+		}
 		json.NewEncoder(w).Encode(u.ctrs)
 	}))
 	t.Cleanup(proxy.Close)

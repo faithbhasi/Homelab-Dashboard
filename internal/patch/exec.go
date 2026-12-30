@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -140,7 +139,7 @@ func (e *sshExec) run(ctx context.Context, sudo bool, full string) (string, erro
 		return "", err
 	}
 	defer s.Close()
-	var out lockedBuf
+	var out checks.Buf
 	s.Stdout, s.Stderr = &out, &out
 	switch {
 	case !sudo || e.cred.User == "root":
@@ -162,27 +161,6 @@ func (e *sshExec) run(ctx context.Context, sudo bool, full string) (string, erro
 		return out.String(), fmt.Errorf("%w: %s", err, strings.TrimSpace(out.String()))
 	}
 	return out.String(), nil
-}
-
-// lockedBuf collects stdout and stderr into one buffer. The two streams are copied by separate
-// goroutines, and io.Copy would call bytes.Buffer.ReadFrom on both at once, where the empty one
-// can reset the length after the other filled it and silently drop output. Only Write is offered
-// here, behind a lock, so that cannot happen.
-type lockedBuf struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (l *lockedBuf) Write(p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.Write(p)
-}
-
-func (l *lockedBuf) String() string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.b.String()
 }
 
 func (e *sshExec) Close() error {

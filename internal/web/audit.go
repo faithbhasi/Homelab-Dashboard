@@ -305,7 +305,7 @@ var auditText = map[string]string{
 	"policy-change": "Changed how something is updated", "window-saved": "Saved an update window", "window-off": "Turned off an update window", "window-sync-failed": "Could not set an update window",
 	"script-save": "Saved a script", "script-delete": "Removed a script",
 	"settings": "Changed the settings", "appearance": "Changed the appearance", "board-settings": "Changed the overview", "board-layout": "Changed the overview layout", "board-layout-reset": "Reset the overview layout", "board-preset": "Used a ready-made layout",
-	"layout-export": "Downloaded the layout", "layout-import": "Loaded a layout", "backup-downloaded": "Downloaded a backup", "backup-restored": "Restored a backup",
+	"layout-export": "Downloaded the layout", "layout-import": "Loaded a layout", "backup-downloaded": "Downloaded a backup", "backup-restored": "Restored a backup", "backup-unverified": "Backup without a valid signature",
 	"apps-edited": "Changed the apps", "apps-reordered": "Reordered the apps", "tiles-chosen": "Chose the app tiles", "item-edited": "Changed something found", "item-removed": "Removed something found", "runs-on": "Changed what runs where",
 	"logo-added": "Added a logo", "logo-removed": "Removed a logo", "widget-added": "Added a widget", "widget-duplicated": "Copied a widget", "widget-removed": "Removed a widget", "widget-settings": "Changed a widget", "widgets-edited": "Changed the widgets",
 	"state-started": "Started", "state-stopped": "Stopped", "state-crashed": "Failed", "state-down": "Stopped answering", "state-up": "Answers again",

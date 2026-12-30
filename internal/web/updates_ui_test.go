@@ -162,7 +162,7 @@ func TestUpdateNowPreviewThenRunOverSSH(t *testing.T) {
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		json.NewEncoder(w).Encode(ctrs)
+		dockerAnswer(w, r, ctrs)
 	}))
 	defer proxy.Close()
 	h.srv.Sched.Dial = func(ctx context.Context, addr string, hk ssh.PublicKey, c patch.Cred) (patch.Executor, error) {
@@ -306,7 +306,7 @@ func TestMaintenanceWindowNeedsStepUpAndArmsJobs(t *testing.T) {
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
-		json.NewEncoder(w).Encode(ctrs)
+		dockerAnswer(w, r, ctrs)
 	}))
 	defer proxy.Close()
 	id, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": proxy.URL, "patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "mode": "manual"})
@@ -514,4 +514,13 @@ func TestUpdateSettingsShowTheGateScript(t *testing.T) {
 	if !strings.Contains(body, updater.GatePath+" (root:root, mode 0755)") || !strings.Contains(body, "SSH_ORIGINAL_COMMAND") {
 		t.Error("the gate script is not shown")
 	}
+}
+
+// dockerAnswer plays the Docker API: a list of containers, and images without labels.
+func dockerAnswer(w http.ResponseWriter, r *http.Request, list any) {
+	if strings.HasPrefix(r.URL.Path, "/images/") {
+		w.Write([]byte(`{}`))
+		return
+	}
+	json.NewEncoder(w).Encode(list)
 }

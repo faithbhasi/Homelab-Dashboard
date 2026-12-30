@@ -117,6 +117,7 @@ func New(st *store.Store, box *secrets.Box, rn *runner.Runner, v *secrets.Vault,
 		s.pages[name] = t
 	}
 	st.OnForget = s.forgotten
+	st.Sign = box.Sign
 	s.alertq = make(chan string, 100)
 	st.OnAudit = s.queueAlert
 	// people upgrading are told once that the switches exist and that idle sessions now end
@@ -288,8 +289,9 @@ func (s *Server) moved(from, to string) {
 // ---- session handling
 
 type Sess struct {
-	User *store.User
-	S    *store.Session
+	User    *store.User
+	S       *store.Session
+	counted bool // this request is counted as an action
 }
 
 func (s *Server) cookieName() string {
@@ -378,6 +380,13 @@ func (s *Server) protectedMax(limit int64, h func(http.ResponseWriter, *http.Req
 			if err := r.ParseForm(); err != nil || !auth.EqualConst(r.FormValue("csrf"), ses.S.CSRF) {
 				s.fail(w, r, ses, http.StatusForbidden, "The page expired or the request did not come from this site. Reload the page and try again.")
 				return
+			}
+			// every action is limited here, so none can be forgotten; staying signed in and signing out always work
+			if r.URL.Path != "/alive" && r.URL.Path != "/logout" {
+				if code, msg := s.act(r, ses); code != 0 {
+					s.fail(w, r, ses, code, msg)
+					return
+				}
 			}
 		}
 		s.touchSession(r, ses)

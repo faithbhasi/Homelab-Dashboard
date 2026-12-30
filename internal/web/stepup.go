@@ -21,11 +21,13 @@ const ReauthTTL = 5 * time.Minute
 // act is the check in front of a normal action. It needs no password or code, but it counts the
 // action against a per-person rate limit. It returns status 0 when the action may go on.
 func (s *Server) act(r *http.Request, ses *Sess) (status int, msg string) {
-	key := "act:" + ses.User.Name
-	if err := s.acts.Allow(key); err != nil {
+	if ses.counted { // protected did it already
+		return 0, ""
+	}
+	if err := s.acts.Count("act:" + ses.User.Name); err != nil {
 		return http.StatusTooManyRequests, "Too many actions in a short time. Wait a minute and try again."
 	}
-	s.acts.Fail(key) // every action is counted
+	ses.counted = true
 	return 0, ""
 }
 
@@ -71,7 +73,8 @@ func (s *Server) stepUp(r *http.Request, ses *Sess, what string) (status int, ms
 		return s.stepUpSSO(ses, what)
 	}
 	pw, code := field(r, "lh_password", "password"), strings.TrimSpace(field(r, "lh_code", "code"))
-	ok, _, err := s.guess("ctl:"+ses.User.Name, s.clientIP(r), func() bool {
+	_, ip := s.guessKeys(r, ses.User.Name)
+	ok, _, err := s.guess("ctl:"+ses.User.Name, ip, func() bool {
 		ok := auth.Verify(pw, ses.User.Salt, ses.User.Hash, auth.Params{MemKiB: ses.User.MemKiB, Time: ses.User.Iters})
 		if ok {
 			_, ok = s.checkSecond(ses.User.ID, code)
@@ -91,8 +94,7 @@ func (s *Server) stepUp(r *http.Request, ses *Sess, what string) (status int, ms
 // stepUpSSO accepts a recent re-authentication at the identity provider, once.
 func (s *Server) stepUpSSO(ses *Sess, what string) (int, string) {
 	if t, ok := strings.CutPrefix(ses.S.Extra, reauthPrefix); ok {
-		if n, err := strconv.ParseInt(t, 10, 64); err == nil && time.Since(time.Unix(n, 0)) <= ReauthTTL {
-			s.Store.SetSessionExtra(ses.S.ID, "") // one confirmation covers one action
+		if n, err := strconv.ParseInt(t, 10, 64); err == nil && time.Since(time.Unix(n, 0)) <= ReauthTTL && s.Store.TakeSessionExtra(ses.S.ID, ses.S.Extra) { // one confirmation covers one action
 			ses.S.Extra = ""
 			return 0, ""
 		}

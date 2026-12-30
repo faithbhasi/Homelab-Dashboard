@@ -8,6 +8,15 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 - **Security** The Proxmox token of a scheduled power action is forgotten when the address or certificate of its server changes, as saved logins were already. Arm the schedule again after such a change.
 - **Fixed** A machine that takes the connection and then goes silent no longer stops all later checks. Its own check fails after three minutes at most.
 - **Fixed** Single sign-on accounts can confirm a protected action in Chrome and Edge.
+- **Security** Someone who types your user name again and again can no longer lock you out of a browser you signed in with before. Unknown browsers are still locked out.
+- **Security** One confirmation with single sign-on approves one action, also when several are sent at the same moment.
+- **Security** A container whose compose folder comes from its image, not from Docker Compose, is no longer updated by Lighthouse. A harmful image could have run commands on the machine that way. The Docker socket proxy needs `IMAGES=1`, as it did for finding updates.
+- **Security** Backups are signed. Restoring one that was changed, or that an older Lighthouse made, warns first and asks you to tick a box.
+- **Security** Restoring a backup keeps the password, authenticator and backup codes you use now. Replaced ones, and a replaced summary token, no longer come back.
+- **Security** A machine or registry that sends endless data can no longer fill the memory.
+- **Security** Layout, display and all other actions share one limit of 120 a minute.
+- **Fixed** The snapshot token of a Proxmox server can be erased on the server's own update settings, also when no guest is linked to it any more.
+- **Fixed** With JavaScript off, a page that reloads itself signs you out when you are idle.
 - **Update order** Containers first, databases last among them, then the machines under them, then Proxmox. The machine Lighthouse itself runs on goes last.
 - **Update all** shows the live progress of every update, one after another. Those that have not started say "waiting" and can be cancelled one by one.
 - **Fixed** A second press of Update now, or closing the dialog in another tab, no longer cancels the updates that wait. When a schedule comes in between, they wait for it.

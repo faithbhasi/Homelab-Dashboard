@@ -947,11 +947,10 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 			show(400, "", "Phone approval is not configured.")
 			return
 		}
-		if err := s.byUser.Allow("push:" + ses.User.Name); err != nil {
+		if err := s.byUser.Count("push:" + ses.User.Name); err != nil {
 			show(429, "", err.Error())
 			return
 		}
-		s.byUser.Fail("push:" + ses.User.Name)
 		ch, err := s.Push.Start(r.Context(), ses.User.Name)
 		if err != nil {
 			show(502, "", "Could not send the prompt: "+err.Error())

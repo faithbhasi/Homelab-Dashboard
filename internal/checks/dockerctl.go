@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"sort"
@@ -42,6 +43,15 @@ func DockerContainers(ctx context.Context, c *http.Client, base string) ([]Conta
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// ImageLabels reads the labels an image was built with. A container inherits them.
+func ImageLabels(ctx context.Context, c *http.Client, base, id string) (map[string]string, error) {
+	var img struct {
+		Config struct{ Labels map[string]string }
+	}
+	err := getJSON(ctx, c, strings.TrimRight(base, "/")+"/images/"+url.PathEscape(id)+"/json", &img)
+	return img.Config.Labels, err
 }
 
 // ErrProxyReadOnly is what DockerControl returns when the socket proxy does not allow writes.

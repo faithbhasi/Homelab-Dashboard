@@ -21,6 +21,8 @@ type Store struct {
 	// OnForget is told, after the change is saved, that a system moved and which of its credentials were
 	// erased for it: "login", "check" or both.
 	OnForget func(old *Target, what string)
+	// Sign, when set, signs every backup file made, so a changed one can be told apart when it is restored.
+	Sign func(path string) error
 	// OnAudit is told of every new entry of the audit log. It must not wait for anything.
 	OnAudit func(AuditRow)
 	db      *sql.DB

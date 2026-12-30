@@ -79,7 +79,6 @@
 <div class="actions"><button>Save</button></div></form>
 {{if .Guest}}
 <h3>Proxmox snapshot token</h3>
-{{if .SnapToken}}<p class="help">A token is stored, encrypted.</p><form method="post" action="/systems/{{.T.ID}}/snapshot-token" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="remove" class="bad">Erase it</button></form>{{end}}
 <form method="post" action="/systems/{{.T.ID}}/snapshot-token" class="card" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}">
 <p class="help">A token that may only snapshot this guest (privilege <code>VM.Snapshot</code> on <code>/vms/&lt;id&gt;</code>). Not the read-only token Lighthouse already uses.</p>
 <label>Token ID <input name="token_id" placeholder="lighthouse@pve!snap"></label>
@@ -87,6 +86,7 @@
 {{template "code" (needCode $ "savelogin")}}
 <div class="actions"><button>Store the token, encrypted</button></div></form>{{end}}
 {{else}}<p class="help">Locked to Notify only: no window can run.</p>{{end}}
+{{if .SnapToken}}<p class="help">A token that may take snapshots on {{if eq .T.Kind "proxmox"}}this Proxmox server{{else}}the Proxmox server of this guest{{end}} is stored, encrypted.</p><form method="post" action="/systems/{{.T.ID}}/snapshot-token" class="actions"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="remove" class="bad">Erase the snapshot token</button></form>{{end}}
 
 {{if not .Token}}<h2>Least-privilege setup on the machine</h2>
 <p class="help">Create a dedicated user that can run only what Lighthouse shows you before each update. Never use root for Update now.</p>
