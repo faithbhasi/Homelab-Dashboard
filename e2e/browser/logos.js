@@ -33,14 +33,42 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwA
   await send(1, 'paste'); check(await set(1), 'pasting a picture sets the logo');
   await send(2, 'drop'); check(await set(2), 'dropping a picture sets the logo');
   await send(3, 'paste', 'hello'); check((await val(3).inputValue()) === '' && /not a PNG/.test(await ctl(3).locator('[data-lnote]').innerText()), 'anything else is refused with a reason');
+  // an SVG is drawn into a PNG here, so the server never gets one; its script does not run
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 12" style="width:1em"><script>parent.hit=1</script><style>.a{fill:#f00}</style><rect class="a" width="24" height="6"/><rect y="6" width="24" height="6" style="fill:#f00" onload="parent.hit=1"/></svg>';
+  await ctl(4).locator('input[type=file]').setInputFiles({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG) });
+  check(await set(4), 'an SVG sets the logo');
+  const drawn = await ctl(4).locator('img.ltimg').evaluate(async i => {
+    await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    return [(await fetch(i.src)).headers.get('content-type'), c.width, c.height, ...x.getImageData(5, 5, 1, 1).data, ...x.getImageData(c.width - 2, c.height - 2, 1, 1).data, window.hit].join();
+  });
+  check(drawn === 'image/png,256,128,255,0,0,255,255,0,0,255,', 'the SVG became a sharp PNG and ran nothing: ' + drawn);
+  await ctl(3).locator('input[type=file]').setInputFiles({ name: 'b.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg') });
+  await page.waitForTimeout(300);
+  check((await val(3).inputValue()) === '' && /could not be read/.test(await ctl(3).locator('[data-lnote]').innerText()), 'a broken SVG is refused');
   await page.screenshot({ path: `${outDir}/apps-${W}.png` });
   await ctl(1).getByRole('button', { name: 'Remove logo' }).click();
   check((await ctl(1).locator('.lt').innerText()) === 'HA' && (await val(1).inputValue()) === '', 'removing it shows the letters again');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.waitForTimeout(800);
   await page.goto(base + '/');
-  check(await page.locator('.app .lt.pic img').count() === 2, 'the tiles show the two saved logos');
+  check(await page.locator('.app .lt.pic img').count() === 3, 'the tiles show the three saved logos');
   check(await page.locator('.app .lt.pic').first().evaluate(e => getComputedStyle(e).backgroundColor) === 'rgba(0, 0, 0, 0)', 'a picture has no coloured square behind it');
+  // a system takes one in its details popup, on the Overview too
+  const row = page.locator('table.systbl tbody tr').first();
+  await row.locator('.nm a').click();
+  const dlg = page.locator('dialog[open]');
+  await dlg.locator('[data-logoctl] input[type=file]').first().setInputFiles({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG) });
+  await page.waitForFunction(() => /^l:/.test(document.querySelector('dialog [name=logo_item]').value));
+  await page.screenshot({ path: `${outDir}/system-${W}.png` });
+  await dlg.locator('form[action$="/logo"]').getByRole('button', { name: 'Remove logo' }).click();
+  check(/^\S{1,2}$/.test(await dlg.locator('[data-logoctl] .lt').first().innerText()), 'removing it shows the letters of the system');
+  await dlg.locator('[data-logoctl] input[type=file]').first().setInputFiles({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG) });
+  await page.waitForFunction(() => /^l:/.test(document.querySelector('dialog [name=logo_item]').value));
+  await dlg.getByRole('button', { name: 'Save logo' }).click();
+  await dlg.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  check(await row.locator('.lt.pic img').waitFor({ timeout: 5000 }).then(() => true, () => false), 'the table shows the logo of the system');
+  await page.screenshot({ path: `${outDir}/overview-${W}.png`, fullPage: true });
   check(errors.length === 0, 'no console errors ' + errors.join(' | '));
   await browser.close(); process.exit(fail.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

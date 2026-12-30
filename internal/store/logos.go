@@ -77,6 +77,9 @@ func (s *Store) Logos() ([]Logo, error) {
 }
 
 func (s *Store) DeleteLogo(id int64) error {
+	if _, err := s.db.Exec(`UPDATE items SET edited=json_remove(edited,'$.logo') WHERE json_extract(edited,'$.logo')=?`, itoa(id)); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`DELETE FROM logos WHERE id=?`, id)
 	return err
 }

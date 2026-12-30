@@ -62,6 +62,8 @@ type sysRow struct {
 	Patched   time.Time
 	PatchedBy string
 
+	Logo int64 // the picture the owner chose for it, 0 for none
+
 	HState, HUpd, HPatch HC // hover cards
 }
 

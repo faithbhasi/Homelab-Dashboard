@@ -377,7 +377,7 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 			kind, label := kindFor(it.Kind)
 			if kind == "" {
 				if it.Kind == "host" {
-					g.Host.ItemID, g.Host.URL = it.ID, it.URL()
+					g.Host.ItemID, g.Host.URL, g.Host.Logo = it.ID, it.URL(), it.Logo()
 					g.Host.Patched, g.Host.PatchedBy = lastPatched(jobsDone[id], it.Detected)
 				}
 				continue
@@ -393,7 +393,7 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 			}
 			if n >= 0 && it.Missing == g.Children[n].Gone {
 				r := &g.Children[n]
-				r.ItemID, r.URL = it.ID, it.URL()
+				r.ItemID, r.URL, r.Logo = it.ID, it.URL(), it.Logo()
 				r.Patched, r.PatchedBy = lastPatched(jobsDone[id+"/"+it.Key], it.Detected)
 				if _, ok := it.Edited["name"]; ok {
 					r.Show = it.Name()

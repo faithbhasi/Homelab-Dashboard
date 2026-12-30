@@ -252,7 +252,8 @@ func (s *Server) makeTiles(tid int64, chosen bool) {
 		if it.Missing || it.Tile != 0 || hasTile[it.ID] {
 			continue
 		}
-		ctr := it.Key // empty for the system itself
+		delete(it.Edited, "logo") // a picture is no reason to leave the owner's app for this container unlinked
+		ctr := it.Key             // empty for the system itself
 		if n := slices.IndexFunc(apps, func(a App) bool {
 			return a.Item == 0 && a.System == tid && a.Container == ctr && (ctr != "" || ownLinkIs(it, a.URL))
 		}); n >= 0 && len(it.Edited) == 0 {
@@ -417,6 +418,7 @@ func (s *Server) registerItemRoutes() {
 		}
 	}))
 	s.mux.HandleFunc("POST /items/{id}", s.protected(s.itemPost))
+	s.mux.HandleFunc("POST /items/{id}/logo", s.protected(s.itemLogo))
 }
 
 func (s *Server) tilesChoose(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -508,6 +510,33 @@ func (s *Server) itemPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	}
 	if r.FormValue("reset") == "" {
 		s.setTile(it.ID, r.FormValue("tile") == "1")
+	}
+	s.Store.Audit(s.actor(ses), "item-edited", it.Name())
+	redirect(w, r, "/systems"+flashParam("saved"))
+}
+
+// itemLogo saves the logo of a system, container, VM or LXC, from its details popup.
+func (s *Server) itemLogo(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	it, ok := s.itemFrom(w, r, ses)
+	if !ok {
+		return
+	}
+	if c, m := s.act(r, ses); c != 0 {
+		s.fail(w, r, ses, c, m)
+		return
+	}
+	logo, _, msg := s.formLogo(r, "item")
+	if msg != "" {
+		s.fail(w, r, ses, 400, msg)
+		return
+	}
+	v := ""
+	if logo > 0 {
+		v = strconv.FormatInt(logo, 10)
+	}
+	if err := s.Store.EditItem(it.ID, map[string]string{"logo": v}); err != nil {
+		s.fail(w, r, ses, 500, err.Error())
+		return
 	}
 	s.Store.Audit(s.actor(ses), "item-edited", it.Name())
 	redirect(w, r, "/systems"+flashParam("saved"))

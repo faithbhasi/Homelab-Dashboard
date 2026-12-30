@@ -2,7 +2,7 @@
 <p class="backlink"><a href="/?edit=1">← Back to the overview</a></p>
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}
 <details class="tip"><summary>About this page</summary>
-<p>Each app or bookmark is a tile on the Overview and opens in a new tab. Link one to a system to see its status, CPU, RAM and updates when you point at the tile. The status dot asks the address for an answer every 30 seconds at most, and nothing else is sent.</p></details>
+<p>Each app or bookmark is a tile on the Overview and opens in a new tab. Link one to a system to see its status, CPU, RAM and updates when you point at the tile. Without a logo of its own it shows the logo of that system. The status dot asks the address for an answer every 30 seconds at most, and nothing else is sent.</p></details>
 
 <form method="post" action="/apps" enctype="multipart/form-data" class="card" data-csrf="{{.CSRF}}" id="appsform">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -12,7 +12,7 @@
   <ol class="applist">
   {{range $i, $a := .Apps}}{{$p := printf "%d" $a.ID}}
     <li>
-      {{template "logoctl" (logoCtl $p $a.Name $a.Logo $a.Builtin $a.Icon)}}
+      {{template "logoctl" (logoCtl $p $a.Name $a.Logo $a.Builtin $a.Icon (index $.From $a.ID))}}
       <span class="moves"><button name="act" value="up:{{$a.ID}}" class="secondary" aria-label="Move {{$a.Name}} up" {{if eq $i 0}}disabled{{end}}>↑</button><button name="act" value="down:{{$a.ID}}" class="secondary" aria-label="Move {{$a.Name}} down" {{if eq (add1 $i) (len $.Apps)}}disabled{{end}}>↓</button><button name="act" value="delete:{{$a.ID}}" class="secondary" aria-label="Remove {{$a.Name}}">Remove</button></span>
       <label>Name <input name="name_{{$p}}" value="{{$a.Name}}" maxlength="40" required></label>
       <label>Address <input name="url_{{$p}}" value="{{$a.URL}}" inputmode="url" required></label>
@@ -26,7 +26,7 @@
   </ol>
   <h2 class="group">Add an app or bookmark</h2>
   <ol class="applist"><li>
-      {{template "logoctl" (logoCtl "new" "" 0 "" "")}}
+      {{template "logoctl" (logoCtl "new" "" 0 "" "" 0)}}
       <label>Name <input name="name_new" maxlength="40" placeholder="Plex"></label>
       <label>Address <input name="url_new" inputmode="url" placeholder="http://10.0.3.20:32400"></label>
       <label>Subtitle <input name="sub_new" maxlength="60" placeholder="Media server"></label>
@@ -38,9 +38,3 @@
   <div class="actions"><button name="act" value="done">Save and view overview</button><button name="act" value="save" class="secondary">Save</button><a href="/">Cancel</a></div>
 </form>
 {{end}}
-
-{{define "logoctl"}}<div class="logoctl" data-logoctl>
-  <label class="logobox"><input type="file" name="file_{{.P}}" accept="image/png,image/jpeg,image/gif,image/webp" class="vh" aria-label="Logo{{if .Name}} of {{.Name}}{{end}}">{{template "logotile" (tileOf .Name .Logo .Builtin .Icon)}}<span>Paste, drop or choose a logo</span></label>
-  <input type="hidden" name="logo_{{.P}}" value="{{if .Logo}}l:{{.Logo}}{{else if .Builtin}}i:{{.Builtin}}{{end}}"><input type="hidden" name="icon_{{.P}}" value="{{.Icon}}">
-  <button type="button" class="secondary sm" data-lclear{{if not (or .Logo .Builtin .Icon)}} hidden{{end}}>Remove logo</button>
-  <span class="help lnote" data-lnote role="status"></span></div>{{end}}

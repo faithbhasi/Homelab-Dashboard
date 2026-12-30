@@ -191,6 +191,9 @@ func (s *Server) appTiles(groups []sysGroup, q string) []appGroup {
 			}
 		}
 		if r := rowOf(a, groups); r != nil {
+			if t.Logo == 0 && t.Builtin == "" && t.Icon == "" {
+				t.Logo = r.Logo
+			}
 			state := r.StateText
 			switch {
 			case r.State == "off": // its page cannot answer
@@ -310,7 +313,16 @@ func (s *Server) sysOptions() []sysOpt {
 }
 
 func (s *Server) appsForm(w http.ResponseWriter, r *http.Request, ses *Sess) {
-	s.render(w, r, ses, "apps", 200, map[string]any{"Title": "Apps and bookmarks", "Apps": s.loadApps(), "Systems": s.sysOptions(), "Flash": flashFrom(r), "Err": r.URL.Query().Get("e")})
+	apps, from := s.loadApps(), map[int]int64{}
+	if cs, err := s.cards(); err == nil {
+		groups := s.buildSystems(cs, nil)
+		for _, a := range apps {
+			if r := rowOf(a, groups); r != nil {
+				from[a.ID] = r.Logo
+			}
+		}
+	}
+	s.render(w, r, ses, "apps", 200, map[string]any{"Title": "Apps and bookmarks", "Apps": apps, "From": from, "Systems": s.sysOptions(), "Flash": flashFrom(r), "Err": r.URL.Query().Get("e")})
 }
 
 func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -324,26 +336,9 @@ func (s *Server) appsPost(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	read := func(p string, a App) (App, string) {
 		a.Name = clipRunes(r.FormValue("name_"+p), 40)
 		a.Icon = clipRunes(r.FormValue("icon_"+p), 4)
-		a.Logo, a.Builtin = 0, ""
-		switch v := r.FormValue("logo_" + p); {
-		case strings.HasPrefix(v, "l:"):
-			if id, _ := strconv.ParseInt(v[2:], 10, 64); id > 0 {
-				if _, err := s.Store.Logo(id); err == nil {
-					a.Logo = id
-				}
-			}
-		case strings.HasPrefix(v, "i:"):
-			if _, ok := builtinIcon(v[2:]); ok {
-				a.Builtin = v[2:]
-			}
-		}
-		if f, hdr, err := r.FormFile("file_" + p); err == nil {
-			id, msg := s.storeLogoFile(f, hdr.Filename)
-			f.Close()
-			if msg != "" {
-				return a, a.Name + ": " + msg
-			}
-			a.Logo, a.Builtin = id, ""
+		var msg string
+		if a.Logo, a.Builtin, msg = s.formLogo(r, p); msg != "" {
+			return a, a.Name + ": " + msg
 		}
 		a.Sub = clipRunes(r.FormValue("sub_"+p), 60)
 		a.Group = clipRunes(r.FormValue("group_"+p), 40)

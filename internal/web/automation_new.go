@@ -34,6 +34,7 @@ func (s *Server) registerNewRoutes() {
 type flowPick struct {
 	Value, Name, Host, Note string
 	Waiting, On             bool
+	Logo                    int64
 }
 
 // updatePicks are the machines and containers Lighthouse can update, what waits first.
@@ -47,7 +48,7 @@ func (s *Server) updatePicks(picked []string) (out []flowPick) {
 			if r.Gone || (r.Kind != "host" && (r.Kind != "container" || r.UpdKind == "local" || r.UpdKind == "off")) {
 				continue
 			}
-			p := flowPick{Value: r.Sel, Name: orStr(r.Show, r.Name), Host: r.Host, On: slices.Contains(picked, r.Sel)}
+			p := flowPick{Logo: r.Logo, Value: r.Sel, Name: orStr(r.Show, r.Name), Host: r.Host, On: slices.Contains(picked, r.Sel)}
 			n := r.Pending
 			if r.Kind == "host" {
 				p.Host = "Operating system"
