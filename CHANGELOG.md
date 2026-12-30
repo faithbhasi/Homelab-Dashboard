@@ -5,7 +5,6 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 ## 2026-12-30
 
 - **Adding a Docker host** asks for the login of its machine in the same form, next to the containers it found. Lighthouse tries it, saves it encrypted and uses it for the system updates of the machine. It stays optional.
-- **Containers** start in a group named after their Docker host, not after their Compose project. A group you typed stays.
 - **Docker hosts** say "System not checked" instead of "Up to date" when Lighthouse could look at the containers only, because no update login is saved or the machine did not accept it.
 - **Docker hosts** show the system updates that wait on the machine itself, Docker included, when an update login is saved. They count, alert and join Update all like the others. If its SSH key is restricted, copy `lighthouse-ssh-gate` to the machine again.
 - **Security** Wrong passwords and codes sent at the same moment are counted one by one, so the limit on guesses holds.
@@ -29,6 +28,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 - **Fixed** A restart no longer drops a scheduled update that is due at that moment, ends a schedule for good, or leaves a job running for ever.
 - **Fixed** A machine that goes silent during its update is given up after a minute, so the other jobs carry on.
 - **Fixed** An update armed for later can be cancelled under Automation without a login.
+- **Containers** start in a group named after their Docker host, not after their Compose project. A group you typed stays.
 - **Next check** shows the real time of each system, also when it has its own interval.
 - **Fixed** A mistyped address is shown as an error. It could stop Lighthouse.
 - **Fixed** A browser tab that was left open can no longer change or remove a newer app, widget, system, script or alert channel.
