@@ -33,6 +33,10 @@ const list = p => ['jellyfin', 'grafana', 'postgres', 'redis'].map((n, i) => ({ 
   await page.goto(base + '/');
   check(await page.getByText('jellyfin').count() > 0, 'the tile is on the Overview');
   await page.goto(base + '/systems');
+  const row = page.locator('tr', { has: page.getByText('Docker-VM', { exact: true }) }).filter({ hasText: 'System not checked' });
+  check(await row.count() > 0, 'without a login the machine is not called up to date');
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no sideways scrolling in Systems');
+  await page.screenshot({ path: `${outDir}/unread-${W}.png` });
   const edit = page.locator('a[href^="/items/"]').first();
   const href = await edit.getAttribute('href');
   await page.goto(base + href);
