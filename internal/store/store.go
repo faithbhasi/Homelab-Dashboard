@@ -389,6 +389,10 @@ func (s *Store) updateTarget(id int64, name string, cfg map[string]string, only 
 	}
 	if check {
 		what = append(what, "check")
+		// the power token of a schedule goes to the same server as the check
+		if _, err := tx.Exec(`UPDATE jobs SET cred_sealed='' WHERE target_id=? AND kind='guest'`, id); err != nil {
+			return false, err
+		}
 		if _, err := tx.Exec(`DELETE FROM creds WHERE key=?`, "pve-snap:"+strconv.FormatInt(id, 10)); err != nil {
 			return false, err
 		}

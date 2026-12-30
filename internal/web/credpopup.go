@@ -27,10 +27,14 @@ func (s *Server) forgotten(old *store.Target, what string) {
 		s.Vault.Wipe("target:" + itoa(old.ID))
 	}
 	// before the first host key was pinned no login could be used, so what is held was typed for this one
-	if strings.Contains(what, "login") && old.Config["patch_host_key"] != "" {
-		js, _ := s.Store.JobsOf(old.ID)
-		for _, j := range js {
+	login := strings.Contains(what, "login") && old.Config["patch_host_key"] != ""
+	js, _ := s.Store.JobsOf(old.ID)
+	for _, j := range js {
+		if login {
 			s.Vault.Wipe(sched.JobKey(j.ID))
+		}
+		if login || j.Kind == jobs.KindGuest && strings.Contains(what, "check") { // a power token goes where the check goes
+			s.Vault.Wipe(sched.VaultKey(j.ID))
 		}
 	}
 	if strings.Contains(what, "login") && old.Mode().AtLeast(jobs.TrustArmed) {

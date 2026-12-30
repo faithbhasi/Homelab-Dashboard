@@ -51,6 +51,7 @@ type Server struct {
 	mux         *http.ServeMux
 	byIP        *auth.Limiter
 	byUser      *auth.Limiter
+	guessMu     sync.Mutex    // see guess
 	acts        *auth.Limiter // counts normal actions, which need no password
 	setupMu     sync.Mutex
 	appsMu      sync.Mutex // held from reading the list of apps to writing it back

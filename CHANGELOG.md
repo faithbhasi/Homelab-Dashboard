@@ -2,6 +2,13 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2026-12-30
+
+- **Security** Wrong passwords and codes sent at the same moment are counted one by one, so the limit on guesses holds.
+- **Security** The Proxmox token of a scheduled power action is forgotten when the address or certificate of its server changes, as saved logins were already. Arm the schedule again after such a change.
+- **Fixed** A machine that takes the connection and then goes silent no longer stops all later checks. Its own check fails after three minutes at most.
+- **Fixed** Single sign-on accounts can confirm a protected action in Chrome and Edge.
+
 ## 2026-12-29
 
 - **Proxmox steps** say that the user needs the PVEAuditor role on `/` too, not only its token.
