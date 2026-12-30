@@ -220,7 +220,7 @@ type Item struct {
 	ID, TargetID       int64
 	Kind, Project, Key string
 	Detected           ItemInfo
-	Edited             map[string]string // name, group, url: only what differs from the detected value
+	Edited             map[string]string // name, group, url and logo: only what differs from the detected value
 	Missing            bool
 	Tile               int // 1 has a tile, -1 the owner does not want one, 0 not decided
 }
@@ -235,6 +235,12 @@ func (i Item) pick(k, detected string) string {
 func (i Item) Name() string  { return i.pick("name", i.Detected.Name) }
 func (i Item) Group() string { return i.pick("group", i.Detected.Group) }
 func (i Item) URL() string   { return i.pick("url", i.Detected.URL) }
+
+// Logo is the picture the owner chose for it, 0 for none.
+func (i Item) Logo() int64 {
+	n, _ := strconv.ParseInt(i.Edited["logo"], 10, 64)
+	return n
+}
 
 const itemCols = `id,target_id,kind,project,key,detected,edited,missing,tile`
 
@@ -352,7 +358,7 @@ func (s *Store) EditItem(id int64, vals map[string]string) error {
 	if err != nil {
 		return err
 	}
-	det := map[string]string{"name": i.Detected.Name, "group": i.Detected.Group, "url": i.Detected.URL}
+	det := map[string]string{"name": i.Detected.Name, "group": i.Detected.Group, "url": i.Detected.URL, "logo": ""}
 	for k, v := range vals {
 		if d, ok := det[k]; !ok {
 			return fmt.Errorf("unknown detail %q", k)

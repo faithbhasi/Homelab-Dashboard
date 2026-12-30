@@ -2,6 +2,7 @@
 <p class="statusline"><span class="dot {{.State}}"></span><b>{{.StateText}}</b> <span class="help">{{.KindLabel}}{{if .Host}} on {{.Host}}{{end}}</span></p>
 {{if and $h .C.R}}{{if not .C.R.OK}}<p class="msg bad">{{.C.R.Err}}</p>{{end}}{{end}}
 {{range .Issues}}<p class="msg warn">{{.}}</p>{{end}}
+{{if and .ItemID (not .Gone)}}<form method="post" action="/items/{{.ItemID}}/logo" enctype="multipart/form-data" class="logoform"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "logoctl" (logoCtl "item" (orStr .Show .Name) .Logo "" "" 0)}}<button class="sm">Save logo</button></form>{{end}}
 <dl class="facts">
 {{if .Sub}}<dt>Image</dt><dd>{{.Sub}}</dd>{{end}}
 {{if .Group}}<dt>Group</dt><dd>{{.Group}}</dd>{{end}}

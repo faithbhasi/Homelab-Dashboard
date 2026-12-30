@@ -92,6 +92,28 @@ func (s *Server) storeLogoFile(f io.Reader, filename string) (int64, string) {
 	return id, ""
 }
 
+// formLogo reads what a Logo control sent: a picture stored before, a built-in icon, or a new file.
+func (s *Server) formLogo(r *http.Request, p string) (logo int64, builtin, msg string) {
+	switch v := r.FormValue("logo_" + p); {
+	case strings.HasPrefix(v, "l:"):
+		if id, _ := strconv.ParseInt(v[2:], 10, 64); id > 0 {
+			if _, err := s.Store.Logo(id); err == nil {
+				logo = id
+			}
+		}
+	case strings.HasPrefix(v, "i:"):
+		if _, ok := builtinIcon(v[2:]); ok {
+			builtin = v[2:]
+		}
+	}
+	if f, hdr, err := r.FormFile("file_" + p); err == nil {
+		defer f.Close()
+		logo, msg = s.storeLogoFile(f, hdr.Filename)
+		builtin = ""
+	}
+	return logo, builtin, msg
+}
+
 func (s *Server) logoAdd(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	fail := func(code int, msg string) {
 		if wantsJSON(r) {
@@ -161,7 +183,12 @@ func (s *Server) logoDelete(w http.ResponseWriter, r *http.Request, ses *Sess) {
 	redirect(w, r, "/apps"+flashParam("logo-removed"))
 }
 
-// logoCtl is the data of one Logo control: who it is for and what it shows now.
-func logoCtl(p, name string, logo int64, builtin, icon string) map[string]any {
-	return map[string]any{"P": p, "Name": name, "Logo": logo, "Builtin": builtin, "Icon": icon}
+// logoCtl is the data of one Logo control: who it is for and what it shows now. from is the logo of the system an app
+// belongs to, which it shows while it has none of its own.
+func logoCtl(p, name string, logo int64, builtin, icon string, from int64) map[string]any {
+	show := logo
+	if logo == 0 && builtin == "" && icon == "" {
+		show = from
+	}
+	return map[string]any{"P": p, "Name": name, "Logo": logo, "Builtin": builtin, "Icon": icon, "From": from, "Show": show}
 }

@@ -8,7 +8,7 @@
 <nav class="seg subseg" aria-label="Show">{{range .Filters}}<a data-swap href="/automation{{if ne .Key "all"}}?f={{.Key}}{{end}}"{{if eq .Key $.F}} aria-current="page"{{end}}>{{.Label}} {{index $.Counts .Key}}</a>{{end}}</nav>
 {{if .Upd}}<div class="card tblcard"><table class="systbl uptbl"><thead><tr><th scope="col">Name</th><th scope="col">Host</th><th scope="col">Waiting</th><th scope="col">Last patched</th><th class="acts"><span class="vh">Actions</span></th></tr></thead>
 <tbody>{{range .Upd}}<tr data-key="{{.Sel}}">
-<td class="nmc"><span class="nm">{{template "logotile" (tileOf (orStr .Show .Name) 0 "" "")}}<a href="/systems/{{.HostID}}/details?sel={{.Sel}}"><b class="nmt">{{orStr .Show .Name}}</b></a></span></td>
+<td class="nmc"><span class="nm">{{template "logotile" (tileOf (orStr .Show .Name) .Logo "" "")}}<a href="/systems/{{.HostID}}/details?sel={{.Sel}}"><b class="nmt">{{orStr .Show .Name}}</b></a></span></td>
 <td class="c-host mut">{{orStr .Host "Host"}}</td>
 <td class="c-upd">{{if .Checking}}<span class="mut"><i class="spin" aria-hidden="true"></i> Checking…</span>
 {{- else if .Failed}}<a class="upl bad" href="/automation?view=jobs&amp;f=failed">Last update failed</a>

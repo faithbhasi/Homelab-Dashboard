@@ -2,12 +2,17 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 )
 
 // a 1x1 PNG
@@ -179,5 +184,91 @@ func TestAPictureHasNoTintedSquareBehindIt(t *testing.T) {
 	_, css, _ := h.get("/static/style.css")
 	if !strings.Contains(css, ".lt.pic,.glyph.pic{background:none}") {
 		t.Error("the stylesheet does not clear the tint of picture tiles")
+	}
+}
+
+// A container and its host each take a logo in their details popup. Tiles show the logo of the system they belong to
+// until they have their own.
+func TestSystemsHaveLogosAndTilesFollowThem(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	tid, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy:2375"})
+	h.srv.Runner.Check = func(context.Context, string, map[string]string, []byte) checks.Result {
+		return checks.Result{Checked: time.Now(), FoundAll: true, Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}},
+			Found: []checks.Found{{Kind: "container", Key: "web", Name: "web"}}}
+	}
+	h.scan()
+	id := map[string]int64{}
+	its, _ := h.st.Items(tid)
+	for _, i := range its {
+		id[i.Kind] = i.ID
+	}
+	// one tile was made for the container, one is linked to it by hand, one to the host
+	h.srv.saveApps([]App{{ID: 1, Name: "Made", URL: "http://a", Item: id["container"], System: tid, Container: "web"}, {ID: 2, Name: "Linked", URL: "http://b", System: tid, Container: "web"}, {ID: 3, Name: "Machine", URL: "http://c", System: tid}})
+	tok := h.csrf("/apps")
+	pic := func(name string, b byte) string {
+		l, err := h.st.AddLogo(name, "image/png", append(append([]byte{}, tinyPNG...), b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return itoa(l)
+	}
+	web, vm, own := pic("web", 1), pic("vm", 2), pic("own", 3)
+	set := func(kind, logo string) int {
+		c, _, _ := h.post("/items/"+itoa(id[kind])+"/logo", url.Values{"csrf": {tok}, "logo_item": {logo}})
+		return c
+	}
+	if a, b := set("container", "l:"+web), set("host", "l:"+vm); a != 303 || b != 303 {
+		t.Fatalf("saving the logos: %d %d", a, b)
+	}
+	shows := func(path, logo string, want int) {
+		t.Helper()
+		_, page, _ := h.get(path)
+		if n := strings.Count(page, `src="/logos/`+logo+`"`); n != want {
+			t.Errorf("%s shows logo %s %d times, want %d", path, logo, n, want)
+		}
+	}
+	shows("/systems", web, 1)
+	shows("/systems", vm, 1)
+	shows("/", web, 3) // its row in the table and two tiles
+	shows("/", vm, 2)
+	shows("/apps", web, 2)
+	shows("/systems/"+itoa(tid)+"/details", vm, 1)
+	shows("/systems/"+itoa(tid)+"/details?sel="+url.QueryEscape(itoa(tid)+":c:web"), web, 1)
+	if _, page, _ := h.get("/apps"); strings.Contains(page, `value="l:`+web) {
+		t.Error("saving the apps page must not turn the logo of the system into one of the app")
+	}
+
+	// a check keeps it, a logo of the app itself wins, and removing either falls back
+	h.scan()
+	apps := h.srv.loadApps()
+	apps[1].Logo, _ = strconv.ParseInt(own, 10, 64)
+	h.srv.saveApps(apps)
+	shows("/", own, 1)
+	shows("/", web, 2)
+	set("container", "")
+	shows("/", web, 0)
+	h.post("/logos/"+vm+"/delete", url.Values{"csrf": {tok}})
+	shows("/", vm, 0)
+	set("container", "l:9999") // there is no such picture
+	shows("/systems", "9999", 0)
+	if c, _, _ := h.post("/items/"+itoa(id["host"])+"/logo", url.Values{"csrf": {"wrong"}, "logo_item": {"l:" + web}}); c != 403 {
+		t.Errorf("without the form token: %d", c)
+	}
+}
+
+// A logo is no edit that keeps an app the owner made from being linked: that would give it a second tile.
+func TestALogoDoesNotMakeASecondTile(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	tid, _ := h.st.CreateTarget("VM", "docker", map[string]string{"url": "http://proxy:2375"})
+	h.st.SyncItems(tid, []checks.Found{{Kind: "container", Key: "web", Name: "web"}}, true)
+	its, _ := h.st.Items(tid)
+	h.st.EditItem(its[0].ID, map[string]string{"logo": "1"})
+	h.srv.saveApps([]App{{ID: 1, Name: "Mine", URL: "http://192.0.2.5", System: tid, Container: "web"}})
+	h.st.SetItemURL(its[0].ID, "http://192.0.2.5:80")
+	h.srv.makeTiles(tid, true)
+	if a := h.srv.loadApps(); len(a) != 1 || a[0].Item != its[0].ID {
+		t.Fatalf("%+v", a)
 	}
 }
