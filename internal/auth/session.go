@@ -107,6 +107,22 @@ func NewLimiter(max int, window, lockFor time.Duration) *Limiter {
 func (l *Limiter) Allow(key string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.allow(key)
+}
+
+// Count counts one use of key, unless it is locked out. It is Allow and Fail in one step, for what is limited however
+// it ends.
+func (l *Limiter) Count(key string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := l.allow(key); err != nil {
+		return err
+	}
+	l.fail(key)
+	return nil
+}
+
+func (l *Limiter) allow(key string) error {
 	if until, ok := l.locked[key]; ok {
 		if l.now().Before(until) {
 			return fmt.Errorf("%w: try again in %d minutes", ErrLocked, int(until.Sub(l.now()).Minutes())+1)
@@ -121,6 +137,10 @@ func (l *Limiter) Allow(key string) error {
 func (l *Limiter) Fail(key string) (lockedNow bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.fail(key)
+}
+
+func (l *Limiter) fail(key string) (lockedNow bool) {
 	now := l.now()
 	var keep []time.Time
 	for _, t := range l.failures[key] {

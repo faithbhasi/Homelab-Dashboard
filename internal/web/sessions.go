@@ -36,11 +36,12 @@ func (s *Server) idleLimit() time.Duration {
 }
 
 // byItself is true for the requests a page makes without anyone using it: fetching itself, event streams,
-// the refresh without JavaScript, and asking how long the session has left.
+// the refresh without JavaScript with the pictures and styles it loads, and asking how long the session has left.
 func byItself(r *http.Request) bool {
 	return r.Header.Get("X-Live") != "" || strings.Contains(r.Header.Get("Accept"), "text/event-stream") ||
 		strings.HasSuffix(r.URL.Path, "/stream") || r.URL.Path == "/live/events" ||
-		(r.Method == http.MethodGet && (r.URL.Query().Get("auto") == "1" || r.URL.Path == "/alive"))
+		(r.Method == http.MethodGet && (r.URL.Query().Get("auto") == "1" || r.URL.Path == "/alive" || r.URL.Path == "/board.css" ||
+			strings.HasPrefix(r.URL.Path, "/board/img/") || strings.HasPrefix(r.URL.Path, "/logos/")))
 }
 
 // touchSession notes real use, at most every 15 seconds to spare the disk.

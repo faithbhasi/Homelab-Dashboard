@@ -131,6 +131,9 @@ func (s *Scheduler) PlanContainer(ctx context.Context, tg *store.Target, name st
 			p.Manual = "this is the Docker socket proxy Lighthouse reads through. Update it from its own host"
 		default:
 			cp, err := updater.ParseCompose(c.Labels)
+			if err == nil {
+				err = s.composeSetIt(ctx, tg, c)
+			}
 			if err != nil {
 				p.Manual = err.Error()
 			} else {
@@ -141,6 +144,23 @@ func (s *Scheduler) PlanContainer(ctx context.Context, tg *store.Target, name st
 		return p, nil
 	}
 	return nil, fmt.Errorf("no container named %s on %s", name, tg.Name)
+}
+
+// composeSetIt makes sure that the folder and files of a container were written by Docker Compose. A container started
+// without it inherits the labels of its image, and an image could name a compose file of its own, which would then be
+// started with full rights on the machine. Compose always overwrites these labels, so a value equal to the image's is
+// not trusted.
+func (s *Scheduler) composeSetIt(ctx context.Context, tg *store.Target, c checks.Container) error {
+	image, err := checks.ImageLabels(ctx, s.DockerClient(), tg.Config["url"], c.ImageID)
+	if err != nil {
+		return fmt.Errorf("Lighthouse could not read the image of this container (%v), so it cannot tell whether its compose labels can be trusted. Allow IMAGES=1 on the Docker socket proxy, or update it manually", err)
+	}
+	for _, l := range []string{updater.LabelWorkingDir, updater.LabelConfigs} {
+		if v := c.Labels[l]; v != "" && v == image[l] {
+			return errors.New("the compose folder of this container comes from its image, not from Docker Compose. A harmful image could use that to run commands on the machine, so update it manually")
+		}
+	}
+	return nil
 }
 
 // Own is "1" when Lighthouse itself runs on this machine: its own container is in the list. The update of that

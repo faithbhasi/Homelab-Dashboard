@@ -1,13 +1,16 @@
 package secrets
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -74,6 +77,63 @@ func (b *Box) Seal(plain []byte, aad string) string {
 		panic(err)
 	}
 	return base64.StdEncoding.EncodeToString(b.aead.Seal(nonce, nonce, plain, []byte(aad)))
+}
+
+// signMark comes before the signature at the end of a file. SQLite ignores what follows the last page.
+const signMark = "\nLIGHTHOUSE-SIGNED "
+
+// Sign adds a signature to the end of a file, which only this master key can make.
+func (b *Box) Sign(path string) error {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, f) // leaves the position at the end
+	if err == nil {
+		_, err = f.WriteString(signMark + b.Seal(h.Sum(nil), "file"))
+	}
+	return errors.Join(err, f.Close())
+}
+
+// Unsign takes the signature off a file and reports whether the file is still what was signed.
+func (b *Box) Unsign(path string) (ok bool, err error) {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+	size, err := f.Seek(0, io.SeekEnd)
+	if err != nil {
+		return false, err
+	}
+	end := make([]byte, len(signMark)+base64.StdEncoding.EncodedLen(b.aead.NonceSize()+sha256.Size+b.aead.Overhead()))
+	at := size - int64(len(end))
+	if at < 0 {
+		return false, nil
+	}
+	if _, err := f.ReadAt(end, at); err != nil {
+		return false, err
+	}
+	sealed, found := strings.CutPrefix(string(end), signMark)
+	if !found {
+		return false, nil
+	}
+	if err := f.Truncate(at); err != nil {
+		return false, err
+	}
+	want, err := b.Open(sealed, "file")
+	if err != nil {
+		return false, nil
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return false, err
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return false, err
+	}
+	return bytes.Equal(h.Sum(nil), want), nil
 }
 
 func (b *Box) Open(sealed, aad string) ([]byte, error) {

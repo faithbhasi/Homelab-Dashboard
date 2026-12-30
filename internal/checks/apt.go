@@ -1,7 +1,6 @@
 package checks
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -123,9 +122,12 @@ func AptWith(ctx context.Context, addr, user string, signer ssh.Signer, hostKey 
 			return "", err
 		}
 		defer s.Close()
-		var b bytes.Buffer
+		var b Buf
 		s.Stdout = &b
 		err = s.Run(cmd)
+		if b.Cut() {
+			return "", fmt.Errorf("%s sent too much output for a check, so nothing of it was used", addr)
+		}
 		return b.String(), err
 	}
 	defer func() {

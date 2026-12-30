@@ -99,6 +99,17 @@ func (s *Store) SetSessionExtra(id, extra string) error {
 	return err
 }
 
+// TakeSessionExtra clears extra if it is still what the caller read, and reports whether it was: of several requests
+// that read the same value, one gets it.
+func (s *Store) TakeSessionExtra(id, extra string) bool {
+	r, err := s.db.Exec(`UPDATE sessions SET extra='' WHERE id=? AND extra=?`, id, extra)
+	if err != nil {
+		return false
+	}
+	n, _ := r.RowsAffected()
+	return n == 1
+}
+
 func (s *Store) DeleteSession(id string) error {
 	_, err := s.db.Exec(`DELETE FROM sessions WHERE id=?`, id)
 	return err

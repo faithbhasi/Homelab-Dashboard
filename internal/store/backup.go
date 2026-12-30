@@ -27,6 +27,11 @@ func (s *Store) Backup(path string) error {
 	if _, err := s.db.Exec(`VACUUM INTO ?`, path); err != nil {
 		return fmt.Errorf("backup: %w", err)
 	}
+	if s.Sign != nil {
+		if err := s.Sign(path); err != nil {
+			return fmt.Errorf("backup: %w", err)
+		}
+	}
 	return os.Chmod(path, 0o600)
 }
 

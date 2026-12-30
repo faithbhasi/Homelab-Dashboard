@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
+	"strconv"
 	"time"
 
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
@@ -22,9 +22,10 @@ const maxBackup = 256 << 20
 // of what was there. Restart, set by main, starts Lighthouse again by itself.
 
 func (s *Server) restorePost(w http.ResponseWriter, r *http.Request, ses *Sess) {
+	unverified := false
 	bad := func(code int, msg string) {
 		d := s.settingsData(ses, "", msg)
-		d["Tab"] = "backup"
+		d["Tab"], d["Unverified"] = "backup", unverified
 		s.render(w, r, ses, "settings", code, d)
 	}
 	if code, msg := s.guardStrict(r, ses, "backup-restore"); code != 0 {
@@ -57,13 +58,26 @@ func (s *Server) restorePost(w http.ResponseWriter, r *http.Request, ses *Sess) 
 		bad(500, "Could not save the file: "+err.Error())
 		return
 	}
+	signed, err := s.Box.Unsign(tmp) // first: opening the file changes it
+	if err != nil {
+		bad(500, "Could not read the file: "+err.Error())
+		return
+	}
 	if err := checkRestore(tmp, s.Box); err != nil {
 		bad(400, "Nothing was changed. "+err.Error())
 		return
 	}
+	if !signed {
+		s.Store.Audit(s.actor(ses), "backup-unverified", "accepted: "+strconv.FormatBool(r.FormValue("unverified") == "1"))
+		if r.FormValue("unverified") != "1" {
+			unverified = true
+			bad(400, "Nothing was changed. Lighthouse cannot tell whether this file was changed after it was made: it has no valid signature. That is normal for a backup made by an older Lighthouse or with another master.key. A changed file could switch protections off or send your logins to another machine. If you trust the place it was kept in, choose it again and tick the box.")
+			return
+		}
+	}
 	me, err := s.Store.UserByID(ses.User.ID) // again: the code typed just now moved the counter on
 	if err == nil {
-		err = prepareRestore(tmp, filepath.Join(s.DataDir, store.RestoreFile), s.actor(ses), me)
+		err = prepareRestore(tmp, filepath.Join(s.DataDir, store.RestoreFile), s.actor(ses), me, s.Store)
 	}
 	if err != nil {
 		bad(500, "Nothing was changed. The backup could not be prepared: "+err.Error())
@@ -117,9 +131,10 @@ func checkRestore(path string, box *secrets.Box) error {
 	return nil
 }
 
-// prepareRestore makes the checked copy ready and puts it in place for the next start: everyone signs in again, a code
-// used since the backup cannot be used twice, and a job that was due in the meantime does not run late.
-func prepareRestore(tmp, final, actor string, me *store.User) error {
+// prepareRestore makes the checked copy ready and puts it in place for the next start: everyone signs in again, me signs
+// in as today (a password, authenticator, backup code or summary token replaced since the backup does not come back), a
+// code used since the backup cannot be used twice, and a job that was due in the meantime does not run late.
+func prepareRestore(tmp, final, actor string, me *store.User, live *store.Store) error {
 	st, err := store.Open(tmp)
 	if err != nil {
 		return err
@@ -133,20 +148,16 @@ func prepareRestore(tmp, final, actor string, me *store.User) error {
 		if err := errors.Join(st.DeleteUserSessions(u.ID), st.SetUserTOTPStep(u.ID, max(me.TOTPStep, u.TOTPStep))); err != nil {
 			return err
 		}
-		if u.ID != me.ID {
+		if u.ID != me.ID || u.Name != me.Name {
 			continue
 		}
-		// the same set of backup codes as now: those used since stay used
-		var left []string
-		for _, h := range u.BackupHashes {
-			if slices.Contains(me.BackupHashes, h) {
-				left = append(left, h)
-			}
+		if err := errors.Join(st.SetUserPassword(u.ID, me.Salt, me.Hash, me.MemKiB, me.Iters), st.SetUserTOTP(u.ID, me.TOTPSealed, me.TOTPConfirmed, me.BackupHashes)); err != nil {
+			return err
 		}
-		if len(left) > 0 || len(me.BackupHashes) == 0 {
-			if err := st.SetUserBackup(u.ID, left); err != nil {
-				return err
-			}
+	}
+	for _, k := range []string{settingSummarySHA, settingSummaryAt} {
+		if err := st.SetSetting(k, live.Setting(k, "")); err != nil {
+			return err
 		}
 	}
 	if err := jobs.NewEngine(st).SkipDue(time.Now(), "a backup was restored after this was due"); err != nil {

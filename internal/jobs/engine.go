@@ -57,9 +57,13 @@ func (l *Log) Printf(format string, a ...any) { l.add("info", fmt.Sprintf(format
 // Errorf adds an error line.
 func (l *Log) Errorf(format string, a ...any) { l.add("error", fmt.Sprintf(format, a...)) }
 
-// Output adds the output of a command, one stored line per output line, trimmed.
+// maxLines is how many lines of one output are stored: the store keeps no more than that for a job.
+const maxLines = 2000
+
+// Output adds the output of a command, one stored line per output line, trimmed. Of a very long one the end is kept.
 func (l *Log) Output(out string) {
-	for _, ln := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	for _, ln := range lines[max(0, len(lines)-maxLines):] {
 		if ln = strings.TrimRight(ln, " \t\r"); ln != "" {
 			l.add("out", ln)
 		}

@@ -2,7 +2,10 @@ package checks
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -12,6 +15,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/crane"
 	"github.com/google/go-containerregistry/pkg/name"
+	"github.com/google/go-containerregistry/pkg/v1/remote"
 )
 
 // DigestFn and ListTagsFn are replaceable so tests never touch the network.
@@ -44,13 +48,46 @@ func RegistryHost(ref string) string {
 }
 
 func registryOpts(ctx context.Context, ref string) []crane.Option {
-	opts := []crane.Option{crane.WithContext(ctx)}
+	opts := []crane.Option{crane.WithContext(ctx), crane.WithTransport(&cappedTransport{left: maxRegistry})}
 	if RegistryAuth != nil {
 		if u, p, ok := RegistryAuth(RegistryHost(ref)); ok {
 			opts = append(opts, crane.WithAuth(authn.FromConfig(authn.AuthConfig{Username: u, Password: p})))
 		}
 	}
 	return opts
+}
+
+// maxRegistry is how much one question to a registry may bring in, all pages together.
+const maxRegistry = 16 << 20
+
+// cappedTransport lets the answers to one question add up to a limited size. The registry library has none.
+type cappedTransport struct {
+	mu   sync.Mutex
+	left int
+}
+
+func (c *cappedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := remote.DefaultTransport.RoundTrip(r)
+	if err == nil {
+		resp.Body = &cappedBody{resp.Body, c}
+	}
+	return resp, err
+}
+
+type cappedBody struct {
+	io.ReadCloser
+	c *cappedTransport
+}
+
+func (b *cappedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	b.c.mu.Lock()
+	defer b.c.mu.Unlock()
+	if b.c.left -= n; b.c.left < 0 {
+		b.ReadCloser.Close() // the library leaves it open after an error
+		return 0, errors.New("the registry sent more than 16 MB, so its answer was not used")
+	}
+	return n, err
 }
 
 type cachedTags struct {

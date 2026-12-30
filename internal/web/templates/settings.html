@@ -14,8 +14,9 @@
 <form method="post" action="/settings/restore" enctype="multipart/form-data" class="card" autocomplete="off">
   <h2>Restore a backup</h2>
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <p class="help">Replaces everything here with the file. Lighthouse starts again and everyone signs in again. A copy of what is here now is kept first.</p>
+  <p class="help">Replaces everything here with the file. Lighthouse starts again and everyone signs in again, you with the password, authenticator and backup codes you use now. A copy of what is here now is kept first.</p>
   <label>Backup file <input type="file" name="backup" accept=".db" required></label>
+  {{if .Unverified}}<label class="check"><input type="checkbox" name="unverified" value="1" required> <span>I trust this file, although Lighthouse cannot verify it</span></label>{{end}}
   {{template "code" (alwaysCode $)}}
   <button class="bad">Restore</button>
 </form>

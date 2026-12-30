@@ -178,6 +178,9 @@ func (s *Server) snapshotToken(w http.ResponseWriter, r *http.Request, ses *Sess
 		return
 	}
 	g := s.Sched.GuestOf(t)
+	if t.Kind == "proxmox" && r.FormValue("action") == "remove" { // also when no guest is linked to it any more
+		g = &sched.GuestRef{Proxmox: t}
+	}
 	if g == nil {
 		s.renderUpdateSettings(w, r, ses, t, "Link this system to its Proxmox guest first (under SSH access).", 400, nil)
 		return

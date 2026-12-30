@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/json"
 	"html"
 	"net"
 	"net/http"
@@ -74,7 +73,7 @@ func newWhenEnv(t *testing.T, mode string, cfg map[string]string) *whenEnv {
 			w.WriteHeader(204)
 			return
 		}
-		json.NewEncoder(w).Encode([]map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64))})
+		dockerAnswer(w, r, []map[string]any{updCompose("Up 2 hours", "sha256:"+strings.Repeat("a", 64))})
 	}))
 	t.Cleanup(proxy.Close)
 	c := map[string]string{"url": proxy.URL, "mode": mode}
