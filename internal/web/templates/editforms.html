@@ -90,7 +90,7 @@
 {{if .V.Lines}}<ul class="list testlines" role="status">{{range .V.Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
 <div class="actions credacts"><button name="action" value="login-save">{{if .V.Login}}Change{{else}}Save{{end}}</button>{{if .V.CheckSaved}}<button class="secondary" name="action" value="login-same">Use the check token</button>{{end}}<button class="secondary" name="action" value="login-test">Test</button>{{if .V.Login}}<button class="secondary danger" name="action" value="login-forget">Forget</button>{{end}}</div></form>{{end}}
 {{define "logoctl"}}<div class="logoctl" data-logoctl data-name="{{.Name}}"{{if .From}} data-from="{{.From}}"{{end}}>
-  <div class="logowrap"><label class="logobox"><input type="file" name="file_{{.P}}" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" class="vh" aria-label="Logo{{if .Name}} of {{.Name}}{{end}}">{{template "logotile" (tileOf .Name .Show .Builtin .Icon)}}<span>Paste, drop or choose a logo</span></label>
+  <div class="logowrap"><label class="logobox" title="Paste, drop or choose a logo"><input type="file" name="file_{{.P}}" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" class="vh" aria-label="Logo{{if .Name}} of {{.Name}}{{end}}">{{template "logotile" (tileOf .Name .Show .Builtin .Icon)}}<span>Paste, drop or choose a logo</span></label>
   <button type="button" class="icon" data-lclear aria-label="Remove logo" title="Remove logo"{{if not (or .Logo .Builtin .Icon)}} hidden{{end}}>×</button></div>
   <input type="hidden" name="logo_{{.P}}" value="{{if .Logo}}l:{{.Logo}}{{else if .Builtin}}i:{{.Builtin}}{{end}}"><input type="hidden" name="icon_{{.P}}" value="{{.Icon}}">
   <span class="help lnote" data-lnote role="status"></span></div>{{end}}

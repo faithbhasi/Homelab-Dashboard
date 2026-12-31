@@ -1125,6 +1125,8 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .logobox{position:relative;display:flex;align-items:center;gap:10px;margin:0;padding:8px 12px 8px 8px;border:1px dashed var(--mut);border-radius:10px;cursor:pointer;color:var(--mut)}
 .logobox:hover,.logobox.over,.logobox:focus-within{border-color:var(--acc);background:var(--soft)}.logobox:focus-within{outline:2px solid var(--acc);outline-offset:1px}
 .logobox .lt{width:44px;height:44px;font-size:15px}
+/* in a details popup only the logo; the words stay for screen readers and as its tooltip */
+.logoform .logobox{padding:5px}.logoform .logobox>span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .logowrap{position:relative}.logowrap button.icon[data-lclear]{position:absolute;top:-9px;right:-9px;width:24px;height:24px;min-height:0;border-radius:50%;background:var(--card);border:1px solid var(--ctl);color:var(--mut);font-size:15px}.logowrap button.icon[data-lclear]:hover{color:var(--bad);border-color:currentColor}.logowrap button.icon[data-lclear][hidden]{display:none}
 .lnote.bad{color:var(--bad)}.lnote:empty{display:none}
 .applist{list-style:none;margin:0 0 16px;padding:0}
