@@ -1,6 +1,7 @@
 name: release
 on:
-  push: { tags: ["v*"] }
+  push: { branches: [main], tags: ["v*"] }   # every merge updates "latest"; a tag also gets a version number
+concurrency: { group: "release-${{ github.ref }}" }   # one at a time, so an older build never replaces a newer one
 permissions: { contents: write, packages: write }
 jobs:
   image:
@@ -19,16 +20,18 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
+            type=sha,prefix=main-,priority=250,enable=${{ github.ref_type == 'branch' }}
       - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64,linux/arm/v7
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          build-args: VERSION=${{ github.ref_name }}
+          build-args: VERSION=${{ github.ref_type == 'tag' && github.ref_name || steps.meta.outputs.version }}
           provenance: true
           sbom: true
   binary-386:
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

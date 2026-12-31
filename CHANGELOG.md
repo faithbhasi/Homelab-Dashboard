@@ -2,6 +2,10 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2026-12-31
+
+- **Image** Every merge to `main` publishes `ghcr.io/faithbhasi/lighthouse:latest`, so you can update with `docker compose pull && docker compose up -d` instead of building it yourself.
+
 ## 2026-12-30
 
 - **Uptime** A Docker host with a saved update login shows how long the machine itself is up.
