@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/runner"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/runner"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // What a check finds on a system is kept in the items table and an app tile is made for what has a web

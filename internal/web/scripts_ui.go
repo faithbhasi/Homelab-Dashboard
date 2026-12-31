@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/patch"
-	"github.com/faithbhasi/homelab-dashboard/internal/sched"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/patch"
+	"github.com/faithbhasi/lighthouse/internal/sched"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // Saved scripts. A script is shell text that runs as root over SSH on a system that is already set up for

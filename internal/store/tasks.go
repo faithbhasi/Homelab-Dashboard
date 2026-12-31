@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 // Task is one scheduled action: "restart this container every Sunday at 03:00". It is a view of a

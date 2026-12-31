@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // The audit log, by day. The page opens with the last 7 days; everything older is loaded when it is opened.

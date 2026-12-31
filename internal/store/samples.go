@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 // Resource trends: at most one sample per system every SampleEvery, kept SampleDays days. A few

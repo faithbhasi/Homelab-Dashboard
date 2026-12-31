@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/patch"
-	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
-	"github.com/faithbhasi/homelab-dashboard/internal/updater"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/patch"
+	"github.com/faithbhasi/lighthouse/internal/secrets"
+	"github.com/faithbhasi/lighthouse/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/updater"
 )
 
 // osUpdate runs an OS package update with the machine-side mechanism the patch page already uses: it

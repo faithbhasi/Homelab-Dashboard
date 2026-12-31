@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 var bareRefresh = regexp.MustCompile(`(?s)<meta http-equiv="refresh"`)

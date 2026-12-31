@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/runner"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/runner"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // Proxmox VM and LXC power control is opt-in per Proxmox system ("Allow power actions"). The stored

@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/patch"
-	"github.com/faithbhasi/homelab-dashboard/internal/runner"
-	"github.com/faithbhasi/homelab-dashboard/internal/sched"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/patch"
+	"github.com/faithbhasi/lighthouse/internal/runner"
+	"github.com/faithbhasi/lighthouse/internal/sched"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // "As soon as one is found": saving it is the opt-in, it is behind the schedule switch, and the next check

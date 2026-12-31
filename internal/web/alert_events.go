@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/notify"
-	"github.com/faithbhasi/homelab-dashboard/internal/runner"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/notify"
+	"github.com/faithbhasi/lighthouse/internal/runner"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // alertFor is the box under Settings, Alerts that an entry of the audit log falls under, or nothing. Available

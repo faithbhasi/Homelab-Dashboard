@@ -14,7 +14,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 type Store struct {

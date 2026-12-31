@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // AlertEvent is one box under Settings, Alerts. Default is what counts before anybody touched it.

@@ -5,7 +5,7 @@ The container itself holds nothing, so it can be replaced at any time as long as
 
 ## Update
 
-The container, image and volume are all called `lighthouse` now (they were `updmon`, `homelab-dashboard` and `updmon-data`).
+The container, image and volume are all called `lighthouse` now (they were `updmon` and `updmon-data`).
 Moving an existing install across keeps your settings if you copy the old volume once:
 
 ```sh

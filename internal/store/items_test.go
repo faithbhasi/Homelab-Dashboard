@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 func found(key, project string, links ...string) checks.Found {

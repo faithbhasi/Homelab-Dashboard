@@ -3,7 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"github.com/faithbhasi/homelab-dashboard/internal/updater"
+	"github.com/faithbhasi/lighthouse/internal/updater"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,12 +14,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/patch"
-	"github.com/faithbhasi/homelab-dashboard/internal/sched"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/auth"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/patch"
+	"github.com/faithbhasi/lighthouse/internal/sched"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // stepVals are the fields a step-up needs: the password and a fresh authenticator code.

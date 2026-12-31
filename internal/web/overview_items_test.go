@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 func TestOverviewNamesContainers(t *testing.T) {

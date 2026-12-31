@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 // GET /jobs/{id}/stream sends a job's log as Server-Sent Events, so the page can show it line by line without

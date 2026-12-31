@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 // runningBatch confirms an update of the operating system and one container, and holds the first of them.

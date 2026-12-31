@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	jobspkg "github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/sched"
+	jobspkg "github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/sched"
 )
 
 // armedItems are the update jobs that are armed for a time or repeat in a window: they belong in the

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 // listHarness adds one Docker host with a container that has a security update and one that is fine.

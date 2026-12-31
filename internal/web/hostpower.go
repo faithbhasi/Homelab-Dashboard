@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/sched"
-	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
+	"github.com/faithbhasi/lighthouse/internal/sched"
+	"github.com/faithbhasi/lighthouse/internal/secrets"
 )
 
 // hostPower is the reboot and shut down of a whole machine over SSH. The restart switch decides

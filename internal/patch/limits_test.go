@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 func TestOutputOfAMachineIsLimited(t *testing.T) {

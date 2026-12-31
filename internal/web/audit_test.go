@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // Every date of the past year is in exactly one group, whatever today is: a Monday, the 1st of a month, 1 January,

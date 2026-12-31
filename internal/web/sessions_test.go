@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/auth"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // me is the stored session of the signed-in test browser.

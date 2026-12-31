@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 // Items are what runs on a system: containers, VMs and LXCs, plus one item of kind "host" for the system

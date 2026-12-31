@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 var flowCfg = map[string]string{"patch_addr": "10.0.0.7", "patch_host_key": updHostKey, "control": "1"}

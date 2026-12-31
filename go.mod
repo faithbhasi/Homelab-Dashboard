@@ -1,4 +1,4 @@
-module github.com/faithbhasi/homelab-dashboard
+module github.com/faithbhasi/lighthouse
 
 go 1.27
 

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 // An update runs "compose up", so it would start what the owner switched off.

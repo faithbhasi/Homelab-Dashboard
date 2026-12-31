@@ -3,7 +3,7 @@ name: lighthouse                # project name, so the network is lighthouse_def
 services:
   lighthouse:
     build: .                                              # a fresh clone builds the image itself: docker compose up -d --build
-    image: ghcr.io/faithbhasi/lighthouse:latest   # also the tag it is built as; pulled instead once the release workflow has published it
+    image: ghcr.io/faithbhasi/lighthouse:latest   # also the tag it is built as; every merge to main publishes it: docker compose pull && docker compose up -d
     container_name: lighthouse
     restart: unless-stopped
     ports:

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/lighthouse/internal/auth"
 )
 
 func TestProxmoxGuestPower(t *testing.T) {

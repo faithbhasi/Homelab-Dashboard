@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 // TestRenderPagesForScreenshots writes every main page as a static HTML file so the layout can be

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/lighthouse/internal/auth"
 )
 
 // How confirmation works: every action goes through guard (security.go), which counts it against a rate limit
