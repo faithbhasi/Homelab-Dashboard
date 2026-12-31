@@ -105,13 +105,14 @@
   <div class="pad"><p class="help">Needed only if you turn a switch off.</p>{{template "code" (codeOpt (alwaysCode $))}}<div class="actions"><button>Save switches</button></div></div></div>
 </form>
 <form method="post" action="/settings" class="card" autocomplete="off">
-  <h2>Session</h2>
+  <h2>Session and password</h2>
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="session">
   <label>Sign out when idle <span class="help">Only real use counts, not the page refreshing itself. Running jobs carry on.</span><select name="idle_minutes">{{range .IdleOpts}}<option value="{{.Mins}}"{{if eq .Mins $.Idle}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
   <label>Longest session, hours <span class="help">How long one sign-in lasts, 1 to 168. Applies to your next sign-in.</span><input type="number" name="session_hours" min="1" max="168" value="{{.SessionHours}}" class="num"></label>
-  <div class="actions"><button type="button" class="secondary" popovertarget="session-ok">Save session</button></div>
-  <div id="session-ok" popover class="modal small"><header><h3>Save session</h3><button type="button" class="icon" popovertarget="session-ok" popovertargetaction="hide" aria-label="Close">×</button></header>
-  <div class="pad"><p class="help">Needed only if you make a time longer.</p>{{template "code" (codeOpt (alwaysCode $))}}<div class="actions"><button>Save session</button></div></div></div>
+  <label>Shortest password, characters <span class="help">For new passwords, 1 to 64. 1 means any length.</span><input type="number" name="password_min" min="1" max="64" value="{{.PasswordMin}}" class="num"></label>
+  <div class="actions"><button type="button" class="secondary" popovertarget="session-ok">Save</button></div>
+  <div id="session-ok" popover class="modal small"><header><h3>Save session and password</h3><button type="button" class="icon" popovertarget="session-ok" popovertargetaction="hide" aria-label="Close">×</button></header>
+  <div class="pad"><p class="help">Needed only if you make a time longer or the password shorter.</p>{{template "code" (codeOpt (alwaysCode $))}}<div class="actions"><button>Save</button></div></div></div>
 </form>
 </div>
 {{end}}
@@ -139,8 +140,8 @@
 <div id="acc-pw" popover class="modal small"><header><h3>Change password</h3><button type="button" class="icon" popovertarget="acc-pw" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/settings" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="password">
 {{template "code" (alwaysCode $)}}
-<label>New password <span class="help">At least 12 characters.</span><input type="password" name="new" required minlength="12" autocomplete="new-password"></label>
-<label>Repeat new password <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
+<label>New password{{if gt .PasswordMin 1}} <span class="help">At least {{.PasswordMin}} characters.</span>{{end}}<input type="password" name="new" required{{if gt .PasswordMin 1}} minlength="{{.PasswordMin}}"{{end}} autocomplete="new-password"></label>
+<label>Repeat new password <input type="password" name="confirm" required{{if gt .PasswordMin 1}} minlength="{{.PasswordMin}}"{{end}} autocomplete="new-password"></label>
 <div class="actions"><button>Change password</button></div></form></div>
 <div id="acc-totp" popover class="modal small"><header><h3>Set up a new authenticator</h3><button type="button" class="icon" popovertarget="acc-totp" popovertargetaction="hide" aria-label="Close">×</button></header>
 <form method="post" action="/settings" autocomplete="off"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="newtotp">

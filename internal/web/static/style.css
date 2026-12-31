@@ -1010,7 +1010,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .nm:has(button.tw[hidden])::before{content:"";width:16px;flex:none}
 .st{display:inline-flex;align-items:center;gap:7px}.dot{width:8px;height:8px;margin:0;flex:none}
 .upl{color:var(--warn);font-weight:600;text-decoration:none}.upl:hover{text-decoration:underline}.upl.sec,.upl.bad{color:var(--bad)}
-.systbl .acts{text-align:right}.systbl .pow{min-width:66px;text-align:center}.systbl .pow svg{margin-right:5px;vertical-align:0}.systbl .pstart{color:var(--ok);background:var(--okbg);border-color:transparent}.systbl .pstop{color:var(--bad);background:var(--badbg);border-color:transparent}.systbl .pow:hover{border-color:currentColor}.systbl td.acts .more{margin-left:4px;padding:4px 8px}
+.systbl .acts{text-align:right}.btn.pow{min-width:66px;text-align:center}.pow svg{margin-right:5px;vertical-align:0}.btn.pstart{color:var(--ok);background:var(--okbg);border-color:transparent}.btn.pstop{color:var(--bad);background:var(--badbg);border-color:transparent}.btn.pow:hover{border-color:currentColor}.systbl td.acts .more{margin-left:4px;padding:4px 8px}
 .systbl td.acts .dropmenu{text-align:left}
 .res:not(table){color:var(--bad);white-space:normal}
 @container (max-width:1300px){.tree th,.tree td{padding-left:5px;padding-right:5px}}
@@ -1057,7 +1057,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .poplg .popbody .card{max-width:none}.poplg .popbody>form.card{border:0;padding:0;margin:0;background:none}
 .leave{flex:none;display:flex;align-items:center;gap:10px;padding:14px 20px;border-top:1px solid var(--line);background:var(--warnbg)}.leave p{margin:0;flex:1;font-weight:600}
 .setrow{display:flex;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}.setrow>div{flex:1}.setrow p{margin:2px 0 0}
-.runson{margin:12px 0}.logoform,.logoform .logoctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.logoform{margin:12px 0}.popbody details.edit{margin:10px 0;border-top:1px solid var(--line);padding-top:10px}.popbody details.edit>.card{border:0;background:none;padding:0;margin:12px 0 0;box-shadow:none}.list.capped,.notes.capped{max-height:14rem;overflow:auto}
+.runson{margin:12px 0}.logoform,.logoform .logoctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.dettop{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin:12px 0}.detacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.detacts form{margin:0}.popbody details.edit{margin:10px 0;border-top:1px solid var(--line);padding-top:10px}.popbody details.edit>.card{border:0;background:none;padding:0;margin:12px 0 0;box-shadow:none}.list.capped,.notes.capped{max-height:14rem;overflow:auto}
 [aria-busy=true]{opacity:.7}
 .toast{z-index:90}
 
@@ -1125,6 +1125,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .logobox{position:relative;display:flex;align-items:center;gap:10px;margin:0;padding:8px 12px 8px 8px;border:1px dashed var(--mut);border-radius:10px;cursor:pointer;color:var(--mut)}
 .logobox:hover,.logobox.over,.logobox:focus-within{border-color:var(--acc);background:var(--soft)}.logobox:focus-within{outline:2px solid var(--acc);outline-offset:1px}
 .logobox .lt{width:44px;height:44px;font-size:15px}
+.logowrap{position:relative}.logowrap button.icon[data-lclear]{position:absolute;top:-9px;right:-9px;width:24px;height:24px;min-height:0;border-radius:50%;background:var(--card);border:1px solid var(--ctl);color:var(--mut);font-size:15px}.logowrap button.icon[data-lclear]:hover{color:var(--bad);border-color:currentColor}.logowrap button.icon[data-lclear][hidden]{display:none}
 .lnote.bad{color:var(--bad)}.lnote:empty{display:none}
 .applist{list-style:none;margin:0 0 16px;padding:0}
 .applist li{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;padding:14px 0;border-top:1px solid var(--line)}.applist li:first-child{border-top:0}

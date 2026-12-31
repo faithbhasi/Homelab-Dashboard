@@ -65,8 +65,13 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwA
   check(/^\S{1,2}$/.test(await dlg.locator('[data-logoctl] .lt').first().innerText()), 'removing it shows the letters of the system');
   await dlg.locator('[data-logoctl] input[type=file]').first().setInputFiles({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(SVG) });
   await page.waitForFunction(() => /^l:/.test(document.querySelector('dialog [name=logo_item]').value));
-  await dlg.getByRole('button', { name: 'Save logo' }).click();
-  await dlg.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  check(await dlg.getByText('Saved.', { exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false), 'the logo is saved without a button');
+  const box = await dlg.locator('.logobox').boundingBox(), x = await dlg.getByRole('button', { name: 'Remove logo' }).boundingBox();
+  check(Math.abs(x.x + x.width / 2 - box.x - box.width) < 8 && Math.abs(x.y + x.height / 2 - box.y) < 8, 'the remove button sits on the top right corner of the logo box');
+  check(await dlg.locator('.detacts').getByText(/^(Update now|Check for updates)$/).count() === 1, 'one update action next to the logo');
+  await page.screenshot({ path: `${outDir}/system-saved-${W}.png` });
+  await dlg.getByRole('button', { name: 'Close' }).click();
+  await dlg.waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
   check(await row.locator('.lt.pic img').waitFor({ timeout: 5000 }).then(() => true, () => false), 'the table shows the logo of the system');
   await page.screenshot({ path: `${outDir}/overview-${W}.png`, fullPage: true });
   check(errors.length === 0, 'no console errors ' + errors.join(' | '));

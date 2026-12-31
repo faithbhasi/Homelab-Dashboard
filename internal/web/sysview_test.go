@@ -46,8 +46,8 @@ func TestContainerUpdatesLandOnTheirOwnRow(t *testing.T) {
 	if got["firefox"].UpdKind != "current" || got["firefox"].Pending != 0 {
 		t.Errorf("firefox: %+v", got["firefox"])
 	}
-	if g.Host.Pending != 1 {
-		t.Errorf("the host keeps the roll-up count, got %d", g.Host.Pending)
+	if g.Host.Pending != 0 {
+		t.Errorf("an update of a container counts on its own row only, got %d", g.Host.Pending)
 	}
 }
 

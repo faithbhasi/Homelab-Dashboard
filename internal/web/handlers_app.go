@@ -705,7 +705,7 @@ func (s *Server) settingsData(ses *Sess, ok, bad string) map[string]any {
 		"OK": ok, "Bad": bad,
 		"SSO":        strings.HasPrefix(ses.User.Name, "oidc:"),
 		"HasSummary": s.Store.Setting(settingSummarySHA, "") != "", "SummaryAt": s.Store.Setting(settingSummaryAt, ""),
-		"LiveSecs": s.Store.Setting("live_every", "60"), "LiveOpts": liveOpts(s.Store.Setting("live_every", "60")), "KeepOpts": keepOpts, "KeepDays": strconv.Itoa(s.Store.SampleKeepDays()), "HoldDays": s.Store.Setting("hold_days", "7"), "SessionHours": s.Store.Setting("session_hours", "12"),
+		"LiveSecs": s.Store.Setting("live_every", "60"), "LiveOpts": liveOpts(s.Store.Setting("live_every", "60")), "KeepOpts": keepOpts, "KeepDays": strconv.Itoa(s.Store.SampleKeepDays()), "HoldDays": s.Store.Setting("hold_days", "7"), "PasswordMin": s.passwordMin(), "SessionHours": s.Store.Setting("session_hours", "12"),
 		"ExternalURL": s.Store.Setting("external_url", ""), "Switches": secActions, "StoreLogins": s.Store.Setting(sched.SettingStoreCred, "0") == "1",
 		"About": s.about(), "Registries": s.registryRows(),
 	}
@@ -893,8 +893,8 @@ func (s *Server) settingsPost(w http.ResponseWriter, r *http.Request, ses *Sess)
 		switch {
 		case strings.HasPrefix(ses.User.Name, "oidc:"):
 			show(400, "", "A single sign-on account has no password here.")
-		case auth.CheckPassword(np) != nil:
-			show(400, "", auth.CheckPassword(np).Error())
+		case auth.CheckPassword(np, s.passwordMin()) != nil:
+			show(400, "", auth.CheckPassword(np, s.passwordMin()).Error())
 		case np != r.FormValue("confirm"):
 			show(400, "", "The two new passwords do not match.")
 		default:

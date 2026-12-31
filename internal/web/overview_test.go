@@ -205,7 +205,7 @@ func TestTileCardShowsItsSystem(t *testing.T) {
 	h.srv.saveApps([]App{{ID: 1, Name: "Photos", URL: "http://192.0.2.50:1", System: docker, Container: "immich"}, {ID: 2, Name: "Docs", URL: "https://example.org"}})
 	_, body, _ := h.get("/")
 	tile := between(body, `data-id="1"`, `data-id="2"`)
-	for _, want := range []string{"Status Running", "CPU 5%", "Updates 1 available", "Last checked", "Last patched", "Host Docker-VM"} {
+	for _, want := range []string{"Status Online", "CPU 5%", "Updates 1 available", "Last checked", "Last patched", "Host Docker-VM"} {
 		if !strings.Contains(plain(tile), want) {
 			t.Errorf("card lacks %q: %s", want, plain(tile))
 		}

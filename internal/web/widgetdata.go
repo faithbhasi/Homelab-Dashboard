@@ -159,7 +159,7 @@ func (s *Server) overviewData(cs []card, sys int64) *ovData {
 			}
 			o.Attn = append(o.Attn, attnItem{Kind: "failed", ID: c.T.ID, Name: c.T.Name, Text: txt})
 		case "updates":
-			o.Attn = append(o.Attn, attnItem{Kind: "updates", ID: c.T.ID, Name: c.T.Name, Text: updateText(c)})
+			o.Attn = append(o.Attn, attnItem{Kind: "updates", ID: c.T.ID, Name: c.T.Name, Text: updateText(c), Href: s.updateHref(c.T.ID)})
 			o.Pending = true
 		}
 	}

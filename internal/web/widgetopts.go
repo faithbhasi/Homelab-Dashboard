@@ -19,7 +19,7 @@ var widgetSorts = map[string][]choice{
 	"apps":       {{"", "My own order"}, {"name", "Name"}},
 }
 
-var rowFilter = []choice{{"", "All"}, {"running", "Running"}, {"stopped", "Not running"}}
+var rowFilter = []choice{{"", "All"}, {"running", "Online"}, {"stopped", "Not online"}}
 
 var widgetShows = map[string][]choice{"containers": rowFilter, "guests": rowFilter}
 

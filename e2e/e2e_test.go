@@ -314,8 +314,8 @@ func TestEndToEnd(t *testing.T) {
 		if p := a.post("/setup", url.Values{"code": {"wrong"}, "username": {"admin"}, "password": {adminPW}, "confirm": {adminPW}}); p.code != 400 {
 			t.Fatalf("wrong setup code: %d", p.code)
 		}
-		if p := a.post("/setup", url.Values{"code": {"e2e-setup-code-123"}, "username": {"admin"}, "password": {"short"}, "confirm": {"short"}}); p.code != 400 {
-			t.Fatalf("weak password accepted: %d", p.code)
+		if p := a.post("/setup", url.Values{"code": {"e2e-setup-code-123"}, "username": {"admin"}, "password": {""}, "confirm": {""}}); p.code != 400 {
+			t.Fatalf("empty password accepted: %d", p.code)
 		}
 		p := a.post("/setup", url.Values{"code": {"e2e-setup-code-123"}, "username": {"admin"}, "password": {adminPW}, "confirm": {adminPW}})
 		if p.code != 303 || p.loc != "/totp/setup" {

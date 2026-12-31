@@ -199,7 +199,7 @@ func stateKind(status string) string {
 	return "stopped"
 }
 
-var stateWords = map[string]string{"online": "Running", "exited": "Stopped", "offline": "Stopped", "dead": "Stopped", "created": "Not started"}
+var stateWords = map[string]string{"running": "Online", "online": "Online", "exited": "Stopped", "offline": "Stopped", "dead": "Stopped", "created": "Not started"}
 
 // setState gives a row its colour and word: green runs, orange runs with an update or a restart waiting, grey is off,
 // red failed or cannot be reached.
@@ -297,7 +297,11 @@ func (s *Server) buildSystems(cs []card, live map[string]*ctrlInfo) []sysGroup {
 				host.R.Uptime = max(0, time.Now().Unix()-boot)
 			}
 			if c.R != nil {
-				host.OSWait = len(checks.Packages(c.R.Pending))
+				own := checks.Packages(c.R.Pending)
+				host.OSWait, host.Pending, host.Sec = len(own), len(own), hasSecurity(own)
+				if len(own) == 0 && host.UpdKind == "pending" {
+					host.UpdKind = "current"
+				}
 			}
 		}
 		host.setState(status, host.UpdKind == "pending" && host.OSWait > 0, restart)

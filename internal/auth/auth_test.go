@@ -1,9 +1,6 @@
 package auth
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestTOTPRFC6238Vectors(t *testing.T) {
 	secret := []byte("12345678901234567890") // RFC 6238 appendix B, SHA-1
@@ -25,21 +22,6 @@ func TestVerifyWindowAndReplayStep(t *testing.T) {
 	}
 	if _, ok := VerifyTOTP(s, 1000, "000000"); ok && code != "000000" {
 		t.Fatal("wrong code accepted")
-	}
-}
-
-func TestLengthRule(t *testing.T) {
-	for pw, ok := range map[string]bool{
-		"short":                        false,
-		"correct horse battery staple": true, // spaces allowed, 28 chars
-		strings.Repeat("x", 24):        false,
-		strings.Repeat("x", 25):        true,
-		"пароль-пароль-пароль-пароль-ab":      true, // counted in characters, not bytes
-		"36-char-proxmox-token-secret-uuid!!": true,
-	} {
-		if (CheckLength(pw) == nil) != ok {
-			t.Errorf("%q: want ok=%v", pw, ok)
-		}
 	}
 }
 

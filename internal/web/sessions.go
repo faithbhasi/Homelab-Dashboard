@@ -173,9 +173,23 @@ func securitySubFor(action string) string {
 	return "codes"
 }
 
-// saveSessionLimits stores both limits. Making either longer is less strict, so it needs a code.
+// passwordMin is the fewest characters a new password may have. 1 is no limit.
+func (s *Server) passwordMin() int {
+	n, _ := strconv.Atoi(s.Store.Setting("password_min", "1"))
+	return max(n, 1)
+}
+
+// saveSessionLimits stores the limits. A longer session or a shorter password is less strict, so it needs a code.
 func (s *Server) saveSessionLimits(w http.ResponseWriter, r *http.Request, ses *Sess, show func(int, string, string)) {
 	idle, hours := r.FormValue("idle_minutes"), formInt(r, "session_hours", 0)
+	pwMin := s.passwordMin()
+	if r.Form.Has("password_min") {
+		pwMin = formInt(r, "password_min", 0)
+	}
+	if pwMin < 1 || pwMin > 64 {
+		show(400, "", "The shortest password must be between 1 and 64 characters.")
+		return
+	}
 	if !validIdle(idle) {
 		show(400, "", "Pick one of the listed idle times.")
 		return
@@ -186,10 +200,10 @@ func (s *Server) saveSessionLimits(w http.ResponseWriter, r *http.Request, ses *
 	}
 	n, _ := strconv.Atoi(idle)
 	want, was := time.Duration(n)*time.Minute, s.idleLimit()
-	longer := time.Duration(hours)*time.Hour > s.sessionTTL() || (was != 0 && (want == 0 || want > was))
+	weaker := pwMin < s.passwordMin() || time.Duration(hours)*time.Hour > s.sessionTTL() || (was != 0 && (want == 0 || want > was))
 	var code int
 	var msg string
-	if longer {
+	if weaker {
 		code, msg = s.guardStrict(r, ses, "session-limits")
 	} else {
 		code, msg = s.guard(r, ses, "session-limits")
@@ -200,7 +214,8 @@ func (s *Server) saveSessionLimits(w http.ResponseWriter, r *http.Request, ses *
 	}
 	s.Store.SetSetting("idle_minutes", idle)
 	s.Store.SetSetting("session_hours", strconv.Itoa(hours))
-	s.Store.Audit(s.actor(ses), "session-limits", "idle "+idle+" minutes (0 is never), longest "+strconv.Itoa(hours)+" hours")
+	s.Store.SetSetting("password_min", strconv.Itoa(pwMin))
+	s.Store.Audit(s.actor(ses), "session-limits", "idle "+idle+" minutes (0 is never), longest "+strconv.Itoa(hours)+" hours, shortest password "+strconv.Itoa(pwMin))
 	redirect(w, r, "/settings/security"+flashParam("settings"))
 }
 

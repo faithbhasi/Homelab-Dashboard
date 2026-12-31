@@ -54,8 +54,8 @@ func (s *Server) setupPost(w http.ResponseWriter, r *http.Request) {
 	case !userRe.MatchString(name):
 		fail("The user name needs 3 to 32 letters, numbers, dots, dashes or underscores.")
 		return
-	case auth.CheckPassword(pw) != nil:
-		fail(auth.CheckPassword(pw).Error())
+	case pw == "":
+		fail("Choose a password.")
 		return
 	case pw != r.FormValue("confirm"):
 		fail("The two passwords do not match.")

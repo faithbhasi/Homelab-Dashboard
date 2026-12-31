@@ -80,7 +80,7 @@ func TestLimiterLocksAndRecovers(t *testing.T) {
 }
 
 func TestPasswordPolicyAndQR(t *testing.T) {
-	if CheckPassword("short") == nil || CheckPassword("twelve chars!") != nil {
+	if CheckPassword("", 1) == nil || CheckPassword("a", 1) != nil || CheckPassword("short", 6) == nil || CheckPassword("пароль", 6) != nil {
 		t.Fatal("policy")
 	}
 	png, err := QRPNG(ProvisioningURI("updmon", "admin", "JBSWY3DPEHPK3PXP"))

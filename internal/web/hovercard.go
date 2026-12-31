@@ -117,7 +117,11 @@ func (s *Server) hoverFor(row *sysRow, next time.Time) {
 	}
 	switch {
 	case row.Kind == "host" && c.R != nil && row.Pending > 0:
-		row.HUpd = hcd(id+"u", plural(row.Pending, "update", "updates")+" waiting", "New version", c.R.Available).withItems(c.R.Pending).withFoot("From the " + c.Spec.Title + " check, " + clockWord(row.Checked))
+		items := c.R.Pending
+		if c.T.Kind == "docker" { // its containers have rows of their own
+			items = checks.Packages(items)
+		}
+		row.HUpd = hcd(id+"u", plural(row.Pending, "update", "updates")+" waiting", "New version", c.R.Available).withItems(items).withFoot("From the " + c.Spec.Title + " check, " + clockWord(row.Checked))
 	case len(row.Items) > 0:
 		row.HUpd = hcd(id+"u", "Newer image").withItems(row.Items).withFoot("From the registry, " + clockWord(row.Checked))
 	case len(row.Issues) > 0:

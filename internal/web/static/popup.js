@@ -36,7 +36,7 @@
     });
     body.addEventListener('click', inside);
     body.addEventListener('submit', send);
-    body.addEventListener('input', function (e) { if (e.isTrusted && !e.target.closest('.leave')) dirty = true; });
+    body.addEventListener('input', function (e) { if (e.isTrusted && !e.target.closest('.leave, [data-autosave]')) dirty = true; });
   }
 
   // LH.leave asks in a bar at the bottom of a popup before typed details are thrown away
@@ -205,5 +205,5 @@
     var run = dlg && dlg.open && body.querySelector('[data-batch]');
     if (run) load('/updates/' + run.getAttribute('data-batch'));
   });
-  LH.popup = { open: open, close: close, done: done };
+  LH.popup = { open: open, close: close, done: done, touch: function () { changed = true; } };
 })();

@@ -2,7 +2,9 @@
 <p class="statusline"><span class="dot {{.State}}"></span><b>{{.StateText}}</b> <span class="help">{{.KindLabel}}{{if .Host}} on {{.Host}}{{end}}</span></p>
 {{if and $h .C.R}}{{if not .C.R.OK}}<p class="msg bad">{{.C.R.Err}}</p>{{end}}{{end}}
 {{range .Issues}}<p class="msg warn">{{.}}</p>{{end}}
-{{if and .ItemID (not .Gone)}}<form method="post" action="/items/{{.ItemID}}/logo" enctype="multipart/form-data" class="logoform"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "logoctl" (logoCtl "item" (orStr .Show .Name) .Logo "" "" 0)}}<button class="sm">Save logo</button></form>{{end}}
+<div class="dettop">{{if and .ItemID (not .Gone)}}<form method="post" action="/items/{{.ItemID}}/logo" enctype="multipart/form-data" class="logoform" data-autosave><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "logoctl" (logoCtl "item" (orStr .Show .Name) .Logo "" "" 0)}}<noscript><button class="sm">Save logo</button></noscript></form>{{end}}
+<div class="detacts">{{template "powerbtn" .}}{{if .Pending}}<a class="btn sm" href="/updates/start?sel={{.Sel}}">Update now</a>
+{{else if and (not .Gone) (or $h (eq .Kind "container"))}}<form method="post" action="/scan/{{.HostID}}" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Check for updates</button></form>{{end}}</div></div>
 <dl class="facts">
 {{if .Sub}}<dt>Image</dt><dd>{{.Sub}}</dd>{{end}}
 {{if .Group}}<dt>Group</dt><dd>{{.Group}}</dd>{{end}}
@@ -29,8 +31,7 @@
 {{if and $.V $.V.CanUpdate}}<details class="edit"><summary>Edit update login</summary>{{template "loginform" $}}</details>{{end}}
 {{if $.I}}<details class="edit"><summary>Edit name and address</summary>{{template "itemform" $}}</details>{{end}}
 <div class="actions">
-{{if $h}}<form method="post" action="/scan/{{.HostID}}" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="sm">Check now</button></form>
-{{if .Patchable}}<a class="btn secondary sm" href="/systems/{{.HostID}}/updates">Update settings</a>{{end}}<a class="btn secondary sm" href="/systems/{{.HostID}}">Setup and remove</a>
+{{if $h}}{{if .Patchable}}<a class="btn secondary sm" href="/systems/{{.HostID}}/updates">Update settings</a>{{end}}<a class="btn secondary sm" href="/systems/{{.HostID}}">Setup and remove</a>
 {{else if and .ItemID .Gone}}<a class="btn secondary sm" href="/items/{{.ItemID}}">Remove</a>{{end}}
 </div>
 {{end}}{{end}}

@@ -14,20 +14,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
 )
-
-// MinSecretRunes is the add-on's rule: refuse anything shorter than 25 characters.
-const MinSecretRunes = 25
-
-func CheckLength(secret string) error {
-	if n := utf8.RuneCountInString(secret); n < MinSecretRunes {
-		return fmt.Errorf("must be at least %d characters (got %d); spaces are allowed", MinSecretRunes, n)
-	}
-	return nil
-}
 
 // TOTP implements RFC 6238 (SHA-1, 30 s step) in a few lines; no dependency needed.
 func TOTP(secret []byte, unix int64, digits int) string {

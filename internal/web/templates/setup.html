@@ -5,9 +5,9 @@
   <label>Setup code <span class="help">Printed in the container log when Lighthouse started (<code>docker logs lighthouse</code>).</span>
     <input name="code" required autofocus autocomplete="off"></label>
   <label>Username <input name="username" value="{{.Username}}" required autocomplete="username"></label>
-  <label>Password <span class="help">At least 12 characters. A few random words is best.</span>
-    <input type="password" name="password" required minlength="12" autocomplete="new-password"></label>
-  <label>Repeat password <input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
+  <label>Password <span class="help">Any length. A few random words is best.</span>
+    <input type="password" name="password" required autocomplete="new-password"></label>
+  <label>Repeat password <input type="password" name="confirm" required autocomplete="new-password"></label>
   <button>Create account</button>
 </form>
 {{end}}

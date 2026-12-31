@@ -80,7 +80,7 @@
     <div class="nextjob"><span class="mut">Next scheduled job</span> <b>{{.Job}}</b> <span>{{.At.Format "Mon 2 Jan, 15:04"}}</span></div></div>{{else}}<p class="help">Nothing is being watched yet. <a href="/systems?add=host">Add your first system</a>.</p>{{end}}{{end}}
   {{else if eq .Type "attention"}}{{with .Ov}}{{if .Count}}<ul class="notelist" tabindex="0" aria-label="Notifications">
 {{range .Attn}}<li><i class="dot {{if eq .Kind "failed"}}bad{{else}}warn{{end}}"></i><span class="nt"><a href="/systems/{{.ID}}/details">{{.Name}}</a> {{.Text}}</span>
-  {{if eq .Kind "failed"}}<form method="post" action="/scan/{{.ID}}" data-live-form><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Check again</button></form>{{else}}<a class="btn secondary sm" href="/updates/start?sel={{.ID}}">Update</a>{{end}}</li>{{end}}
+  {{if eq .Kind "failed"}}<form method="post" action="/scan/{{.ID}}" data-live-form><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Check again</button></form>{{else}}<a class="btn secondary sm" href="{{.Href}}">Update</a>{{end}}</li>{{end}}
 {{range .TaskAttn}}<li><i class="dot warn"></i><span class="nt">{{.}}</span><a class="btn secondary sm" href="/automation?view=schedules">Details</a></li>{{end}}
 {{with .Guide}}<li><i class="dot"></i><span class="nt"><a href="/start">Finish setting up Lighthouse</a> {{.}}</span><a class="btn secondary sm" href="/start">Open the guide</a></li>{{end}}
 </ul>{{else}}<p class="help">Nothing needs attention.</p>{{end}}{{end}}
