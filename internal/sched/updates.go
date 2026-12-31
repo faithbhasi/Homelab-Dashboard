@@ -132,7 +132,9 @@ func (s *Scheduler) waitHealthy(ctx context.Context, tg *store.Target, j *jobs.J
 	var last string
 	for {
 		items, err := checks.DockerContainers(ctx, s.DockerClient(), tg.Config["url"])
-		if err == nil {
+		if err != nil {
+			last = "Docker did not answer: " + err.Error()
+		} else {
 			found := false
 			for _, ct := range items {
 				if j.P("service") == "" || ct.Labels[updater.LabelService] != j.P("service") || ct.Labels[updater.LabelProject] != j.P("project") {

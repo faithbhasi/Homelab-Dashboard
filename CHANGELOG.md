@@ -2,6 +2,11 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2026-12-31
+
+- **Docker socket proxy** It can be updated from Lighthouse like any other container, after the others. It joins automatic updates only when you tick it by name. Its shared network must be in its compose file, see [updates.md](docs/updates.md).
+- **Fixed** On Automation > Updates, a Docker host no longer repeats the updates of its containers. Its row counts, and its Update button installs, only the updates of the machine itself.
+
 ## 2026-12-30
 
 - **Uptime** A Docker host with a saved update login shows how long the machine itself is up.

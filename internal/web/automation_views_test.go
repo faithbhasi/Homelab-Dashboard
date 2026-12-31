@@ -46,10 +46,27 @@ func TestUpdatesListsEverythingAndOneFilter(t *testing.T) {
 	e.h.st.SaveJob(&jobs.Job{Name: "Update db", Kind: jobs.KindContainer, TargetID: e.id, Action: "update", Subject: "db", Label: "Update db", State: jobs.Failed, LastRun: time.Now(), LastMsg: "no"})
 	id := itoa(e.id)
 	_, page, _ := e.h.get("/automation")
-	has(t, page, `data-key="`+id+`"`, `data-key="`+id+`:c:web"`, `data-key="`+id+`:c:db"`, `data-key="`+itoa(nas)+`"`, "Last update failed", ">Retry</a>", `href="/updates/start?sel=`+id+`:c:web">Update</a>`, "disabled>Update</button>", ">All 4</a>", ">Pending 2</a>", ">Failed 1</a>")
+	has(t, page, `data-key="`+id+`"`, `data-key="`+id+`:c:web"`, `data-key="`+id+`:c:db"`, `data-key="`+itoa(nas)+`"`, "Last update failed", ">Retry</a>", `href="/updates/start?sel=`+id+`:c:web">Update</a>`, "disabled>Update</button>", ">All 4</a>", ">Pending 1</a>", ">Failed 1</a>")
 	_, page, _ = e.h.get("/automation?f=pending")
-	if strings.Contains(page, `:c:db"`) || !strings.Contains(page, `:c:web"`) {
-		t.Error("Pending must show only what waits")
+	if strings.Contains(page, `:c:db"`) || !strings.Contains(page, `:c:web"`) || strings.Contains(page, `data-key="`+id+`"`) {
+		t.Error("Pending must show only what waits, and a container's update only on its own row")
+	}
+	rows, _ := e.h.srv.updateRows("all")
+	for _, r := range rows {
+		if r.Sel == id && (r.Pending != 0 || r.UpdKind != "current") {
+			t.Errorf("the host repeats its container's update: %d %s", r.Pending, r.UpdKind)
+		}
+	}
+	e.h.st.SaveResult(e.id, checks.Result{Checked: time.Now(), Pending: []string{"web: newer image, a security fix", "openssl 1 -> 2"},
+		Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}, {Name: "db", Type: "container", Status: "running"}}})
+	rows, _ = e.h.srv.updateRows("pending")
+	for _, r := range rows {
+		if r.Sel == id && (r.Pending != 1 || len(r.HUpd.Items) != 1 || r.HUpd.Items[0] != "openssl 1 -> 2" || r.Href != "/updates/start?sel="+id) {
+			t.Errorf("the host's own update: %+v %s", r.HUpd, r.Href)
+		}
+	}
+	if len(rows) != 2 {
+		t.Errorf("%d rows wait, want the host and web", len(rows))
 	}
 	_, page, _ = e.h.get("/automation?f=failed")
 	if !strings.Contains(page, `:c:db"`) || strings.Contains(page, `:c:web"`) {

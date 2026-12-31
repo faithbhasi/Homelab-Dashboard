@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
@@ -56,6 +57,9 @@ func (s *Store) ContainerPolicy(tid int64, name, image string) jobs.Policy {
 		return p
 	}
 	p := jobs.DefaultPolicy(jobs.Classify(image, name))
+	if checks.IsProxy(checks.Container{Name: name, Image: image}) {
+		return p // Lighthouse reads Docker through it, so it updates by itself only when a person ticks it by name
+	}
 	if t, err := s.Target(tid); p == jobs.PolicyManual && err == nil && t.Config["win_on"] == "1" && t.Config["win_all"] == "1" {
 		return jobs.PolicyAuto // "every container here may update by itself" (sched.Window.All)
 	}

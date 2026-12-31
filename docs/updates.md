@@ -43,7 +43,8 @@ Live status is polled in the background every `live_every` seconds (15 to 3600, 
 - **Systems**: an **Update now** button per system, VM, LXC and container, and **Update all pending** on Overview. You can also tick several rows and use **Apply to selected**.
 - A **preview** page shows the exact commands first. Nothing runs until you confirm. If the machine changed since the preview, the run is refused and you preview again.
 - **Operating system**: the same hand-off as [patching.md](patching.md): a one-shot `systemd-run` timer on the machine, so the update survives Lighthouse stopping.
-- **Containers**: Lighthouse reads the compose labels (`working_dir`, project, service) from the **read-only** Docker API, then over SSH runs `docker compose pull <service>` and `docker compose up -d <service>`. No writable Docker socket proxy is needed for this. A container without compose labels, Lighthouse itself, and the socket proxy are shown as **update manually**.
+- **Containers**: Lighthouse reads the compose labels (`working_dir`, project, service) from the **read-only** Docker API, then over SSH runs `docker compose pull <service>` and `docker compose up -d <service>`. No writable Docker socket proxy is needed for this. A container without compose labels and Lighthouse itself are shown as **update manually**.
+- **The Docker socket proxy** updates the same way, after the other containers. Lighthouse cannot read Docker for a few seconds while it is replaced; the update and its rollback go over SSH, so they do not need it. The network it shares with Lighthouse (`lighthouse-net`) must be in the proxy's own compose file: a network added by hand with `docker network connect` is lost when the container is replaced, and Lighthouse then cannot reach Docker until you connect it again.
 - Commands run as plain arguments (never through a shell) and every value is validated.
 - Only one update runs at a time. Databases are updated last.
 
@@ -59,7 +60,7 @@ Each container has two switches under Systems > a system > Update settings > Con
 Systems > a system > Update settings > **Automatic updates** (the details popup has a link to it). Off by default, and it needs a saved login. Pick one:
 
 - **As soon as one is found**: every check that finds something new installs it, with nobody asked. This works for:
-  - **Containers** you allowed to update by themselves, or all of them with **Allow every container here**, which also covers containers added later but never databases, DNS servers or a container you set yourself. A newer fixed version (`1.27.1 -> 1.28.0`) needs an edited compose file, so it stays yours to do.
+  - **Containers** you allowed to update by themselves, or all of them with **Allow every container here**, which also covers containers added later but never databases, DNS servers, the Docker socket proxy or a container you set yourself. A newer fixed version (`1.27.1 -> 1.28.0`) needs an edited compose file, so it stays yours to do.
   - **Linux and Proxmox** packages, when the helper is installed (**Credentials > Set up saved updates**). The machine is never restarted by itself.
   - **Home Assistant**, see below.
   - Not the operating system packages of a Docker host: an update of Docker can restart every container. Lighthouse shows them; install them yourself or give them a weekly time.
