@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/faithbhasi/homelab-dashboard/internal/checks"
 	jobspkg "github.com/faithbhasi/homelab-dashboard/internal/jobs"
 )
 
@@ -136,19 +137,16 @@ func (s *Server) updateRows(f string) (out []updRow, counts map[string]int) {
 	cs, _ := s.cards()
 	counts = map[string]int{}
 	for _, g := range s.buildSystems(cs, nil) {
-		all := "" // a Docker host's button covers its containers
-		for _, c := range g.Children {
-			if c.Pending > 0 {
-				all += "&sel=" + urlQuery(c.Sel)
-			}
-		}
-		if all != "" && g.Host.OSWait > 0 {
-			all += "&sel=" + urlQuery(g.Host.Sel)
-		}
 		for _, r := range append([]sysRow{g.Host}, g.Children...) {
 			u := updRow{sysRow: r, Failed: last[r.Sel], Href: "/updates/start?sel=" + urlQuery(r.Sel)}
-			if r.Kind == "host" && r.C.T.Kind == "docker" && all != "" {
-				u.Href = "/updates/start?" + all[1:]
+			if r.Kind == "host" && r.C.T.Kind == "docker" && r.UpdKind == "pending" { // its containers have rows of their own here
+				own := checks.Packages(r.C.R.Pending)
+				u.Pending, u.Sec = len(own), hasSecurity(own)
+				u.HUpd.Title, u.HUpd.More = plural(len(own), "update", "updates")+" waiting", 0
+				u.HUpd = u.HUpd.withItems(own)
+				if len(own) == 0 {
+					u.UpdKind = "current"
+				}
 			}
 			failed := u.Failed || u.UpdKind == "failed"
 			counts["all"]++

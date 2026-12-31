@@ -168,10 +168,10 @@ func TestTrustAndDefaults(t *testing.T) {
 
 func TestOrderPutsDatabasesLast(t *testing.T) {
 	mk := func(n string, c Class) *Job { return &Job{Name: n, Params: map[string]string{"class": string(c)}} }
-	js := []*Job{mk("db", ClassDB), mk("b", ClassApp), mk("dns", ClassDNS), mk("a", ClassApp)}
+	js := []*Job{mk("proxy", ClassProxy), mk("db", ClassDB), mk("b", ClassApp), mk("dns", ClassDNS), mk("a", ClassApp)}
 	Order(js)
-	got := js[0].Name + js[1].Name + js[2].Name + js[3].Name
-	if got != "abdnsdb" {
+	got := js[0].Name + js[1].Name + js[2].Name + js[3].Name + js[4].Name
+	if got != "abdnsdbproxy" {
 		t.Fatalf("order: %s", got)
 	}
 }

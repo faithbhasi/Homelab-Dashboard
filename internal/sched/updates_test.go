@@ -49,6 +49,7 @@ type uenv struct {
 	dialed []string
 	reply  func(cmd string) (string, error)
 	tid    int64
+	down   int // how many more requests the proxy leaves unanswered
 }
 
 func composeCtr(state, status, imageID string) map[string]any {
@@ -73,6 +74,10 @@ func usetup(t *testing.T, mode jobs.Trust) *uenv {
 		}
 		u.mu.Lock()
 		defer u.mu.Unlock()
+		if u.down > 0 {
+			u.down--
+			panic(http.ErrAbortHandler)
+		}
 		if strings.HasPrefix(r.URL.Path, "/images/") {
 			json.NewEncoder(w).Encode(map[string]any{"Config": map[string]any{"Labels": u.image}})
 			return
@@ -179,13 +184,74 @@ func TestContainerWithoutComposeLabelsIsUpdateManually(t *testing.T) {
 	}
 }
 
-func TestSelfAndProxyAreNeverUpdatedFromHere(t *testing.T) {
+func TestLighthouseIsNeverUpdatedFromHere(t *testing.T) {
 	u := usetup(t, jobs.TrustManual)
-	u.ctrs[0]["Names"] = []string{"/docker-proxy"}
+	u.ctrs[0]["Names"] = []string{"/lighthouse"}
 	tg, _ := u.st.Target(u.tid)
-	p, _ := u.s.PlanContainer(context.Background(), tg, "docker-proxy")
+	p, _ := u.s.PlanContainer(context.Background(), tg, "lighthouse")
 	if p == nil || p.Manual == "" || len(p.Commands) != 0 {
-		t.Fatalf("the socket proxy must be update-manually: %+v", p)
+		t.Fatalf("Lighthouse itself must be update-manually: %+v", p)
+	}
+}
+
+// The proxy is replaced by its own update, so Docker does not answer for a moment, and an update that breaks it
+// must still be undone: both go over SSH.
+func TestProxyUpdateSurvivesLosingTheProxy(t *testing.T) {
+	for _, broken := range []bool{false, true} {
+		u := usetup(t, jobs.TrustManual)
+		old := HealthWait
+		HealthWait = 100 * time.Millisecond
+		t.Cleanup(func() { HealthWait = old })
+		u.ctrs[0]["Names"] = []string{"/docker-proxy"}
+		j := u.containerJob(t, "docker-proxy")
+		j.Guard.AutoRollback = true
+		u.st.SaveJob(j)
+		u.login(j)
+		u.reply = func(cmd string) (string, error) {
+			u.mu.Lock()
+			defer u.mu.Unlock()
+			switch {
+			case strings.Contains(cmd, "'--force-recreate'"):
+				u.down = 0
+			case strings.Contains(cmd, "'up'"):
+				u.down = 3
+				if broken {
+					u.down = 1 << 30
+				}
+			}
+			return "", nil
+		}
+		if err := u.s.Engine.Run(context.Background(), j.ID, "faith"); err != nil {
+			t.Fatal(err)
+		}
+		want := jobs.Done
+		if broken {
+			want = jobs.RolledBack
+		}
+		got, _ := u.st.Job(j.ID)
+		if got.State != want || broken && !strings.Contains(got.LastMsg, "Docker did not answer") {
+			t.Errorf("broken=%v: %s %q %v", broken, got.State, got.LastMsg, u.cmds)
+		}
+	}
+}
+
+// "Every container here" was ticked when the proxy could not be updated, so it needs its own yes.
+func TestEveryContainerLeavesTheProxyOut(t *testing.T) {
+	u := usetup(t, jobs.TrustScheduled)
+	tg, _ := u.st.Target(u.tid)
+	tg.Config["win_on"], tg.Config["win_all"] = "1", "1"
+	if err := u.st.UpdateTarget(tg.ID, tg.Name, tg.Config); err != nil {
+		t.Fatal(err)
+	}
+	if p := u.st.ContainerPolicy(u.tid, "web", "nginx:1.27"); p != jobs.PolicyAuto {
+		t.Errorf("web: %s", p)
+	}
+	if p := u.st.ContainerPolicy(u.tid, "docker-proxy", "x"); p != jobs.PolicyManual {
+		t.Errorf("proxy: %s", p)
+	}
+	u.st.SetContainerPolicy(u.tid, "docker-proxy", jobs.PolicyAuto)
+	if p := u.st.ContainerPolicy(u.tid, "docker-proxy", "x"); p != jobs.PolicyAuto {
+		t.Errorf("proxy, allowed by itself: %s", p)
 	}
 }
 
