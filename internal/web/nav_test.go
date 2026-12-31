@@ -85,7 +85,7 @@ func TestShellLandmarksAndOverviewCustomise(t *testing.T) {
 	if strings.Contains(body, "style-hue") {
 		t.Error("stray attribute")
 	}
-	if strings.Count(body, `>Customise</a>`) != 1 {
+	if strings.Count(body, `aria-label="Customise"`) != 1 {
 		t.Error("the overview has one Customise button")
 	}
 }

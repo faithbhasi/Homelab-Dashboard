@@ -44,7 +44,7 @@ td .help,.bar-row .help,.name .help{display:inline}
 input:not([type=checkbox]):not([type=radio]),textarea,select{display:block;width:100%;margin-top:.3rem;padding:.55rem .7rem;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:9px}
 textarea{font-family:ui-monospace,monospace;font-size:.85rem}
 input:focus,textarea:focus,select:focus,button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-button,.btn{display:inline-block;font:inherit;font-weight:600;padding:.5rem 1.05rem;border:0;border-radius:9px;background:var(--acc);color:var(--accfg);cursor:pointer;text-decoration:none}
+button,.btn{display:inline-block;font:inherit;font-weight:600;padding:.5rem 1.05rem;border:1px solid transparent;border-radius:9px;background:var(--acc);color:var(--accfg);cursor:pointer;text-decoration:none}
 button:hover,.btn:hover{filter:brightness(1.08)}
 button.secondary,.btn.secondary{background:transparent;color:var(--acc);border:1px solid var(--acc);border:1px solid color-mix(in srgb,var(--acc) 55%,transparent)}
 button.secondary:hover{background:var(--accbg);filter:none}
@@ -567,8 +567,8 @@ tr.sysrow{position:relative;cursor:pointer}
 button.rowopen{all:unset;font-weight:600;color:var(--fg);cursor:pointer}
 button.rowopen::after{content:"";position:absolute;inset:0}
 button.rowopen:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
-.statusline{display:flex;align-items:center;gap:.4rem;margin:0 0 .8rem}
-dl.facts{display:grid;grid-template-columns:8rem 1fr;gap:.35rem 1rem;margin:0 0 1rem}
+.statusline{display:flex;align-items:baseline;gap:.4rem;margin:0 0 .8rem}
+dl.facts{display:grid;align-items:baseline;grid-template-columns:8rem 1fr;gap:.35rem 1rem;margin:0 0 1rem}
 dl.facts dt{color:var(--mut);font-size:.88rem}dl.facts dd{margin:0}
 .drawact{margin-top:1.2rem;padding-top:1rem;border-top:1px solid var(--line)}.drawact form{margin:0}
 .grow{flex:1}
@@ -1285,4 +1285,33 @@ button,.btn{max-width:100%}.actions button,.actions .btn{white-space:normal;over
 .wghead h2,.allowrow>*{min-width:0;overflow-wrap:anywhere}.wghead form{flex:none}
 @media(max-width:640px){
  table.plain td.name{overflow-wrap:anywhere;min-width:6rem}
+}
+
+/* one line, one height: found by measuring every page and popup at 390 and 1440 px */
+.statusline .dot{align-self:center}[tabindex="-1"]:focus{outline:none}select.inl{min-height:39px}.lookprev .lpnav{min-width:0}
+.card p.help+label,.popbody form>details+label{margin-top:12px}.poplg>header{padding:10px 12px 10px 20px}.modal>header button.icon{width:36px;height:36px;min-height:0}
+.popbody>form>.actions:last-child{position:sticky;bottom:-18px;z-index:1;margin:12px -20px -18px;padding:12px 20px;background:var(--card);border-top:1px solid var(--line)}
+.nm>.help,.nfpick .help{padding-top:2px}label.check:has(span>.help){align-items:flex-start}label.check:has(span>.help)>input{margin-top:.15rem}
+.cust svg{display:none}
+@media(pointer:coarse){button.avatar{width:36px;height:36px}main select,.systools select{min-height:40px}.systbl .hm{min-height:36px}select.inl{min-height:42px}.modal>header button.icon{width:44px;height:44px}}
+@media(max-width:640px){
+ /* the top bar keeps its title */
+ .topbar h1{min-width:0;overflow:hidden;text-overflow:ellipsis}.topact .lg{display:none}.topact a.btn.cust{display:inline-flex;align-items:center;padding:8px}.cust svg{display:block}
+ .setnav:has(>button){justify-content:flex-start;gap:2px}.setnav:has(>button) a{padding:9px 7px}.setnav>button{margin:0 0 5px auto}
+ .msg.ask p{flex-basis:100%}
+ /* tables become rows: name, then state and updates on one line from the left, buttons on the right */
+ .systbl:not(.uptbl) thead th{padding:4px 6px}
+ .systbl:not(.uptbl) tbody tr{grid-template-columns:auto minmax(0,1fr) auto}.systbl .c-state{min-width:84px}.systbl:not(.uptbl) .c-upd{white-space:normal}
+ .systbl .tw{width:24px;min-width:0;min-height:32px}.nm:has(button.tw[hidden])::before{width:24px}button.tw{display:grid;place-items:center}button.tw::before{margin:0}
+ .systbl .rst{width:0;white-space:nowrap}.systbl:not(.uptbl) td.c-upd{align-self:start}
+ .systbl.tree .c-state{padding-left:32px}.systbl.tree .d1 .c-state{padding-left:44px}.systbl.tree .d2 .c-state{padding-left:56px}.systbl.tree .d3 .c-state{padding-left:68px}
+ .systbl td.acts .more{margin-left:6px;min-width:38px}
+ .uptbl tbody tr{grid-template-columns:minmax(0,1fr) auto}.uptbl td.c-upd{grid-area:2/1;padding-left:36px}.uptbl td.acts{grid-area:1/2/3/3;padding:0}.uptbl td.acts>*{margin:0 0 0 6px}.uptbl td.acts>button:disabled{display:none}
+ .jobtbl tr{padding:10px 14px}.jobtbl tr:first-child{border-top:0}.jobtbl td.name{order:-1;flex:1 0 100%}.jobtbl td:has(>.none:only-child){display:none}.jobtbl td.acts{margin-left:auto}
+ /* popups come from the bottom edge like the menus do, as wide as the screen */
+ .poplg,.poplg.wide,.updlg{width:100%;max-width:100%;max-height:calc(100dvh - 20px);margin:auto 0 0;border-width:1px 0 0;border-radius:16px 16px 0 0}
+ .updscrim{padding:0;place-items:end stretch}.updhead .icon{display:grid;place-items:center;width:44px;height:44px}
+ .poplg>header,.updhead{padding:6px 8px 6px 16px}.poplg .popbody,.updbody{padding:14px 16px calc(18px + env(safe-area-inset-bottom))}
+ .popbody>form>.actions:last-child{margin:12px -16px -18px;padding:10px 16px;align-items:stretch;flex-wrap:nowrap}.popbody>form>.actions:last-child>*{flex:1 1 auto;text-align:center;min-height:44px;overflow-wrap:break-word}
+ .popbody dl.facts{grid-template-columns:6.5rem minmax(0,1fr);gap:6px 12px}
 }

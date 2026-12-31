@@ -27,8 +27,8 @@
 {{range .JobRows}}<tr class="sysrow"><td>{{if .Started.IsZero}}<span class="help">not yet</span>{{else}}{{.Started.Format "Mon 2 Jan 15:04"}}{{end}}</td>
 <td class="name">{{.Target}}</td><td>{{.What}}</td>
 <td><span class="pill {{.Pill}}">{{.State}}</span></td>
-<td>{{if .Duration}}{{.Duration}}{{else}}<span class="help">-</span>{{end}}</td>
-<td>{{if .Err}}{{if .Step}}<b>{{.Step}}</b><br>{{end}}<span class="help">{{.Err}}</span>{{else}}<span class="help">-</span>{{end}}</td>
+<td>{{if .Duration}}{{.Duration}}{{else}}<span class="help none">-</span>{{end}}</td>
+<td>{{if .Err}}{{if .Step}}<b>{{.Step}}</b><br>{{end}}<span class="help">{{.Err}}</span>{{else}}<span class="help none">-</span>{{end}}</td>
 <td class="acts"><a class="btn secondary sm" href="/jobs/{{.ID}}">Log</a>{{if .Retry}} <a class="btn sm" href="{{.Retry}}">Retry</a>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{else}}<div class="card empty"><p class="help">{{if eq .F "all"}}Nothing has run yet.{{else}}No job matches.{{end}}</p></div>{{end}}
@@ -50,16 +50,16 @@
 {{if .Items}}
 <div class="scroll"><table class="plain autolist jobtbl"><thead><tr><th>Name</th><th>State</th><th>Next run</th><th>Last run</th><th></th></tr></thead><tbody>
 {{range .Items}}{{if eq .Kind "found"}}<tr class="sysrow"><td class="name"><b>{{.Name}}</b><br><span class="help">{{.Target}}</span></td>
-<td><span class="pill ok">on</span><br><span class="help">As soon as one is found</span></td><td><span class="help">-</span></td><td><span class="help">-</span></td>
+<td><span class="pill ok">on</span><br><span class="help">As soon as one is found</span></td><td><span class="help none">-</span></td><td><span class="help none">-</span></td>
 <td class="acts"><a class="btn secondary sm" href="/systems/{{.ID}}/updates#auto">Change</a></td></tr>
 {{else if eq .Kind "update"}}<tr class="sysrow"><td class="name"><b>{{.Name}}</b><br><span class="help">{{.Target}}</span></td>
 <td><span class="pill updates">{{.State}}</span><br><span class="help">{{.When}}</span></td>
-<td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
+<td>{{if .Next.IsZero}}<span class="help none">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
 <td>{{if .Last.IsZero}}<span class="help">never</span>{{else}}{{ago .Last}}{{end}}</td>
 <td class="acts">{{if eq .State "running"}}<a class="btn secondary sm" href="/jobs/{{.ID}}">Log</a>{{else if .Job.Machine}}<button type="button" class="secondary sm" popovertarget="cancel-{{.ID}}">Cancel…</button>{{else}}<form method="post" action="/jobs/{{.ID}}/cancel" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/automation?view=schedules"><button class="secondary sm">Cancel</button></form>{{end}}</td></tr>
 {{else}}<tr class="sysrow"><td class="name"><button type="button" class="rowopen" popovertarget="run-{{.ID}}">{{.Name}}</button><br><span class="help">{{.Detail}}{{if .Target}} · {{.Target}}{{end}}</span>{{if eq .Armed "not-armed"}}<br><span class="help"><b>Not armed</b>: the credential is not held</span>{{end}}</td>
 <td><span class="pill {{if eq .State "ok"}}ok{{else if eq .State "failed"}}bad{{else if eq .State "running"}}updates{{end}}">{{.State}}</span></td>
-<td>{{if .Next.IsZero}}<span class="help">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
+<td>{{if .Next.IsZero}}<span class="help none">-</span>{{else}}{{.Next.Format "Mon 2 Jan 15:04"}}{{end}}</td>
 <td>{{if .Last.IsZero}}<span class="help">never</span>{{else}}{{ago .Last}}{{end}}</td>
 <td class="acts"><button type="button" class="sm" popovertarget="run-{{.ID}}">Run now…</button></td></tr>{{end}}{{end}}
 </tbody></table></div>

@@ -50,12 +50,12 @@ const check = (ok, msg) => { if (!ok) { fail.push(msg); console.error('FAIL ' + 
 
   // the button: an animation, then a fresh time, without loading the page again
   const btn = page.locator('#pageact form button');
-  check(await btn.isVisible() && /Check for updates/.test(await btn.innerText()), 'Check for updates is in the top bar');
+  check(await btn.isVisible() && (await btn.getAttribute('aria-label')) === 'Check for updates', 'Check for updates is in the top bar');
   navs = 0;
   await btn.click();
   await page.locator('#pageact .spin').waitFor({ timeout: 3000 });
   await shot('checking');
-  await page.waitForFunction(() => /Check for updates/.test(document.querySelector('#pageact').innerText), null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('#pageact button[aria-label="Check for updates"]'), null, { timeout: 15000 });
   check(/just now|sec/.test(await page.locator('.lastchk').textContent()), 'then it says when: ' + (await page.locator('.lastchk').textContent()));
   check(navs === 0, 'the page was not loaded again');
 

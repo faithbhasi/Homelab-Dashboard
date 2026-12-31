@@ -6,6 +6,6 @@
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <label>New {{.Spec.SecretLabel}} <span class="help">{{.Spec.SecretHelp}}</span>
     {{if .Spec.SecretArea}}<textarea name="secret" rows="6" spellcheck="false" autocomplete="off" required></textarea>{{else}}<input type="password" name="secret" autocomplete="new-password" required>{{end}}</label>
-  <div class="actions"><button>Test and replace</button><a href="/credentials">Back</a></div>
+  <div class="actions"><button>Test and replace</button><a class="btn secondary" href="/credentials">Back</a></div>
 </form>
 {{end}}

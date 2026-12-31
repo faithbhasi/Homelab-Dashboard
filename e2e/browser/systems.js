@@ -85,6 +85,7 @@ const fs = require('fs');
   await dlg.locator('dl.facts').waitFor({ timeout: 5000 }).catch(() => bad('no details'));
   is(/Last patched/.test(await dlg.innerText()), 'the details lack Last patched');
   await shot('details');
+  if (phone) { const r = await dlg.boundingBox(); is(r.x === 0 && r.width === W && Math.abs(r.y + r.height - 844) < 2, 'on a phone a popup is as wide as the screen and at its bottom edge: ' + JSON.stringify(r)); }
   await page.keyboard.press('Escape');
   is(!(await dlg.count()), 'Esc did not close the details');
   await web.locator('button.more').click();

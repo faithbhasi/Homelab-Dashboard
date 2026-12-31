@@ -46,7 +46,12 @@ const fs = require('fs');
             const gap = Math.min(...b.map(x => x.l)) - Math.max(...a.map(x => x.r)), al = i => getComputedStyle(rows[rows.length - 1].cells[i]).textAlign, need = al(cols[k - 1]) === 'right' && al(cols[k]) !== 'right' ? 18 : 9;
             if (gap < need) out.push(`${t.className}: ${rows[0].cells[cols[k - 1]].innerText.trim()} and ${rows[0].cells[cols[k]].innerText.trim()} are ${Math.round(gap)}px apart`); } });
         return out; });
-      if (o.close.length || o.page > 0 || o.wide.length || o.scrolls.length) { console.error(`${W} ${url}: ${JSON.stringify(o)}`); failed = true; }
+      // buttons and fields side by side have one height and one line
+      o.uneven = await page.evaluate(() => { const by = new Map(), out = [];
+        document.querySelectorAll('main :is(button,.btn,select,input:not([type=checkbox],[type=radio],[type=hidden],[type=file])),.topact :is(button,.btn):not(.avatar)').forEach(e => { const r = e.getBoundingClientRect(); if (r.width > 1 && !e.closest('[popover],.sr,.vh,details:not([open]) > :not(summary)')) by.set(e.parentElement, [...(by.get(e.parentElement) || []), r]); });
+        by.forEach((l, p) => l.forEach((b, i) => { const a = l[i - 1]; if (a && a.right <= b.left + 1 && a.bottom > b.top && b.bottom > a.top && Math.abs(a.height - b.height) + Math.abs(a.top - b.top) > 2) out.push(p.className + ' ' + p.innerText.slice(0, 40)); }));
+        return out; });
+      if (o.uneven.length || o.close.length || o.page > 0 || o.wide.length || o.scrolls.length) { console.error(`${W} ${url}: ${JSON.stringify(o)}`); failed = true; }
       if (['overview', 'systems', 'automation'].includes(name) && (W === 1440 || W === 390)) {
         for (const th of ['light', 'dark', 'dev']) {
           await page.evaluate(x => { document.documentElement.dataset.theme = x; }, th);

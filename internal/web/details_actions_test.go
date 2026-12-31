@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/url"
 	"strings"
 	"testing"
@@ -117,5 +118,20 @@ func TestNotificationUpdatesWhatItNames(t *testing.T) {
 	o := e.h.srv.overviewData(cs, 0)
 	if len(o.Attn) != 1 || o.Attn[0].Href != "/updates/start?sel="+itoa(e.id)+":c:web" {
 		t.Errorf("%+v", o.Attn)
+	}
+}
+
+// The table on the Overview has the same Start and Stop as the one on Systems, but never waits for a host that is off.
+func TestOverviewOffersStartAndStop(t *testing.T) {
+	e := newWhenEnv(t, "manual", map[string]string{"control": "1"})
+	ok := checks.Result{Checked: time.Now(), Resources: []checks.Resource{{Name: "web", Type: "container", Status: "running"}}}
+	e.h.st.SaveResult(e.id, ok)
+	stop := "/containers/" + itoa(e.id) + "/" + ctrID + "/stop?n=web"
+	_, b, _ := e.h.get("/")
+	has(t, b, stop)
+	ok.Err = errors.New("connection refused")
+	e.h.st.SaveResult(e.id, ok)
+	if _, b, _ = e.h.get("/"); strings.Contains(b, stop) {
+		t.Error("the Overview asked a host that did not answer its last check")
 	}
 }

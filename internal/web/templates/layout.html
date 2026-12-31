@@ -2,7 +2,7 @@
 <html lang="en" data-theme="{{.Ap.Theme}}" data-devaccent="{{.Ap.DevAccent}}" data-accent="{{.Ap.Accent}}" data-density="{{.Ap.Density}}" data-size="{{.Ap.Size}}" data-corners="{{.Ap.Corners}}" data-font="{{.Ap.Font}}" data-card="{{.Ap.Card}}" data-nav="{{.Ap.Nav}}" data-clock="{{.Ap.Clock}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="color-scheme" content="{{if eq .Ap.Theme "light"}}light{{else if eq .Ap.Theme "auto"}}light dark{{else}}dark{{end}}">
 {{if .Meta}}<noscript><meta http-equiv="refresh" content="{{.Meta}};url={{.AutoURL}}"></noscript>{{end}}
 {{if .NoscriptRefresh}}<noscript><meta http-equiv="refresh" content="3;url={{.AutoURL}}"></noscript>{{end}}
