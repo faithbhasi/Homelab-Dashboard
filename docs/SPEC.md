@@ -243,6 +243,7 @@ Rules:
 8. Single sign-on users confirm with their identity provider wherever a code would be asked.
 
 **Session**, on the same sub-tab. Moved here from General > Limits and sessions.
+- **Shortest password:** 1 to 64 characters, default 1 (any length). It counts for new passwords. Making it shorter asks for password and code.
 - **Sign out when idle:** 15 min, 30 min, 1 hour, 4 hours or Never. Default **30 minutes**. This is new. Only real use counts as activity; the page refreshing itself does not. Warn one minute before, with "Stay signed in". Running jobs carry on.
 - **Longest session:** how long one sign-in lasts, 1 to 168 hours. Exists today, default 12.
 

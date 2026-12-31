@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/lighthouse/internal/checks"
 	jobspkg "github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
@@ -139,15 +138,6 @@ func (s *Server) updateRows(f string) (out []updRow, counts map[string]int) {
 	for _, g := range s.buildSystems(cs, nil) {
 		for _, r := range append([]sysRow{g.Host}, g.Children...) {
 			u := updRow{sysRow: r, Failed: last[r.Sel], Href: "/updates/start?sel=" + urlQuery(r.Sel)}
-			if r.Kind == "host" && r.C.T.Kind == "docker" && r.UpdKind == "pending" { // its containers have rows of their own here
-				own := checks.Packages(r.C.R.Pending)
-				u.Pending, u.Sec = len(own), hasSecurity(own)
-				u.HUpd.Title, u.HUpd.More = plural(len(own), "update", "updates")+" waiting", 0
-				u.HUpd = u.HUpd.withItems(own)
-				if len(own) == 0 {
-					u.UpdKind = "current"
-				}
-			}
 			failed := u.Failed || u.UpdKind == "failed"
 			counts["all"]++
 			if u.Pending > 0 {

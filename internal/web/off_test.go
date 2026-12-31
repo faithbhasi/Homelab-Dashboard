@@ -53,7 +53,7 @@ func TestOffIsGreyAndFailedIsRed(t *testing.T) {
 	look("bad", "Failed", "1 available", "1 problem")
 	state, failed = "running", ""
 	h.srv.saveApps([]App{{ID: 1, Name: "Notes", URL: "http://127.0.0.1:1", System: id, Container: "notes"}})
-	look("warn", "Running", "1 available", "1 update waiting", "0 problems")
+	look("warn", "Online", "1 available", "1 update waiting", "0 problems")
 
 	// a machine is measured against its own memory, not against the limit of one container
 	_, sys, _ := h.get("/systems")

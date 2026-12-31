@@ -4,6 +4,12 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-31
 
+- **Details popup** A logo is saved as soon as you add it, and the × on its corner removes it. Next to it are Start or Stop, and Update now when something waits or Check for updates when nothing does.
+- **Fixed** A Docker host no longer counts the updates of its containers as its own. Its "2 available" opened a system update with nothing to install. The Update button under Notifications now opens the containers it names.
+- **Fixed** When the saved login may not update a machine yet, the update dialog opens the password field and says why, instead of refusing after you press Update now.
+- **Security** An alert that could not be sent no longer writes the web address of its channel, which can hold a token, to the log.
+- **Status** says **Online** instead of Running, which read as if an update was running.
+- **Password** There is no minimum length any more. Set one in Settings > Security. Making it shorter asks for your password and a code.
 - **Image** Every merge to `main` publishes `ghcr.io/faithbhasi/lighthouse:latest`, so you can update with `docker compose pull && docker compose up -d` instead of building it yourself.
 - **Name** The repository is called `lighthouse` now. Old links still work. An existing install keeps working; to use the new address: `git remote set-url origin https://github.com/faithbhasi/lighthouse.git`.
 - **Docker socket proxy** It can be updated from Lighthouse like any other container, after the others. It joins automatic updates only when you tick it by name. Its shared network must be in its compose file, see [updates.md](docs/updates.md).

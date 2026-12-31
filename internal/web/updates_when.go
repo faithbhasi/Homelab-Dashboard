@@ -217,7 +217,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		}
 		// a stored login may run OS updates only through the helper script: without it the login is a root shell
 		if hasOS && (remember || (!haveTyped && storedUser != "")) && !helperOK(tg) {
-			show(400, tg.Name+": a stored login may run operating system updates only when the helper is installed on the machine (otherwise a stored login is a root shell). Press Credentials on the system to set that up, or untick Save this login and type the login each time.", nil)
+			show(400, tg.Name+": a saved login may not update the machine itself until saved updates are set up for it, under Credentials. For now, type the password below and leave Save this login unticked. Nothing was started.", nil)
 			return
 		}
 		// the host key: scan and pin it when it is not pinned yet, showing the fingerprint

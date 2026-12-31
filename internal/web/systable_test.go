@@ -111,7 +111,7 @@ func TestSystemsColumnsAndWords(t *testing.T) {
 		}
 		i += j
 	}
-	for _, want := range []string{"Running", "Stopped", "Failed", "1 available", "Up to date", "Could not check", "Unknown", `11.0 GB (34%) <small class="of">of 32.0 GB</small>`, `/updates/start?sel=` + itoa(docker) + `%3ac%3aimmich`} {
+	for _, want := range []string{"Online", "Stopped", "Failed", "1 available", "Up to date", "Could not check", "Unknown", `11.0 GB (34%) <small class="of">of 32.0 GB</small>`, `/updates/start?sel=` + itoa(docker) + `%3ac%3aimmich`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the table lacks %q", want)
 		}
@@ -208,7 +208,7 @@ func TestRowMenuAndDetails(t *testing.T) {
 	if ts, _ := h.st.Targets(); len(ts) != 2 {
 		t.Fatal("opening the question must not remove anything")
 	}
-	if c, b, _ := h.get("/systems/" + id + "/details?sel=" + id); c != 200 || !strings.Contains(b, "Check now") || !strings.Contains(b, `name="item"`) {
+	if c, b, _ := h.get("/systems/" + id + "/details?sel=" + id); c != 200 || !strings.Contains(b, "Check for updates") || !strings.Contains(b, `name="item"`) {
 		t.Errorf("host details: %d", c)
 	}
 	if c, _, _ := h.get("/systems/" + id + "/details?sel=999:c:nope"); c != 404 {

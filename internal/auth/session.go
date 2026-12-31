@@ -17,13 +17,10 @@ import (
 	"rsc.io/qr"
 )
 
-// MinPasswordRunes is the dashboard password minimum. (The 25-character rule in
-// auth.go applies to credentials for the systems being monitored.)
-const MinPasswordRunes = 12
-
-func CheckPassword(pw string) error {
-	if n := utf8.RuneCountInString(pw); n < MinPasswordRunes {
-		return fmt.Errorf("use at least %d characters; a few random words with spaces works well", MinPasswordRunes)
+// CheckPassword refuses a dashboard password with fewer than min characters. The owner picks min in Settings, Security.
+func CheckPassword(pw string, min int) error {
+	if n := utf8.RuneCountInString(pw); n < min {
+		return fmt.Errorf("the password needs at least %d characters", min)
 	}
 	return nil
 }

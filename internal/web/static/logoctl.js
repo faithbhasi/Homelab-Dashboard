@@ -1,5 +1,5 @@
 // The Logo box of an app or a system: click it to choose a picture, drop one on it, or focus it and paste. The picture is shrunk to
-// at most 256 px here, uploaded and chosen; Save keeps it. An SVG is drawn into a PNG, so the server never stores one. Without JavaScript the box is a plain file
+// at most 256 px here, uploaded and chosen; Save keeps it, or it is saved at once in a form with data-autosave. An SVG is drawn into a PNG, so the server never stores one. Without JavaScript the box is a plain file
 // field that is stored when you save.
 (function () {
   'use strict';
@@ -63,6 +63,16 @@
     t.append(show);
     part(ctl, '[data-lclear]').hidden = !value;
   }
+  function keep(ctl) {
+    var f = ctl.closest('form[data-autosave]');
+    if (!f) { say(ctl, 'Save to keep it.'); return; }
+    say(ctl, 'Saving…');
+    fetch(f.action, { method: 'POST', body: new FormData(f), credentials: 'same-origin', headers: { 'X-Requested-With': 'lh' } }).then(function (r) {
+      if (!r.ok || new URL(r.url).pathname === '/login') throw new Error('refused');
+      say(ctl, 'Saved.');
+      if (window.LH && LH.popup) LH.popup.touch(); // the page underneath shows it once the popup closes
+    }).catch(function () { say(ctl, 'Could not save the logo. Try again.', true); });
+  }
   function take(ctl, f) {
     var no = function (msg) { part(ctl, 'input[type=file]').value = ''; say(ctl, msg, true); };
     if (!f) { no('That is not a PNG, JPEG, GIF, WebP or SVG picture.'); return; }
@@ -76,7 +86,7 @@
         return r.json().then(function (j) {
           if (!r.ok) { no(j.error || 'Could not add the picture.'); return; }
           set(ctl, 'l:' + j.id, picture(j.id));
-          say(ctl, 'Save to keep it.');
+          keep(ctl);
         });
       });
     }).catch(function () { no('That picture could not be read or sent.'); });
@@ -103,7 +113,7 @@
     if (!e.target.closest || !e.target.closest('[data-lclear]')) return;
     var c = ctlOf(e);
     set(c, '', c.dataset.from ? picture(c.dataset.from) : letters(c)); // an app goes back to the logo of its system
-    say(c, 'Save to keep it.');
+    keep(c);
     part(c, 'input[type=file]').focus();
   });
 })();

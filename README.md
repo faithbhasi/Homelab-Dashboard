@@ -42,7 +42,7 @@ docker run -d --name lighthouse -p 8443:8080 --memory 100m --memory-swap 100m -v
 docker logs lighthouse      # prints the one-time setup code
 ```
 
-Open `https://<host>:8443`, accept the self-signed certificate once, enter the setup code, choose a password (12 characters or more),
+Open `https://<host>:8443`, accept the self-signed certificate once, enter the setup code, choose a password,
 scan the authenticator QR code, and save the backup codes. Then add your systems under **Systems**. Each form includes the steps
 to create the least-privilege credential for it. `compose.yml` is a ready example.
 
@@ -53,7 +53,7 @@ For a trusted certificate, run it behind your reverse proxy with `UPDMON_TLS=off
 ## How it keeps secrets
 
 - Stored credentials are encrypted with AES-256-GCM using a key file in `/data` that is never in the database. Back up `master.key` separately.
-- Every stored secret needs at least 25 characters (spaces allowed), and the monitoring credentials are read-only.
+- The monitoring credentials are read-only.
 - Nothing powerful is stored unless you opt in. Admin credentials for patching are typed per job, held in memory for minutes, used once and wiped. A stored login (needed for armed updates and maintenance windows) is a dedicated, low-privilege SSH login kept encrypted. Changing the address or host key of a system erases it. See [docs/patching.md](docs/patching.md).
 - **Settings > Security** chooses which actions ask for your password and a code, signs you out when idle (30 minutes by default), and lists sign-ins and signed-in devices.
 - Sign-in is a password plus a second check: an authenticator app, or an approval tap on your phone through Home Assistant (off until you test it). Optional OIDC single sign-on.

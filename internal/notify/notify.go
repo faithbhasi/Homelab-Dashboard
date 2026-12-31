@@ -5,6 +5,7 @@ package notify
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -46,6 +47,9 @@ func Scheme(rawURL string) string {
 	return "unknown"
 }
 
+// a service turns its URL into a web address of its own, and net/http names that one, token included
+var webAddr = regexp.MustCompile(`https?://[^\s"]+`)
+
 // redact removes the URL (and so its tokens) from an error message.
 func redact(msg, rawURL string) string {
 	msg = strings.ReplaceAll(msg, rawURL, "<url>")
@@ -55,7 +59,7 @@ func redact(msg, rawURL string) string {
 			msg = strings.ReplaceAll(msg, rest, "<url>")
 		}
 	}
-	return msg
+	return webAddr.ReplaceAllString(msg, "<url>")
 }
 
 // Item is one system's contribution to a digest.

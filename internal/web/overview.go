@@ -13,6 +13,7 @@ type attnItem struct {
 	ID   int64
 	Name string
 	Text string
+	Href string // where Update goes
 }
 
 // ctrIssue is a container whose update check could not finish: it is listed on its own because the host
@@ -46,6 +47,20 @@ func containerIssues(c card) []ctrIssue {
 		}
 	}
 	return out
+}
+
+// updateHref opens the update dialog with what waits on a system: its containers, the machine itself, or both.
+func (s *Server) updateHref(tid int64) string {
+	var q []string
+	for _, it := range s.pendingSelection() {
+		if it.TID == tid {
+			q = append(q, "sel="+urlQuery(it.Raw))
+		}
+	}
+	if q == nil {
+		q = []string{"sel=" + itoa(tid)} // the dialog says why it cannot be updated here
+	}
+	return "/updates/start?" + strings.Join(q, "&")
 }
 
 // updateText names what is waiting, not only how many: the names of the first few items.

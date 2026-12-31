@@ -26,7 +26,7 @@ Home Assistant has no read-only role. A non-administrator token can still call s
 ## Debian or Ubuntu VM or LXC
 1. `adduser --disabled-password updmon`
 2. On your computer: `ssh-keygen -t ed25519 -f updmon_key -N ''`. Put `updmon_key.pub` in `/home/updmon/.ssh/authorized_keys`, ideally preceded by `from="<dashboard address>"`.
-3. Paste the private key into Lighthouse (25 characters or more, which any real key is).
+3. Paste the private key into Lighthouse.
 4. Optional list refresh: a sudoers rule allowing exactly `/usr/bin/apt-get update`, then tick *Refresh package lists first*.
 
 ## Docker
