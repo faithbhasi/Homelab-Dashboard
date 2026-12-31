@@ -16,11 +16,11 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/patch"
-	"github.com/faithbhasi/homelab-dashboard/internal/sched"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/auth"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/patch"
+	"github.com/faithbhasi/lighthouse/internal/sched"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // hostKeyServer is an SSH server that only offers its host key, so the host-key scan has something to read.

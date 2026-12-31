@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // askFor turns every switch off except the ones named.

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 // Every kind Lighthouse can update offers its update login where the system is added and where it is edited.

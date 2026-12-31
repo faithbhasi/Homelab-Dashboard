@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/lighthouse/internal/auth"
 )
 
 // pwClient is a browser that has passed the password step and waits at the second check.

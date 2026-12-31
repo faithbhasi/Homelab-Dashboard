@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
-	"github.com/faithbhasi/homelab-dashboard/internal/secrets"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/auth"
+	"github.com/faithbhasi/lighthouse/internal/secrets"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 type idleOpt struct{ Mins, Label string }

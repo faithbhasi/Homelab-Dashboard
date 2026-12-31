@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/sched"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/sched"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // The Jobs page lists everything Lighthouse has done or is going to do. A job opens in a drawer with

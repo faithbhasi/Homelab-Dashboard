@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/sched"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/sched"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // The Status page: how reliably each system answered its daily check over 30 days, how its nodes, guests

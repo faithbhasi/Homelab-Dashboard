@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // A maintenance window is stored on the system (Config keys below) and turned into armed jobs by

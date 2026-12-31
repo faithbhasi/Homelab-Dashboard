@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 func TestSamplesThrottleAndPrune(t *testing.T) {

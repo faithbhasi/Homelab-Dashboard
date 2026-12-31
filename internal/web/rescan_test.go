@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 // After an update job finishes, the system is checked again, so the Overview stops showing the updates it

@@ -26,10 +26,11 @@ The first check of a system is a silent baseline. After that you hear only about
 
 ## Quick start
 
-From a fresh clone (no published image needed; Docker builds it, about a minute):
+From a fresh clone (no published image needed; Docker builds it, about a minute). It goes into `~/docker/lighthouse`; put another
+folder there if you like, updates stay in the folder you choose:
 
 ```sh
-git clone https://github.com/faithbhasi/homelab-dashboard.git && cd homelab-dashboard
+git clone https://github.com/faithbhasi/lighthouse.git ~/docker/lighthouse && cd ~/docker/lighthouse
 docker compose up -d --build
 docker compose logs      # prints the one-time setup code
 ```

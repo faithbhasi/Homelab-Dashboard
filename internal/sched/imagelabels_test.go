@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
-	"github.com/faithbhasi/homelab-dashboard/internal/updater"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/updater"
 )
 
 // A container inherits the labels of its image. Compose overwrites them, docker run does not, so an image could name a

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/checks"
 )
 
 // The Systems page: hosts, containers, VMs and LXCs in one table. A filter chip or a search narrows it,

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 func TestEveryFor(t *testing.T) {

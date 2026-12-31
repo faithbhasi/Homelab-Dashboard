@@ -1,6 +1,6 @@
 package web
 
-import "github.com/faithbhasi/homelab-dashboard/internal/store"
+import "github.com/faithbhasi/lighthouse/internal/store"
 
 // Switches and stand-ins for the update modes and the Update now actions. The pages draw their forms
 // only when these are on, so nothing posts to a route that does not exist yet. The Update now work

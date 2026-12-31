@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // Which VM or LXC a system runs on. Lighthouse suggests one by its IP address; the owner decides. The answer

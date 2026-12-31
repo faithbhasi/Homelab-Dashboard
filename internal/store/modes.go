@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 // Mode is how far Lighthouse may go on this system. A system is Manual unless a person locked it to

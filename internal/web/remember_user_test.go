@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/patch"
+	"github.com/faithbhasi/lighthouse/internal/patch"
 )
 
 // The user name is remembered each time it is typed, also when the sign-in then fails. The password never is.

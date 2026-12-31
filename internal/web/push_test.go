@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/hapush"
+	"github.com/faithbhasi/lighthouse/internal/hapush"
 )
 
 const pushSecret = "a shared secret of 25+ chars!!"

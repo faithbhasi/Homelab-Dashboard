@@ -30,7 +30,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/lighthouse/internal/auth"
 )
 
 var binPath string

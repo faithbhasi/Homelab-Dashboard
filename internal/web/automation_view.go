@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	jobspkg "github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	jobspkg "github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 type autoItem struct {

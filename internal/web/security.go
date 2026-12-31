@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 // The switches of Settings > Security: which actions ask for the password and an authenticator code.

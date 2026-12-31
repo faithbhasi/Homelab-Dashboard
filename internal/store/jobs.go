@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 // The jobs tables hold every patch hand-off, update, power action, schedule and script run (see

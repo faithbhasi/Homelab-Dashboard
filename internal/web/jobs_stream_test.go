@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/jobs"
+	"github.com/faithbhasi/lighthouse/internal/jobs"
 )
 
 func (h *harness) streamJob(state jobs.State) *jobs.Job {

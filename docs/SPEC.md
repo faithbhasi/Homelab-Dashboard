@@ -1,6 +1,6 @@
 # Lighthouse: build script for the finished app
 
-You are working on `faithbhasi/homelab-dashboard`. This file is the whole job. It replaces every earlier instruction file for look, layout and flow. Where an open branch or an earlier plan disagrees with it, this file wins.
+You are working on `faithbhasi/lighthouse`. This file is the whole job. It replaces every earlier instruction file for look, layout and flow. Where an open branch or an earlier plan disagrees with it, this file wins.
 
 **Goal:** a simple, professional homelab dashboard with one-click patching that a non-technical person can use.
 

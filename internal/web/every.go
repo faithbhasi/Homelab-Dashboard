@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/runner"
+	"github.com/faithbhasi/lighthouse/internal/runner"
 )
 
 // parseEvery turns "30" + "minutes" or "2" + "hours" into minutes. Empty means 0: not set.

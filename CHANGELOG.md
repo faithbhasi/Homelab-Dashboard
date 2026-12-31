@@ -5,6 +5,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 ## 2026-12-31
 
 - **Image** Every merge to `main` publishes `ghcr.io/faithbhasi/lighthouse:latest`, so you can update with `docker compose pull && docker compose up -d` instead of building it yourself.
+- **Name** The repository is called `lighthouse` now. Old links still work. An existing install keeps working; to use the new address: `git remote set-url origin https://github.com/faithbhasi/lighthouse.git`.
 
 ## 2026-12-30
 

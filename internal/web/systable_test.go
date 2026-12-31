@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/checks"
-	"github.com/faithbhasi/homelab-dashboard/internal/store"
+	"github.com/faithbhasi/lighthouse/internal/checks"
+	"github.com/faithbhasi/lighthouse/internal/store"
 )
 
 var rowRe = regexp.MustCompile(`(?s)<tr class="([^"]*\bd\d[^"]*)" data-depth="(\d)".*?<b class="nmt">([^<]*)</b>`)

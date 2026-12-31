@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/faithbhasi/homelab-dashboard/internal/auth"
+	"github.com/faithbhasi/lighthouse/internal/auth"
 )
 
 const ctrID = "0123456789abcdef0123456789abcdef"
