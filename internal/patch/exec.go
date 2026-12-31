@@ -79,6 +79,16 @@ func DialSSH(ctx context.Context, addr string, hostKey ssh.PublicKey, c Cred) (E
 	return &sshExec{cl: cl, cred: own}, nil
 }
 
+// ErrPassword means that the machine takes passwords, but not this one.
+type ErrPassword struct {
+	User string
+	Err  error
+}
+
+func (e ErrPassword) Error() string {
+	return fmt.Sprintf("that machine accepts password logins but refused this password for user %q (Lighthouse sent it unchanged). Check it by running ssh %s@<the machine> from another computer. If that works, look at the machine's log for the reason: sudo journalctl -u ssh -n 20 (or -u sshd). Common causes are a wrong password, an account that is locked, or PAM or a Match block in sshd_config limiting that user or address (%s)", e.User, e.User, e.Err)
+}
+
 // explainAuth turns the ssh library's login failure into plain words.
 func explainAuth(err error, c Cred) error {
 	m := err.Error()
@@ -92,7 +102,7 @@ func explainAuth(err error, c Cred) error {
 		return fmt.Errorf("that machine refused the key for user %q. Check the user name and that the matching public key is in that user's authorized_keys (%s)", c.User, m)
 	}
 	if len(c.Password) > 0 {
-		return fmt.Errorf("that machine accepts password logins but refused this password for user %q (Lighthouse sent exactly what you typed, nothing trimmed). Check it by running ssh %s@<the machine> from another computer. If that works, look at the machine's log for the reason: sudo journalctl -u ssh -n 20 (or -u sshd). Common causes are a wrong password, an account that is locked, or PAM or a Match block in sshd_config limiting that user or address (%s)", c.User, c.User, m)
+		return ErrPassword{c.User, err}
 	}
 	return fmt.Errorf("that machine refused the login for user %q. Check the user name and password; if the password is right, the machine may only allow keys (%s)", c.User, m)
 }
