@@ -4,7 +4,7 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-31
 
-- **Details popup** A logo is saved as soon as you add it, and the × on its corner removes it. Next to it are Start or Stop, and Update now when something waits or Check for updates when nothing does.
+- **Details popup** A logo is saved as soon as you add it, and the × on its corner removes it. The box is only as big as the logo. Next to it are Start or Stop (Stop for a machine), and Update now when something waits or Check for updates when nothing does.
 - **Fixed** A Docker host no longer counts the updates of its containers as its own. Its "2 available" opened a system update with nothing to install. The Update button under Notifications now opens the containers it names.
 - **Fixed** When the saved login may not update a machine yet, the update dialog opens the password field and says why, instead of refusing after you press Update now.
 - **Security** An alert that could not be sent no longer writes the web address of its channel, which can hold a token, to the log.

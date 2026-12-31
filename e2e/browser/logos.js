@@ -68,6 +68,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwA
   check(await dlg.getByText('Saved.', { exact: true }).waitFor({ timeout: 5000 }).then(() => true, () => false), 'the logo is saved without a button');
   const box = await dlg.locator('.logobox').boundingBox(), x = await dlg.getByRole('button', { name: 'Remove logo' }).boundingBox();
   check(Math.abs(x.x + x.width / 2 - box.x - box.width) < 8 && Math.abs(x.y + x.height / 2 - box.y) < 8, 'the remove button sits on the top right corner of the logo box');
+  check(box.width <= 64 && box.height <= 64, 'the logo box is only as big as the logo: ' + box.width + ' x ' + box.height);
   check(await dlg.locator('.detacts').getByText(/^(Update now|Check for updates)$/).count() === 1, 'one update action next to the logo');
   await page.screenshot({ path: `${outDir}/system-saved-${W}.png` });
   await dlg.getByRole('button', { name: 'Close' }).click();

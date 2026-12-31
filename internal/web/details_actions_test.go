@@ -48,6 +48,16 @@ func TestDetailsStopNextToTheLogo(t *testing.T) {
 	if top, _, _ := strings.Cut(b, `<dl class="facts">`); !strings.Contains(top, "/containers/"+id+"/"+ctrID+"/stop?n=web") {
 		t.Error("a running container has no Stop button at the top")
 	}
+	_, b, _ = e.h.get("/systems/" + id + "/details?sel=" + id) // the machine itself, once a check reached it
+	if strings.Contains(b, "/power/shutdown") {
+		t.Error("a machine that was never reached offers Stop")
+	}
+	e.h.st.SaveResult(e.id, checks.Result{Checked: time.Now(), Resources: []checks.Resource{{Name: "docker-proxy", Type: "container", Status: "running"}, {Name: "web", Type: "container", Status: "running"}}})
+	_, b, _ = e.h.get("/systems/" + id + "/details?sel=" + id)
+	has(t, b, `href="/systems/`+id+`/power/shutdown"`)
+	e.h.st.UpdateTarget(e.id, "VM", map[string]string{"url": "http://127.0.0.1:1"})
+	_, b, _ = e.h.get("/systems/" + id + "/details?sel=" + id + ":c:web")
+	has(t, b, ">Allow start and stop</a>")
 }
 
 // The saved login of a machine without the helper cannot update the machine: the dialog says so before it is pressed.
