@@ -5,7 +5,7 @@
 <div class="dettop">{{if and .ItemID (not .Gone)}}<form method="post" action="/items/{{.ItemID}}/logo" enctype="multipart/form-data" class="logoform" data-autosave><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "logoctl" (logoCtl "item" (orStr .Show .Name) .Logo "" "" 0)}}<noscript><button class="sm">Save logo</button></noscript></form>{{end}}
 <div class="detacts">{{template "powerbtn" .}}{{if and $h (canReboot .C.T.Kind) (or (eq .StateKind "running") (eq .StateKind "waiting"))}}<a class="btn secondary sm pow pstop" href="/systems/{{.HostID}}/power/shutdown" aria-label="Stop {{.Name}}">{{template "stopicon"}}Stop</a>
 {{else if not (or $h .Ctl .Gone (eq (index .C.T.Config "control") "1"))}}<a class="btn secondary sm" href="/systems/{{.HostID}}" title="Tick {{if eq .Kind "container"}}Allow starting and stopping containers{{else}}Allow power actions{{end}} in the settings of {{.C.T.Name}}">Allow start and stop</a>
-{{end}}{{if .Pending}}<a class="btn sm" href="/updates/start?sel={{.Sel}}">Update now</a>
+{{end}}{{if or .Pending (eq .UpdKind "local")}}<a class="btn sm" href="/updates/start?sel={{.Sel}}">Update now</a>
 {{else if and (not .Gone) (or $h (eq .Kind "container"))}}<form method="post" action="/scan/{{.HostID}}" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm">Check for updates</button></form>{{end}}</div></div>
 <dl class="facts">
 {{if .Sub}}<dt>Image</dt><dd>{{.Sub}}</dd>{{end}}

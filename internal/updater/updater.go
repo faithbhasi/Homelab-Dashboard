@@ -98,6 +98,19 @@ func (c Compose) RecreateCommand() []string {
 // UpdateCommands are the two commands of an update, in order.
 func (c Compose) UpdateCommands() [][]string { return [][]string{c.PullCommand(), c.UpCommand()} }
 
+// GitCommands update a service that is built on the machine: get the new code, build it, start it. --ff-only stops
+// rather than touch changes made on the machine.
+func (c Compose) GitCommands() [][]string {
+	return [][]string{{"git", "-C", c.WorkingDir, "pull", "--ff-only"}, append(c.base(), "build", "--pull", c.Service), c.UpCommand()}
+}
+
+// What is read of a Git folder after a pull. The gate script allows these and the pull, and no other use of git.
+var (
+	GitRemote = []string{"config", "--get", "remote.origin.url"}
+	GitBranch = []string{"rev-parse", "--abbrev-ref", "@{u}"}
+	GitCommit = []string{"rev-parse", "@{u}"}
+)
+
 // RollbackCommands put a previous image back under the tag the service uses, then recreate it. prevID is
 // the image id the container ran before (sha256:...), ref its image reference.
 func (c Compose) RollbackCommands(prevID, ref string) ([][]string, error) {

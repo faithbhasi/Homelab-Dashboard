@@ -533,7 +533,11 @@ func (s *Server) policyNote(j *jobs.Job) string {
 		return ""
 	}
 	p := s.Store.ContainerPolicy(j.TargetID, j.Subject, j.P("image"))
-	return j.Subject + ": " + p.Allows()
+	note := ""
+	if strings.HasPrefix(j.P("commands"), "git ") {
+		note = "Built on this machine, so this gets the newest code with git, builds it again and restarts it. "
+	}
+	return note + j.Subject + ": " + p.Allows()
 }
 
 // loginNeed is what Lighthouse knows about signing in to a system.

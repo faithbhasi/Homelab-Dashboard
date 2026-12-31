@@ -251,6 +251,9 @@ const RestartPrefix = "restart:"
 // BootPrefix and the id of a system: when that login last read that the machine had started, in unix seconds.
 const BootPrefix = "boot:"
 
+// GitPrefix, the id of a system, ":" and a container name: what its last build on the machine used.
+const GitPrefix = "git:"
+
 // SetCred keeps a sealed credential under key. An empty value removes it. What was read with the login before goes too.
 func (s *Store) SetCred(key, sealed string) error {
 	if id, ok := strings.CutPrefix(key, "ssh:"); ok {

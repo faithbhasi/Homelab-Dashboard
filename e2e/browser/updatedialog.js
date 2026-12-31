@@ -15,7 +15,7 @@ const fs = require('fs');
   let navs = 0, failed = false;
   page.on('framenavigated', f => { if (f === page.mainFrame()) navs++; });
   const errors = [];
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('console', m => { if (m.type() === 'error' && !/status of 502/.test(m.text())) errors.push(m.text()); }); // the 502s are sent on purpose below
   const bad = m => { console.error(W + ': ' + m); failed = true; };
   await page.goto(`${base}/systems`);
   // a link into the dialog, as the badges render it
@@ -46,6 +46,16 @@ const fs = require('fs');
   if (navs !== before) bad(`the page navigated ${navs - before} times`);
   await page.keyboard.press('Escape');
   if (await page.locator('#updlayer').count()) bad('Escape did not close the popup');
+  // when it does not work, the popup says what Lighthouse said, not only a number
+  for (const [body, want] of [['<main><p class="msg bad">Could not sign in to VM: login refused.</p></main>', 'login refused'], ['<h1>Bad gateway</h1>', '(502)']]) {
+    await page.route('**/updates/start?*', r => r.fulfill({ status: 502, contentType: 'text/html', body }));
+    await page.evaluate(i => { const a = document.createElement('a'); a.href = '/updates/start?sel=' + i + ':c:web'; document.querySelector('main').prepend(a); a.click(); a.remove(); }, id);
+    await page.waitForSelector('#updlayer .msg');
+    const said = await page.locator('#updlayer .msg').innerText();
+    if (!said.includes(want)) bad(`a refused update says "${said}", not "${want}"`);
+    await page.unroute('**/updates/start?*');
+    await page.keyboard.press('Escape');
+  }
   // a container that Lighthouse may not update: one press in the popup allows it and puts it in the update
   await page.goto(`${base}/systems`);
   await page.evaluate(async i => {

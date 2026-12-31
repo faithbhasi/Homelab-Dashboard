@@ -74,8 +74,11 @@
     return fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'X-Requested-With': 'lh' } }, opts || {}))
       .then(function (r) {
         if (r.redirected && !/\/updates\//.test(r.url)) { close(); location.href = r.url; return; }
-        if (!r.ok && r.status >= 500) { return show('<div class="msg bad">The server could not do that (' + r.status + '). Nothing was started.</div>'); }
-        return r.text().then(function (t) { return show(t); });
+        return r.text().then(function (t) {
+          // Lighthouse says why in its own page; a proxy in front of it does not
+          if (r.status >= 500 && !/updscrim|class="msg/.test(t)) t = '<div class="msg bad">The server could not do that (' + r.status + '). Nothing was started.</div>';
+          return show(t);
+        });
       });
   }
 

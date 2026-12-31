@@ -74,7 +74,10 @@ var (
 
 func (s *Server) installRescan() {
 	s.Sched.Engine.After = s.afterJob
-	s.Runner.After, s.Runner.More = s.afterCheck, s.readHost
+	s.Runner.After, s.Runner.More = s.afterCheck, func(ctx context.Context, t *store.Target, res *checks.Result) {
+		s.readHost(ctx, t, res)
+		s.readGitHub(ctx, t, res)
+	}
 	s.Sched.Engine.Explain = sched.Plain // a failure is stored on the job in plain words and shown everywhere
 	// the typed login is wiped as the outcome is decided, before the job can be read as finished
 	s.Sched.Engine.Before = func(j *jobs.Job) {

@@ -20,9 +20,11 @@ func Sudoers(user string) string {
 		"# A dedicated user that can run only the commands Lighthouse shows you before every update.",
 		"Cmnd_Alias LIGHTHOUSE_COMPOSE = \\",
 		"    " + dc + " pull *, \\",
+		"    " + dc + " build *, \\",
 		"    " + dc + " up -d *, \\",
 		"    " + dc + " up -d --force-recreate *, \\",
 		"    " + dc + " -f * pull *, \\",
+		"    " + dc + " -f * build *, \\",
 		"    " + dc + " -f * up -d *, \\",
 		"    " + dc + " -f * up -d --force-recreate *, \\",
 		"    /usr/bin/docker tag sha256\\:* *, \\",
@@ -53,6 +55,12 @@ case "$SSH_ORIGINAL_COMMAND" in
   *'` + "`" + `'*|*'$('*|*';'*|*'&'*|*'|'*|*'>'*|*'<'*) echo "refused" >&2; exit 1 ;;
   "sudo -n -- 'docker' 'compose' "*|"sudo -n -- 'docker' 'tag' "*|"sudo -n -- 'docker' 'start' "*|"sudo -n -- 'docker' 'stop' "*|"sudo -n -- 'docker' 'restart' "*|"sudo -n -- '` + HelperPath + `' "*) ;;
   "'df' '-Pk' "*|"'tail' '-n' "*|"'systemctl' 'is-active' "*|"'systemctl' 'list-timers' "*|"'test' '-x' "*|"'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'") ;;
+  "'git' '-C' '/"*)
+    d=${SSH_ORIGINAL_COMMAND#"'git' '-C' '"}; d=${d%%"'"*}
+    case "${SSH_ORIGINAL_COMMAND#"'git' '-C' '$d' "}" in
+      "'pull' '--ff-only'"|"'config' '--get' 'remote.origin.url'"|"'rev-parse' '--abbrev-ref' '@{u}'"|"'rev-parse' '@{u}'") ;;
+      *) echo "refused" >&2; exit 1 ;;
+    esac ;;
   *) echo "refused" >&2; exit 1 ;;
 esac
 exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"
