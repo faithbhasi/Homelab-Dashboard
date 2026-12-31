@@ -454,6 +454,10 @@ func (s *Store) DeleteTarget(id int64) error {
 			return err
 		}
 	}
+	git := GitPrefix + strconv.FormatInt(id, 10) + ":"
+	if _, err := s.db.Exec(`DELETE FROM settings WHERE substr(k,1,?)=?`, len(git), git); err != nil {
+		return err
+	}
 	for _, q := range []string{`DELETE FROM results WHERE target_id=?`, `DELETE FROM history WHERE target_id=?`, `DELETE FROM seen WHERE target_id=?`, `DELETE FROM job_log WHERE job_id IN (SELECT id FROM jobs WHERE target_id=?)`, `DELETE FROM jobs WHERE target_id=?`, `DELETE FROM samples WHERE target_id=?`, `DELETE FROM script_runs WHERE target_id=?`, `DELETE FROM targets WHERE id=?`} {
 		if _, err := s.db.Exec(q, id); err != nil {
 			return err

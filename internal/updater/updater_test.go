@@ -181,3 +181,28 @@ func TestGateLetsAptOnlyList(t *testing.T) {
 		}
 	}
 }
+
+func TestGateLetsGitOnlyPullAndLook(t *testing.T) {
+	p := t.TempDir() + "/gate"
+	if err := os.WriteFile(p, []byte(GateScript()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for c, ok := range map[string]bool{
+		"'git' '-C' '/opt/web' 'pull' '--ff-only'":                                     true,
+		"'git' '-C' '/opt/web' 'config' '--get' 'remote.origin.url'":                   true,
+		"'git' '-C' '/opt/web' 'rev-parse' '--abbrev-ref' '@{u}'":                      true,
+		"'git' '-C' '/opt/web' 'rev-parse' '@{u}'":                                     true,
+		"'git' '-C' '/opt/web' '-c' 'core.sshCommand=touch /tmp/x' 'pull' '--ff-only'": false,
+		"'git' '-C' '/opt/web' 'config' 'core.sshCommand' 'x' 'pull' '--ff-only'":      false,
+		"'git' '-C' '/opt/web' 'pull' '--ff-only' 'ext::sh -c x'":                      false,
+		"'git' '-C' '/opt/web' 'clone' 'x'":                                            false,
+		"'git' '--exec-path=/tmp' '-C' '/opt/web' 'pull' '--ff-only'":                  false,
+		"'git' '-C' '/opt/*' '-c' 'a' 'pull' '--ff-only'":                              false,
+	} {
+		cmd := exec.Command("sh", p)
+		cmd.Env = append(os.Environ(), "SSH_ORIGINAL_COMMAND="+c)
+		if out, _ := cmd.CombinedOutput(); strings.Contains(string(out), "refused") == ok {
+			t.Errorf("%s: %s", c, out)
+		}
+	}
+}

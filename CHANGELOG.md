@@ -4,6 +4,8 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-31
 
+- **Built from Git** A container that is built on its own machine can be updated: Update now gets the newest code with `git pull`, builds it again and restarts it. After that, a check tells you when GitHub has newer code. See [updates.md](docs/updates.md).
+- **Fixed** When an update could not start, the popup said only "The server could not do that (502)". It now says why, for example that the login was refused.
 - **Overview** The table of all systems has Start and Stop, on a phone and on a computer, where they are allowed. A host that did not answer its last check is not asked, so it cannot slow the page down.
 - **Phone** Popups come from the bottom edge at full width, with their buttons always in view, and no longer open the keyboard by themselves. The top bar shows its title again. Lists fit in two lines, with the buttons on the right.
 - **Alignment** Buttons and fields beside each other have one height, and small labels sit on the line of the text beside them. A browser check now measures this on every page.

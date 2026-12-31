@@ -85,6 +85,16 @@ func (c container) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) error
 	return c.s.guestGuards(ctx, j, tg, l)
 }
 
+// verb is the word of a command that says what it does.
+func verb(argv []string) string {
+	for _, a := range argv {
+		if a == "build" || a == "pull" {
+			return a
+		}
+	}
+	return argv[len(argv)-2]
+}
+
 func short(id string) string {
 	id = strings.TrimPrefix(id, "sha256:")
 	if len(id) > 12 {
@@ -109,11 +119,18 @@ func (c container) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error 
 	defer ex.Close()
 	for _, argv := range p.Commands {
 		l.Printf("$ %s", updater.Shell(argv))
-		out, err := patch.Run(ctx, ex, true, argv...)
+		git := argv[0] == "git"
+		out, err := patch.Run(ctx, ex, !git, argv...) // git runs as the user who owns the folder, not as root
 		l.Output(out)
 		if err != nil {
-			return fmt.Errorf("%s failed: %w", argv[len(argv)-2], err)
+			if why := gitWhy(p.Compose.WorkingDir, out+" "+err.Error()); git && why != "" {
+				return errors.New(why + ". Nothing was changed")
+			}
+			return fmt.Errorf("%s failed: %w", verb(argv), err)
 		}
+	}
+	if p.Commands[0][0] == "git" {
+		j.Set("git", gitBuilt(ctx, ex, p.Compose.WorkingDir))
 	}
 	return nil
 }
@@ -124,7 +141,14 @@ func (c container) Verify(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
 	if err != nil {
 		return err
 	}
-	return c.s.waitHealthy(ctx, tg, j, l)
+	if err := c.s.waitHealthy(ctx, tg, j, l); err != nil {
+		return err
+	}
+	if j.P("git") != "" {
+		c.s.Store.SetSetting(gitKey(tg.ID, j.Subject), j.P("new_image")+" "+j.P("git"))
+		l.Printf("From now on a check asks GitHub whether there is newer code.")
+	}
+	return nil
 }
 
 func (s *Scheduler) waitHealthy(ctx context.Context, tg *store.Target, j *jobs.Job, l *jobs.Log) error {

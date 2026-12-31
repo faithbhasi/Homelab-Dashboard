@@ -140,6 +140,9 @@ func (s *Scheduler) PlanContainer(ctx context.Context, tg *store.Target, name st
 			} else {
 				p.Compose = cp
 				p.Commands = cp.UpdateCommands()
+				if s.builtHere(tg.ID, c) {
+					p.Commands = cp.GitCommands()
+				}
 			}
 		}
 		return p, nil
