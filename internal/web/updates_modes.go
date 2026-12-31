@@ -265,8 +265,6 @@ func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, se
 			switch {
 			case checks.IsSelf(c):
 				row.Manual = "this is Lighthouse itself"
-			case checks.IsProxy(c):
-				row.Manual = "this is the Docker socket proxy"
 			default:
 				if _, err := updater.ParseCompose(c.Labels); err != nil {
 					row.Manual = err.Error()

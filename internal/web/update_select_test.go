@@ -104,15 +104,15 @@ func TestUpdateAllIncludesManualAndOffersNever(t *testing.T) {
 	}
 }
 
-// A system row never silently means its operating system: a Docker system's button lists its containers,
-// and the OS is only in the update when it is picked.
+// A system row never silently means its operating system: while only containers wait, a Docker system's row on
+// Updates has nothing to install (they have rows of their own), and the OS is only in the update when it is picked.
 func TestHostRowMakesNoOSJobUnlessPicked(t *testing.T) {
 	h, id, tok := selectionHarness(t)
 	_, page, _ := h.get("/automation?view=updates")
 	i := strings.Index(page, `data-key="`+itoa(id)+`"`)
 	row := page[i : i+strings.Index(page[i:], "</tr>")]
-	if !strings.Contains(row, "sel="+itoa(id)+":c:web") || strings.Contains(row, "start?sel="+itoa(id)+`"`) {
-		t.Errorf("the system's own button must list its containers, not mean its operating system: %s", row)
+	if !strings.Contains(row, "disabled>Update</button>") || strings.Contains(row, "/updates/start") {
+		t.Errorf("only containers wait, so the system's own button must be off: %s", row)
 	}
 	// the top button posts the containers
 	_, _, hdr := h.post("/systems/apply", url.Values{"csrf": {tok}, "op": {"update"}, "sel": {itoa(id) + ":c:web", itoa(id) + ":c:api"}})

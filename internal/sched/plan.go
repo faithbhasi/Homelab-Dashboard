@@ -124,11 +124,12 @@ func (s *Scheduler) PlanContainer(ctx context.Context, tg *store.Target, name st
 		}
 		p := &ContainerPlan{Target: tg, Container: c, Class: jobs.Classify(c.Image, c.Name)}
 		p.Policy = s.Store.ContainerPolicy(tg.ID, c.Name, c.Image)
+		if checks.IsProxy(c) {
+			p.Class = jobs.ClassProxy
+		}
 		switch {
 		case checks.IsSelf(c):
 			p.Manual = "this is Lighthouse itself. Updating it from here would stop the update half way, so update it from its own host (docker compose pull && docker compose up -d)"
-		case checks.IsProxy(c):
-			p.Manual = "this is the Docker socket proxy Lighthouse reads through. Update it from its own host"
 		default:
 			cp, err := updater.ParseCompose(c.Labels)
 			if err == nil {

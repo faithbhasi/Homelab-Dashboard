@@ -70,7 +70,7 @@
 {{if not .Token}}<fieldset><legend>What it updates</legend>
 <label class="check"><input type="checkbox" name="os" value="1"{{if or .Win.OS (not (or .Win.On .IsDocker))}} checked{{end}}> Operating system packages</label>
 {{if .IsDocker}}<label class="check"><input type="checkbox" name="ctr" value="1"{{if or .Win.Containers (not .Win.On)}} checked{{end}}> Containers you allowed to update by themselves (databases last)</label>
-<label class="check"><input type="checkbox" name="all" value="1"{{if .Win.All}} checked{{end}}> Allow every container here, also ones added later <span class="help">Except databases, DNS servers and the ones you set yourself above.</span></label>{{end}}</fieldset>
+<label class="check"><input type="checkbox" name="all" value="1"{{if .Win.All}} checked{{end}}> Allow every container here, also ones added later <span class="help">Except databases, DNS servers, the Docker socket proxy and the ones you set yourself above.</span></label>{{end}}</fieldset>
 <fieldset><legend>Guardrails</legend>
 <p class="help">Always on: one update at a time, disk space check, health check after each container, stop at the first failure, an alert when something fails, and one-click rollback to the previous image.</p>
 <label>Require a Proxmox backup newer than <input name="backup" value="{{.Win.BackupHours}}" size="4" inputmode="numeric"> hours <span class="help">0 switches it off. Needs this system linked to its Proxmox guest.</span></label>

@@ -407,10 +407,11 @@ var (
 type Class string
 
 const (
-	ClassApp  Class = "app"
-	ClassDB   Class = "database"
-	ClassDNS  Class = "dns"
-	ClassAuto Class = ""
+	ClassApp   Class = "app"
+	ClassDB    Class = "database"
+	ClassDNS   Class = "dns"
+	ClassProxy Class = "proxy" // the Docker socket proxy: the other containers are updated through it
+	ClassAuto  Class = ""
 )
 
 // Classify looks at an image reference and a container name.
@@ -448,17 +449,19 @@ func DefaultPolicy(c Class) Policy {
 	return PolicyManual
 }
 
-// Order sorts jobs in place into the order they should run: containers with databases last, then the machines
+// Order sorts jobs in place into the order they should run: containers with databases and then the Docker proxy last, then the machines
 // under them, Proxmox after its guests, and the machine Lighthouse itself runs on at the very end, because its
 // update can restart Lighthouse. Then by name, so the order is stable. It also sets Rank.
 func Order(js []*Job) {
 	for _, j := range js {
 		switch {
 		case j.P("self") == "1":
-			j.Rank = 5
+			j.Rank = 6
 		case j.Kind == KindOS && j.P("mode") == "proxmox":
-			j.Rank = 4
+			j.Rank = 5
 		case j.Kind == KindOS:
+			j.Rank = 4
+		case j.P("class") == string(ClassProxy):
 			j.Rank = 3
 		case j.P("class") == string(ClassDB):
 			j.Rank = 2
