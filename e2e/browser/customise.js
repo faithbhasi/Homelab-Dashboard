@@ -38,7 +38,7 @@ const fs = require('fs');
   await page.goto(base + '/');
   const btn = page.getByRole('link', { name: 'Customise' });
   if (W < 600) {
-    check(!(await btn.isVisible()), 'a phone has no Customise button, as in the mockup');
+    check(await btn.isVisible(), 'Customise is a small button in the top bar of a phone');
     await page.goto(base + '/?edit=1');
     check(await page.locator('.editnarrow').isVisible() && !(await page.locator('#layoutform').isVisible()), 'edit mode on a phone says that widgets cannot be moved there');
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing scrolls sideways');

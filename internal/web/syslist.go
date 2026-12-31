@@ -1,14 +1,16 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 // sysListData builds everything the shared systems table needs. The Systems page uses it with no prefix, as a
-// tree with filters and actions; the Overview uses the prefix "sl_" and only sorts.
+// tree with filters and actions; the Overview uses the prefix "sl_", sorts, and offers Start and Stop.
 func (s *Server) sysListData(w http.ResponseWriter, r *http.Request, prefix, base string, page bool) map[string]any {
 	cs, _ := s.cards()
 	v := parseSysView(r, prefix)
@@ -22,7 +24,19 @@ func (s *Server) sysListData(w http.ResponseWriter, r *http.Request, prefix, bas
 	var live map[string]*ctrlInfo
 	var errs []string
 	if page {
-		live, errs = s.liveControls(r.Context(), 0)
+		live, errs = s.liveControls(r.Context())
+	} else {
+		var up []int64 // the Overview does not wait for a host that is off
+		for _, c := range cs {
+			if c.R != nil && c.R.OK && c.T.Config["control"] == "1" {
+				up = append(up, c.T.ID)
+			}
+		}
+		if len(up) > 0 {
+			ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+			defer cancel()
+			live, _ = s.liveControls(ctx, up...)
+		}
 	}
 	groups := s.buildSystems(cs, live)
 	var rows []sysRow

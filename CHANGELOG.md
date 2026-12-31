@@ -4,6 +4,9 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2026-12-31
 
+- **Overview** The table of all systems has Start and Stop, on a phone and on a computer, where they are allowed. A host that did not answer its last check is not asked, so it cannot slow the page down.
+- **Phone** Popups come from the bottom edge at full width, with their buttons always in view, and no longer open the keyboard by themselves. The top bar shows its title again. Lists fit in two lines, with the buttons on the right.
+- **Alignment** Buttons and fields beside each other have one height, and small labels sit on the line of the text beside them. A browser check now measures this on every page.
 - **Details popup** A logo is saved as soon as you add it, and the × on its corner removes it. The box is only as big as the logo. Next to it are Start or Stop (Stop for a machine), and Update now when something waits or Check for updates when nothing does.
 - **Fixed** A Docker host no longer counts the updates of its containers as its own. Its "2 available" opened a system update with nothing to install. The Update button under Notifications now opens the containers it names.
 - **Fixed** When the saved login may not update a machine yet, the update dialog opens the password field and says why, instead of refusing after you press Update now.

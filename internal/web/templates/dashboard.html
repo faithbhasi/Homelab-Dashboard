@@ -1,6 +1,6 @@
 {{define "pageact"}}{{if not .Edit}}{{with .Check}}<span class="mut lastchk">{{if .Running}}{{else if .Again}}Checking {{plural .Again "system" "systems"}} again after a change{{else if .Last.IsZero}}Not checked yet{{else}}Last checked {{ago .Last}}{{end}}</span>
-<form method="post" action="/scan" data-live-form><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm"{{if .Running}} disabled{{end}}>{{if .Running}}<i class="spin" aria-hidden="true"></i> Checking…{{else}}Check for updates{{end}}</button></form>{{end}}
-<a class="btn secondary sm cust" href="/?edit=1">Customise</a>{{end}}{{end}}
+<form method="post" action="/scan" data-live-form><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="secondary sm"{{if .Running}} disabled{{else}} aria-label="Check for updates"{{end}}>{{if .Running}}<i class="spin" aria-hidden="true"></i> Checking…{{else}}Check<span class="lg"> for updates</span>{{end}}</button></form>{{end}}
+<a class="btn secondary sm cust" href="/?edit=1" aria-label="Customise"><span class="lg">Customise</span><svg class="ic" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a>{{end}}{{end}}
 {{define "content"}}
 {{if .Guide}}<p class="msg guidebar" role="status"><b>Finish setting up Lighthouse</b><span>{{.GuideDone}} of {{.GuideTotal}} steps done</span><a class="btn sm" href="/start">Open the guide</a></p>{{end}}
 {{if .Flash}}<p class="msg ok" role="status">{{.Flash}}</p>{{end}}

@@ -17,7 +17,7 @@
     dlg = document.createElement('dialog');
     dlg.className = 'modal poplg';
     dlg.setAttribute('aria-labelledby', 'poplg-title');
-    dlg.innerHTML = '<header><h3 id="poplg-title"></h3><button type="button" class="icon" aria-label="Close">×</button></header><div class="pad popbody"></div>';
+    dlg.innerHTML = '<header><h3 id="poplg-title" tabindex="-1"></h3><button type="button" class="icon" aria-label="Close">×</button></header><div class="pad popbody"></div>';
     document.body.appendChild(dlg);
     title = dlg.querySelector('h3'); body = dlg.querySelector('.popbody');
     dlg.querySelector('button.icon').addEventListener('click', leave);
@@ -87,7 +87,8 @@
     if (LH.pickers) LH.pickers(body);
     if (LH.livelog) LH.livelog(body);
     if (LH.newflow) LH.newflow(body);
-    var f = Array.prototype.find.call(body.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea'), function (i) { return !i.closest('details:not([open])'); }) || dlg.querySelector('button.icon');
+    // the title when the popup is for reading, and on touch, where a focused field would open the keyboard over it
+    var f = !/\/details$/.test(path) && !matchMedia('(pointer:coarse)').matches && Array.prototype.find.call(body.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea'), function (i) { return !i.closest('details:not([open])'); }) || title;
     f.focus({ preventScroll: true });
     body.scrollTop = 0;
     return true;

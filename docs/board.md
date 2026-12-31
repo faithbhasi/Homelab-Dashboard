@@ -1,6 +1,6 @@
 # The Overview and its look
 
-The Overview shows, from top to bottom: **Health** (one ring) next to **Notifications**, **Apps and bookmarks**, **Check history**, and **All systems**, which always stays last and only sorts. **Customise** opens edit mode, where you arrange everything. When an older Overview is updated to this one, the old layout is kept: **Customise > More > Layout presets > Before the update** brings it back.
+The Overview shows, from top to bottom: **Health** (one ring) next to **Notifications**, **Apps and bookmarks**, **Check history**, and **All systems**, which always stays last. It sorts, and offers Start and Stop where they are allowed. **Customise** opens edit mode, where you arrange everything. When an older Overview is updated to this one, the old layout is kept: **Customise > More > Layout presets > Before the update** brings it back.
 
 The look is under **Settings > Appearance > Look and CSS**; moving a layout to another Lighthouse is under **Settings > Backup**.
 

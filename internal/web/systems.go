@@ -87,9 +87,9 @@ func kindFor(resType string) (kind, label string) {
 }
 
 // liveControls looks up the containers and guests of the systems that have control switched on, so a row can
-// offer start, stop and restart. only limits it to one system. They are asked at the same time: one that does
+// offer start, stop and restart. only limits it to these systems. They are asked at the same time: one that does
 // not answer must not hold up the page for each of the others.
-func (s *Server) liveControls(ctx context.Context, only int64) (map[string]*ctrlInfo, []string) {
+func (s *Server) liveControls(ctx context.Context, only ...int64) (map[string]*ctrlInfo, []string) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	out := map[string]*ctrlInfo{}
@@ -97,7 +97,7 @@ func (s *Server) liveControls(ctx context.Context, only int64) (map[string]*ctrl
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, t := range append(s.controlTargets(), s.guestTargets()...) {
-		if only != 0 && t.ID != only {
+		if len(only) > 0 && !slices.Contains(only, t.ID) {
 			continue
 		}
 		wg.Go(func() {

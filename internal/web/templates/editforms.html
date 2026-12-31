@@ -31,7 +31,7 @@
   <div class="actions">
     {{if or .Spec.Pin .Spec.HostKey}}<button name="action" value="fetch" class="secondary" formnovalidate>{{if .Spec.Pin}}Fetch certificate{{else}}Scan host key{{end}}</button>{{end}}
     <button name="action" value="save">{{if and (not .ID) (eq .Kind "docker") (not .Found)}}Look for containers{{else}}Save and test connection{{end}}</button>
-    <a href="/systems">Back</a>
+    <a class="btn secondary" href="/systems">Back</a>
   </div>
 </form>
 {{end}}{{end}}
@@ -69,7 +69,7 @@
 {{end}}{{end}}
 {{define "itemform"}}{{with .I}}
 <form method="post" action="/items/{{.ID}}" class="card"><input type="hidden" name="csrf" value="{{$.CSRF}}">
-{{if .Missing}}<div class="actions"><button name="act" value="remove" class="bad">Remove {{.Name}}</button><a href="/systems">Cancel</a></div>
+{{if .Missing}}<div class="actions"><button name="act" value="remove" class="bad">Remove {{.Name}}</button><a class="btn secondary" href="/systems">Cancel</a></div>
 {{else}}
 <p class="help">On {{$.Where}}{{if .Detected.Image}}, image {{.Detected.Image}}{{end}}</p>
 <label>Name <input name="name" value="{{.Name}}" maxlength="40" required></label>
@@ -80,7 +80,7 @@
 {{if ne .URL .Detected.URL}}<button name="reset" value="url" class="secondary sm" formnovalidate>Use detected value: {{orStr .Detected.URL "none"}}</button>{{end}}
 {{if gt (len .Detected.Links) 1}}<label>Or pick another port <select name="link"><option value="">Keep the address above</option>{{range .Detected.Links}}<option>{{.}}</option>{{end}}</select></label>{{end}}
 <label class="check"><input type="checkbox" name="tile" value="1"{{if $.HasTile}} checked{{end}}> Show a tile on the overview</label>
-<div class="actions"><button>Save</button><a href="/systems">Cancel</a></div>
+<div class="actions"><button>Save</button><a class="btn secondary" href="/systems">Cancel</a></div>
 {{end}}</form>
 {{end}}{{end}}
 {{define "tokenhelp"}}A long-lived token that may install updates: in Home Assistant open your profile, Security, Long-lived access tokens. It can be the same one as for checks.{{end}}
