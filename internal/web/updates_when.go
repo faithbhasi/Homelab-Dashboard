@@ -287,7 +287,7 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		if len(cred.Password) == 0 {
 			typedNote = fmt.Sprintf("You gave user %q and a private key.", cred.User)
 		}
-		if tg.Kind == "homeassistant" {
+		if tg.Kind == "homeassistant" || typed[tid] == nil {
 			typedNote = ""
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
@@ -295,6 +295,14 @@ func (s *Server) previewRun(w http.ResponseWriter, r *http.Request, ses *Sess) {
 		zeroCred(&cred)
 		if err != nil {
 			cancel()
+			if pw := (patch.ErrPassword{}); errors.As(err, &pw) {
+				msg := fmt.Sprintf("%s refused the saved password of user %s. Type the right one below and tick Save this login.", tg.Name, pw.User)
+				if c := typed[tid]; c != nil {
+					msg = fmt.Sprintf("%s refused the password you typed for user %s (%d characters). Type the one you use to sign in to that machine, not the one for Lighthouse. Your browser may have filled in the wrong one.", tg.Name, pw.User, len(c.Password))
+				}
+				show(502, msg+" Nothing was started.", nil)
+				return
+			}
 			show(502, "Could not sign in to "+tg.Name+": "+sched.Plain(err)+" "+typedNote+" Nothing was started.", nil)
 			return
 		}
