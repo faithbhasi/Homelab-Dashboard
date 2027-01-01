@@ -129,7 +129,7 @@ func (s *Scheduler) SyncWindow(ctx context.Context, tg *store.Target, actor stri
 				if c.Off() || s.Store.ContainerPolicy(tg.ID, c.Name, c.Image) != jobs.PolicyAuto {
 					continue
 				}
-				if p, err := s.PlanContainer(ctx, tg, c.Name); err != nil || p.Manual != "" {
+				if p, err := s.PlanContainer(ctx, tg, c.Name); err != nil || p.Manual != "" || p.Policy != jobs.PolicyAuto {
 					continue
 				}
 				want["c:"+c.Name] = &jobs.Job{Name: "Scheduled update of " + c.Name, Kind: jobs.KindContainer, Action: "update", Subject: c.Name,

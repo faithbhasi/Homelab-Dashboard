@@ -2,6 +2,10 @@
 
 Short summary of what changed. Numbers are pull requests. Newest first.
 
+## 2027-01-01
+
+- **Lighthouse updates itself** Update now works on Lighthouse too, once you allow it in the popup. It is off at first. Lighthouse is away for about a minute, and the page comes back by itself. See [updates.md](docs/updates.md).
+
 ## 2026-12-31
 
 - **Fixed** When a machine refuses the password of an update, the popup says in short whether it was the one you typed or the saved one. It used to say "You typed" for both.

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -91,6 +92,12 @@ func (c Compose) PullCommand() []string { return append(c.base(), "pull", c.Serv
 func (c Compose) UpCommand() []string { return append(c.base(), "up", "-d", c.Service) }
 
 // RecreateCommand brings the service up again from whatever image its tag now points to.
+// SelfUp starts a command as a unit of the machine, which goes on when the program that asked for it is gone.
+var SelfUp = []string{"systemd-run", "--quiet", "--wait", "--collect", "--unit=lighthouse-self"}
+
+// SelfUpCommand is UpCommand for Lighthouse itself.
+func (c Compose) SelfUpCommand() []string { return append(slices.Clone(SelfUp), c.UpCommand()...) }
+
 func (c Compose) RecreateCommand() []string {
 	return append(c.base(), "up", "-d", "--force-recreate", c.Service)
 }

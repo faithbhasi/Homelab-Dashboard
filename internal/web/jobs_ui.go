@@ -121,7 +121,7 @@ func (s *Server) renderJobs(w http.ResponseWriter, r *http.Request, ses *Sess, o
 		data["Stream"] = !j.State.Terminal()
 		data["Commands"] = j.P("commands")
 		data["CanCancel"] = (j.State == jobs.Armed || j.State == jobs.Preview) && j.P("handoff") != "1"
-		data["CanRollback"] = j.Kind == jobs.KindContainer && j.P("prev_image") != "" && (j.State == jobs.Failed || j.State == jobs.Done) && j.Action == "update"
+		data["CanRollback"] = j.Kind == jobs.KindContainer && j.P("prev_image") != "" && j.P("self") != "1" && (j.State == jobs.Failed || j.State == jobs.Done) && j.Action == "update"
 		data["CanRun"] = j.State == jobs.Preview
 		if tg, err := s.Store.Target(j.TargetID); err == nil {
 			_, data["SSHUser"] = s.guessLogin(tg)

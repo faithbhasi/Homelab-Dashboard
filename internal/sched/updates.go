@@ -87,6 +87,9 @@ func (c container) Precheck(ctx context.Context, j *jobs.Job, l *jobs.Log) error
 
 // verb is the word of a command that says what it does.
 func verb(argv []string) string {
+	if argv[0] == updater.SelfUp[0] {
+		return "restarting Lighthouse (see journalctl -u lighthouse-self on its machine)"
+	}
 	for _, a := range argv {
 		if a == "build" || a == "pull" {
 			return a
@@ -117,7 +120,18 @@ func (c container) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error 
 		return err
 	}
 	defer ex.Close()
-	for _, argv := range p.Commands {
+	for i, argv := range p.Commands {
+		if i == len(p.Commands)-1 {
+			if p.Commands[0][0] == "git" {
+				j.Set("git", gitBuilt(ctx, ex, p.Compose.WorkingDir))
+			}
+			if p.Self {
+				l.Printf("Now Lighthouse replaces itself. This page comes back by itself, usually within a minute.")
+				j.Set("handoff", "1") // the new Lighthouse looks up the result, see Resume
+				c.s.Store.SaveJob(j)
+				defer delete(j.Params, "handoff")
+			}
+		}
 		l.Printf("$ %s", updater.Shell(argv))
 		git := argv[0] == "git"
 		out, err := patch.Run(ctx, ex, !git, argv...) // git runs as the user who owns the folder, not as root
@@ -128,9 +142,6 @@ func (c container) Execute(ctx context.Context, j *jobs.Job, l *jobs.Log) error 
 			}
 			return fmt.Errorf("%s failed: %w", verb(argv), err)
 		}
-	}
-	if p.Commands[0][0] == "git" {
-		j.Set("git", gitBuilt(ctx, ex, p.Compose.WorkingDir))
 	}
 	return nil
 }
@@ -144,11 +155,43 @@ func (c container) Verify(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
 	if err := c.s.waitHealthy(ctx, tg, j, l); err != nil {
 		return err
 	}
+	c.rememberGit(j, l)
+	return nil
+}
+
+func (c container) rememberGit(j *jobs.Job, l *jobs.Log) {
 	if j.P("git") != "" {
-		c.s.Store.SetSetting(gitKey(tg.ID, j.Subject), j.P("new_image")+" "+j.P("git"))
+		c.s.Store.SetSetting(gitKey(j.TargetID, j.Subject), j.P("new_image")+" "+j.P("git"))
 		l.Printf("From now on a check asks GitHub whether there is newer code.")
 	}
-	return nil
+}
+
+// Resume ends the update that replaced Lighthouse: this is the new one, so it runs, and only its image is looked up.
+func (c container) Resume(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
+	tg, err := c.target(j)
+	if err != nil {
+		return err
+	}
+	l.Printf("Lighthouse is back.")
+	for deadline := time.Now().Add(HealthWait); ; {
+		items, err := checks.DockerContainers(ctx, c.s.DockerClient(), tg.Config["url"])
+		for _, ct := range items {
+			if ct.Name != j.Subject {
+				continue
+			}
+			if ct.ImageID == j.P("prev_image") {
+				return errors.New("Lighthouse restarted, but it still runs the version from before. See journalctl -u lighthouse-self on its machine")
+			}
+			j.Set("new_image", ct.ImageID)
+			l.Printf("It runs on image %s now.", short(ct.ImageID))
+			c.rememberGit(j, l)
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("Lighthouse restarted during its update, but Docker does not say which version it runs now (%v)", err)
+		}
+		time.Sleep(healthPoll)
+	}
 }
 
 func (s *Scheduler) waitHealthy(ctx context.Context, tg *store.Target, j *jobs.Job, l *jobs.Log) error {
@@ -198,6 +241,9 @@ func (s *Scheduler) waitHealthy(ctx context.Context, tg *store.Target, j *jobs.J
 
 // Rollback puts the image the container ran before back under its tag, and recreates the service.
 func (c container) Rollback(ctx context.Context, j *jobs.Job, l *jobs.Log) error {
+	if j.P("self") == "1" {
+		return jobs.ErrNoRollback // it would stop half way, and an older version may not read the newer database
+	}
 	tg, err := c.target(j)
 	if err != nil {
 		return err

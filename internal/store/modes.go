@@ -51,12 +51,15 @@ func (s *Store) policies() map[string]string {
 }
 
 // ContainerPolicy is the policy a person chose for a container, or the default for its kind:
-// databases and DNS servers are Never, everything else is Manual.
+// databases, DNS servers and Lighthouse itself are Never, everything else is Manual.
 func (s *Store) ContainerPolicy(tid int64, name, image string) jobs.Policy {
 	if p := jobs.Policy(s.policies()[policyKey(tid, name)]); p.Valid() {
 		return p
 	}
 	p := jobs.DefaultPolicy(jobs.Classify(image, name))
+	if checks.IsSelf(checks.Container{Name: name}) {
+		return jobs.PolicyNever
+	}
 	if checks.IsProxy(checks.Container{Name: name, Image: image}) {
 		return p // Lighthouse reads Docker through it, so it updates by itself only when a person ticks it by name
 	}
