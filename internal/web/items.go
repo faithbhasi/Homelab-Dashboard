@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -40,7 +41,7 @@ func (s *Server) loadApps() []App {
 		json.Unmarshal([]byte(t.Edited), &a)
 		a.ID = t.ID
 		if linked {
-			a.Item, a.Name = t.Item, it.Name()
+			a.Item, a.Name = t.Item, tileName(it)
 			if u := it.URL(); u != "" {
 				a.URL = u
 			}
@@ -80,7 +81,7 @@ func (s *Server) saveApps(list []App) error {
 			kept[a.Item] = true
 			t.Item = a.Item
 			ch := map[string]string{}
-			if a.Name != it.Name() {
+			if a.Name != tileName(it) {
 				ch["name"] = a.Name
 			}
 			if a.URL != it.URL() {
@@ -208,7 +209,7 @@ func (s *Server) findPages(ctx context.Context, kind string, its []store.Item) {
 			continue
 		}
 		if i.Kind == "host" && kind != "linux" { // the address the owner typed is its web page
-			s.Store.SetItemURL(i.ID, i.Detected.Links[0])
+			s.Store.SetItemURL(i.ID, i.Detected.Links[0], true)
 			continue
 		}
 		if i.Detected.Tries >= maxTries || (i.Kind != "host" && i.Detected.State != "running") {
@@ -217,15 +218,17 @@ func (s *Server) findPages(ctx context.Context, kind string, its []store.Item) {
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			s.Store.SetItemURL(i.ID, checks.WebPage(ctx, i.Detected.Links))
+			u, seen := checks.WebPage(ctx, i.Detected.Links)
+			s.Store.SetItemURL(i.ID, u, seen)
 		})
 	}
 	wg.Wait()
 }
 
 // maxTries is how many checks ask the same ports for a web page: a database should not get a strange
-// request every few minutes for ever, but a slow starter deserves a second look.
-const maxTries = 3
+// request every few minutes for ever, but a slow starter deserves a second look. One more than it was before
+// unreachable pages were guessed, so what had used up its tries is asked once more.
+const maxTries = 4
 
 // makeTiles gives every item with a web page a tile, unless the owner said no or has not been asked yet.
 // An app the owner already made for the same container is linked to it instead.
@@ -276,8 +279,19 @@ func (s *Server) makeTiles(tid int64, chosen bool) {
 	}
 }
 
+var serverRe = regexp.MustCompile(`[-_](server|webserver|web|app|ui|frontend)([-_]\d+)?$`)
+
+// tileName is what a tile is called until the owner names it: "immich" for the container immich_server of the
+// Compose project immich. The systems table keeps the container's own name.
+func tileName(it store.Item) string {
+	if n := it.Name(); it.Kind != "container" || n != it.Detected.Name || serverRe.ReplaceAllString(n, "") != it.Project || it.Project == "" {
+		return n
+	}
+	return it.Project
+}
+
 func tileFor(it store.Item, id int) store.Tile {
-	b, _ := json.Marshal(App{Name: it.Name(), URL: it.URL(), System: it.TargetID, Container: it.Key, Check: true})
+	b, _ := json.Marshal(App{Name: tileName(it), URL: it.URL(), System: it.TargetID, Container: it.Key, Check: !it.Detected.Blind})
 	return store.Tile{ID: id, Item: it.ID, Detected: string(b), Edited: "{}"}
 }
 
@@ -331,7 +345,7 @@ func (s *Server) previewFound(ctx context.Context, cfg map[string]string) (*foun
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			rows[n].URL = checks.WebPage(ctx, f.Links)
+			rows[n].URL, _ = checks.WebPage(ctx, f.Links)
 		})
 	}
 	wg.Wait()

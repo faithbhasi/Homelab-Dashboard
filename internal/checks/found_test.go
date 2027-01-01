@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -86,11 +87,11 @@ func TestWebPageProbe(t *testing.T) {
 	login := h(302, "", "/login")
 	plainTLS := "http://" + strings.TrimPrefix(tls.URL, "https://")
 	for _, c := range []struct{ in, want string }{{page, page}, {login, login}, {api, ""}, {plainTLS, tls.URL}, {"http://127.0.0.1:1", ""}} {
-		if got := WebPage(context.Background(), []string{c.in}); got != c.want {
+		if got, _ := WebPage(context.Background(), []string{c.in}); got != c.want {
 			t.Errorf("WebPage(%s) = %q, want %q", c.in, got, c.want)
 		}
 	}
-	if got := WebPage(context.Background(), []string{api, page}); got != page {
+	if got, _ := WebPage(context.Background(), []string{api, page}); got != page {
 		t.Errorf("several ports: the one that is a page wins, got %q", got)
 	}
 }
@@ -104,10 +105,43 @@ func TestWebPageGivesUpOnASilentAddress(t *testing.T) {
 	}
 	defer l.Close()
 	start := time.Now()
-	if got := WebPage(context.Background(), []string{"http://" + l.Addr().String()}); got != "" {
+	if got, _ := WebPage(context.Background(), []string{"http://" + l.Addr().String()}); got != "" {
 		t.Errorf("found a page: %q", got)
 	}
 	if d := time.Since(start); d > 6*time.Second {
 		t.Errorf("waited %s for an address that never answers", d.Round(time.Second))
 	}
 }
+
+// A container with its own address on the home network cannot be reached from its own Docker host (macvlan).
+func TestAnAddressOnlyOthersCanReachIsGuessed(t *testing.T) {
+	was := webClient
+	defer func() { webClient = was }()
+	refuse := ""
+	webClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == refuse {
+			return nil, syscall.ECONNREFUSED
+		}
+		return nil, &net.OpError{Op: "dial", Err: syscall.EHOSTUNREACH}
+	})}
+	dns := []string{"http://192.0.2.20", "http://192.0.2.20:3000", "http://192.0.2.20:53", "https://192.0.2.20"}
+	if got, seen := WebPage(context.Background(), dns); got != dns[0] || seen {
+		t.Errorf("got %q seen %v", got, seen)
+	}
+	if got, _ := WebPage(context.Background(), dns[1:]); got != "" {
+		t.Errorf("without port 80 nothing says that it has a page: %q", got)
+	}
+	over, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got, _ := WebPage(over, dns); got != "" {
+		t.Errorf("no time was left to ask, so nothing is known: %q", got)
+	}
+	refuse = "192.0.2.20:53"
+	if got, _ := WebPage(context.Background(), dns); got != "" {
+		t.Errorf("the address can be reached, so a page would have answered: %q", got)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

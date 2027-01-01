@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/faithbhasi/lighthouse/internal/checks"
-	"github.com/faithbhasi/lighthouse/internal/store"
 	"io"
 	"math"
 	"net/http"
@@ -210,7 +209,7 @@ type widgetView struct {
 	Err     string
 	Rows    []ctrRow
 	Missing bool
-	Hist    []histRow
+	Hist    []event
 	// the system-backed widgets
 	Head     bool
 	HeadH    HC
@@ -233,16 +232,6 @@ type widgetView struct {
 	CSRF     string
 	EditMode bool // the Overview is being customised or filtered, so tiles stay where they are
 }
-
-// histRow is one system's last week of nightly checks, oldest day first, for the history widget.
-type histRow struct {
-	Name   string
-	Latest string
-	Class  string
-	Days   []histDay
-}
-
-type histDay struct{ Class, Title string }
 
 // widgetViews fills every widget. q narrows the apps.
 func (s *Server) widgetViews(cs []card, q string) ([]widgetView, bool) {
@@ -338,7 +327,7 @@ func (s *Server) widgetViews(cs []card, q string) ([]widgetView, bool) {
 		case "lhealth":
 			v.HL = s.healthRows()
 		case "history":
-			v.Hist = s.historyStrip(7)
+			v.Hist = s.updateHistory()
 		case "containers":
 			want, _ := strconv.ParseInt(w.Opt["sys"], 10, 64)
 			v.Missing = true
@@ -356,48 +345,6 @@ func (s *Server) widgetViews(cs []card, q string) ([]widgetView, bool) {
 		out = append(out, v)
 	}
 	return out, clock
-}
-
-// historyStrip builds the last n days of nightly results for every system.
-func (s *Server) historyStrip(n int) []histRow {
-	rows, _ := s.Store.History(n)
-	ts, _ := s.Store.Targets()
-	by := map[int64]map[string]store.HistoryRow{}
-	for _, h := range rows {
-		if by[h.TargetID] == nil {
-			by[h.TargetID] = map[string]store.HistoryRow{}
-		}
-		by[h.TargetID][h.Day] = h
-	}
-	today := time.Now()
-	var out []histRow
-	for _, t := range ts {
-		r := histRow{Name: t.Name, Latest: "no data yet"}
-		for i := n - 1; i >= 0; i-- {
-			day := today.AddDate(0, 0, -i).Format("2006-01-02")
-			h, ok := by[t.ID][day]
-			d := histDay{Class: "none", Title: day + ": no check"}
-			switch {
-			case !ok:
-			case !h.OK:
-				d = histDay{"failed", day + ": check failed"}
-			case h.Pending > 0 || h.Available != "":
-				c := h.Pending
-				if h.Available != "" {
-					c++
-				}
-				d = histDay{"updates", day + ": " + strconv.Itoa(c) + " waiting"}
-			default:
-				d = histDay{"ok", day + ": up to date"}
-			}
-			if ok {
-				r.Latest, r.Class = d.Title[len(day)+2:], d.Class
-			}
-			r.Days = append(r.Days, d)
-		}
-		out = append(out, r)
-	}
-	return out
 }
 
 // ---- settings of a widget

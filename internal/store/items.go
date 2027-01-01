@@ -207,6 +207,7 @@ type ItemInfo struct {
 	Image string   `json:"image,omitempty"`
 	Links []string `json:"links,omitempty"`
 	URL   string   `json:"url,omitempty"`   // the link that answered as a web page
+	Blind bool     `json:"blind,omitempty"` // the url is a guess: Lighthouse cannot reach it, see checks.WebPage
 	Tries int      `json:"tries,omitempty"` // how often the links were asked
 	Addrs []string `json:"addrs,omitempty"` // the IP addresses of a VM or LXC
 
@@ -302,7 +303,7 @@ func (s *Store) SyncItems(target int64, found []checks.Found, all bool) error {
 			var p ItemInfo
 			json.Unmarshal([]byte(prev), &p)
 			if slices.ContainsFunc(f.Links, func(l string) bool { return sameHostPort(l, p.URL) }) {
-				info.URL = p.URL
+				info.URL, info.Blind = p.URL, p.Blind
 			}
 			if p.Image == f.Image && slices.Equal(p.Links, f.Links) {
 				info.Tries = p.Tries
@@ -341,9 +342,9 @@ func sameHostPort(a, b string) bool {
 	return ok && ok2 && x == y
 }
 
-// SetItemURL records which of the links answered as a web page ("" for none this time).
-func (s *Store) SetItemURL(id int64, url string) error {
-	_, err := s.db.Exec(`UPDATE items SET detected=json_set(detected,'$.url',?,'$.tries',coalesce(json_extract(detected,'$.tries'),0)+1) WHERE id=?`, url, id)
+// SetItemURL records which of the links is its web page ("" for none this time), and whether it was seen to answer.
+func (s *Store) SetItemURL(id int64, url string, seen bool) error {
+	_, err := s.db.Exec(`UPDATE items SET detected=json_set(detected,'$.url',?,'$.blind',json(iif(?,'true','false')),'$.tries',coalesce(json_extract(detected,'$.tries'),0)+1) WHERE id=?`, url, url != "" && !seen, id)
 	return err
 }
 

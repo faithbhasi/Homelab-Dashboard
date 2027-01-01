@@ -266,7 +266,7 @@ func TestALogoDoesNotMakeASecondTile(t *testing.T) {
 	its, _ := h.st.Items(tid)
 	h.st.EditItem(its[0].ID, map[string]string{"logo": "1"})
 	h.srv.saveApps([]App{{ID: 1, Name: "Mine", URL: "http://192.0.2.5", System: tid, Container: "web"}})
-	h.st.SetItemURL(its[0].ID, "http://192.0.2.5:80")
+	h.st.SetItemURL(its[0].ID, "http://192.0.2.5:80", true)
 	h.srv.makeTiles(tid, true)
 	if a := h.srv.loadApps(); len(a) != 1 || a[0].Item != its[0].ID {
 		t.Fatalf("%+v", a)

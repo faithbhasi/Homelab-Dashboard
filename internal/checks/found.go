@@ -9,9 +9,11 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -174,20 +176,30 @@ var webClient = &http.Client{
 }
 
 // WebPage returns the first of the links that answers as a web page, or "". A plain address whose server
-// wants TLS comes back as https.
-func WebPage(ctx context.Context, links []string) string {
+// wants TLS comes back as https. seen is false for a guess: port 80 of a container none of whose ports can be
+// reached from here. Docker keeps a container with its own address on the home network (macvlan) apart from
+// everything on its own host, so Lighthouse cannot open it and the owner's browser can.
+func WebPage(ctx context.Context, links []string) (link string, seen bool) {
+	guess, reached := "", false
 	for _, l := range links {
 		ok, silent := isPage(ctx, l)
 		if ok {
-			return l
+			return l, true
+		}
+		reached = reached || !silent
+		if u, err := url.Parse(l); err == nil && u.Scheme == "http" && u.Port() == "" {
+			guess = l
 		}
 		if rest, plain := strings.CutPrefix(l, "http://"); plain && !silent {
 			if ok, _ := isPage(ctx, "https://"+rest); ok {
-				return "https://" + rest
+				return "https://" + rest, true
 			}
 		}
 	}
-	return ""
+	if reached || ctx.Err() != nil {
+		return "", false
+	}
+	return guess, false
 }
 
 // isPage also reports whether the address stayed silent, so nobody waits for it twice.
@@ -200,7 +212,7 @@ func isPage(ctx context.Context, link string) (ok, silent bool) {
 	resp, err := webClient.Do(req)
 	if err != nil {
 		var ne net.Error
-		return false, errors.As(err, &ne) && ne.Timeout()
+		return false, errors.As(err, &ne) && ne.Timeout() || errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH)
 	}
 	defer resp.Body.Close()
 	io.CopyN(io.Discard, resp.Body, 512)

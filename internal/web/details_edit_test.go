@@ -46,7 +46,7 @@ func TestTheDetailsPopupEditsAContainer(t *testing.T) {
 	e.h.scan()
 	its, _ := e.h.st.Items(e.id)
 	web := its[slices.IndexFunc(its, func(i store.Item) bool { return i.Kind == "container" })]
-	e.h.st.SetItemURL(web.ID, "http://192.0.2.50:8080")
+	e.h.st.SetItemURL(web.ID, "http://192.0.2.50:8080", true)
 	_, page, _ := e.h.get("/systems/" + itoa(e.id) + "/details?sel=" + url.QueryEscape(itoa(e.id)+":c:web"))
 	if !strings.Contains(page, `action="/items/`+itoa(web.ID)+`"`) || !strings.Contains(page, `value="http://192.0.2.50:8080"`) {
 		t.Fatalf("a container's name and address can be edited in its popup: %s", page)

@@ -4,6 +4,10 @@ Short summary of what changed. Numbers are pull requests. Newest first.
 
 ## 2027-01-01
 
+- **AdGuard and others with their own address get a tile** Docker keeps such a container apart from its own host, so Lighthouse never saw its web page. It now gets a tile, and the dot shows whether the container runs.
+- **Tiles are called after the app** `immich_server` of the project `immich` is called immich on the Overview. A name you typed stays.
+- **Update history** It replaces the coloured squares of Check history on the Overview: what was updated and when, what failed and why, and the days on which a system could not be checked. Updates you did by hand are listed too.
+- **Top bar** The title is no longer cut off, and the button says "Check for updates" again, on a phone that shows the desktop site. Long lists in Health are not cut off there either.
 - **Lighthouse updates itself** Update now works on Lighthouse too, once you allow it in the popup. It is off at first. Lighthouse is away for about a minute, and the page comes back by itself. See [updates.md](docs/updates.md).
 
 ## 2026-12-31

@@ -79,6 +79,14 @@ const fs = require('fs');
   const off = await out.locator('form.card').evaluate(f => { const r = f.getBoundingClientRect(); return Math.abs((r.left + r.right) / 2 - document.documentElement.clientWidth / 2); });
   if (off > 2) { console.error(`the sign-in form is ${off}px off the middle`); failed = true; }
   console.log(failed ? 'layout: FAILED' : 'layout ok');
+  // a phone that asks for the desktop site is 980 wide and has a coarse pointer
+  const phone = await browser.newContext({ viewport: { width: 980, height: 1600 }, hasTouch: true, isMobile: true });
+  await phone.addCookies(cookies.filter(Boolean).map(c => { const [name, ...v] = c.split('='); return { name, value: v.join('='), url: base }; }));
+  const pp = await phone.newPage();
+  await pp.goto(base + '/');
+  const top = await pp.evaluate(() => { const h = document.querySelector('.topbar h1'); return { cut: h.scrollWidth > h.clientWidth, check: document.querySelector('#pageact form button').innerText, clipped: [...document.querySelectorAll('.wg-health .counts, .wg-health .nextjob')].some(e => { const r = e.getBoundingClientRect(), b = e.closest('.wg').getBoundingClientRect(); return r.top < b.top || r.bottom > b.bottom; }) }; });
+  if (top.cut || top.check !== 'Check for updates' || top.clipped) { console.error('980 top bar: ' + JSON.stringify(top)); failed = true; }
+  await pp.screenshot({ path: `${outDir}/overview-desktop-site.png`, fullPage: true });
   await browser.close();
   process.exit(failed ? 1 : 0);
 })();
