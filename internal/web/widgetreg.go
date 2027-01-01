@@ -25,7 +25,7 @@ var widgetDefs = []wdef{
 	{Key: "lhealth", Label: "Lighthouse health", Desc: "Whether Lighthouse itself is healthy: version, how long it has run, the last and next check, alert channels and any alert that could not be sent.", W: 16, H: 12, Prev: "list", Cat: "Status"},
 	{Key: "strip", Label: "Systems status strip", Desc: "Every system as one dot: green, amber or red.", W: 24, H: 4, Sys: true, Prev: "dots", Cat: "Status"},
 	{Key: "systile", Label: "System tile", Desc: "One system, as on the old overview: status, updates and a link. Adding it makes one for each system.", W: 12, H: 8, Multi: true, Sys: true, Prev: "tile", Cat: "Systems"},
-	{Key: "history", Label: "Check history", Desc: "The last 7 nightly checks of every system.", W: 48, H: 12, Prev: "squares", Cat: "Systems"},
+	{Key: "history", Label: "Update history", Desc: "What was updated and when, and what failed, with the reason.", W: 48, H: 12, Prev: "list", Cat: "Systems"},
 	{Key: "historyfull", Label: "Full history", Desc: "30 days of checks and a week of trends for every system.", W: 48, H: 20, Prev: "squares", Cat: "Systems"},
 	{Key: "syslist", Label: "All systems", Desc: "Every system, VM, LXC and container in one list: state, host, CPU, RAM, updates and when it was last checked. Rows open in place and groups collapse.", W: 48, H: 40, Prev: "list", Cat: "Systems"},
 	{Key: "containers", Label: "Containers", Desc: "Docker containers with state, CPU and memory.", W: 24, H: 16, Multi: true, Sys: true, Prev: "list", Cat: "Systems"},

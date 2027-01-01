@@ -92,7 +92,7 @@ If a skill isn't available, do the job without it and say so in the PR.
    - Own address on the home network (macvlan/ipvlan): that IP.
    - Host networking or no published port: leave empty and show "Add address".
    - Several ports: use the one that answers as a web page and offer the others in Edit.
-3. Create an app tile for each container with a web page. Databases and helpers appear in Systems but get no tile unless the owner adds one.
+3. Create an app tile for each container with a web page. Databases and helpers appear in Systems but get no tile unless the owner adds one. A container with its own address on the home network that Lighthouse cannot reach (macvlan) gets a tile for its port 80, and the dot of that tile follows the container.
 4. Before saving, show "Found 10 containers. 6 have a web page." with tick boxes.
 5. Hosts, NAS and Home Assistant get a tile from their own address.
 
@@ -131,7 +131,7 @@ Top to bottom:
 2. **Health:** systems watched, **counting every container, VM and LXC** ("14 watched: 4 hosts, 10 containers"); updates waiting; checks failing; next scheduled job; one ring chart (up to date / updates waiting / problem).
 3. **Notifications:** fixed height, scrolls inside, never pushes other boxes out of line.
 4. **Apps and bookmarks:** one section. Logo on top, name below, click opens in a new tab, drag to rearrange. Hover, keyboard focus or long press shows status, CPU, RAM, last checked, last patched and host.
-5. **Check history** for each system.
+5. **Update history**: a bar for each of the last 14 days (updated, failed, and what waits now), and below it what was updated and when, and what failed with the reason.
 6. **Systems table** (section 4), always at the bottom. Sorting only, no filters.
 
 Customise opens edit mode at once (owner, 2026-12-29). There you drag and resize widgets on small squares, add widgets, open **Apps and bookmarks**, and change each widget with its settings button. "Which systems show" is removed. "Look and CSS" moves to Settings > Appearance. "Export layout" moves to Settings > Backup.

@@ -949,7 +949,7 @@ button.secondary:hover,.btn.secondary:hover{background:var(--soft)}
 button.danger,.btn.danger{color:var(--bad)}
 .topact button.sm,.topact .btn.sm{padding:7px 13px;font-size:1rem}
 .topact button.find{width:190px;min-width:0;padding:7px 13px;font-size:1rem;border-radius:8px}
-@media(min-width:641px) and (max-width:960px){.topact button.find{width:auto}.topact button.find :not(svg,svg *),.topbar .lastchk{display:none}}
+@media(min-width:641px) and (max-width:1100px){.topact button.find{width:auto}.topact button.find :not(svg,svg *),.topbar .lastchk{display:none}}
 .themeform button.icon{width:34px;height:34px;border-radius:8px;background:var(--card);border-color:var(--line)}
 button.avatar{width:32px;height:32px;min-height:0;padding:0;border-radius:50%;font-weight:700}
 .card{padding:16px 18px;border-radius:12px}
@@ -1074,6 +1074,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .board>.wg{padding:14px 18px}.wghead{min-height:28px}.wghead h2.group{font-size:1rem;color:var(--fg)}.wghead h2 .mut{font-weight:400}.wghead form{margin:0}
 /* Health and Notifications keep one height whatever they hold: a long list scrolls inside its box */
 .board.fit>.wg-health,.board.fit>.wg-attention{height:max(196px,calc(var(--rh,8)*var(--row) - var(--gap)));max-height:none;overflow:hidden}
+@media(min-width:641px) and (max-width:1100px){.board.fit:not(.exact)>.wg-health,.board.fit:not(.exact)>.wg-attention{height:auto;min-height:196px}}
 /* the cards of the tiles reach over the edge, so this one cannot scroll: it is as tall as its tiles */
 .board>.wg-syslist,.board>.wg-apps,.board.fit>.wg-syslist,.board.fit>.wg-apps{max-height:none;overflow:visible}
 /* placed by hand: exactly the size it was given (from the width at which board.go stops arranging it) */
@@ -1113,12 +1114,13 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .app.lifted,.app.dragging{outline:2px solid var(--acc);background:var(--card);cursor:grabbing}
 .app.dragging>.hcard,.app.lifted>.hcard,.board:has(.dragging) .hcard{display:none}
 
-.hist-strip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.hist-strip b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hist-strip .days{display:flex;gap:4px;margin-top:6px}
-.hist-strip .d{width:18px;height:18px;border-radius:5px;background:var(--soft);cursor:default}.hist-strip .d.ok{background:var(--ok)}.hist-strip .d.updates{background:var(--warn)}.hist-strip .d.failed{background:var(--bad)}
-.hist-strip .hcard{font-style:normal}
-.legend{display:flex;flex-wrap:wrap;gap:14px;margin:14px 0 0;font-size:13px}.legend span{display:inline-flex;align-items:center;gap:7px}
+.board.fit:not(.exact)>.wg-history{max-height:none;overflow:visible}
+.board>.wg-history{container-type:inline-size}@container (min-width:860px){.upd{display:grid;grid-template-columns:1fr 1fr;gap:28px}}
+.ugraph{list-style:none;margin:0;padding:0;display:flex;gap:2px;max-width:44rem;border-bottom:0}.ugraph li{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:0}
+.ubar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;width:100%;min-height:5rem;border-bottom:1px solid var(--line);flex:1}.ubar b{font-size:13px;line-height:1.3;font-variant-numeric:tabular-nums}.ubar svg{display:block}
+.ubar .ok{fill:var(--ok)}.ubar .bad{fill:var(--bad)}.ubar .warn{fill:none;stroke:var(--warn);stroke-width:2}.ugraph small{font-size:11px;line-height:1.25;text-align:center;color:var(--mut);margin-top:4px}.ugraph .now>small{color:var(--fg);font-weight:600}.ugraph li:nth-child(n+8)>.hcard{left:auto;right:0}
+.ukey{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 10px;font-size:13px}.ukey span{display:inline-flex;align-items:center;gap:7px}.ukey .wait{background:none;box-shadow:inset 0 0 0 2px var(--warn)}
+.notelist.uphist{max-height:none;flex:none;overflow:visible}.uphist li{align-items:baseline}.uphist .nt{display:block}.uphist .mut{font-size:13px;white-space:nowrap}.uphist+.help{margin:8px 0 0}
 
 /* the Logo box of an app */
 .logoctl{display:grid;gap:6px;justify-items:start;align-content:start}
@@ -1142,7 +1144,7 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
  .board.fit>.wg-health{height:auto}.board.fit>.wg-attention{height:auto}.notelist{max-height:170px}
  .health{flex-wrap:wrap;gap:16px}.nextjob{flex-basis:100%;border:0;padding:0}
  .agrid.c5,.agrid.c6,.agrid.c7,.agrid.c8{grid-template-columns:repeat(4,minmax(0,1fr))}
- .hist-strip{grid-template-columns:repeat(auto-fill,minmax(155px,1fr))}.app{font-size:12px}.app .st{display:block;text-align:center}.app .st b{white-space:normal;overflow-wrap:anywhere}.app .dot{margin-right:4px}
+ .app{font-size:12px}.app .st{display:block;text-align:center}.app .st b{white-space:normal;overflow-wrap:anywhere}.app .dot{margin-right:4px}
 }
 
 [id]{scroll-margin-top:76px}

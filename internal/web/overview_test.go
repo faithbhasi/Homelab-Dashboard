@@ -172,7 +172,7 @@ func TestNoSystemStaysHidden(t *testing.T) {
 	tg.Config["tile_hide"] = "1"
 	h.st.UpdateTarget(docker, tg.Name, tg.Config)
 	_, body, _ := h.get("/")
-	if !strings.Contains(between(body, `id="jump"`, `id="keys"`), "Docker-VM") || !strings.Contains(between(body, "wg-history", "</article>"), "Docker-VM") || !strings.Contains(between(body, "wg-health", "</article>"), "2 hosts") {
+	if !strings.Contains(between(body, `id="jump"`, `id="keys"`), "Docker-VM") || !strings.Contains(between(body, "wg-syslist", "</article>"), "Docker-VM") || !strings.Contains(between(body, "wg-health", "</article>"), "2 hosts") {
 		t.Error("the system is still hidden somewhere")
 	}
 }

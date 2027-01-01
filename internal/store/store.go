@@ -795,6 +795,11 @@ func (s *Store) AuditBetween(from, to time.Time) ([]AuditRow, error) {
 	return s.auditRows(`WHERE ts>=? AND ts<? ORDER BY ts DESC, id DESC`, ts(from), ts(to))
 }
 
+// Updates is how every job since then ended, newest first. Updates are found by their label.
+func (s *Store) Updates(since time.Time) ([]AuditRow, error) {
+	return s.auditRows(`WHERE ts>=? AND action IN ('job-done','job-failed','job-rolled-back') ORDER BY ts DESC, id DESC`, ts(since))
+}
+
 // AuditAny says whether anything was written in that time.
 func (s *Store) AuditAny(from, to time.Time) bool {
 	var one int

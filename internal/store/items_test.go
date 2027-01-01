@@ -36,7 +36,7 @@ func TestItemsKeepEditsAcrossChecks(t *testing.T) {
 	if p.Name() != "plex" || p.Group() != "media" || p.Detected.Image != "plex:1" {
 		t.Fatalf("detected: %+v", p)
 	}
-	s.SetItemURL(p.ID, "http://192.0.2.20:32400") // the port that answered
+	s.SetItemURL(p.ID, "http://192.0.2.20:32400", true) // the port that answered
 	if err := s.EditItem(p.ID, map[string]string{"name": "Films", "group": "media", "url": "http://films.example"}); err != nil {
 		t.Fatal(err)
 	}
