@@ -137,7 +137,8 @@ func updateDays(evs []event, waited map[string]int, now int) []dayBar {
 		wait := 0
 		if d.Today {
 			d.Title = "Today"
-			if wait = now; now > 0 {
+			wait = max(0, now-c.bad) // what failed today still waits, and is in the bar already
+			if now > 0 {
 				say = append(say, strconv.Itoa(now)+" waiting now")
 			}
 		} else if w := waited[day]; w > 0 {

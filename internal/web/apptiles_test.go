@@ -125,3 +125,18 @@ func TestUpdateGraphCountsEachAppOnceByHowItsDayEnded(t *testing.T) {
 		t.Errorf("%d updates in all: what is older, or is no update, does not count", sum)
 	}
 }
+
+// Pressing Update changes the colours of today's bar, not its height: what failed is still waiting, and counts once.
+func TestTodaysTotalStaysWhileUpdatesRun(t *testing.T) {
+	now := time.Now()
+	bad, ok := event{At: now, Key: "web@VM", Class: "bad"}, event{At: now, Key: "db@VM", Class: "ok"}
+	for _, c := range []struct {
+		evs     []event
+		waiting int
+		text    string
+	}{{nil, 3, "3 waiting now"}, {[]event{ok}, 2, "1 update, all went through. 2 waiting now"}, {[]event{bad, ok}, 2, "2 updates: 1 updated, 1 failed. 2 waiting now"}} {
+		if d := updateDays(c.evs, nil, c.waiting)[graphDays-1]; d.Total != 3 || d.Text != c.text {
+			t.Errorf("%d waiting: total %d, %q", c.waiting, d.Total, d.Text)
+		}
+	}
+}
