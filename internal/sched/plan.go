@@ -105,6 +105,7 @@ type ContainerPlan struct {
 	Policy    jobs.Policy
 	Class     jobs.Class
 	Commands  [][]string
+	Self      bool   // Lighthouse itself: the last command replaces the program that runs it
 	Manual    string // why Lighthouse cannot update it, when it cannot ("update manually")
 }
 
@@ -127,23 +128,24 @@ func (s *Scheduler) PlanContainer(ctx context.Context, tg *store.Target, name st
 		if checks.IsProxy(c) {
 			p.Class = jobs.ClassProxy
 		}
-		switch {
-		case checks.IsSelf(c):
-			p.Manual = "this is Lighthouse itself. Updating it from here would stop the update half way, so update it from its own host (docker compose pull && docker compose up -d)"
-		default:
-			cp, err := updater.ParseCompose(c.Labels)
-			if err == nil {
-				err = s.composeSetIt(ctx, tg, c)
-			}
-			if err != nil {
-				p.Manual = err.Error()
-			} else {
-				p.Compose = cp
-				p.Commands = cp.UpdateCommands()
-				if s.builtHere(tg.ID, c) {
-					p.Commands = cp.GitCommands()
-				}
-			}
+		if p.Self = checks.IsSelf(c); p.Self && !s.Store.ExplicitPolicy(tg.ID, c.Name) {
+			p.Policy = jobs.PolicyNever // whatever its container is called
+		}
+		cp, err := updater.ParseCompose(c.Labels)
+		if err == nil {
+			err = s.composeSetIt(ctx, tg, c)
+		}
+		if err != nil {
+			p.Manual = err.Error()
+			return p, nil
+		}
+		p.Compose = cp
+		p.Commands = cp.UpdateCommands()
+		if s.builtHere(tg.ID, c) {
+			p.Commands = cp.GitCommands()
+		}
+		if p.Self {
+			p.Commands[len(p.Commands)-1] = cp.SelfUpCommand()
 		}
 		return p, nil
 	}
@@ -181,8 +183,12 @@ func (s *Scheduler) Own(ctx context.Context, tg *store.Target) string {
 
 // Params turns the plan into job parameters, so the job runs exactly what was shown.
 func (p *ContainerPlan) Params() map[string]string {
+	self := ""
+	if p.Self {
+		self = "1" // it goes last, see jobs.Order
+	}
 	return map[string]string{
-		"container": p.Container.Name, "cid": p.Container.ID, "image": p.Container.Image, "prev_image": p.Container.ImageID,
+		"self": self, "container": p.Container.Name, "cid": p.Container.ID, "image": p.Container.Image, "prev_image": p.Container.ImageID,
 		"project": p.Compose.Project, "service": p.Compose.Service, "dir": p.Compose.WorkingDir, "files": strings.Join(p.Compose.ConfigFiles, ","),
 		"class": string(p.Class), "commands": updater.Lines(p.Commands),
 	}

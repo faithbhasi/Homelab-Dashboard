@@ -47,7 +47,7 @@
 <td colspan="2"><form method="post" action="/systems/{{$.T.ID}}/policy" class="allowrow"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="/systems/{{$.T.ID}}/updates"><input type="hidden" name="item" value="c:{{.Name}}"><input type="hidden" name="allow_set" value="1">
 <label class="check"><input type="checkbox" name="allow" value="1"{{if ne .Policy "never"}} checked{{end}}> Allow Lighthouse to update this container</label>
 <label class="check"><input type="checkbox" name="window" value="1"{{if eq .Policy "auto"}} checked{{end}}> Also by itself (automatic updates)</label>
-{{if .Manual}}<span class="help">Update manually: {{.Manual}}</span>{{end}}
+{{if .Self}}<span class="help">This is Lighthouse itself. It is away for about a minute while it updates.</span>{{end}}{{if .Manual}}<span class="help">Update manually: {{.Manual}}</span>{{end}}
 <button class="secondary sm">Review</button></form></td></tr>{{end}}
 </tbody></table>
 {{else}}<p class="help">No containers found.</p>{{end}}

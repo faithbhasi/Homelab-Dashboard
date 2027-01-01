@@ -179,7 +179,11 @@ func (s *Server) buildUpdates(ctx context.Context, sel []selItem, _ bool, actor,
 				skipped = append(skipped, skipNote{What: it.Name, Why: "update manually: " + p.Manual})
 				continue
 			case p.Policy == jobs.PolicyNever:
-				skipped = append(skipped, skipNote{What: it.Name, Why: "updates are switched off for this container, so Lighthouse will not update it", Override: it.Raw, TID: tg.ID, CName: it.Name})
+				why := "updates are switched off for this container, so Lighthouse will not update it"
+				if p.Self {
+					why = "updating Lighthouse from here is off. When it is on, Lighthouse is away for about a minute while it replaces itself. It cannot go back to the old version by itself"
+				}
+				skipped = append(skipped, skipNote{What: it.Name, Why: why, Override: it.Raw, TID: tg.ID, CName: it.Name})
 				continue
 			}
 			j := &jobs.Job{Name: "Update " + it.Name, Kind: jobs.KindContainer, TargetID: tg.ID, Action: "update", Subject: it.Name,

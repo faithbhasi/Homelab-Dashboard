@@ -27,6 +27,7 @@ func Sudoers(user string) string {
 		"    " + dc + " -f * build *, \\",
 		"    " + dc + " -f * up -d *, \\",
 		"    " + dc + " -f * up -d --force-recreate *, \\",
+		"    /usr/bin/" + strings.Join(SelfUp, " ") + " docker compose -p * --project-directory * up -d *, \\",
 		"    /usr/bin/docker tag sha256\\:* *, \\",
 		"    /usr/bin/docker start [0-9a-f]*, \\",
 		"    /usr/bin/docker stop [0-9a-f]*, \\",
@@ -53,7 +54,7 @@ nl='
 case "$SSH_ORIGINAL_COMMAND" in
   *"$nl"*) echo "refused" >&2; exit 1 ;;
   *'` + "`" + `'*|*'$('*|*';'*|*'&'*|*'|'*|*'>'*|*'<'*) echo "refused" >&2; exit 1 ;;
-  "sudo -n -- 'docker' 'compose' "*|"sudo -n -- 'docker' 'tag' "*|"sudo -n -- 'docker' 'start' "*|"sudo -n -- 'docker' 'stop' "*|"sudo -n -- 'docker' 'restart' "*|"sudo -n -- '` + HelperPath + `' "*) ;;
+  "sudo -n -- 'docker' 'compose' "*|"sudo -n -- 'systemd-run' '--quiet' '--wait' '--collect' '--unit=lighthouse-self' 'docker' 'compose' "*|"sudo -n -- 'docker' 'tag' "*|"sudo -n -- 'docker' 'start' "*|"sudo -n -- 'docker' 'stop' "*|"sudo -n -- 'docker' 'restart' "*|"sudo -n -- '` + HelperPath + `' "*) ;;
   "'df' '-Pk' "*|"'tail' '-n' "*|"'systemctl' 'is-active' "*|"'systemctl' 'list-timers' "*|"'test' '-x' "*|"'env' 'LC_ALL=C' 'apt' 'list' '--upgradable'") ;;
   "'git' '-C' '/"*)
     d=${SSH_ORIGINAL_COMMAND#"'git' '-C' '"}; d=${d%%"'"*}

@@ -206,3 +206,22 @@ func TestGateLetsGitOnlyPullAndLook(t *testing.T) {
 		}
 	}
 }
+
+func TestGateLetsSystemdRunOnlyReplaceLighthouse(t *testing.T) {
+	p := t.TempDir() + "/gate"
+	if err := os.WriteFile(p, []byte(GateScript()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	quoted := "'" + strings.Join(SelfUp, "' '") + "'"
+	for c, ok := range map[string]bool{"sudo -n -- " + quoted + " 'docker' 'compose' '-p' 'x' 'up' '-d' 'web'": true,
+		"sudo -n -- " + quoted + " 'sh'": false, "sudo -n -- 'systemd-run' 'docker' 'compose' 'up'": false} {
+		cmd := exec.Command("sh", p)
+		cmd.Env = append(os.Environ(), "SSH_ORIGINAL_COMMAND="+c)
+		if out, _ := cmd.CombinedOutput(); strings.Contains(string(out), "refused") == ok {
+			t.Errorf("%s: %s", c, out)
+		}
+	}
+	if !strings.Contains(Sudoers("x"), "/usr/bin/"+strings.Join(SelfUp, " ")+" docker compose ") {
+		t.Error("the sudo rule does not allow it")
+	}
+}

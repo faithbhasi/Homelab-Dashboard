@@ -184,13 +184,60 @@ func TestContainerWithoutComposeLabelsIsUpdateManually(t *testing.T) {
 	}
 }
 
-func TestLighthouseIsNeverUpdatedFromHere(t *testing.T) {
-	u := usetup(t, jobs.TrustManual)
-	u.ctrs[0]["Names"] = []string{"/lighthouse"}
-	tg, _ := u.st.Target(u.tid)
-	p, _ := u.s.PlanContainer(context.Background(), tg, "lighthouse")
-	if p == nil || p.Manual == "" || len(p.Commands) != 0 {
-		t.Fatalf("Lighthouse itself must be update-manually: %+v", p)
+// Lighthouse updates itself only when a person allowed it. The last step runs as a unit of the machine, because it
+// replaces the Lighthouse that started it.
+func TestLighthouseUpdatesItselfOnlyWhenAllowed(t *testing.T) {
+	old := strings.Repeat("a", 64)
+	for _, c := range []struct {
+		name, now string // what runs after the restart
+		dies, ok  bool
+	}{{"replaced", strings.Repeat("b", 64), true, true}, {"restarted on the old image", old, true, false}, {"nothing new", old, false, true}} {
+		u := usetup(t, jobs.TrustManual)
+		u.ctrs[0]["Names"] = []string{"/lighthouse"}
+		tg, _ := u.st.Target(u.tid)
+		u.st.UpdateTarget(u.tid, "VM", map[string]string{"url": tg.Config["url"], "patch_addr": "10.0.0.7", "patch_host_key": testHostKey, "mode": "manual", "win_on": "1", "win_all": "1"})
+		tg, _ = u.st.Target(u.tid)
+		if p, _ := u.s.PlanContainer(context.Background(), tg, "lighthouse"); p.Policy != jobs.PolicyNever {
+			t.Fatalf("it must be off until someone allows it, also when every container updates by itself: %s", p.Policy)
+		}
+		u.st.SetContainerPolicy(u.tid, "lighthouse", jobs.PolicyManual)
+		j := u.containerJob(t, "lighthouse")
+		cmds := strings.Split(j.P("commands"), "\n")
+		if len(cmds) != 2 || !strings.HasSuffix(cmds[0], " pull web") || !strings.HasPrefix(cmds[1], "systemd-run --quiet --wait --collect --unit=lighthouse-self docker compose -p stack ") || !strings.HasSuffix(cmds[1], " up -d web") {
+			t.Fatalf("commands %q", cmds)
+		}
+		u.login(j)
+		gone := make(chan struct{})
+		u.reply = func(cmd string) (string, error) {
+			if strings.Contains(cmd, "'up'") && c.dies { // from here this Lighthouse is no more
+				close(gone)
+				select {}
+			}
+			return "", nil
+		}
+		if !c.dies {
+			u.s.Engine.Run(context.Background(), j.ID, "x")
+		} else {
+			go u.s.Engine.Run(context.Background(), j.ID, "x")
+			<-gone
+			if g, _ := u.st.Job(j.ID); g.P("handoff") != "1" {
+				t.Fatal("not written down before Lighthouse is replaced")
+			}
+			next := New(u.st, u.s.Box, secrets.NewVault()) // the new Lighthouse
+			u.mu.Lock()
+			u.ctrs[0]["ImageID"] = "sha256:" + c.now
+			u.down = 2 // the proxy is not reachable at once
+			u.mu.Unlock()
+			next.Engine.Recover()
+			u.s = next
+		}
+		g := u.settled(t, j.ID)
+		if (g.State == jobs.Done) != c.ok || g.P("handoff") != "" {
+			t.Errorf("%s: %s %q", c.name, g.State, g.LastMsg)
+		}
+		if err := (container{u.s}).Rollback(context.Background(), g, nil); err == nil {
+			t.Error("a rollback would stop half way")
+		}
 	}
 }
 

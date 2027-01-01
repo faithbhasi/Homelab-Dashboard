@@ -150,7 +150,7 @@ func (s *Server) changePolicies(w http.ResponseWriter, r *http.Request, ses *Ses
 	for _, it := range items {
 		list = append(list, it.Name+" on "+names[it.TID])
 	}
-	lines := []string{"Back to the default: Never for databases and DNS servers, Manual for everything else."}
+	lines := []string{"Back to the default: Never for databases, DNS servers and Lighthouse itself, Manual for everything else."}
 	title := "Use the default policy?"
 	if policy != "default" {
 		lines, title = []string{p.Allows()}, map[string]string{"auto": "Let Lighthouse update this container by itself?", "manual": "Allow updates only when you press Update now?", "never": "Stop Lighthouse updating this container?"}[policy]
@@ -218,7 +218,7 @@ type updCtr struct {
 	Name, Image, State, Class, Policy string
 	Explicit                          bool
 	Manual                            string
-	Pending                           bool
+	Pending, Self                     bool
 }
 
 func (s *Server) updateSettings(w http.ResponseWriter, r *http.Request, ses *Sess) {
@@ -262,13 +262,11 @@ func (s *Server) renderUpdateSettings(w http.ResponseWriter, r *http.Request, se
 		for _, c := range items {
 			row := updCtr{Name: c.Name, Image: c.Image, State: c.State, Class: string(jobs.Classify(c.Image, c.Name)), Policy: string(s.Store.ContainerPolicy(t.ID, c.Name, c.Image)),
 				Explicit: s.Store.ExplicitPolicy(t.ID, c.Name), Pending: pend[c.Name]}
-			switch {
-			case checks.IsSelf(c):
-				row.Manual = "this is Lighthouse itself"
-			default:
-				if _, err := updater.ParseCompose(c.Labels); err != nil {
-					row.Manual = err.Error()
-				}
+			if row.Self = checks.IsSelf(c); row.Self && !row.Explicit {
+				row.Policy = string(jobs.PolicyNever)
+			}
+			if _, err := updater.ParseCompose(c.Labels); err != nil {
+				row.Manual = err.Error()
 			}
 			ctrs = append(ctrs, row)
 		}
