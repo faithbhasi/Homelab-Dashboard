@@ -131,7 +131,7 @@ Top to bottom:
 2. **Health:** systems watched, **counting every container, VM and LXC** ("14 watched: 4 hosts, 10 containers"); updates waiting; checks failing; next scheduled job; one ring chart (up to date / updates waiting / problem).
 3. **Notifications:** fixed height, scrolls inside, never pushes other boxes out of line.
 4. **Apps and bookmarks:** one section. Logo on top, name below, click opens in a new tab, drag to rearrange. Hover, keyboard focus or long press shows status, CPU, RAM, last checked, last patched and host.
-5. **Update history**: what was updated and when, and what failed with the reason.
+5. **Update history**: a bar for each of the last 14 days (updated, failed, and what waits now), and below it what was updated and when, and what failed with the reason.
 6. **Systems table** (section 4), always at the bottom. Sorting only, no filters.
 
 Customise opens edit mode at once (owner, 2026-12-29). There you drag and resize widgets on small squares, add widgets, open **Apps and bookmarks**, and change each widget with its settings button. "Which systems show" is removed. "Look and CSS" moves to Settings > Appearance. "Export layout" moves to Settings > Backup.

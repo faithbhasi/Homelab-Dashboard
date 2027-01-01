@@ -118,6 +118,11 @@ func TestServeSystemsForBrowser(t *testing.T) {
 	h, _ := listHarness(t)
 	h.st.AuditAt(time.Now().Add(-26*time.Hour), "x", "job-done", "Update container web on Docker-VM: done")
 	h.st.AuditAt(time.Now().Add(-7*24*time.Hour), "x", "job-failed", "Scheduled update of container immich on Docker-VM: pull failed: write /var/lib/docker/tmp/GetImageBlob: no space left on device. Free some space on the machine and try again")
+	for i, n := range []int{0, 3, 1, 0, 5, 2, 0, 1, 0, 0, 7, 1, 0} { // for the graph: n updates, i days ago
+		for k := range n {
+			h.st.AuditAt(time.Now().Add(-time.Duration(i*24+1)*time.Hour), "x", []string{"job-done", "job-done", "job-failed"}[k%3], "Update container app"+strconv.Itoa(k)+" on Docker-VM: no answer")
+		}
+	}
 	h.st.AuditAt(time.Now().Add(-8*24*time.Hour), "x", "job-rolled-back", "Automatic update of container plex on Docker-VM")
 	h.srv.Runner.Check = func(ctx context.Context, kind string, cfg map[string]string, secret []byte) checks.Result {
 		if kind == "proxmox" {

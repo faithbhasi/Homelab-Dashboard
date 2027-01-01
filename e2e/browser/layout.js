@@ -85,6 +85,10 @@ const fs = require('fs');
   const pp = await phone.newPage();
   await pp.goto(base + '/');
   const top = await pp.evaluate(() => { const h = document.querySelector('.topbar h1'); return { cut: h.scrollWidth > h.clientWidth, check: document.querySelector('#pageact form button').innerText, clipped: [...document.querySelectorAll('.wg-health .counts, .wg-health .nextjob')].some(e => { const r = e.getBoundingClientRect(), b = e.closest('.wg').getBoundingClientRect(); return r.top < b.top || r.bottom > b.bottom; }) }; });
+  await pp.locator('.ugraph li').nth(3).focus();
+  await pp.waitForTimeout(400);
+  const graph = await pp.evaluate(() => { const w = document.querySelector('.wg-history'), c = document.activeElement.querySelector('.hcard'), r = c.getBoundingClientRect(); return { cut: w.scrollHeight > w.clientHeight + 1 && getComputedStyle(w).overflowY !== 'visible', shown: getComputedStyle(c).visibility === 'visible', inside: r.left >= 0 && r.right <= innerWidth, text: c.innerText }; });
+  if (graph.cut || !graph.shown || !graph.inside || !/updates?:? /.test(graph.text)) { console.error('update graph: ' + JSON.stringify(graph)); failed = true; }
   if (top.cut || top.check !== 'Check for updates' || top.clipped) { console.error('980 top bar: ' + JSON.stringify(top)); failed = true; }
   await pp.screenshot({ path: `${outDir}/overview-desktop-site.png`, fullPage: true });
   await browser.close();

@@ -1114,6 +1114,12 @@ button.tw[aria-expanded=true]::before{transform:rotate(45deg)}
 .app.lifted,.app.dragging{outline:2px solid var(--acc);background:var(--card);cursor:grabbing}
 .app.dragging>.hcard,.app.lifted>.hcard,.board:has(.dragging) .hcard{display:none}
 
+.board.fit:not(.exact)>.wg-history{max-height:none;overflow:visible}
+.board>.wg-history{container-type:inline-size}@container (min-width:860px){.upd{display:grid;grid-template-columns:1fr 1fr;gap:28px}}
+.ugraph{list-style:none;margin:0;padding:0;display:flex;gap:2px;max-width:44rem;border-bottom:0}.ugraph li{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:0}
+.ubar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;width:100%;min-height:5rem;border-bottom:1px solid var(--line);flex:1}.ubar b{font-size:13px;line-height:1.3;font-variant-numeric:tabular-nums}.ubar svg{display:block}
+.ubar .ok{fill:var(--ok)}.ubar .bad{fill:var(--bad)}.ubar .warn{fill:none;stroke:var(--warn);stroke-width:2}.ugraph small{font-size:11px;line-height:1.25;text-align:center;color:var(--mut);margin-top:4px}.ugraph .now>small{color:var(--fg);font-weight:600}.ugraph li:nth-child(n+8)>.hcard{left:auto;right:0}
+.ukey{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 10px;font-size:13px}.ukey span{display:inline-flex;align-items:center;gap:7px}.ukey .wait{background:none;box-shadow:inset 0 0 0 2px var(--warn)}
 .notelist.uphist{max-height:none;flex:none;overflow:visible}.uphist li{align-items:baseline}.uphist .nt{display:block}.uphist .mut{font-size:13px;white-space:nowrap}.uphist+.help{margin:8px 0 0}
 
 /* the Logo box of an app */

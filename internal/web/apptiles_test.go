@@ -81,5 +81,47 @@ func TestUpdateHistoryListsWhatWasUpdatedAndWhatFailed(t *testing.T) {
 		t.Errorf("got\n%s", strings.Join(got, "\n"))
 	}
 	_, b, _ := h.get("/")
-	has(t, between(b, "wg-history", "</article>"), "no space left", ago(7*24*time.Hour).Format("Mon 2 Jan, 15:04"), "/settings/audit")
+	has(t, between(b, "wg-history", "</article>"), `class="ugraph"`, "no space left", ago(7*24*time.Hour).Format("Mon 2 Jan, 15:04"), "/settings/audit")
+}
+
+// One bar per day: how many updates there were, and how each of them ended.
+func TestUpdateGraphCountsEachAppOnceByHowItsDayEnded(t *testing.T) {
+	at := func(d, h int) time.Time {
+		n := time.Now()
+		return time.Date(n.Year(), n.Month(), n.Day()-d, h, 0, 0, 0, time.Local)
+	}
+	ev := func(d, h int, key, class string) event { return event{At: at(d, h), Key: key, Class: class} }
+	days := updateDays([]event{ // newest first
+		ev(1, 20, "web@VM", "ok"), ev(1, 19, "web@VM", "bad"), ev(1, 18, "web@NAS", "ok"), ev(1, 17, "db@VM", "warn"), ev(1, 0, "", "bad"), ev(40, 1, "old@VM", "ok"),
+	}, map[string]int{at(1, 0).Format("2006-01-02"): 3, at(0, 0).Format("2006-01-02"): 9}, 2)
+	if len(days) != graphDays {
+		t.Fatalf("%d days", len(days))
+	}
+	y, now, before := days[graphDays-2], days[graphDays-1], days[graphDays-3]
+	if y.Total != 3 || len(y.Segs) != 2 || y.Segs[0].Class != "bad" || y.Segs[0].N != 1 || y.Segs[1].Class != "ok" || y.Segs[1].N != 2 {
+		t.Errorf("yesterday: %+v", y)
+	}
+	if want := "3 updates: 2 updated, 1 failed. 3 were waiting at the end of the day"; y.Text != want {
+		t.Errorf("got %q, want %q", y.Text, want)
+	}
+	if now.Total != 2 || len(now.Segs) != 1 || now.Segs[0].Class != "warn" || now.Text != "2 waiting now" {
+		t.Errorf("today: %+v", now)
+	}
+	if before.Total != 0 || before.Text != "No updates" {
+		t.Errorf("a quiet day: %+v", before)
+	}
+	sum := 0
+	for _, d := range days {
+		h := 0
+		for _, g := range d.Segs {
+			h += g.H
+		}
+		sum += d.Total
+		if h > graphMax {
+			t.Errorf("a bar of %d pixels", h)
+		}
+	}
+	if sum != 5 {
+		t.Errorf("%d updates in all: what is older, or is no update, does not count", sum)
+	}
 }

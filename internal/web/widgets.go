@@ -210,6 +210,7 @@ type widgetView struct {
 	Rows    []ctrRow
 	Missing bool
 	Hist    []event
+	Days    []dayBar
 	// the system-backed widgets
 	Head     bool
 	HeadH    HC
@@ -327,7 +328,9 @@ func (s *Server) widgetViews(cs []card, q string) ([]widgetView, bool) {
 		case "lhealth":
 			v.HL = s.healthRows()
 		case "history":
-			v.Hist = s.updateHistory()
+			evs := s.updateHistory()
+			v.Days = updateDays(evs, s.waitedOn(), s.healthView(groups).Waiting)
+			v.Hist = evs[:min(len(evs), historyRows)]
 		case "containers":
 			want, _ := strconv.ParseInt(w.Opt["sys"], 10, 64)
 			v.Missing = true
